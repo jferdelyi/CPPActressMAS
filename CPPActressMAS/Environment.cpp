@@ -1123,28 +1123,36 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 				m_endpoint->count_rejected();
 				break;
 			}
+			// The hooks follow the environment, not one path to it: it joins when a first path knows it and leaves when
+			// no path knows it any more (the loopback of the machine and a network may both reach another process)
 			if (l_presence->m_environment_id == l_presence->m_node_id) {
 				// Presence of a node (a transport instance): its death takes every environment it hosted.
 				if (!l_presence->m_online) {
 					for (const auto& l_lost: p_from.purge_node(l_presence->m_node_id)) {
-						on_environment_left(l_lost);
+						if (!knows_environment(l_lost.m_id)) {
+							on_environment_left(l_lost);
+						}
 					}
 				}
 				break;
 			}
-			const bool l_known = p_from.knows_environment(l_presence->m_environment_id);
+			const bool l_known_here = p_from.knows_environment(l_presence->m_environment_id);
+			const bool l_known = knows_environment(l_presence->m_environment_id);
 			p_from.update_environment(*l_presence);
-			if (l_presence->m_online && !l_known) {
+			const bool l_known_now = knows_environment(l_presence->m_environment_id);
+			if (l_presence->m_online && !l_known_here) {
+				// A newcomer on this path may hold a stale picture of this environment: answer with a fresh presence.
+				announce_presence(p_from, true);
+			}
+			if (l_known_now && !l_known) {
 				transport::EnvironmentInfo l_info;
 				l_info.m_id = l_presence->m_environment_id;
 				l_info.m_name = l_presence->m_environment_name;
 				l_info.m_node = l_presence->m_node_id;
 				l_info.m_online = true;
 				l_info.m_last_seen = std::chrono::steady_clock::now();
-				// A newcomer may hold a stale picture of this environment: answer with a fresh presence.
-				announce_presence(p_from, true);
 				on_environment_joined(l_info);
-			} else if (!l_presence->m_online && l_known) {
+			} else if (l_known && !l_known_now) {
 				// What the endpoint knows of it: an offline presence made by a transport carries no name
 				for (const auto& l_info: p_from.environments()) {
 					if (l_info.m_id == l_presence->m_environment_id) {

@@ -881,6 +881,48 @@ TEST_SUITE("zenoh") {
 		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
 	}
 
+	TEST_CASE("a process reached through Zenoh and the loopback of the machine joins once and leaves once") {
+		g_recorder.clear();
+		// The peer is there first: it listens on 17478 and shares the rendezvous folder, two paths to it
+		cam::test::PeerProcess l_peer(peer_command(17478, "cam-test-two-paths", "serve-machine"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		// Visitors come and go: each connects to Zenoh first, then to the loopback of the machine (connect_network), so
+		// the peer may learn it through either path first; the order is a race, hence several visitors
+		constexpr int VISITORS = 8;
+		for (int l_visitor = 1; l_visitor <= VISITORS + 1; l_visitor++) {
+			const std::string l_name = l_visitor <= VISITORS ? "visitor-" + std::to_string(l_visitor) : "parent";  // the peer ends with "parent"
+			CAPTURE(l_name);
+			TestEnvironment l_environment(l_name);
+			REQUIRE(connect_beside(l_environment, zenoh(17478, "cam-test-two-paths")));
+			l_environment.add<Keeper>("keeper");
+			const bool l_known = run_until({&l_environment}, [&] {
+				return l_peer.count("record peer-a:joined:" + l_name) > 0 && l_peer.count("record peer-b:joined:" + l_name) > 0 &&
+					   g_recorder.contains(l_name + ":joined:peer-a") && g_recorder.contains(l_name + ":joined:peer-b");
+			}, 20s);
+			CHECK(l_known);
+			std::this_thread::sleep_for(300ms);  // time for the other path to report it too
+			REQUIRE(l_environment.disconnect());  // a clean departure, on both paths
+			if (l_visitor <= VISITORS) {
+				CHECK(cam::test::wait_until([&] {
+					return l_peer.count("record peer-a:left:" + l_name) > 0 && l_peer.count("record peer-b:left:" + l_name) > 0;
+				}, 10s));
+				std::this_thread::sleep_for(300ms);
+			}
+		}
+		CHECK(l_peer.finish() == 0);
+		for (int l_visitor = 1; l_visitor <= VISITORS; l_visitor++) {
+			const std::string l_name = "visitor-" + std::to_string(l_visitor);
+			for (const char* l_peer_environment: {"peer-a", "peer-b"}) {
+				CAPTURE(l_name);
+				CAPTURE(l_peer_environment);
+				CHECK(l_peer.count(std::string("record ") + l_peer_environment + ":joined:" + l_name) == 1);
+				CHECK(l_peer.count(std::string("record ") + l_peer_environment + ":left:" + l_name) == 1);
+				CHECK(g_recorder.count_of(l_name + ":joined:" + l_peer_environment) == 1);
+			}
+		}
+	}
+
 	TEST_CASE("two environments of this process on Zenoh in different namespaces stay isolated") {
 		g_recorder.clear();
 		TestEnvironment l_env_a("A");
