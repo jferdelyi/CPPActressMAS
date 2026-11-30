@@ -116,3 +116,7 @@ apply_compile_options(TransportRoundTrip)
 add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
 target_link_libraries(SharedText ${CAM_CORE_TARGET})
 apply_compile_options(SharedText)
+
+add_executable(AskReply ${CMAKE_CURRENT_LIST_DIR}/Features/AskReply.cpp)
+target_link_libraries(AskReply ${CAM_CORE_TARGET})
+apply_compile_options(AskReply)

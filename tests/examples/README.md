@@ -9,7 +9,7 @@ check that an example runs and shows what it is meant to show; the behaviour of 
 - **Corrected behaviour**: an example whose C# original has a bug corrects it; on the scenarios of the C# it matches
   the same oracles as `iso/`, and where the bug is reached its output is checked alone.
 - **Features of the C++ port** (`Examples/Features`): the examples without a C# original run and report what they
-  measure.
+  measure or show.
 
 ``` bash
 ctest --preset debug-examples

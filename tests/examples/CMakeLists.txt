@@ -91,6 +91,13 @@ if (TARGET SharedText)
 	cam_apply_tsan_suppressions(examples.SharedText)
 	cam_fail_on_sanitizer_report(examples.SharedText)
 endif()
+if (TARGET AskReply)
+	add_test(NAME examples.AskReply COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:AskReply>)
+	set_tests_properties(examples.AskReply PROPERTIES LABELS examples PASS_REGULAR_EXPRESSION "3 replies, 1 timeout, 1 unknown destination"
+		TIMEOUT 60)
+	cam_apply_tsan_suppressions(examples.AskReply)
+	cam_fail_on_sanitizer_report(examples.AskReply)
+endif()
 
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)

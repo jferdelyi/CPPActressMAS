@@ -125,6 +125,7 @@ if (const auto l_result = l_reply.get(); l_result) {
 	std::cout << cam::transport::to_string(l_result.error().m_code) << std::endl;   // unknown destination, timeout...
 }
 ```
+The example `AskReply` (`Examples/Features`) is a complete service.
 **An environment with no agent** ends its simulation, as in ActressMAS. With `m_stop_if_empty = false`, it runs no turn and sleeps until something arrives (an agent added from another thread or arriving by migration, a message, a request or its reply), then runs its turns again; `stop()` ends it. A service, or a tool that only asks agents elsewhere, keeps running that way without an agent to keep it alive.
 
 **Randomness**: the random order and `random_agent()` draw from the seed of the environment (`seed()`), with `RandomEngine::Mt19937` (the same numbers with every standard library) or `RandomEngine::DotNet` (the numbers of the seeded `System.Random` of .NET, so that a port follows the order of its C# original).
