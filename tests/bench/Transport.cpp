@@ -23,9 +23,13 @@
 // - --shared: A and B in this process through their network, as a program connects them: one transport for both, and
 //   the loopback of the process between them;
 // - --peer: B in another process, this program started again with --serve; --peer-command CMD starts B with a command
-//   of yours instead (another machine, a container), which prints "pong <id>" as --serve does.
+//   of yours instead (another machine, a container), which prints "pong <id>" as --serve does. With the loopback, the
+//   two processes meet on the loopback of the machine; with --shared too, both connect through their network as a
+//   program does, so that two processes of one machine meet on the loopback of the machine even with Zenoh.
+// - --idle-cpu S: the processor time this process spends in S seconds with a link of the loopback of the machine open
+//   and quiet (its reader sleeps between messages), against another process (--serve-idle).
 // Usage: bench_Transport [--transport loopback|mqtt|zenoh] [--host HOST] [--port PORT] [--pings N] [--trials N]
-//                        [--shared | --peer | --peer-command CMD | --serve]
+//                        [--shared] [--peer | --peer-command CMD | --serve] | --idle-cpu S
 // The host and the port of the meeting point: 127.0.0.1 and, for MQTT, CAM_MQTT_HOST and CAM_MQTT_PORT or 1883, for
 // Zenoh 17460 (the first one listens on it, the other connects to it). Exit code 77 when the transport is not compiled
 // in or the broker does not answer (skipped).
@@ -44,6 +48,15 @@
 #include <transport/Facade.h>
 #include <transport/loopback/LoopbackTransport.h>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
 #include "PeerProcess.hpp"
 #include "common.hpp"
 
@@ -59,11 +72,31 @@ namespace {
 		int m_trials = 5;
 		bool m_shared = false;        // A and B through their network: one transport, the loopback between them
 		bool m_serve = false;         // B alone, for a ping in another process
+		bool m_other_process = false; // --serve or --peer: the loopback is the one of the machine
 		std::string m_peer_command;   // B in another process, started by this command
 	};
 
 	const char* const USAGE = "usage: bench_Transport [--transport loopback|mqtt|zenoh] [--host HOST] [--port PORT] [--pings N] [--trials N] "
-							  "[--shared | --peer | --peer-command CMD | --serve]\n";
+							  "[--shared] [--peer | --peer-command CMD | --serve] | --idle-cpu S\n";
+
+	// Processor time of this process, user and system, in seconds
+	double cpu_seconds() {
+#if defined(_WIN32)
+		FILETIME l_creation, l_exit, l_kernel, l_user;
+		if (!GetProcessTimes(GetCurrentProcess(), &l_creation, &l_exit, &l_kernel, &l_user)) {
+			return 0.0;
+		}
+		const auto l_ticks = [](const FILETIME& p_time) {
+			return static_cast<double>((static_cast<std::uint64_t>(p_time.dwHighDateTime) << 32) | p_time.dwLowDateTime);
+		};
+		return (l_ticks(l_kernel) + l_ticks(l_user)) / 1e7;  // units of 100 ns
+#else
+		rusage l_usage{};
+		getrusage(RUSAGE_SELF, &l_usage);
+		return static_cast<double>(l_usage.ru_utime.tv_sec + l_usage.ru_stime.tv_sec) +
+			   static_cast<double>(l_usage.ru_utime.tv_usec + l_usage.ru_stime.tv_usec) / 1e6;
+#endif
+	}
 
 	std::atomic<long> g_received{0};
 	std::atomic<bool> g_done{false};
@@ -123,7 +156,7 @@ namespace {
 	// environment connects through its network alone, as a program does.
 	cam::transport::Result<void> connect(cam::Environment& p_environment, const Settings& p_settings,
 										 const std::shared_ptr<cam::transport::Transport>& p_loopback) {
-		if (p_settings.m_transport == "loopback" && !p_settings.m_shared) {
+		if (p_settings.m_transport == "loopback" && !p_settings.m_shared && !p_settings.m_other_process) {
 			return p_environment.connect(p_loopback);
 		}
 		if (!p_settings.m_shared) {
@@ -153,6 +186,40 @@ namespace {
 	protected:
 		void on_environment_left(const cam::transport::EnvironmentInfo&) override { m_departures.fetch_add(1); }
 	};
+
+	// --idle-cpu: this process and another one (--serve-idle) linked by the loopback of the machine, quiet; the processor
+	// time of this process over the given seconds, its reader asleep between messages
+	int idle_cpu(const int p_seconds, const std::string& p_self) {
+		const auto l_opened = cam::transport::open_unshared("loopback://cam-bench-idle");
+		if (!l_opened) {
+			std::cout << "skipped: " << l_opened.error().m_message << std::endl;
+			return 77;
+		}
+		const auto l_loopback = std::dynamic_pointer_cast<cam::transport::LoopbackTransport>(l_opened.value());
+		cam::test::PeerProcess l_peer("\"" + p_self + "\" --serve-idle");
+		if (!cam::test::wait_until([&] { return !l_loopback->machine_nodes().empty(); }, 20s)) {
+			std::cout << "skipped: the other process never linked" << std::endl;
+			return 77;
+		}
+		const double l_before = cpu_seconds();
+		std::this_thread::sleep_for(std::chrono::seconds(p_seconds));
+		const double l_spent = cpu_seconds() - l_before;
+		std::cout << "idle " << (l_spent * 1000.0) << " ms of processor over " << p_seconds << " s, link open" << std::endl;
+		(void) l_loopback->close(std::chrono::milliseconds(1000));  // the other process sees the end of the link and ends
+		return l_peer.finish() == 0 ? 0 : 1;
+	}
+
+	// --serve-idle: linked to the process that measures, until it leaves (60 s at most)
+	int serve_idle() {
+		const auto l_opened = cam::transport::open_unshared("loopback://cam-bench-idle");
+		if (!l_opened) {
+			return 1;
+		}
+		const auto l_loopback = std::dynamic_pointer_cast<cam::transport::LoopbackTransport>(l_opened.value());
+		(void) cam::test::wait_until([&] { return !l_loopback->machine_nodes().empty(); }, 20s);
+		(void) cam::test::wait_until([&] { return l_loopback->machine_nodes().empty(); }, 60s, 50ms);
+		return 0;
+	}
 
 	// --serve: the pong alone, until the ping environments of every trial have left, or 300 s per trial
 	int serve(const Settings& p_settings) {
@@ -187,6 +254,7 @@ namespace {
 int main(int argc, char** argv) {
 	Settings l_settings;
 	bool l_peer = false;
+	int l_idle_seconds = 0;
 	for (int i = 1; i < argc; i++) {
 		const std::string l_argument = argv[i];
 		const char* l_value = i + 1 < argc ? argv[i + 1] : nullptr;
@@ -208,17 +276,26 @@ int main(int argc, char** argv) {
 			l_peer = true;
 		} else if (l_argument == "--peer-command" && l_value) {
 			l_settings.m_peer_command = argv[++i];
+		} else if (l_argument == "--idle-cpu" && l_value) {
+			l_idle_seconds = std::atoi(argv[++i]);
+		} else if (l_argument == "--serve-idle") {
+			return serve_idle();
 		} else {
 			std::cerr << USAGE;
 			return 2;
 		}
 	}
-	const int l_modes = (l_settings.m_shared ? 1 : 0) + (l_settings.m_serve ? 1 : 0) + (l_peer ? 1 : 0) + (l_settings.m_peer_command.empty() ? 0 : 1);
+	if (l_idle_seconds > 0) {
+		return idle_cpu(l_idle_seconds, std::filesystem::absolute(argv[0]).string());
+	}
+	// --shared combines with the others; another process is reached by a network or by the loopback of the machine
+	const int l_modes = (l_settings.m_serve ? 1 : 0) + (l_peer ? 1 : 0) + (l_settings.m_peer_command.empty() ? 0 : 1);
 	const bool l_network = l_settings.m_transport == "mqtt" || l_settings.m_transport == "zenoh";
-	if ((!l_network && l_settings.m_transport != "loopback") || l_modes > 1 || ((l_modes == 1 && !l_settings.m_shared) && !l_network)) {
-		std::cerr << USAGE;  // another process needs a network transport
+	if ((!l_network && l_settings.m_transport != "loopback") || l_modes > 1) {
+		std::cerr << USAGE;
 		return 2;
 	}
+	l_settings.m_other_process = l_modes == 1;
 	if (l_settings.m_transport == "mqtt") {
 		const char* l_host = std::getenv("CAM_MQTT_HOST");
 		const char* l_port = std::getenv("CAM_MQTT_PORT");
@@ -246,7 +323,7 @@ int main(int argc, char** argv) {
 	if (l_peer) {
 		l_settings.m_peer_command = "\"" + std::filesystem::absolute(argv[0]).string() + "\" --serve --transport " + l_settings.m_transport +
 									" --host " + l_settings.m_host + " --port " + std::to_string(l_settings.m_port) + " --trials " +
-									std::to_string(l_settings.m_trials);
+									std::to_string(l_settings.m_trials) + (l_settings.m_shared ? " --shared" : "");
 	}
 	// B in another process, started before the trials: with Zenoh it is the listening peer A connects to
 	std::optional<cam::test::PeerProcess> l_server;
@@ -263,9 +340,12 @@ int main(int argc, char** argv) {
 			return 77;
 		}
 	}
-	const char* l_path = l_server ? "peer process" : (l_settings.m_shared ? "shared, loopback of the process" : "two nodes in this process");
+	const char* l_path = l_server ? (l_settings.m_shared || l_settings.m_transport == "loopback" ? "peer process, loopback of the machine" : "peer process")
+								  : (l_settings.m_shared ? "shared, loopback of the process" : "two nodes in this process");
 	std::cout << "Transport " << l_settings.m_transport << " (" << l_path << "), " << l_settings.m_pings << " round trips per trial" << std::endl;
 	double l_total_rate = 0.0;
+	double l_cpu_spent = 0.0;   // processor seconds of this process within the timed zones
+	double l_wall_spent = 0.0;  // seconds of the timed zones
 	for (int l_trial = 1; l_trial <= l_settings.m_trials; l_trial++) {
 		g_received = 0;
 		g_done = false;
@@ -305,6 +385,7 @@ int main(int argc, char** argv) {
 				g_done.store(true);
 			}
 		});
+		const double l_cpu_trial = cpu_seconds();
 		const bench::Stopwatch l_stopwatch;
 		std::thread l_thread_b;
 		if (!l_server) {
@@ -316,6 +397,8 @@ int main(int argc, char** argv) {
 			l_thread_b.join();
 		}
 		const double l_milliseconds = static_cast<double>(l_stopwatch.elapsed_us()) / 1000.0;
+		l_cpu_spent += cpu_seconds() - l_cpu_trial;
+		l_wall_spent += l_milliseconds / 1000.0;
 		l_finished.store(true);
 		l_watchdog.join();
 		if (g_received.load() < l_settings.m_pings) {
@@ -333,6 +416,7 @@ int main(int argc, char** argv) {
 			(void) l_environment_b.disconnect();
 		}
 	}
+	std::cout << "processor " << (l_wall_spent > 0.0 ? l_cpu_spent / l_wall_spent : 0.0) << " cores (this process, timed zones)\n";
 	std::cout << (l_total_rate / l_settings.m_trials) << " msg/ms\n";
 	if (l_server && l_server->finish() != 0) {
 		std::cout << "the pong process failed" << std::endl;
