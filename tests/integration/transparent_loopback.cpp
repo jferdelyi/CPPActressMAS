@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <map>
 #include <string>
 #include <thread>
@@ -135,6 +136,14 @@ namespace {
 	private:
 		std::string m_target;
 		bool m_moved = false;
+	};
+
+	// Answers "re:<text>" to the sender of each text, as an ActressMAS agent answers anyone; records what each send gave.
+	struct Answerer final : cam::Agent {
+		explicit Answerer(const std::string& p_name) : Agent(p_name) {}
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record(get_name() + ":answer:" + code(send(p_message->get_sender(), "re:" + p_message->as_text())));
+		}
 	};
 
 	// Sends by id to its peer at every turn until it hears from it; counts what it receives.
@@ -371,5 +380,58 @@ TEST_SUITE("transparent_loopback") {
 		l_thread_b.join();
 		CHECK(l_received_a.load() > 0);
 		CHECK(l_received_b.load() > 0);
+	}
+
+	TEST_CASE("a request from outside reaches the agent of another environment of the process, and its reply comes back") {
+		g_recorder.clear();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		l_a.add<Receiver>("r");
+		const cam::AgentId l_answerer = l_b.add<Answerer>("answerer");
+		l_a.start();
+		l_b.start();
+		l_a.start();
+		auto l_reply = l_a.ask(l_answerer, std::string("hello"), 5s);
+		// The request leaves with A's turn, the answer with B's: the answerer replies to an address of A that no
+		// directory knows, reached through the environment the request came from
+		for (int l_turn = 0; l_turn < 6 && l_reply.wait_for(0s) != std::future_status::ready; ++l_turn) {
+			l_a.start();
+			l_b.start();
+		}
+		REQUIRE(l_reply.wait_for(0s) == std::future_status::ready);
+		const auto l_result = l_reply.get();
+		REQUIRE(l_result);
+		CHECK(l_result.value()->as_text() == "re:hello");
+		CHECK(l_result.value()->get_sender() == l_answerer);
+		CHECK(l_result.value()->get_sender_environment() == l_b.get_id());
+		CHECK(g_recorder.contains("answerer:answer:ok"));
+	}
+
+	TEST_CASE("a late reply crossing the loopback is dropped and counted, and an address never seen stays unknown") {
+		g_recorder.clear();
+		// The Loopback protocol, so that the statistics show the loopback (hidden without configuration)
+		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-late"};
+		TestEnvironment l_a("A", Mode::Sequential, l_network);
+		TestEnvironment l_b("B", Mode::Sequential, l_network);
+		l_a.add<Receiver>("r");
+		const cam::AgentId l_answerer = l_b.add<Answerer>("answerer");
+		l_a.start();
+		l_b.start();
+		l_a.start();
+		// The request ends at A's next boundary (deadline already passed), before B answers it
+		auto l_reply = l_a.ask(l_answerer, std::string("late"), 0ms);
+		l_a.start();
+		const auto l_result = l_reply.get();
+		REQUIRE_FALSE(l_result);
+		CHECK(l_result.error().m_code == ErrorCode::Timeout);
+		const std::uint64_t l_unknown = l_a.statistics().m_unknown_destination;
+		l_b.start();  // the answer goes back to A
+		l_a.start();
+		CHECK(g_recorder.contains("answerer:answer:ok"));
+		CHECK(l_a.statistics().m_unknown_destination == l_unknown + 1);
+		// No message ever came from this address: no route to it
+		const auto l_nowhere = l_b.send("ext", cam::AgentId::generate(), raw(s_hello), s_hello.size());
+		REQUIRE_FALSE(l_nowhere);
+		CHECK(l_nowhere.error().m_code == ErrorCode::UnknownDestination);
 	}
 }

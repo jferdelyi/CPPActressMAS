@@ -123,6 +123,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 }
 
 cam::Environment::~Environment() {
+	cancel_asks();
 	if (m_endpoint) {
 		disconnect();
 	}
@@ -226,6 +227,10 @@ cam::Environment::send_content(const AgentId& p_sender_id, const std::string& p_
 		}
 		return {};
 	}
+	// A reply to a request from outside the agents made here (ask)
+	if (reply_to_ask(p_sender_id, p_sender_name, p_receiver_id, p_content, {})) {
+		return {};
+	}
 	if (!m_endpoint) {
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown agent " + p_receiver_id.str());
 	}
@@ -239,6 +244,12 @@ cam::Environment::send_content(const AgentId& p_sender_id, const std::string& p_
 	}
 	const auto l_host = m_endpoint->locate_agent(p_receiver_id.str());
 	if (!l_host) {
+		// Not an agent of the directory: the reply address of a request from outside, reached where it came from
+		if (const auto l_route = reply_route(p_receiver_id); l_route) {
+			transport::Endpoint& l_endpoint = endpoint_for(*l_route);
+			return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, *l_route), transport::TargetKind::Id,
+								   p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name, p_content, p_options);
+		}
 		m_endpoint->count_unknown_destination();
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no environment hosts agent " + p_receiver_id.str());
 	}
@@ -434,6 +445,149 @@ cam::transport::Result<void>
 cam::Environment::broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
 							const transport::SendOptions& p_options) const {
 	return broadcast_content(p_sender_id, make_content(p_message, p_length), p_options);
+}
+
+std::future<cam::transport::Result<cam::MessagePointer>>
+cam::Environment::ask(const AgentId& p_receiver_id, MessageContent p_content, const std::chrono::milliseconds p_timeout,
+					  const transport::SendOptions& p_options) const {
+	// Registered before the send: a local agent may answer from its turn before this call returns
+	auto [l_address, l_reply] = open_ask(p_timeout);
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	if (auto l_sent = send_content(l_address, s_no_name, p_receiver_id, std::move(p_content), p_options); !l_sent) {
+		fail_ask(l_address, l_sent.error());
+	}
+	return std::move(l_reply);
+}
+
+std::future<cam::transport::Result<cam::MessagePointer>>
+cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent p_content, const std::chrono::milliseconds p_timeout,
+							  const transport::SendOptions& p_options) const {
+	auto [l_address, l_reply] = open_ask(p_timeout);
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	// With the local scope, no agent of that name means no reply: said at once rather than at the deadline
+	if (p_options.m_scope == transport::Scope::Local && find_agents(p_receiver_name, false, true).empty()) {
+		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no agent named " + p_receiver_name));
+		return std::move(l_reply);
+	}
+	if (auto l_sent = send_content_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content), false, true, p_options); !l_sent) {
+		fail_ask(l_address, l_sent.error());
+	}
+	return std::move(l_reply);
+}
+
+std::pair<cam::AgentId, std::future<cam::transport::Result<cam::MessagePointer>>>
+cam::Environment::open_ask(const std::chrono::milliseconds p_timeout) const {
+	const AgentId l_address = AgentId::generate();
+	PendingAsk l_ask;
+	l_ask.m_deadline = std::chrono::steady_clock::now() + p_timeout;
+	auto l_reply = l_ask.m_promise.get_future();
+	{
+		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
+		m_asks.emplace(l_address, std::move(l_ask));
+		m_ask_count.fetch_add(1);
+	}
+	return {l_address, std::move(l_reply)};
+}
+
+bool cam::Environment::reply_to_ask(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_address,
+									MessageContent& p_content, const std::string& p_sender_environment) const {
+	if (m_ask_count.load() == 0) {
+		return false;
+	}
+	std::promise<transport::Result<MessagePointer>> l_promise;
+	{
+		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
+		const auto l_it = m_asks.find(p_address);
+		if (l_it == m_asks.end()) {
+			return false;
+		}
+		l_promise = std::move(l_it->second.m_promise);
+		m_asks.erase(l_it);
+		m_ask_count.fetch_sub(1);
+	}
+	// Resolved outside the lock: the caller may wake up and ask again at once
+	l_promise.set_value(make_message(p_sender_id, p_sender_name, p_address, std::move(p_content), p_sender_environment));
+	return true;
+}
+
+void cam::Environment::fail_ask(const AgentId& p_address, transport::Error p_error) const {
+	std::promise<transport::Result<MessagePointer>> l_promise;
+	{
+		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
+		const auto l_it = m_asks.find(p_address);
+		if (l_it == m_asks.end()) {
+			return;
+		}
+		l_promise = std::move(l_it->second.m_promise);
+		m_asks.erase(l_it);
+		m_ask_count.fetch_sub(1);
+	}
+	l_promise.set_value(std::move(p_error));
+}
+
+void cam::Environment::expire_asks() const {
+	if (m_ask_count.load() == 0) {
+		return;
+	}
+	std::vector<std::promise<transport::Result<MessagePointer>>> l_expired;
+	{
+		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
+		const auto l_now = std::chrono::steady_clock::now();
+		for (auto l_it = m_asks.begin(); l_it != m_asks.end();) {
+			if (l_it->second.m_deadline <= l_now) {
+				l_expired.push_back(std::move(l_it->second.m_promise));
+				l_it = m_asks.erase(l_it);
+			} else {
+				++l_it;
+			}
+		}
+		m_ask_count.fetch_sub(l_expired.size());
+	}
+	for (auto& l_promise: l_expired) {
+		l_promise.set_value(make_error(ErrorCategory::Transport, ErrorCode::Timeout, "no reply before the deadline"));
+	}
+}
+
+void cam::Environment::cancel_asks() const {
+	std::unordered_map<AgentId, PendingAsk> l_left;
+	{
+		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
+		l_left.swap(m_asks);
+		m_ask_count.store(0);
+	}
+	for (auto& [l_address, l_ask]: l_left) {
+		l_ask.m_promise.set_value(make_error(ErrorCategory::State, ErrorCode::Cancelled, "the environment ended before the reply"));
+	}
+}
+
+void cam::Environment::learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id) {
+	if (p_environment_id.empty() || p_environment_id == m_id) {
+		return;
+	}
+	// An agent of the directory is reached through it
+	if ((m_loopback_endpoint && m_loopback_endpoint->locate_agent(p_sender.str())) ||
+		(m_endpoint && m_endpoint->locate_agent(p_sender.str()))) {
+		return;
+	}
+	const std::lock_guard<std::mutex> l_lock(m_reply_routes_mutex);
+	if (const auto l_known = m_reply_routes.find(p_sender); l_known != m_reply_routes.end()) {
+		l_known->second = p_environment_id;
+		return;
+	}
+	if (m_reply_routes.size() >= REPLY_ROUTES) {
+		m_reply_routes.erase(m_reply_route_order.front());
+		m_reply_route_order.pop_front();
+	}
+	m_reply_routes.emplace(p_sender, p_environment_id);
+	m_reply_route_order.push_back(p_sender);
+}
+
+std::optional<std::string> cam::Environment::reply_route(const AgentId& p_receiver_id) const {
+	const std::lock_guard<std::mutex> l_lock(m_reply_routes_mutex);
+	if (const auto l_route = m_reply_routes.find(p_receiver_id); l_route != m_reply_routes.end()) {
+		return l_route->second;
+	}
+	return {};
 }
 
 cam::transport::Result<void>
@@ -700,6 +854,7 @@ void cam::Environment::run_turn(const int p_turn) {
 
 void cam::Environment::process_buffers() {
 	++m_boundary;
+	expire_asks();
 	if (!m_endpoint) {
 		m_agent_collection.process_buffers();
 		return;
@@ -1103,7 +1258,18 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 				m_endpoint->count_rejected();
 				break;
 			}
+			// A sender the directory does not know (the reply address of a request from outside): its replies go back
+			// to the environment its message came from
+			learn_reply_route(*l_sender, l_origin);
 			if (p_envelope.m_target_kind == TargetKind::Id && !m_agent_collection.contains(*l_target)) {
+				// The reply to a request from outside made here
+				if (m_ask_count.load() != 0) {
+					if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_reply) {
+						if (reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_reply.value(), l_origin)) {
+							break;
+						}
+					}
+				}
 				if (const auto l_moved = m_moved_agents.find(*l_target); l_moved != m_moved_agents.end()) {
 					// The agent left recently and the sender's directory lags behind: forward the bytes as they
 					// came to its new host.

@@ -481,7 +481,8 @@ namespace cam::transport {
 		UnknownAgentType,
 		InvalidConfiguration,
 		NotSupported,
-		InTransit
+		InTransit,
+		Cancelled
 	};
 
 	/**

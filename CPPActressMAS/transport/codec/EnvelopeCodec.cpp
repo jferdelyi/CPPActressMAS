@@ -257,6 +257,7 @@ namespace cam::transport {
 			case ErrorCode::InvalidConfiguration: return "invalid configuration";
 			case ErrorCode::NotSupported: return "not supported";
 			case ErrorCode::InTransit: return "agent in transit";
+			case ErrorCode::Cancelled: return "cancelled";
 			default: return "unknown";
 		}
 	}

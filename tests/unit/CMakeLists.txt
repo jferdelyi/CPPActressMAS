@@ -51,6 +51,10 @@ cam_add_doctest(turns cam_turns_tests turns.cpp)
 # the environment runs, a shared read-only JSON content, and the turn loop of the C# manual.
 cam_add_doctest(delivery cam_delivery_tests delivery.cpp)
 
+# A request from outside the agents (Environment::ask): the reply resolves its future; or UnknownDestination at once,
+# Timeout at the deadline, Cancelled when the environment ends; requests from several threads at once.
+cam_add_doctest(ask cam_ask_tests ask.cpp)
+
 # Generator of the seeded System.Random of .NET, against the series of the C#.
 cam_add_doctest(dotnet_random cam_dotnet_random_tests dotnet_random.cpp)
 target_compile_definitions(cam_dotnet_random_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")

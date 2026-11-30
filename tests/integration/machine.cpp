@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -246,6 +247,43 @@ TEST_SUITE("machine") {
 		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
 		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
 		CHECK(l_peer.count("bye") == 1);
+	}
+
+	TEST_CASE("a request from outside reaches an agent of another process of the machine, and its reply comes back") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		REQUIRE(l_parent.set_network(loopback("cam-test-machine-ask")));
+		REQUIRE(l_parent.connect());
+		cam::test::PeerProcess l_peer(peer_command("loopback", "cam-test-machine-ask"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		l_parent.add<Keeper>("keeper");
+		// Asked from this thread while the parent runs, as a service does; asked again while its directory does not
+		// know the echo yet
+		std::future<Result<cam::MessagePointer>> l_reply;
+		std::optional<std::string> l_answer;
+		const bool l_done = run_until({&l_parent}, [&] {
+			if (!l_reply.valid()) {
+				l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
+			}
+			if (l_reply.wait_for(0s) != std::future_status::ready) {
+				return false;
+			}
+			const auto l_result = l_reply.get();
+			if (!l_result && l_result.error().m_code == ErrorCode::UnknownDestination) {
+				return false;
+			}
+			l_answer = l_result ? l_result.value()->to_string() : std::string("error:") + to_string(l_result.error().m_code);
+			return true;
+		}, 30s);
+		CHECK(l_done);
+		CHECK(l_answer == "\"pong\"");
+		REQUIRE(l_parent.disconnect());
+		CHECK(l_peer.finish() == 0);
 	}
 
 	TEST_CASE("an agent migrates to another process of the machine and back with its state") {

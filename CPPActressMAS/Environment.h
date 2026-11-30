@@ -18,8 +18,11 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -223,6 +226,21 @@ namespace cam {
 		};
 
 		/**
+		 * A request from outside the agents (ask), waiting for its reply under its reply address.
+		 **/
+		struct PendingAsk {
+			/**
+			 * Resolved by the reply, the deadline or the end of the environment.
+			 **/
+			std::promise<transport::Result<MessagePointer>> m_promise;
+
+			/**
+			 * When the request fails without a reply.
+			 **/
+			std::chrono::steady_clock::time_point m_deadline;
+		};
+
+		/**
 		 * Unique id of the environment (UUID), the same online and offline.
 		 **/
 		std::string m_id;
@@ -330,6 +348,45 @@ namespace cam {
 		 * Number of turn boundaries seen (forwarding grace is counted in boundaries).
 		 **/
 		std::uint64_t m_boundary;
+
+		/**
+		 * Guards m_asks: the requests come from any thread, their replies from the agents of the turn or the turn
+		 * boundary.
+		 **/
+		mutable std::mutex m_asks_mutex;
+
+		/**
+		 * Requests from outside the agents waiting for their reply, by reply address.
+		 **/
+		mutable std::unordered_map<AgentId, PendingAsk> m_asks;
+
+		/**
+		 * Number of requests waiting, read without the lock: a send to an agent that is not here looks for a request
+		 * only when there is one.
+		 **/
+		mutable std::atomic<std::size_t> m_ask_count{0};
+
+		/**
+		 * Most senders whose route is remembered (see m_reply_routes).
+		 **/
+		static constexpr std::size_t REPLY_ROUTES = 4096;
+
+		/**
+		 * Guards m_reply_routes and m_reply_route_order: learned at the turn boundary, read by the sends of the agents
+		 * and of the outside.
+		 **/
+		mutable std::mutex m_reply_routes_mutex;
+
+		/**
+		 * Where to reach a sender the directory does not know (the reply address of a request from outside the agents):
+		 * the environment its last message came from.
+		 **/
+		std::unordered_map<AgentId, std::string> m_reply_routes;
+
+		/**
+		 * The senders of m_reply_routes in the order they were learned: past REPLY_ROUTES, the oldest is forgotten.
+		 **/
+		std::deque<AgentId> m_reply_route_order;
 
 	public:
 
@@ -491,6 +548,38 @@ namespace cam {
 		 **/
 		transport::Result<void> broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
 										  const transport::SendOptions& p_options = {}) const;
+
+		/**
+		 * Asks an agent from the outside of the multiagent system and gives its reply. The request leaves with a reply
+		 * address of its own as sender, and the agent answers it as any sender, by send(p_message->get_sender(), ...):
+		 * the reply comes back whether the agent is in this environment, in another one of the process, of the machine
+		 * or of the network. For the outside of the agents only: an agent that waits for the future during its turn
+		 * holds the simulation. Callable from any thread.
+		 * @param p_receiver_id The agent asked
+		 * @param p_content The content of the request (text, JSON value or bytes)
+		 * @param p_timeout How long the reply is awaited, checked at each turn boundary
+		 * @param p_options Send options (encoding of a JSON value on the wire)
+		 * @return The reply; or UnknownDestination at once when no environment hosts the agent, Timeout once the
+		 * deadline has passed, Cancelled when the environment ends first
+		 **/
+		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask(const AgentId& p_receiver_id, MessageContent p_content,
+																		 std::chrono::milliseconds p_timeout,
+																		 const transport::SendOptions& p_options = {}) const;
+
+		/**
+		 * Asks the first agent of a name (see ask). With the network scope, every connected environment that has one
+		 * receives the request: the first reply wins, the others are dropped.
+		 * @param p_receiver_name The name of the agent asked
+		 * @param p_content The content of the request (text, JSON value or bytes)
+		 * @param p_timeout How long the reply is awaited, checked at each turn boundary
+		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
+		 * @return The reply; or UnknownDestination at once when the local scope finds no agent of that name, NotConnected
+		 * when the network scope is asked offline, Timeout once the deadline has passed, Cancelled when the environment
+		 * ends first
+		 **/
+		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+																				 std::chrono::milliseconds p_timeout,
+																				 const transport::SendOptions& p_options = {}) const;
 
 		/**
 		 * Starts the simulation. An exception thrown by an agent leaves it, as in the C#: at once in the Sequential modes,
@@ -850,6 +939,57 @@ namespace cam {
 		 **/
 		transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
 												  MessageContent p_content, const transport::SendOptions& p_options) const;
+
+		/**
+		 * Register a request from outside the agents under a new reply address.
+		 * @param p_timeout How long its reply is awaited
+		 * @return The reply address and the future of the reply
+		 **/
+		std::pair<AgentId, std::future<transport::Result<MessagePointer>>> open_ask(std::chrono::milliseconds p_timeout) const;
+
+		/**
+		 * Give a reply to the request waiting at an address, if one waits there.
+		 * @param p_sender_id Id of the agent that replies
+		 * @param p_sender_name Its name; empty when unknown
+		 * @param p_address The reply address
+		 * @param p_content The content, moved only when a request waits there
+		 * @param p_sender_environment Environment of the agent that replies, when the reply came through the transport
+		 * @return True if a request waited there (otherwise a late reply, or an address that is not one)
+		 **/
+		bool reply_to_ask(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_address,
+						  MessageContent& p_content, const std::string& p_sender_environment) const;
+
+		/**
+		 * End the request waiting at an address with an error, if one waits there.
+		 * @param p_address The reply address
+		 * @param p_error The error
+		 **/
+		void fail_ask(const AgentId& p_address, transport::Error p_error) const;
+
+		/**
+		 * End the requests whose deadline has passed with Timeout (turn boundary).
+		 **/
+		void expire_asks() const;
+
+		/**
+		 * End every request still waiting with Cancelled (end of the environment).
+		 **/
+		void cancel_asks() const;
+
+		/**
+		 * Remember where a sender the directory does not know is reached: the environment its message came from
+		 * (turn boundary).
+		 * @param p_sender The sender
+		 * @param p_environment_id Its environment
+		 **/
+		void learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id);
+
+		/**
+		 * The environment learned for a receiver the directory does not know.
+		 * @param p_receiver_id The receiver
+		 * @return Its environment, or nothing
+		 **/
+		[[nodiscard]] std::optional<std::string> reply_route(const AgentId& p_receiver_id) const;
 
 		/**
 		 * The living agents whose name matches, in their order, the agents added and not inserted yet last; without the

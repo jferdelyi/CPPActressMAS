@@ -106,6 +106,7 @@ The full documentation of each class is in its header: [`Environment.h`](CPPActr
 | `agents_count()`, `all_agents()`, `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_agent_name(id)`, `random_agent()` | finds the agents; the first agent of a name is the one a send by name reaches |
 | `set_global_data(key, value)`, `get_global_data()`, `get_global_data(key)` | data shared with the agents, from any thread |
 | `send(...)`, `send_by_name(...)`, `broadcast(...)` | sends from outside the agents |
+| `ask(id, content, timeout)`, `ask_by_name(name, content, timeout)` | asks an agent from outside and gives its reply as a `std::future` (see below) |
 
 **An agent** (`cam::Agent`) is a class of your own that overrides some of its phases: `setup()` at its first turn, then at each turn `see(observables)` when it uses observables, `action(message)` for each message received, or `default_action()` when none came. It sends with `send(id, content)`, `send_to_many(ids, content)`, `send_by_name(name, content)`, `send_by_fragment_name(fragment, content)` and `broadcast(content)` (`{.m_include_sender = true}` in its options to receive its own copy), lists the agents with `all_agents()`, checks a destination with `can_move(environment id)` before `move()`, and leaves the simulation with `stop()`. `get_id()`, `get_name()` and `get_environment()` give its identity and its environment.
 
@@ -113,6 +114,16 @@ The full documentation of each class is in its header: [`Environment.h`](CPPActr
 
 **Observables**: an agent created with `Agent(name, true)` publishes its observable properties in `(*m_observables)["key"] = value` and receives, in `see()`, those of the other agents that its `perception_filter()` keeps. The others see a copy published at the end of each of its turns: in a sequential turn, what the agents that ran before wrote, as in ActressMAS; in a `Parallel` turn, never a table being written.
 
+**Request-reply from outside.** A service asks an agent from its own thread and waits for the reply: `ask()` sends the request with a reply address of its own as sender, and the agent answers it as it answers anyone, by `send(p_message->get_sender(), ...)`, in this environment or in another one of the process, of the machine or of the network. The future gives the reply, or an error: `UnknownDestination` at once when no environment hosts the agent (or, with the local scope, when none has that name), `Timeout` once the deadline has passed (checked at each turn boundary), `Cancelled` when the environment ends first. A reply that comes too late is dropped and counted (`statistics().m_unknown_destination`). It is for the outside of the agents: an agent that waits for a future during its turn holds the simulation.
+``` cpp
+// the environment runs in another thread (start()); its agent "sensor" answers send(p_message->get_sender(), json{...})
+auto l_reply = l_environment.ask(l_sensor_id, std::string("reading?"), std::chrono::seconds(2));
+if (const auto l_result = l_reply.get(); l_result) {
+	std::cout << l_result.value()->as_json() << std::endl;   // the reply
+} else {
+	std::cout << cam::transport::to_string(l_result.error().m_code) << std::endl;   // unknown destination, timeout...
+}
+```
 **Randomness**: the random order and `random_agent()` draw from the seed of the environment (`seed()`), with `RandomEngine::Mt19937` (the same numbers with every standard library) or `RandomEngine::DotNet` (the numbers of the seeded `System.Random` of .NET, so that a port follows the order of its C# original).
 
 ## Network
