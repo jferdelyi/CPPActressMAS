@@ -777,9 +777,10 @@ cam::transport::Result<void> cam::Environment::connect_network() {
 			l_transport = open_transport("loopback://");
 			break;
 		case Protocol::Zenoh:
-			// Listen on the meeting point when this environment can (the first one), connect there otherwise
+			// Listen on the meeting point when this environment can (the first one of the machine), connect there when
+			// the port is taken; a transport of the process already there is shared at the first attempt
 			l_transport = open_transport("zenoh://?listen=tcp/" + l_meeting_point);
-			if (!l_transport) {
+			if (!l_transport && l_transport.error().m_category == ErrorCategory::Transport) {
 				l_transport = open_transport("zenoh://" + l_meeting_point);
 				if (!l_transport) {
 					transport::Error l_error = l_transport.error();

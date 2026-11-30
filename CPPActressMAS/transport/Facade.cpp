@@ -17,6 +17,7 @@
 
 #include "Facade.h"
 
+#include <algorithm>
 #include <map>
 #include <mutex>
 
@@ -61,7 +62,6 @@ namespace cam::transport {
 			return l_pairs;
 		}
 
-#if CAM_TRANSPORT_ZENOH
 		// values separated by ',' (only the Zenoh endpoints are lists)
 		std::vector<std::string> split_list(const std::string& p_text) {
 			std::vector<std::string> l_values;
@@ -79,7 +79,6 @@ namespace cam::transport {
 			}
 			return l_values;
 		}
-#endif
 
 		bool is_mqtt(const std::string& p_scheme) {
 			return p_scheme == "mqtt" || p_scheme == "mqtts";
@@ -291,34 +290,111 @@ namespace cam::transport {
 
 	} // namespace
 
+	namespace {
+
+		// Where the transport of a parsed URL meets the others: its endpoints (listened to or connected to), sorted, so
+		// that the URL that listens on a point and the one that connects to it name the same point
+		std::string meeting_point(const ParsedUrl& p_url) {
+			std::vector<std::string> l_points;
+			if (!p_url.m_config.m_endpoint.empty()) {
+				l_points.push_back(p_url.m_config.m_endpoint);
+			}
+			for (const auto& [l_key, l_value]: p_url.m_options) {
+				if (l_key == "listen" || l_key == "connect") {
+					for (auto& l_point: split_list(l_value)) {
+						l_points.push_back(std::move(l_point));
+					}
+				}
+			}
+			std::sort(l_points.begin(), l_points.end());
+			l_points.erase(std::unique(l_points.begin(), l_points.end()), l_points.end());
+			std::string l_text;
+			for (const auto& l_point: l_points) {
+				l_text += (l_text.empty() ? "" : ",") + l_point;
+			}
+			return l_text;
+		}
+
+		// The key a transport is shared by in the process: scheme, namespace, meeting point, then the options that change
+		// the session, with their defaults
+		std::string share_key(const ParsedUrl& p_url) {
+			std::vector<std::string> l_options;
+			for (const auto& [l_key, l_value]: p_url.m_options) {
+				if (l_key != "listen" && l_key != "connect") {
+					l_options.push_back(l_key + "=" + l_value);
+				}
+			}
+			const auto l_has = [&](const std::string& p_key) {
+				return std::any_of(l_options.begin(), l_options.end(), [&](const std::string& p_option) { return p_option.starts_with(p_key + "="); });
+			};
+			if (is_mqtt(p_url.m_scheme) && !l_has("mqtt")) {
+				l_options.emplace_back("mqtt=5");
+			}
+			if (p_url.m_scheme == "zenoh" && !l_has("mode")) {
+				l_options.emplace_back("mode=peer");
+			}
+			std::sort(l_options.begin(), l_options.end());
+			l_options.erase(std::unique(l_options.begin(), l_options.end()), l_options.end());
+			std::string l_key = p_url.m_scheme + " " + p_url.m_config.m_namespace + " " + meeting_point(p_url);
+			for (const auto& l_option: l_options) {
+				l_key += " " + l_option;
+			}
+			return l_key;
+		}
+
+		// What a configuration changes in the one of a shared transport (what this transport uses), or nothing
+		std::string conflict(const std::string& p_scheme, const TransportConfig& p_shared, const TransportConfig& p_wanted) {
+			if (p_shared.m_codec != p_wanted.m_codec) {
+				return "the codec " + p_shared.m_codec;
+			}
+			if (!is_mqtt(p_scheme)) {
+				return {};
+			}
+			if (p_shared.m_username != p_wanted.m_username || p_shared.m_password != p_wanted.m_password) {
+				return "other credentials";
+			}
+			if (p_shared.m_ca_file != p_wanted.m_ca_file || p_shared.m_certificate_file != p_wanted.m_certificate_file ||
+				p_shared.m_key_file != p_wanted.m_key_file || p_shared.m_verify_peer != p_wanted.m_verify_peer) {
+				return "other TLS settings";
+			}
+			return {};
+		}
+
+	} // namespace
+
 	Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config) {
 		auto l_parsed = parse_url(p_url, std::move(p_config));
 		if (!l_parsed) {
 			return l_parsed.error();
 		}
 		ParsedUrl& l_url = l_parsed.value();
-		if (l_url.m_scheme != "loopback") {
-			return open_parsed(l_url);
+		if (l_url.m_scheme == "actressmas") {
+			return open_parsed(l_url);  // the container names the connection: never shared
 		}
-		// The environments of one process that name the same loopback namespace share one transport:
-		// that is what lets them see each other. A reused one is already open.
+		// The environments of one process that name the same namespace and meeting point share one transport: one node
+		// per process, and on the loopback, what lets them see each other. A reused one is already open; an entry dies
+		// with the last environment that holds its transport.
 		static std::mutex s_mutex;
-		static std::map<std::string, std::weak_ptr<Transport>> s_loopbacks;
+		static std::map<std::string, std::weak_ptr<Transport>> s_shared;
 		const std::lock_guard<std::mutex> l_lock(s_mutex);
-		if (auto l_shared = s_loopbacks[l_url.m_config.m_namespace].lock()) {
-			if (l_shared->config().m_codec != l_url.m_config.m_codec) {
-				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-								  "loopback namespace " + l_url.m_config.m_namespace + " already uses the codec " + l_shared->config().m_codec);
+		std::erase_if(s_shared, [](const auto& p_entry) { return p_entry.second.expired(); });
+		const std::string l_key = share_key(l_url);
+		if (const auto l_found = s_shared.find(l_key); l_found != s_shared.end()) {
+			if (auto l_shared = l_found->second.lock()) {
+				if (const std::string l_conflict = conflict(l_url.m_scheme, l_shared->config(), l_url.m_config); !l_conflict.empty()) {
+					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+									  "the " + l_url.m_scheme + " transport of namespace " + l_url.m_config.m_namespace +
+									  " is already open in this process with " + l_conflict);
+				}
+				return l_shared;
 			}
-			return l_shared;
 		}
-		const std::string l_namespace = l_url.m_config.m_namespace;
-		auto l_loopback = open_parsed(l_url);
-		if (!l_loopback) {
-			return l_loopback.error();
+		auto l_transport = open_parsed(l_url);
+		if (!l_transport) {
+			return l_transport.error();
 		}
-		s_loopbacks[l_namespace] = l_loopback.value();
-		return l_loopback;
+		s_shared[l_key] = l_transport.value();
+		return l_transport;
 	}
 
 	Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url, TransportConfig p_config) {

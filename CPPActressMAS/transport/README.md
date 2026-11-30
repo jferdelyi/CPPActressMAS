@@ -10,7 +10,7 @@ The layer is part of the core library; the network transports join it behind the
 | `Endpoint.{h,cpp}` | One environment on a transport: outbox flushed at the turn boundary, inbox, deduplication and reordering by sequence, directory of the agents of the other environments, presences, counters. |
 | `Envelope.h` | What travels: the `Envelope` and its payloads (`AgentTransfer`, `AgentControl`, `Presence`, `DirectoryEvent`). |
 | `Types.h` | Addresses and keys, send options, capabilities, configurations, statistics, events, `Error` and `Result`. |
-| `Facade.{h,cpp}` | `open(url)`, `open_unshared(url)`, `parse_url`, `schemes`: the schemes compiled in (`loopback`, `mqtt`, `zenoh`, `actressmas`), from the URL an environment builds from its network or a transport opened by hand; `open` shares the loopback transports per namespace in the process, `open_unshared` never shares (tests, benchmarks, two nodes in one process). |
+| `Facade.{h,cpp}` | `open(url)`, `open_unshared(url)`, `parse_url`, `schemes`: the schemes compiled in (`loopback`, `mqtt`, `zenoh`, `actressmas`), from the URL an environment builds from its network or a transport opened by hand; `open` shares its transports in the process (loopback per namespace, Zenoh and MQTT per meeting point and namespace; ActressMAS never), `open_unshared` never shares (tests, benchmarks, two nodes in one process). |
 
 | Folder | Role |
 |---|---|

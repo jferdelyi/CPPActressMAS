@@ -85,11 +85,16 @@ namespace cam::transport {
 	[[nodiscard]] Result<ParsedUrl> parse_url(const std::string& p_url, TransportConfig p_config = {});
 
 	/**
-	 * Open a transport from a URL (one connection, one namespace); share it between the environments of
-	 * the process with Environment::connect.
+	 * Open a transport from a URL (one connection, one namespace), shared in the process: the URLs of the same
+	 * scheme, namespace and meeting point (loopback: the namespace alone; Zenoh: the endpoints listened or connected
+	 * to, so listening on a point and connecting to it are one transport; MQTT: the broker) and the same options
+	 * (Zenoh mode and scouting, MQTT version) get the same instance while one holder keeps it. The first one sets
+	 * the timeouts and limits; another codec, other credentials or other TLS settings are refused. ActressMAS is
+	 * never shared: its container names the connection.
 	 * @param p_url The URL
 	 * @param p_config Defaults completed by the URL
-	 * @return The open transport, or an error (unknown scheme: NotSupported)
+	 * @return The open transport, or an error (unknown scheme: NotSupported; same key, another configuration:
+	 * InvalidConfiguration)
 	 **/
 	[[nodiscard]] Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config = {});
 

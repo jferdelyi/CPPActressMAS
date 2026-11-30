@@ -34,6 +34,7 @@
 #include <iostream>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -165,6 +166,21 @@ namespace {
 		}
 	private:
 		bool m_done = false;
+	};
+
+	// Broadcasts "w0", "w1"... on the network, one per turn, and records each one; stops with the keepers.
+	struct Streamer final : cam::Agent {
+		explicit Streamer(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			const std::string l_text = "w" + std::to_string(m_next++);
+			(void) broadcast(l_text, SendOptions{.m_scope = Scope::Network});
+			g_recorder.record(get_name() + ":" + l_text);
+			if (g_stop_keepers.load()) {
+				stop();
+			}
+		}
+	private:
+		int m_next = 0;
 	};
 
 	// Records every online environment it sees, once.
@@ -543,6 +559,93 @@ TEST_SUITE("mqtt") {
 		}, 15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"wave\"") == 1);
+		REQUIRE(l_env_a.disconnect());
+		REQUIRE(l_env_b.disconnect());
+	}
+
+	// One MQTT client per broker and namespace in the process (transport::open).
+
+	TEST_CASE("the facade shares one MQTT client per broker, namespace and version") {
+		const std::string l_url = g_url + "/cam-test-share-" + process_suffix();
+		const auto l_first = cam::transport::open(l_url);
+		REQUIRE(l_first);
+		const auto l_second = cam::transport::open(l_url + "?mqtt=5");  // the default version, written out
+		REQUIRE(l_second);
+		CHECK(l_second.value() == l_first.value());
+		// Another namespace or another version is another client
+		const auto l_namespace = cam::transport::open(g_url + "/cam-test-share-other-" + process_suffix());
+		REQUIRE(l_namespace);
+		CHECK(l_namespace.value() != l_first.value());
+		const auto l_version = cam::transport::open(l_url + "?mqtt=3.1.1");
+		REQUIRE(l_version);
+		CHECK(l_version.value() != l_first.value());
+		// The same key with other credentials or another codec is refused, before any connection
+		for (const char* l_query: {"?user=someone-else", "?codec=json", "?verify=0"}) {
+			CAPTURE(l_query);
+			const auto l_other = cam::transport::open(l_url + l_query);
+			REQUIRE_FALSE(l_other);
+			CHECK(l_other.error().m_code == ErrorCode::InvalidConfiguration);
+		}
+		// open_unshared never shares
+		const auto l_own = cam::transport::open_unshared(l_url);
+		REQUIRE(l_own);
+		CHECK(l_own.value() != l_first.value());
+		CHECK(l_own.value()->node_id() != l_first.value()->node_id());
+		for (const auto* l_transport: {&l_own, &l_version, &l_namespace, &l_first}) {
+			CHECK(l_transport->value()->close(2s));
+		}
+	}
+
+	TEST_CASE("a message by id between two environments sharing an MQTT client arrives once") {
+		g_recorder.clear();
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect_beside(l_env_a, mqtt("cam-test-once-id")));
+		REQUIRE(connect_beside(l_env_b, mqtt("cam-test-once-id")));
+		const cam::AgentId l_receiver = l_env_b.add<Receiver>("receiver");
+		l_env_b.add<Keeper>("keeper-b");
+		l_env_a.add<RemoteSender>("sender", l_receiver);
+		l_env_a.add<Keeper>("keeper-a");
+		// Once the message arrived, one more second for a second copy, which must not come
+		std::optional<std::chrono::steady_clock::time_point> l_first;
+		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [&l_first] {
+			if (!g_recorder.contains("receiver:\"hello from afar\"")) {
+				return false;
+			}
+			if (!l_first) {
+				l_first = std::chrono::steady_clock::now();
+			}
+			return std::chrono::steady_clock::now() - *l_first >= 1s;
+		}, 15s);
+		CHECK(l_delivered);
+		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
+		REQUIRE(l_env_a.disconnect());
+		REQUIRE(l_env_b.disconnect());
+	}
+
+	TEST_CASE("an environment that arrives while another broadcasts on the broker receives each broadcast once") {
+		g_recorder.clear();
+		g_stop_keepers = false;
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect_beside(l_env_a, mqtt("cam-test-arrival")));
+		REQUIRE(l_env_b.set_network(mqtt("cam-test-arrival")));  // connects at its first start, mid-stream
+		l_env_a.add<Streamer>("streamer");
+		l_env_a.add<Keeper>("keeper-a");
+		l_env_b.add<Receiver>("receiver");
+		l_env_b.add<Keeper>("keeper-b");
+		std::thread l_thread_a(&cam::Environment::start, &l_env_a);
+		const bool l_streaming = cam::test::wait_until([] { return g_recorder.contains("streamer:w10"); }, 10s);
+		std::thread l_thread_b(&cam::Environment::start, &l_env_b);
+		const bool l_received = cam::test::wait_until([] { return received_by("receiver").size() >= 40; }, 15s);
+		g_stop_keepers = true;
+		l_thread_a.join();
+		l_thread_b.join();
+		CHECK(l_streaming);
+		CHECK(l_received);
+		const auto l_texts = received_by("receiver");
+		const std::set<std::string> l_unique(l_texts.begin(), l_texts.end());
+		CHECK(l_unique.size() == l_texts.size());
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
 	}

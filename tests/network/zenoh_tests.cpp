@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -160,6 +161,23 @@ namespace {
 		}
 	private:
 		bool m_done = false;
+	};
+
+	// Broadcasts "w0", "w1"... on the network, one per turn, and records each one; stops with the keepers.
+	struct Streamer final : cam::Agent {
+		explicit Streamer(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			SendOptions l_options;
+			l_options.m_scope = Scope::Network;
+			const std::string l_text = "w" + std::to_string(m_next++);
+			(void) broadcast(l_text, l_options);
+			g_recorder.record(get_name() + ":" + l_text);
+			if (g_stop_keepers.load()) {
+				stop();
+			}
+		}
+	private:
+		int m_next = 0;
 	};
 
 	// Records every online environment it sees, once.
@@ -574,6 +592,125 @@ TEST_SUITE("zenoh") {
 		l_env_b.add<Keeper>("keeper-b");
 		const bool l_delivered = run_until({&l_env_a, &l_env_b}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
+		REQUIRE(l_env_b.disconnect());
+	}
+
+	// One Zenoh session per meeting point and namespace in the process (transport::open).
+
+	TEST_CASE("the facade shares one Zenoh session per meeting point, namespace and options") {
+		const std::string l_listen = "zenoh://?listen=tcp/127.0.0.1:17467&ns=cam-test-share";
+		const auto l_first = cam::transport::open(l_listen);
+		REQUIRE(l_first);
+		// The port is taken by the first session: only the shared one can answer a second listen
+		const auto l_second = cam::transport::open(l_listen);
+		REQUIRE(l_second);
+		CHECK(l_second.value() == l_first.value());
+		// Connecting to the point it listens on is the same meeting point
+		const auto l_connect = cam::transport::open("zenoh://127.0.0.1:17467/cam-test-share");
+		REQUIRE(l_connect);
+		CHECK(l_connect.value() == l_first.value());
+		// Another namespace or another mode is another session, which connects to the first
+		const auto l_namespace = cam::transport::open("zenoh://127.0.0.1:17467/cam-test-share-other");
+		REQUIRE(l_namespace);
+		CHECK(l_namespace.value() != l_first.value());
+		const auto l_client = cam::transport::open("zenoh://127.0.0.1:17467/cam-test-share?mode=client");
+		REQUIRE(l_client);
+		CHECK(l_client.value() != l_first.value());
+		// The same key with another codec is refused; open_unshared never shares
+		const auto l_codec = cam::transport::open("zenoh://127.0.0.1:17467/cam-test-share?codec=json");
+		REQUIRE_FALSE(l_codec);
+		CHECK(l_codec.error().m_code == ErrorCode::InvalidConfiguration);
+		const auto l_own = cam::transport::open_unshared("zenoh://127.0.0.1:17467/cam-test-share");
+		REQUIRE(l_own);
+		CHECK(l_own.value() != l_first.value());
+		CHECK(l_own.value()->node_id() != l_first.value()->node_id());
+		for (const auto* l_transport: {&l_own, &l_client, &l_namespace, &l_first}) {
+			CHECK(l_transport->value()->close(2s));
+		}
+	}
+
+	TEST_CASE("the second environment of a meeting point shares the session of the first, which closes with the last") {
+		const std::string l_listen = "zenoh://?listen=tcp/127.0.0.1:17468&ns=cam-test-holders";
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect_beside(l_env_a, zenoh(17468, "cam-test-holders")));  // listens on 127.0.0.1:17468
+		REQUIRE(connect_beside(l_env_b, zenoh(17468, "cam-test-holders")));  // shares the session of A
+		REQUIRE(l_env_a.disconnect());
+		// B holds the session A opened: the port is still taken
+		CHECK_FALSE(cam::transport::open_unshared(l_listen));
+		REQUIRE(l_env_b.disconnect());
+		// The last holder gone, the session is closed and the port free
+		bool l_free = cam::test::wait_until([&l_listen] {
+			const auto l_transport = cam::transport::open_unshared(l_listen);
+			return l_transport && l_transport.value()->close(2s);
+		}, 5s);
+		CHECK(l_free);
+	}
+
+	TEST_CASE("an environment of the meeting point with another codec is refused at once, without trying to connect") {
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect_beside(l_env_a, zenoh(17475, "cam-test-codec-clash", cam::Codec::Json)));
+		const auto l_refused = connect_beside(l_env_b, zenoh(17475, "cam-test-codec-clash", cam::Codec::Protobuf));
+		REQUIRE_FALSE(l_refused);
+		CHECK(l_refused.error().m_code == ErrorCode::InvalidConfiguration);
+		// A configuration error is not a port taken: no second attempt by connection
+		CHECK(l_refused.error().m_message.find("failed too") == std::string::npos);
+		CHECK_FALSE(l_env_b.is_connected());
+		REQUIRE(l_env_a.disconnect());
+	}
+
+	TEST_CASE("a message by id between two environments sharing a Zenoh session arrives once") {
+		g_recorder.clear();
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect_beside(l_env_a, zenoh(17469, "cam-test-once-id")));
+		REQUIRE(connect_beside(l_env_b, zenoh(17469, "cam-test-once-id")));
+		const cam::AgentId l_receiver = l_env_b.add<Receiver>("receiver");
+		l_env_b.add<Keeper>("keeper-b");
+		l_env_a.add<RemoteSender>("sender", l_receiver);
+		l_env_a.add<Keeper>("keeper-a");
+		// Once the message arrived, one more second for a second copy, which must not come
+		std::optional<std::chrono::steady_clock::time_point> l_first;
+		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [&l_first] {
+			if (!g_recorder.contains("receiver:\"hello from afar\"")) {
+				return false;
+			}
+			if (!l_first) {
+				l_first = std::chrono::steady_clock::now();
+			}
+			return std::chrono::steady_clock::now() - *l_first >= 1s;
+		}, 15s);
+		CHECK(l_delivered);
+		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
+		REQUIRE(l_env_a.disconnect());
+		REQUIRE(l_env_b.disconnect());
+	}
+
+	TEST_CASE("an environment that arrives while another broadcasts receives each broadcast once") {
+		g_recorder.clear();
+		g_stop_keepers = false;
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect_beside(l_env_a, zenoh(17470, "cam-test-arrival")));
+		REQUIRE(l_env_b.set_network(zenoh(17470, "cam-test-arrival")));  // connects at its first start, mid-stream
+		l_env_a.add<Streamer>("streamer");
+		l_env_a.add<Keeper>("keeper-a");
+		l_env_b.add<Receiver>("receiver");
+		l_env_b.add<Keeper>("keeper-b");
+		std::thread l_thread_a(&cam::Environment::start, &l_env_a);
+		const bool l_streaming = cam::test::wait_until([] { return g_recorder.contains("streamer:w10"); }, 10s);
+		std::thread l_thread_b(&cam::Environment::start, &l_env_b);
+		const bool l_received = cam::test::wait_until([] { return received_by("receiver").size() >= 40; }, 15s);
+		g_stop_keepers = true;
+		l_thread_a.join();
+		l_thread_b.join();
+		CHECK(l_streaming);
+		CHECK(l_received);
+		const auto l_texts = received_by("receiver");
+		const std::set<std::string> l_unique(l_texts.begin(), l_texts.end());
+		CHECK(l_unique.size() == l_texts.size());
+		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
 	}
 

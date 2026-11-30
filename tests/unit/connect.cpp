@@ -179,6 +179,22 @@ TEST_SUITE("connect") {
 		}
 	}
 
+	TEST_CASE("a shared transport closes with its last holder, and the next open makes a new one") {
+		std::string l_node;
+		{
+			const auto l_first = open("loopback://unit-connect-last");
+			const auto l_second = open("loopback://unit-connect-last");
+			REQUIRE(l_first);
+			REQUIRE(l_second);
+			l_node = l_first.value()->node_id();
+			CHECK(l_second.value()->node_id() == l_node);
+		}
+		const auto l_next = open("loopback://unit-connect-last");
+		REQUIRE(l_next);
+		CHECK(l_next.value()->node_id() != l_node);
+		REQUIRE(l_next.value()->close(std::chrono::milliseconds(1000)));
+	}
+
 	TEST_CASE("a transport not compiled in is refused before anything opens") {
 		const auto l_schemes = schemes();
 		CHECK(std::find(l_schemes.begin(), l_schemes.end(), "loopback") != l_schemes.end());
