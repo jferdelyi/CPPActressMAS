@@ -23,9 +23,12 @@ race:into_context
 # when another thread publishes or subscribes: a data race on that flag, inside the library, both accesses in its own
 # code. To drop with a libmosquitto that makes the flag atomic.
 race:packet__queue
-# zenoh-c (macOS, linked statically) creates threads from its Rust runtime (std::thread); one of them ends without being
-# joined, and ThreadSanitizer reports it as a thread leak when the process exits. Seen on network.zenoh under the tsan
-# preset on 2026-11-30, every time the whole suite runs with its case across two processes (6 runs of 6), never with
-# that case alone: a finished thread, no CPPActressMAS frame in its creation stack. The entry only matches threads
-# created by Rust code (std::sys::thread): a thread of CPPActressMAS (std::thread of C++) stays visible.
+# zenoh-c creates threads from its Rust runtime (std::thread); one of them ends without being joined, and
+# ThreadSanitizer reports it as a thread leak when the process exits. Seen on network.zenoh under the tsan preset on
+# 2026-11-30: on macOS (zenoh-c linked statically) every time the whole suite runs with its case across two processes
+# (6 runs of 6), never with that case alone; on Linux with gcc, 3 runs of 3, and 1 of 3 without the cases of the
+# loopback of the machine. A finished thread, no CPPActressMAS frame in its creation stack. The entries only match
+# threads created by Rust code, whose standard library names that function differently in the two builds of zenoh-c
+# (std::sys::thread on macOS, std::sys::pal on Linux): a thread of CPPActressMAS (std::thread of C++) stays visible.
 thread:std::sys::thread::unix::Thread::new
+thread:std::sys::pal::unix::thread::Thread::new
