@@ -38,6 +38,7 @@
 
 #include <Environment.h>
 #include <transport/Facade.h>
+#include <util/Identifier.h>
 
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
@@ -921,6 +922,100 @@ TEST_SUITE("zenoh") {
 				CHECK(g_recorder.count_of(l_name + ":joined:" + l_peer_environment) == 1);
 			}
 		}
+	}
+
+	TEST_CASE("a message by id that comes through Zenoh is kept, even from a sender known through the loopback") {
+		// Between two processes of a machine, a sender may know its receiver only through Zenoh while the receiver knows
+		// it through the loopback of the machine: the message by id takes the one path its sender knew. Here, in one
+		// process: S is known to R through the loopback (its presence) and sends through Zenoh alone.
+		g_recorder.clear();
+		TestEnvironment l_environment("R");
+		REQUIRE(connect_beside(l_environment, zenoh(17480, "cam-test-one-path")));  // Zenoh, and the loopback beside
+		const cam::AgentId l_receiver = l_environment.add<Receiver>("receiver");
+		l_environment.add<Keeper>("keeper");
+		const std::string l_sender = cam::generate_uuid();
+		const auto l_loopback = cam::transport::open("loopback://cam-test-one-path");  // the loopback R joined
+		REQUIRE(l_loopback);
+		Endpoint l_on_loopback(l_sender, EndpointConfig{.m_name = "S"});
+		REQUIRE(l_on_loopback.attach(l_loopback.value()));
+		Envelope l_presence_envelope;
+		l_presence_envelope.m_kind = EnvelopeKind::Presence;
+		l_presence_envelope.m_sender_environment = l_sender;
+		l_presence_envelope.m_epoch = 1;
+		l_presence_envelope.m_stream_kind = StreamKind::Presence;
+		l_presence_envelope.m_stream_target = l_sender;
+		l_presence_envelope.m_sequence = 1;
+		Presence l_presence;
+		l_presence.m_node_id = l_loopback.value()->node_id();
+		l_presence.m_environment_id = l_sender;
+		l_presence.m_environment_name = "S";
+		l_presence.m_namespace = "cam-test-one-path";
+		l_presence.m_online = true;
+		l_presence_envelope.m_payload = std::move(l_presence);
+		REQUIRE(l_loopback.value()->publish(l_on_loopback, Address{AddressKind::EnvPresence, "cam-test-one-path", l_sender}, l_presence_envelope));
+		const auto l_zenoh = cam::transport::open_unshared("zenoh://127.0.0.1:17480/cam-test-one-path");
+		REQUIRE(l_zenoh);
+		Endpoint l_on_zenoh(l_sender, EndpointConfig{.m_name = "S"});
+		REQUIRE(l_on_zenoh.attach(l_zenoh.value()));
+		Envelope l_message;
+		l_message.m_kind = EnvelopeKind::Message;
+		l_message.m_sender_environment = l_sender;
+		l_message.m_epoch = 1;
+		l_message.m_stream_kind = StreamKind::In;
+		l_message.m_stream_target = l_environment.get_id();
+		l_message.m_sequence = 1;
+		l_message.m_sender_agent = cam::AgentId::generate().str();
+		l_message.m_target_kind = TargetKind::Id;
+		l_message.m_target_id = l_receiver.str();
+		l_message.m_content_encoding = cam::ContentEncoding::Raw;
+		const std::string l_text = "one path";
+		l_message.m_content.assign(l_text.begin(), l_text.end());
+		// Zenoh needs a moment to route to R: the message is published until R records it, at most 10 s
+		const bool l_delivered = run_until({&l_environment}, [&] {
+			if (g_recorder.contains("receiver:one path")) {
+				return true;
+			}
+			(void) l_zenoh.value()->publish(l_on_zenoh, Address{AddressKind::EnvIn, "cam-test-one-path", l_environment.get_id()}, l_message);
+			l_message.m_sequence++;  // a flow delivers its sequences in order, from 1
+			std::this_thread::sleep_for(100ms);
+			return false;
+		}, 10s);
+		CHECK(l_delivered);
+		const auto l_known = environment_named(l_environment, "S");  // known through the loopback
+		REQUIRE(l_known);
+		CHECK(l_known->m_online);
+		REQUIRE(l_on_zenoh.detach());
+		REQUIRE(l_on_loopback.detach());
+		CHECK(l_zenoh.value()->close(2s));
+		REQUIRE(l_environment.disconnect());
+	}
+
+	TEST_CASE("a message by id through Zenoh is delivered even when its receiver knows the sender through the machine") {
+		g_recorder.clear();
+		// The peer is there first, on 17479 and in the rendezvous folder of the test: two paths to it
+		cam::test::PeerProcess l_peer(peer_command(17479, "cam-test-by-id", "serve-machine"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		// Each visitor connects to Zenoh first: it may learn the echo through Zenoh and send its ping there, while the
+		// peer already knows it through the machine; the order is a race, hence several visitors
+		constexpr int VISITORS = 8;
+		for (int l_visitor = 1; l_visitor <= VISITORS + 1; l_visitor++) {
+			const std::string l_name = l_visitor <= VISITORS ? "visitor-" + std::to_string(l_visitor) : "parent";  // the peer ends with "parent"
+			const std::string l_caller = "caller-" + std::to_string(l_visitor);
+			CAPTURE(l_name);
+			TestEnvironment l_environment(l_name);
+			REQUIRE(connect_beside(l_environment, zenoh(17479, "cam-test-by-id")));
+			l_environment.add<cam::test::peer::Caller>(l_caller, *l_echo, g_recorder, g_stop_keepers);
+			l_environment.add<Keeper>("keeper");
+			const bool l_answered = run_until({&l_environment}, [&] { return g_recorder.contains(l_caller + ":\"pong\""); }, 10s);
+			CHECK(l_answered);
+			REQUIRE(l_environment.disconnect());
+		}
+		CHECK(l_peer.finish() == 0);
 	}
 
 	TEST_CASE("two environments of this process on Zenoh in different namespaces stay isolated") {

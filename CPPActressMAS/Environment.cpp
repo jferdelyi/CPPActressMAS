@@ -86,6 +86,19 @@ namespace {
 		}
 	}
 
+	// What a sender publishes through the loopback and the network alike: its presence, its directory, and its messages
+	// of network scope (by name, by fragment, broadcast). A message by id and the steps of a migration take one path.
+	bool sent_on_both_paths(const cam::transport::Envelope& p_envelope) {
+		switch (p_envelope.m_kind) {
+			case cam::transport::EnvelopeKind::Presence:
+			case cam::transport::EnvelopeKind::Directory:
+				return true;
+			case cam::transport::EnvelopeKind::Message:
+				return p_envelope.m_target_kind != cam::transport::TargetKind::Id;
+			default:
+				return false;
+		}
+	}
 } // namespace
 
 cam::Environment::Environment(const int p_no_turns, const EnvironmentMasMode& p_mode,
@@ -707,7 +720,11 @@ void cam::Environment::process_buffers() {
 		}
 	}
 	for (auto& l_envelope: m_endpoint->drain()) {
-		if (m_loopback_endpoint && m_loopback_endpoint->knows_environment(l_envelope.m_sender_environment)) {
+		// A sender known on the loopback also sent there its presence, its directory and its messages of network scope
+		// (name, fragment, broadcast): their network copies are dropped. A message by id and a migration take one path,
+		// the one their sender knew: between two processes of a machine, it may know the receiver only through the
+		// network while the receiver knows it through the loopback, so they are kept whichever path brings them.
+		if (m_loopback_endpoint && sent_on_both_paths(l_envelope) && m_loopback_endpoint->knows_environment(l_envelope.m_sender_environment)) {
 			continue;
 		}
 		apply_incoming(std::move(l_envelope), *m_endpoint);
