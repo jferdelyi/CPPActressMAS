@@ -15,14 +15,16 @@
  *                                                                        *
  **************************************************************************/
 
-// The tests across two processes: the network test program starts itself in a peer mode (PeerProcess), and the agents
-// both sides use. The peer serves two environments of its process on one network, which share one transport.
+// The tests across two processes: a test program starts itself in a peer mode (PeerProcess), and the agents both sides
+// use. The peer serves two environments of its process on one network, which share one transport.
 
 #pragma once
 
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -156,11 +158,39 @@ namespace cam::test::peer {
 	};
 
 	/**
-	 * The peer mode of a network test program ("--peer serve <port> <namespace>"). Two environments of this process on
-	 * one network, which share one transport: "peer-a" (agents "echo" and "listener-a") and "peer-b" ("listener-b"); both
-	 * accept the agent type "Traveler". It prints "pid <id>", "ready <id of peer-a> <id of peer-b>", "agent echo <id>",
-	 * then each record as "record <entry>", and ends with "bye" once peer-a saw the environment "parent" leave, or at
-	 * its deadline.
+	 * The rendezvous folder of a peer that left the machine bus of the test (leave_machine_bus).
+	 * @param p_pid The process id of the peer
+	 * @return The folder
+	 **/
+	inline std::filesystem::path isolated_folder(const long p_pid) {
+		const std::string l_name = "cam-peer-" + std::to_string(p_pid);
+#if defined(_WIN32)
+		return std::filesystem::temp_directory_path() / l_name;
+#else
+		return std::filesystem::path("/tmp") / l_name;  // short: a socket path holds 104 characters under macOS
+#endif
+	}
+
+	/**
+	 * Give this process a rendezvous folder of its own on the machine bus (CAM_LOCAL_DIR), so that it meets the test
+	 * only through the network: what the network tests across two processes need.
+	 **/
+	inline void leave_machine_bus() {
+		const std::string l_folder = isolated_folder(static_cast<long>(CAM_PEER_GETPID())).string();
+#if defined(_WIN32)
+		_putenv_s("CAM_LOCAL_DIR", l_folder.c_str());
+#else
+		setenv("CAM_LOCAL_DIR", l_folder.c_str(), 1);
+#endif
+	}
+
+	/**
+	 * The peer mode of a test program ("--peer serve <port> <namespace>"). Two environments of this process on one
+	 * network, which share one transport: "peer-a" (agents "echo" and "listener-a") and "peer-b" ("listener-b"); both
+	 * accept the agent type "Traveler". Without a protocol in the network, they connect to nothing and join the loopback
+	 * of the machine at their start, as a program without configuration. It prints "pid <id>", "ready <id of peer-a>
+	 * <id of peer-b>", "agent echo <id>", then each record as "record <entry>", and ends with "bye" once peer-a saw the
+	 * environment "parent" leave, or at its deadline.
 	 * @tparam Traveler The agent type that migrates there and back
 	 * @param p_network The network of both environments
 	 * @param p_recorder The recorder of the program (its agents record into it)
@@ -175,6 +205,9 @@ namespace cam::test::peer {
 		PeerEnvironment l_b("peer-b", p_recorder);
 		for (PeerEnvironment* l_environment: {&l_a, &l_b}) {
 			l_environment->register_agent_type<Traveler>("Traveler");
+			if (p_network.m_protocol == cam::Protocol::None) {
+				continue;
+			}
 			const auto l_network = l_environment->set_network(p_network);
 			const auto l_connected = l_network ? l_environment->connect() : l_network;
 			if (!l_connected) {
@@ -206,6 +239,11 @@ namespace cam::test::peer {
 		l_print();
 		(void) l_a.disconnect();
 		(void) l_b.disconnect();
+		if (const char* l_folder = std::getenv("CAM_LOCAL_DIR");
+			l_folder && std::filesystem::path(l_folder) == isolated_folder(static_cast<long>(CAM_PEER_GETPID()))) {
+			std::error_code l_ignored;
+			std::filesystem::remove_all(l_folder, l_ignored);  // a folder of its own: nobody else cleans it
+		}
 		std::cout << "bye" << std::endl;
 		return 0;
 	}

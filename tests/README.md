@@ -5,7 +5,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | Folder | Label | What it checks |
 |---|---|---|
 | [`unit/`](unit/README.md) | `unit` | The pieces of the library alone |
-| [`integration/`](integration/README.md) | `integration` | Several environments of one process, through the loopback transport: messages, directory, migration |
+| [`integration/`](integration/README.md) | `integration` | Several environments of one process, through the loopback transport: messages, directory, migration; and of two processes of one machine (`integration.machine`), with no service |
 | [`network/`](network/README.md) | `network`, plus `mqtt` or `zenoh` | The network transports; skipped without them or without their broker |
 | [`characterization/`](characterization/README.md) | `characterization` | The known defects, and the tests of the fixed ones, kept as regression tests |
 | [`iso/`](iso/README.md) | `iso`, plus `stat` | The behaviour of ActressMAS v3.1 (C#): its examples ported as they are, compared with the output of the C# originals; `stat` marks the 6 tests that compare distributions of runs |
@@ -47,6 +47,7 @@ Coverage of the library (Clang): `cmake --workflow --preset coverage` writes one
 Environment variables read by the tests:
 - `CAM_MQTT_HOST`, `CAM_MQTT_PORT`, `CAM_MQTT_BROKER_CONTROL`: the MQTT broker of `network.mqtt`, which skips without them,
   on every platform (so the MQTT transport is covered only with a broker).
+- `CAM_LOCAL_DIR`: the rendezvous folder of the loopback of the machine. CTest gives each test its own (`/tmp/cam-tests-<user>/<hash>`, `cam_isolate_machine_bus` in `CMakeLists.txt`): the tests run at once and would otherwise meet in the namespace `default`.
 - `CAM_SEED`: the base of the seeds of the oracle tests (0 by default, as their oracles; see `iso/README.md`).
 - `CAM_WRITE_VECTORS=1`: writes the binary vectors of the envelope codecs again (`unit/vectors/`).
 - `CAM_BENCH_REFERENCE`, `CAM_BENCH_RUNS`: the C# reference of the machine and the number of runs of the
@@ -56,7 +57,7 @@ Environment variables read by the tests:
 
 - **macOS** (Apple clang): every preset.
 - **Linux** (gcc and clang): every preset; `tests/run.sh --linux` runs them in a container.
-- **Windows** (MSVC): the `msvc` preset, core only (no network transport).
+- **Windows** (MSVC): the `msvc` preset, core only (no network transport); the loopback of the machine uses `AF_UNIX` sockets (Windows 10 version 1803 or later).
 
 ## Continuous integration
 

@@ -14,17 +14,20 @@ with the same meeting point, they share one transport (one Zenoh session, one MQ
 check through the facade (`transport::open`), the port the shared session keeps, and a broadcast received once by an
 environment that arrives while another broadcasts.
 
-**Across two processes.** Each program starts itself again as a peer (`--peer serve <port> <namespace>`, `Peer.hpp`,
-through `PeerProcess` of `tests/support/`): two environments of the peer, `peer-a` and `peer-b`, on the network of the
-test, which share one transport. The cases check that both are reached through one node, a round trip by id, a
-broadcast received once by each, an agent that migrates there and back, and the death of the peer (killed, not on
-Windows) seen by the test: the end of its liveliness with Zenoh, its testament with MQTT. The peer prints what it
-records, ends when the test leaves (or after 40 s), and a test waits for its end: no process outlives a test.
+**Across two processes.** Each program starts itself again as a peer (`--peer serve <port> <namespace>`,
+`support/Peer.hpp`, through `PeerProcess`): two environments of the peer, `peer-a` and `peer-b`, on the network of the
+test, which share one transport. The peer leaves the loopback of the machine (a rendezvous folder of its own), so that
+it meets the test only through the network; with `serve-machine` (Zenoh), it shares the folder of the test: two
+processes of the machine then reach each other through the loopback even when their Zenoh peers do not meet. The cases
+check that both are reached through one node, a round trip by id, a broadcast received once by each, an agent that
+migrates there and back, and the death of the peer (killed, not on Windows) seen by the test: the end of its liveliness
+with Zenoh, its testament with MQTT. The peer prints what it records, ends when the test leaves (or after 40 s), and a
+test waits for its end: no process outlives a test.
 
 | Test | File | Needs |
 |---|---|---|
 | `network.mqtt` | `network_tests.cpp` | The MQTT transport (`CAM_TRANSPORT_MQTT`) and a broker: `CAM_MQTT_HOST` and `CAM_MQTT_PORT`. The reconnection case also needs `CAM_MQTT_BROKER_CONTROL`, a command that takes `stop` or `start` and stops or starts the broker; without it, that case is skipped. Namespaces get a random suffix per process, so two machines can share a broker. |
-| `network.zenoh` | `zenoh_tests.cpp` | The Zenoh transport (`CAM_TRANSPORT_ZENOH`). Peers of the process, or of a peer process, on 127.0.0.1, explicit endpoints (ports 17447 to 17473, and 17475), no multicast, no router. |
+| `network.zenoh` | `zenoh_tests.cpp` | The Zenoh transport (`CAM_TRANSPORT_ZENOH`). Peers of the process, or of a peer process, on 127.0.0.1, explicit endpoints (ports 17447 to 17477, 17474 aside), no multicast, no router. |
 
 ``` bash
 CAM_MQTT_HOST=127.0.0.1 CAM_MQTT_PORT=1883 ctest --preset debug-network

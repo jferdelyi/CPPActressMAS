@@ -22,6 +22,32 @@
 
 namespace cam::transport {
 
+	namespace {
+
+		std::uint64_t now_ms() {
+			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+					std::chrono::system_clock::now().time_since_epoch()).count());
+		}
+
+		// An envelope of another process: the codec of the namespace first, then the others (a process may use another
+		// codec in the same namespace)
+		Result<Envelope> decode_any(const EnvelopeCodec& p_codec, const std::vector<std::uint8_t>& p_bytes, const std::size_t p_max_bytes) {
+			auto l_envelope = p_codec.decode(p_bytes, p_max_bytes);
+			if (l_envelope) {
+				return l_envelope;
+			}
+			for (const auto& l_name: codec_names()) {
+				if (const auto l_codec = make_codec(l_name); l_codec && l_name != p_codec.name()) {
+					if (auto l_other = l_codec->decode(p_bytes, p_max_bytes); l_other) {
+						return l_other;
+					}
+				}
+			}
+			return l_envelope;
+		}
+
+	} // namespace
+
 	LoopbackTransport::LoopbackTransport(TransportConfig p_config, LoopbackOptions p_options, std::shared_ptr<const EnvelopeCodec> p_codec) :
 			m_config(std::move(p_config)),
 			m_options(std::move(p_options)),
@@ -33,13 +59,119 @@ namespace cam::transport {
 		if (!is_valid_namespace(m_config.m_namespace)) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "invalid namespace");
 		}
+		if (m_options.m_machine && !m_bus) {
+			MachineBus::Handlers l_handlers;
+			l_handlers.m_receive = [this](const Address& p_address, std::vector<std::uint8_t>&& p_bytes) {
+				receive_from_machine(p_address, std::move(p_bytes));
+			};
+			l_handlers.m_node_lost = [this](const std::string& p_node) { node_lost(p_node); };
+			l_handlers.m_snapshot = [this] {
+				// The new process learns the environments of this one
+				std::vector<std::pair<Address, std::vector<std::uint8_t>>> l_snapshot;
+				const std::lock_guard<std::mutex> l_lock(m_mutex);
+				for (const auto& [l_environment, l_presence]: m_retained_presence) {
+					if (auto l_bytes = m_codec->encode(l_presence); l_bytes) {
+						l_snapshot.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment}, std::move(l_bytes.value()));
+					}
+				}
+				return l_snapshot;
+			};
+			auto l_bus = std::make_unique<MachineBus>(m_config.m_namespace, m_node_id, m_config.m_active_read, m_config.m_max_envelope_bytes,
+													  std::move(l_handlers));
+			// A machine that cannot be joined (folder unusable, path too long) leaves the process scope working
+			if (const auto l_result = l_bus->open(); l_result) {
+				m_bus = std::move(l_bus);
+				m_machine_error.reset();
+			} else {
+				m_machine_error = l_result.error();
+			}
+		}
 		m_open = true;
 		return {};
 	}
 
 	Result<void> LoopbackTransport::close(const std::chrono::milliseconds) {
 		m_open = false;
+		if (m_bus) {
+			m_bus->close();
+			m_bus.reset();
+		}
+		const std::lock_guard<std::mutex> l_lock(m_mutex);
+		m_remote_presence.clear();
 		return {};
+	}
+
+	void LoopbackTransport::receive_from_machine(const Address& p_address, std::vector<std::uint8_t>&& p_bytes) {
+		auto l_decoded = decode_any(*m_codec, p_bytes, m_config.m_max_envelope_bytes);
+		if (!l_decoded) {
+			return;
+		}
+		Envelope& l_envelope = l_decoded.value();
+		switch (p_address.m_kind) {
+			case AddressKind::EnvIn:
+			case AddressKind::EnvAgent:
+			case AddressKind::EnvQuery:
+				m_registry.with(p_address.m_target, [&](Endpoint& p_target) { p_target.deliver(p_address, std::move(l_envelope)); });
+				break;
+			case AddressKind::EnvPresence:
+				// Retained for the endpoints that attach later
+				if (const auto* l_presence = std::get_if<Presence>(&l_envelope.m_payload); l_presence) {
+					const std::lock_guard<std::mutex> l_lock(m_mutex);
+					if (l_presence->m_online) {
+						m_remote_presence[p_address.m_target] = l_envelope;
+					} else {
+						m_remote_presence.erase(p_address.m_target);
+					}
+				}
+				[[fallthrough]];
+			case AddressKind::AllIn:
+				m_registry.for_each(nullptr, [&](Endpoint& p_endpoint) {
+					Envelope l_copy = l_envelope;
+					p_endpoint.deliver(p_address, std::move(l_copy));
+				});
+				break;
+			case AddressKind::NodePresence:
+			default:
+				break;
+		}
+	}
+
+	void LoopbackTransport::node_lost(const std::string& p_node) {
+		{
+			const std::lock_guard<std::mutex> l_lock(m_mutex);
+			for (auto l_it = m_remote_presence.begin(); l_it != m_remote_presence.end();) {
+				const auto* l_presence = std::get_if<Presence>(&l_it->second.m_payload);
+				l_it = (l_presence && l_presence->m_node_id == p_node) ? m_remote_presence.erase(l_it) : std::next(l_it);
+			}
+		}
+		// The presence of a node going offline (environment id = node id): every environment it hosted goes offline
+		Envelope l_envelope;
+		l_envelope.m_kind = EnvelopeKind::Presence;
+		l_envelope.m_sender_environment = p_node;
+		l_envelope.m_epoch = 0;  // made here: never the epoch of a real sender
+		l_envelope.m_stream_kind = StreamKind::Presence;
+		l_envelope.m_stream_target = p_node;
+		l_envelope.m_sequence = now_ms();
+		Presence l_presence;
+		l_presence.m_node_id = p_node;
+		l_presence.m_environment_id = p_node;
+		l_presence.m_namespace = m_config.m_namespace;
+		l_presence.m_online = false;
+		l_presence.m_timestamp_ms = now_ms();
+		l_envelope.m_payload = std::move(l_presence);
+		const Address l_address{AddressKind::EnvPresence, m_config.m_namespace, p_node};
+		m_registry.for_each(nullptr, [&](Endpoint& p_endpoint) {
+			Envelope l_copy = l_envelope;
+			p_endpoint.deliver(l_address, std::move(l_copy));
+		});
+	}
+
+	std::optional<Error> LoopbackTransport::machine_error() const {
+		return m_machine_error;
+	}
+
+	std::vector<std::string> LoopbackTransport::machine_nodes() const {
+		return m_bus ? m_bus->linked_nodes() : std::vector<std::string>{};
 	}
 
 	Result<void> LoopbackTransport::attach(Endpoint& p_endpoint) {
@@ -49,12 +181,14 @@ namespace cam::transport {
 		if (!m_registry.add(p_endpoint)) {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "endpoint already attached");
 		}
-		// Retained presence: the newcomer learns the environments already here.
+		// Retained presence: the newcomer learns the environments already here, in this process and in the others
 		std::vector<std::pair<Address, Envelope>> l_retained;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
-			for (const auto& [l_environment, l_presence]: m_retained_presence) {
-				l_retained.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment}, l_presence);
+			for (const auto& l_presences: {&m_retained_presence, &m_remote_presence}) {
+				for (const auto& [l_environment, l_presence]: *l_presences) {
+					l_retained.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment}, l_presence);
+				}
 			}
 		}
 		for (auto& [l_address, l_presence]: l_retained) {
@@ -75,6 +209,18 @@ namespace cam::transport {
 	}
 
 	void LoopbackTransport::distribute(const Endpoint* p_sender, const Address& p_address, const Envelope& p_envelope) {
+		// The other processes of the machine: what may be there (a broadcast, a presence, an environment not in this
+		// process), encoded once
+		if (m_bus) {
+			const bool l_leaves = p_address.m_kind == AddressKind::AllIn || p_address.m_kind == AddressKind::EnvPresence ||
+								  ((p_address.m_kind == AddressKind::EnvIn || p_address.m_kind == AddressKind::EnvAgent ||
+									p_address.m_kind == AddressKind::EnvQuery) && !m_registry.is_local(p_address.m_target));
+			if (l_leaves) {
+				if (const auto l_bytes = m_codec->encode(p_envelope); l_bytes) {
+					m_bus->publish(p_address, l_bytes.value());
+				}
+			}
+		}
 		if (!m_options.m_serialize) {
 			m_registry.deliver_locally(p_sender, p_address, p_envelope);
 			return;
@@ -178,7 +324,7 @@ namespace cam::transport {
 		Capabilities l_capabilities;
 		l_capabilities.m_pubsub = true;
 		l_capabilities.m_request_reply = false;
-		l_capabilities.m_liveliness = false;
+		l_capabilities.m_liveliness = m_options.m_machine;
 		l_capabilities.m_retained_presence = true;
 		l_capabilities.m_ordered_per_sender = m_options.m_reorder_window == 0;
 		l_capabilities.m_at_least_once = m_options.m_drop_every_n == 0 && !m_options.m_drop_if;

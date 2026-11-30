@@ -73,6 +73,9 @@ if (BUILD_STATIC)
 		endif()
 	endif()
 	set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS)
+	if (WIN32)
+		target_link_libraries(CPPActressMASStatic PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
+	endif()
 endif()
 
 if (BUILD_SHARED)
@@ -86,6 +89,9 @@ if (BUILD_SHARED)
 			# Objects compiled with -flto are LLVM bitcode under clang: GNU ld needs -flto at link time too.
 			target_link_options(CPPActressMAS PRIVATE ${CAM_LTO_OPTION})
 		endif()
+	endif()
+	if (WIN32)
+		target_link_libraries(CPPActressMAS PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
 	endif()
 endif()
 

@@ -1,0 +1,388 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+// The loopback across the processes of one machine (its machine scope, MachineBus): this program starts itself again
+// as a peer (--peer <scenario> <namespace>, Peer.hpp) whose two environments share one transport. No network, no
+// service: the processes meet in the rendezvous folder of the test (CAM_LOCAL_DIR, set by CTest for each test).
+
+#define DOCTEST_CONFIG_IMPLEMENT
+#include <doctest/doctest.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <Environment.h>
+#include <transport/Facade.h>
+#include <transport/loopback/LoopbackTransport.h>
+
+#include "Peer.hpp"
+#include "PeerProcess.hpp"
+#include "Recorder.hpp"
+#include "wait_until.hpp"
+
+namespace {
+
+	using namespace std::chrono_literals;
+	using namespace cam::transport;
+
+	cam::test::Recorder g_recorder;
+	std::atomic<bool> g_stop_keepers{false};
+	std::string g_self;  // this program, started again as a peer
+
+	constexpr int TURN_DELAY_MS = 20;
+	constexpr int MAX_TURNS = 600;
+
+	// Keeps its environment alive until the test raises the stop flag or MAX_TURNS turns elapsed.
+	struct Keeper final : cam::Agent {
+		explicit Keeper(const std::string& p_name) : Agent(p_name) {}
+		int m_turns = 0;
+		void default_action() override {
+			if (g_stop_keepers.load() || ++m_turns >= MAX_TURNS) {
+				stop();
+			}
+		}
+	};
+
+	// Travels to the other environment and back, carrying a counter, then reports.
+	struct Traveler final : cam::Agent {
+		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
+		Traveler(const std::string& p_name, std::string p_home_id, std::string p_away_id) :
+				Agent(p_name), m_home_id(std::move(p_home_id)), m_away_id(std::move(p_away_id)) {}
+		void setup() override { g_recorder.record(get_name() + ":setup@" + get_environment()->get_id()); }
+		void default_action() override {
+			if (m_hops == 0) {
+				if (move(m_away_id)) {
+					m_hops = 1;
+					++m_counter;
+				}
+			} else if (m_hops == 1) {
+				if (move(m_home_id)) {
+					m_hops = 2;
+					++m_counter;
+				}
+			} else {
+				++m_counter;
+				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() + " counter=" + std::to_string(m_counter));
+				stop();
+			}
+		}
+		[[nodiscard]] json save_state() const override {
+			return {{"home", m_home_id}, {"away", m_away_id}, {"hops", m_hops}, {"counter", m_counter}};
+		}
+		void load_state(const json& p_state) override {
+			m_home_id = p_state.at("home").get<std::string>();
+			m_away_id = p_state.at("away").get<std::string>();
+			m_hops = p_state.at("hops").get<int>();
+			m_counter = p_state.at("counter").get<int>();
+		}
+	private:
+		std::string m_home_id;
+		std::string m_away_id;
+		int m_hops = 0;
+		int m_counter = 0;
+	};
+
+	// Environment recording its hooks as "<label>:joined:<name>" and "<label>:left:<name>".
+	struct TestEnvironment final : cam::Environment {
+		explicit TestEnvironment(std::string p_label) :
+			Environment({.m_turns = 0, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = TURN_DELAY_MS,
+						 .m_endpoint = {.m_name = p_label}}),
+			m_label(std::move(p_label)) {}
+	protected:
+		void on_environment_joined(const EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
+		void on_environment_left(const EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
+	private:
+		std::string m_label;
+	};
+
+	cam::NetworkConfig loopback(const std::string& p_namespace) {
+		return {.m_protocol = cam::Protocol::Loopback, .m_namespace = p_namespace};
+	}
+
+	// The peer: "loopback" (a loopback network in the namespace), "none" (no configuration, the namespace default),
+	// "isolated" (a loopback network, in a rendezvous folder of its own)
+	std::string peer_command(const std::string& p_scenario, const std::string& p_namespace) {
+		return "\"" + g_self + "\" --peer " + p_scenario + " " + p_namespace;
+	}
+
+	int run_peer(const std::string& p_scenario, const std::string& p_namespace) {
+		if (p_scenario == "none") {
+			return cam::test::peer::serve<Traveler>(cam::NetworkConfig{}, g_recorder, g_stop_keepers);
+		}
+		if (p_scenario == "isolated") {
+			cam::test::peer::leave_machine_bus();
+		} else if (p_scenario != "loopback") {
+			std::cout << "unknown peer scenario: " << p_scenario << std::endl;
+			return 2;
+		}
+		return cam::test::peer::serve<Traveler>(loopback(p_namespace), g_recorder, g_stop_keepers);
+	}
+
+	// Runs the environments in threads until the condition holds or the deadline passes.
+	template<typename Predicate>
+	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate, const std::chrono::milliseconds p_timeout) {
+		g_stop_keepers = false;
+		std::vector<std::thread> l_threads;
+		for (cam::Environment* l_environment: p_environments) {
+			l_threads.emplace_back(&cam::Environment::start, l_environment);
+		}
+		const bool l_result = cam::test::wait_until(p_predicate, p_timeout);
+		g_stop_keepers = true;
+		for (auto& l_thread: l_threads) {
+			l_thread.join();
+		}
+		return l_result;
+	}
+
+	std::optional<EnvironmentInfo> environment_named(const cam::Environment& p_environment, const std::string& p_name) {
+		for (const auto& l_info: p_environment.environments()) {
+			if (l_info.m_name == p_name) {
+				return l_info;
+			}
+		}
+		return std::nullopt;
+	}
+
+	bool recorded_prefix(const std::string& p_prefix) {
+		for (const auto& l_entry: g_recorder.entries()) {
+			if (l_entry.rfind(p_prefix, 0) == 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Sets an environment variable for the time of a scope
+	class ScopedVariable {
+	public:
+		ScopedVariable(std::string p_name, const std::string& p_value) : m_name(std::move(p_name)) {
+			if (const char* l_old = std::getenv(m_name.c_str())) {
+				m_old = l_old;
+			}
+			set(p_value);
+		}
+		~ScopedVariable() { set(m_old.value_or("")); }
+	private:
+		void set(const std::string& p_value) const {
+#if defined(_WIN32)
+			_putenv_s(m_name.c_str(), p_value.c_str());
+#else
+			if (p_value.empty()) {
+				unsetenv(m_name.c_str());
+			} else {
+				setenv(m_name.c_str(), p_value.c_str(), 1);
+			}
+#endif
+		}
+		std::string m_name;
+		std::optional<std::string> m_old;
+	};
+
+} // namespace
+
+TEST_SUITE("machine") {
+
+	TEST_CASE("another process of the machine: its two environments are one node, answer by id and receive a broadcast once each") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		REQUIRE(l_parent.set_network(loopback("cam-test-machine")));
+		REQUIRE(l_parent.connect());
+		cam::test::PeerProcess l_peer(peer_command("loopback", "cam-test-machine"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		l_parent.add<cam::test::peer::Caller>("caller", *l_echo, g_recorder, g_stop_keepers);
+		l_parent.add<cam::test::peer::Waver>("waver", 2, g_stop_keepers);  // once peer-a and peer-b are seen
+		l_parent.add<Keeper>("keeper");
+		// Once the answer and both waves arrived, one more second for a second copy, which must not come
+		std::optional<std::chrono::steady_clock::time_point> l_first;
+		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
+			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+				l_peer.count("record listener-b:\"wave\"") == 0) {
+				return false;
+			}
+			if (!l_first) {
+				l_first = std::chrono::steady_clock::now();
+			}
+			return std::chrono::steady_clock::now() - *l_first >= 1s;
+		}, 30s);
+		CHECK(l_done);
+		const auto l_peer_a = environment_named(l_parent, "peer-a");
+		const auto l_peer_b = environment_named(l_parent, "peer-b");
+		REQUIRE(l_peer_a);
+		REQUIRE(l_peer_b);
+		CHECK(l_peer_a->m_online);
+		CHECK(l_peer_b->m_online);
+		CHECK_FALSE(l_peer_a->m_node.empty());
+		CHECK(l_peer_a->m_node == l_peer_b->m_node);
+		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
+		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
+		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
+		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
+		CHECK(l_peer.count("bye") == 1);
+	}
+
+	TEST_CASE("an agent migrates to another process of the machine and back with its state") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		l_parent.register_agent_type<Traveler>("Traveler");
+		REQUIRE(l_parent.set_network(loopback("cam-test-machine-move")));
+		REQUIRE(l_parent.connect());
+		cam::test::PeerProcess l_peer(peer_command("loopback", "cam-test-machine-move"));
+		REQUIRE(l_peer.started());
+		const auto l_ready = l_peer.wait_for_prefix("ready ", 20s);
+		REQUIRE(l_ready);
+		const std::string l_away = l_ready->substr(0, l_ready->find(' '));
+		l_parent.add<Traveler>("traveler", l_parent.get_id(), l_away);
+		l_parent.add<Keeper>("keeper");
+		const bool l_done = run_until({&l_parent}, [] { return recorded_prefix("traveler:done@"); }, 30s);
+		CHECK(l_done);
+		CHECK(g_recorder.count_of("traveler:done@" + l_parent.get_id() + " counter=3") == 1);  // state carried over
+		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.get_id()) == 2);
+		REQUIRE(l_parent.disconnect());
+		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.count("record traveler:setup@" + l_away) == 1);
+	}
+
+#if !defined(_WIN32)
+	TEST_CASE("the death of another process of the machine takes its environments offline") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		REQUIRE(l_parent.set_network(loopback("cam-test-machine-kill")));
+		REQUIRE(l_parent.connect());
+		cam::test::PeerProcess l_peer(peer_command("loopback", "cam-test-machine-kill"));
+		REQUIRE(l_peer.started());
+		const auto l_pid = l_peer.wait_for_prefix("pid ", 20s);
+		REQUIRE(l_pid);
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		l_parent.add<Keeper>("keeper");
+		bool l_killed = false;
+		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
+			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
+				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+			}
+			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+		}, 30s);
+		CHECK(l_killed);
+		CHECK(l_left);
+		CHECK(l_peer.finish() != 0);
+		CHECK(l_peer.count("bye") == 0);
+		REQUIRE(l_parent.disconnect());
+		// A killed process cannot remove its socket (the next process of the folder would, after a while): the test does
+		std::error_code l_ignored;
+		std::filesystem::remove_all(MachineBus::rendezvous_folder("cam-test-machine-kill"), l_ignored);
+	}
+#endif
+
+	TEST_CASE("without configuration, two processes of the machine meet in the namespace default") {
+		g_recorder.clear();
+		cam::test::PeerProcess l_peer(peer_command("none", "default"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		{
+			TestEnvironment l_parent("parent");  // no network: the loopback of the machine, namespace default
+			l_parent.add<Keeper>("keeper");
+			const bool l_met = run_until({&l_parent}, [] {
+				return g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b");
+			}, 20s);
+			CHECK(l_met);
+		}  // the parent is gone: the peer sees it leave and ends
+		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.count("bye") == 1);
+	}
+
+	TEST_CASE("two rendezvous folders never meet") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		REQUIRE(l_parent.set_network(loopback("cam-test-machine-apart")));
+		REQUIRE(l_parent.connect());
+		cam::test::PeerProcess l_peer(peer_command("isolated", "cam-test-machine-apart"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		l_parent.add<Keeper>("keeper");
+		// Nothing can arrive: two seconds without any environment seen
+		const bool l_met = run_until({&l_parent}, [] { return recorded_prefix("parent:joined:"); }, 2s);
+		CHECK_FALSE(l_met);
+		REQUIRE(l_parent.disconnect());
+		const auto l_pid = l_peer.wait_for_prefix("pid ", 1s);
+		REQUIRE(l_pid);
+#if !defined(_WIN32)
+		CHECK(cam::test::PeerProcess::kill(std::stol(*l_pid)));  // it never sees the parent: no waiting for its deadline
+#endif
+		(void) l_peer.finish();
+		std::error_code l_ignored;
+		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)), l_ignored);
+	}
+
+	TEST_CASE("a socket file left by a dead process is removed, a fresh one is kept") {
+		const auto l_folder = MachineBus::rendezvous_folder("cam-test-stale");
+		std::filesystem::create_directories(l_folder);
+		const auto l_stale = l_folder / "000000000000.sock";
+		const auto l_fresh = l_folder / "111111111111.sock";
+		std::ofstream(l_stale).put('x');
+		std::ofstream(l_fresh).put('x');
+		std::filesystem::last_write_time(l_stale, std::filesystem::file_time_type::clock::now() - std::chrono::seconds(60));
+		const auto l_transport = open_unshared("loopback://cam-test-stale");
+		REQUIRE(l_transport);
+		CHECK_FALSE(std::filesystem::exists(l_stale));  // refuses connections for a minute: its process is dead
+		CHECK(std::filesystem::exists(l_fresh));        // may be a newcomer between its bind and its listen
+		REQUIRE(l_transport.value()->close(std::chrono::milliseconds(1000)));
+		std::filesystem::remove(l_fresh);
+	}
+
+	TEST_CASE("a machine that cannot be joined leaves the loopback to the process, and says why") {
+		const ScopedVariable l_long("CAM_LOCAL_DIR", (std::filesystem::temp_directory_path() / std::string(200, 'x')).string());
+		const auto l_opened = open_unshared("loopback://cam-test-long");
+		REQUIRE(l_opened);
+		const auto l_loopback = std::dynamic_pointer_cast<LoopbackTransport>(l_opened.value());
+		REQUIRE(l_loopback);
+		REQUIRE(l_loopback->machine_error());
+		CHECK(l_loopback->machine_error()->m_code == ErrorCode::InvalidConfiguration);
+		// The environments of the process still meet through it
+		cam::Environment l_a({.m_turns = 1, .m_endpoint = {.m_name = "A"}});
+		cam::Environment l_b({.m_turns = 1, .m_endpoint = {.m_name = "B"}});
+		REQUIRE(l_a.set_network(loopback("cam-test-long")));
+		REQUIRE(l_b.set_network(loopback("cam-test-long")));
+		REQUIRE(l_a.connect(l_opened.value(), {.m_name = "A"}));
+		REQUIRE(l_b.connect(l_opened.value(), {.m_name = "B"}));
+		REQUIRE(l_b.environments().size() == 1);
+		CHECK(l_b.environments()[0].m_name == "A");
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+	}
+}
+
+int main(int argc, char** argv) {
+	g_self = std::filesystem::absolute(argv[0]).string();
+	if (argc == 4 && std::string(argv[1]) == "--peer") {
+		return run_peer(argv[2], argv[3]);
+	}
+	doctest::Context l_context(argc, argv);
+	return l_context.run();
+}

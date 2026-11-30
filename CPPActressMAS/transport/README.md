@@ -15,7 +15,7 @@ The layer is part of the core library; the network transports join it behind the
 | Folder | Role |
 |---|---|
 | [`codec/`](codec/README.md) | Envelope codecs (`compact`, `protobuf` by default, `json`), the envelope schema, and the encoding of a message content at the network boundary. |
-| [`loopback/`](loopback/README.md) | In-memory transport between the environments of one process, always compiled in. |
+| [`loopback/`](loopback/README.md) | Transport between the environments of one machine: in memory within a process, through local sockets between processes; always compiled in. |
 | [`network/`](network/README.md) | Parts shared by the network transports: presence cache, ordered worker thread. |
 | [`mqtt/`](mqtt/README.md) | MQTT transport (`CAM_TRANSPORT_MQTT`, libmosquitto). |
 | [`zenoh/`](zenoh/README.md) | Zenoh transport (`CAM_TRANSPORT_ZENOH`, zenoh-c and zenoh-cpp). |

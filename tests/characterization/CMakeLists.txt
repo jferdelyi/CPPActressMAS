@@ -75,3 +75,8 @@ cam_add_ok_probe(outside_remove_and_send_parallel)
 cam_add_ok_probe(stop_and_send_parallel)
 # Fixed: the random generator was static and shared by every environment of the process; each one has its own now
 cam_add_ok_probe(rng_two_threads)
+
+# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+if (COMMAND cam_isolate_machine_bus)
+	cam_isolate_machine_bus()
+endif()

@@ -1,7 +1,8 @@
 # CPPActressMAS: loopback transport
 
-The transport of the environments of one process, always compiled in, with no dependency.
+The transport of the environments of one machine, always compiled in, with no dependency.
 
 | File | Role |
 |---|---|
-| `LoopbackTransport.{h,cpp}` | In-memory transport between the environments of one process, optionally serializing, with fault injection for the tests. `Facade` shares one instance per namespace (`loopback://<namespace>`). |
+| `LoopbackTransport.{h,cpp}` | In-memory transport between the environments of one process, optionally serializing, with fault injection for the tests; with its machine scope (`LoopbackOptions::m_machine`, set by the facade), the other processes of the machine in the namespace too, through `MachineBus`. `Facade` shares one instance per namespace (`loopback://<namespace>`); one built by hand stays in its process. |
+| `MachineBus.{h,cpp}` | The processes of one machine linked by local sockets: a rendezvous folder per user and namespace (`CAM_LOCAL_DIR` replaces it), one socket per process, direct links between all; one reader thread that keeps reading for `TransportConfig::m_active_read` (200 µs) after each message instead of sleeping, since waking a sleeping thread costs about 40 µs under macOS; the end of a link takes the environments of its process offline. A socket that refuses connections for two seconds is left by a dead process and removed. |

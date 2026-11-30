@@ -283,3 +283,8 @@ endif()
 # A test that passes on a regular expression ignores its exit code: an error exit code or a report of a sanitizer still
 # fails it
 cam_fail_on_sanitizer_report(iso.shapley.two iso.shapley.three)
+
+# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+if (COMMAND cam_isolate_machine_bus)
+	cam_isolate_machine_bus()
+endif()

@@ -78,3 +78,8 @@ set_tests_properties(unit.run_checked_passes PROPERTIES LABELS unit PASS_REGULAR
 	FAIL_REGULAR_EXPRESSION "cam: exit code" TIMEOUT 60)
 add_test(NAME unit.run_checked_reports_exit_code COMMAND ${CAM_RUN_CHECKED} ${CMAKE_COMMAND} -E false)
 set_tests_properties(unit.run_checked_reports_exit_code PROPERTIES LABELS unit PASS_REGULAR_EXPRESSION "cam: exit code 1" TIMEOUT 60)
+
+# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+if (COMMAND cam_isolate_machine_bus)
+	cam_isolate_machine_bus()
+endif()

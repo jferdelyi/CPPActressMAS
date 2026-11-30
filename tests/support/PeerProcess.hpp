@@ -53,7 +53,7 @@ namespace cam::test {
 		 * @param p_command The command, for the shell
 		 **/
 		explicit PeerProcess(const std::string& p_command) :
-				m_pipe(CAM_PEER_POPEN((p_command + " 2>&1").c_str(), "r")), m_started(m_pipe != nullptr) {
+				m_pipe(CAM_PEER_POPEN(shell_line(p_command).c_str(), "r")), m_started(m_pipe != nullptr) {
 			if (m_pipe) {
 				m_reader = std::thread([this] { read(); });
 			}
@@ -153,6 +153,16 @@ namespace cam::test {
 		}
 
 	private:
+		// The line given to the shell, error output included. Under Windows, cmd.exe drops the first and the last quote of
+		// a line that holds more than two: the line goes in one more pair, so that "program" ... "path" arrives whole.
+		static std::string shell_line(const std::string& p_command) {
+#if defined(_WIN32)
+			return "\"" + p_command + " 2>&1\"";
+#else
+			return p_command + " 2>&1";
+#endif
+		}
+
 		void read() {
 			char l_buffer[4096];
 			std::string l_line;

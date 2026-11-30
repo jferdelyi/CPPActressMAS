@@ -25,3 +25,8 @@ if (CAM_TRANSPORT_ACTRESSMAS)
 	set_tests_properties(network.actressmas PROPERTIES LABELS "network;actressmas" TIMEOUT 180)
 	cam_apply_tsan_suppressions(network.actressmas)
 endif()
+
+# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+if (COMMAND cam_isolate_machine_bus)
+	cam_isolate_machine_bus()
+endif()

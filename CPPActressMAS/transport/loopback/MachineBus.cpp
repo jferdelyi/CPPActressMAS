@@ -1,0 +1,484 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+#include "MachineBus.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <system_error>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <afunix.h>
+#else
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
+
+namespace cam::transport {
+
+	namespace {
+
+#if defined(_WIN32)
+		using native_socket = SOCKET;
+		const native_socket INVALID_NATIVE = INVALID_SOCKET;
+		using poll_entry = WSAPOLLFD;
+		constexpr short READABLE = POLLRDNORM;
+
+		void close_native(const native_socket p_socket) { ::closesocket(p_socket); }
+		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SD_BOTH); }
+		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
+			return ::WSAPoll(p_entries, static_cast<ULONG>(p_count), p_timeout_ms);
+		}
+#else
+		using native_socket = int;
+		const native_socket INVALID_NATIVE = -1;
+		using poll_entry = pollfd;
+		constexpr short READABLE = POLLIN;
+
+		void close_native(const native_socket p_socket) { ::close(p_socket); }
+		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SHUT_RDWR); }
+		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
+			return ::poll(p_entries, static_cast<nfds_t>(p_count), p_timeout_ms);
+		}
+#endif
+
+		std::uintptr_t to_handle(const native_socket p_socket) { return static_cast<std::uintptr_t>(p_socket); }
+		native_socket to_native(const std::uintptr_t p_handle) { return static_cast<native_socket>(p_handle); }
+
+		// The first frame of a link: the node id of its sender, as target, and no payload
+		constexpr std::uint8_t HELLO = 0xFF;
+		// Characters of the node id in the name of a socket file
+		constexpr std::size_t SOCKET_NAME_LENGTH = 12;
+		// A socket file that refuses connections is removed only once that old: a newcomer between bind and listen refuses
+		// for an instant
+		constexpr auto STALE_AFTER = std::chrono::seconds(2);
+		// The reader sleeps at most that long: the time close() waits for it
+		constexpr int SLEEP_MS = 50;
+		// While active, the reader looks at the listening socket once every that many turns: a newcomer is let in even
+		// during a steady exchange
+		constexpr unsigned LISTENER_EVERY = 256;
+
+		Error invalid(const std::string& p_message) {
+			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, p_message);
+		}
+
+		// The address of a socket file, if its path fits
+		bool make_address(const std::filesystem::path& p_path, sockaddr_un& p_address) {
+			const std::string l_path = p_path.string();
+			std::memset(&p_address, 0, sizeof p_address);
+			p_address.sun_family = AF_UNIX;
+			if (l_path.size() >= sizeof p_address.sun_path) {
+				return false;
+			}
+			std::memcpy(p_address.sun_path, l_path.data(), l_path.size());
+			return true;
+		}
+
+		// length (4 bytes, little endian), address kind (1), target length (2), target, payload
+		std::vector<std::uint8_t> make_frame(const std::uint8_t p_kind, const std::string& p_target, const std::vector<std::uint8_t>& p_payload) {
+			const std::size_t l_rest = 1 + 2 + p_target.size() + p_payload.size();
+			std::vector<std::uint8_t> l_frame(4 + l_rest);
+			for (std::size_t i = 0; i < 4; i++) {
+				l_frame[i] = static_cast<std::uint8_t>(l_rest >> (8 * i));
+			}
+			l_frame[4] = p_kind;
+			l_frame[5] = static_cast<std::uint8_t>(p_target.size());
+			l_frame[6] = static_cast<std::uint8_t>(p_target.size() >> 8);
+			std::memcpy(l_frame.data() + 7, p_target.data(), p_target.size());
+			if (!p_payload.empty()) {
+				std::memcpy(l_frame.data() + 7 + p_target.size(), p_payload.data(), p_payload.size());
+			}
+			return l_frame;
+		}
+
+#if defined(_WIN32)
+		// Winsock is started once per open bus and stopped with it
+		bool start_sockets() {
+			WSADATA l_data;
+			return ::WSAStartup(MAKEWORD(2, 2), &l_data) == 0;
+		}
+		void stop_sockets() { ::WSACleanup(); }
+#else
+		bool start_sockets() { return true; }
+		void stop_sockets() {}
+#endif
+
+	} // namespace
+
+	struct MachineBus::Link {
+		native_socket m_socket = INVALID_NATIVE;
+		bool m_outgoing = false;              // opened by this process
+		std::string m_node;                   // known after its hello (reader thread only)
+		std::vector<std::uint8_t> m_buffer;   // bytes not handed over yet (reader thread only)
+		std::size_t m_read_offset = 0;        // first byte of m_buffer not handed over (reader thread only)
+		std::mutex m_write_mutex;
+		std::atomic<bool> m_alive{true};
+	};
+
+	MachineBus::MachineBus(std::string p_namespace, std::string p_node_id, const std::chrono::microseconds p_active_read,
+						   const std::size_t p_max_bytes, Handlers p_handlers) :
+			m_namespace(std::move(p_namespace)), m_node_id(std::move(p_node_id)), m_active_read(p_active_read), m_max_bytes(p_max_bytes),
+			m_handlers(std::move(p_handlers)), m_listener(to_handle(INVALID_NATIVE)) {
+	}
+
+	MachineBus::~MachineBus() {
+		close();
+	}
+
+	std::filesystem::path MachineBus::rendezvous_folder(const std::string& p_namespace) {
+		if (const char* l_folder = std::getenv("CAM_LOCAL_DIR"); l_folder && *l_folder) {
+			return std::filesystem::path(l_folder) / p_namespace;
+		}
+#if defined(_WIN32)
+		std::error_code l_error;
+		return std::filesystem::temp_directory_path(l_error) / "cam" / p_namespace;
+#else
+		return std::filesystem::path("/tmp") / ("cam-" + std::to_string(::getuid())) / p_namespace;
+#endif
+	}
+
+	Result<void> MachineBus::open() {
+		if (m_open) {
+			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "machine bus already open");
+		}
+		const std::filesystem::path l_folder = rendezvous_folder(m_namespace);
+		std::error_code l_error;
+		std::filesystem::create_directories(l_folder, l_error);
+		if (l_error) {
+			return invalid("cannot create the rendezvous folder " + l_folder.string() + ": " + l_error.message());
+		}
+		// The folder is the user's alone (no effect under Windows, where the temporary folder already is)
+		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+		m_socket_path = l_folder / (m_node_id.substr(0, SOCKET_NAME_LENGTH) + ".sock");
+		sockaddr_un l_address{};
+		if (!make_address(m_socket_path, l_address)) {
+			return invalid("socket path too long for the machine bus: " + m_socket_path.string() + " (set CAM_LOCAL_DIR to a shorter folder)");
+		}
+		if (!start_sockets()) {
+			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot start the sockets of the machine bus");
+		}
+		const native_socket l_listener = ::socket(AF_UNIX, SOCK_STREAM, 0);
+		if (l_listener == INVALID_NATIVE) {
+			stop_sockets();
+			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot create the socket of the machine bus");
+		}
+		std::filesystem::remove(m_socket_path, l_error);
+		if (::bind(l_listener, reinterpret_cast<const sockaddr*>(&l_address), sizeof l_address) != 0 || ::listen(l_listener, 16) != 0) {
+			close_native(l_listener);
+			stop_sockets();
+			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot listen on " + m_socket_path.string());
+		}
+		m_listener = to_handle(l_listener);
+		m_open = true;
+		// The processes already there: connect to each; a socket that refuses for a while is left by a dead process
+		for (const auto& l_entry: std::filesystem::directory_iterator(l_folder, l_error)) {
+			const std::filesystem::path& l_path = l_entry.path();
+			if (l_path.extension() != ".sock" || l_path == m_socket_path) {
+				continue;
+			}
+			sockaddr_un l_peer{};
+			if (!make_address(l_path, l_peer)) {
+				continue;
+			}
+			const native_socket l_socket = ::socket(AF_UNIX, SOCK_STREAM, 0);
+			if (l_socket == INVALID_NATIVE) {
+				continue;
+			}
+			if (::connect(l_socket, reinterpret_cast<const sockaddr*>(&l_peer), sizeof l_peer) != 0) {
+				close_native(l_socket);
+				std::error_code l_ignored;
+				const auto l_written = std::filesystem::last_write_time(l_path, l_ignored);
+				if (!l_ignored && std::filesystem::file_time_type::clock::now() - l_written > STALE_AFTER) {
+					std::filesystem::remove(l_path, l_ignored);
+				}
+				continue;
+			}
+			auto l_link = std::make_shared<Link>();
+			l_link->m_socket = l_socket;
+			l_link->m_outgoing = true;
+			add_link(l_link);
+		}
+		m_reader = std::thread([this] { read_loop(); });
+		return {};
+	}
+
+	void MachineBus::close() {
+		if (!m_open.exchange(false)) {
+			return;
+		}
+		if (m_reader.joinable()) {
+			m_reader.join();
+		}
+		std::vector<std::shared_ptr<Link>> l_links;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+			l_links.swap(m_links);
+		}
+		for (const auto& l_link: l_links) {
+			l_link->m_alive = false;
+			shutdown_native(l_link->m_socket);
+			close_native(l_link->m_socket);
+		}
+		close_native(to_native(m_listener));
+		m_listener = to_handle(INVALID_NATIVE);
+		std::error_code l_ignored;
+		std::filesystem::remove(m_socket_path, l_ignored);
+		stop_sockets();
+	}
+
+	void MachineBus::publish(const Address& p_address, const std::vector<std::uint8_t>& p_bytes) {
+		if (!m_open) {
+			return;
+		}
+		const auto l_frame = make_frame(static_cast<std::uint8_t>(p_address.m_kind), p_address.m_target, p_bytes);
+		std::vector<std::shared_ptr<Link>> l_links;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+			l_links = m_links;
+		}
+		for (const auto& l_link: l_links) {
+			if (l_link->m_alive) {
+				send_frame(*l_link, l_frame);
+			}
+		}
+	}
+
+	std::vector<std::string> MachineBus::linked_nodes() const {
+		std::vector<std::string> l_nodes;
+		const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+		for (const auto& l_link: m_links) {
+			if (l_link->m_alive && !l_link->m_node.empty() &&
+				std::find(l_nodes.begin(), l_nodes.end(), l_link->m_node) == l_nodes.end()) {
+				l_nodes.push_back(l_link->m_node);
+			}
+		}
+		return l_nodes;
+	}
+
+	void MachineBus::send_frame(Link& p_link, const std::vector<std::uint8_t>& p_frame) {
+		const std::lock_guard<std::mutex> l_lock(p_link.m_write_mutex);
+		std::size_t l_done = 0;
+		while (l_done < p_frame.size()) {
+#if defined(_WIN32)
+			const int l_sent = ::send(p_link.m_socket, reinterpret_cast<const char*>(p_frame.data() + l_done), static_cast<int>(p_frame.size() - l_done), 0);
+#else
+			const auto l_sent = ::send(p_link.m_socket, p_frame.data() + l_done, p_frame.size() - l_done, 0);
+#endif
+			if (l_sent <= 0) {
+				p_link.m_alive = false;  // the reader sees the end of the link and forgets it
+				return;
+			}
+			l_done += static_cast<std::size_t>(l_sent);
+		}
+	}
+
+	void MachineBus::add_link(const std::shared_ptr<Link>& p_link) {
+		{
+			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+			m_links.push_back(p_link);
+			m_links_version.fetch_add(1, std::memory_order_release);
+		}
+		send_frame(*p_link, make_frame(HELLO, m_node_id, {}));
+		if (m_handlers.m_snapshot) {
+			for (const auto& [l_address, l_bytes]: m_handlers.m_snapshot()) {
+				send_frame(*p_link, make_frame(static_cast<std::uint8_t>(l_address.m_kind), l_address.m_target, l_bytes));
+			}
+		}
+	}
+
+	void MachineBus::accept_link() {
+		const native_socket l_socket = ::accept(to_native(m_listener), nullptr, nullptr);
+		if (l_socket == INVALID_NATIVE) {
+			return;
+		}
+		auto l_link = std::make_shared<Link>();
+		l_link->m_socket = l_socket;
+		add_link(l_link);
+	}
+
+	void MachineBus::lose_link(const std::shared_ptr<Link>& p_link) {
+		p_link->m_alive = false;
+		bool l_last = !p_link->m_node.empty();
+		{
+			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+			m_links.erase(std::remove(m_links.begin(), m_links.end(), p_link), m_links.end());
+			m_links_version.fetch_add(1, std::memory_order_release);
+			for (const auto& l_other: m_links) {
+				if (l_other->m_alive && l_other->m_node == p_link->m_node) {
+					l_last = false;
+				}
+			}
+		}
+		shutdown_native(p_link->m_socket);
+		close_native(p_link->m_socket);
+		if (l_last && m_handlers.m_node_lost) {
+			m_handlers.m_node_lost(p_link->m_node);
+		}
+	}
+
+	void MachineBus::on_hello(const std::shared_ptr<Link>& p_link, const std::string& p_node) {
+		p_link->m_node = p_node;
+		std::shared_ptr<Link> l_extra;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+			for (const auto& l_other: m_links) {
+				if (l_other != p_link && l_other->m_alive && l_other->m_node == p_node) {
+					// Both processes connected to each other at once: keep the link opened by the smaller node id
+					const bool l_keep_outgoing = m_node_id < p_node;
+					l_extra = (p_link->m_outgoing == l_keep_outgoing) ? l_other : p_link;
+					break;
+				}
+			}
+		}
+		if (l_extra) {
+			l_extra->m_node.clear();  // its end is not the end of the process
+			l_extra->m_alive = false;
+			shutdown_native(l_extra->m_socket);
+		}
+	}
+
+	MachineBus::Read MachineBus::read_link(const std::shared_ptr<Link>& p_link, const bool p_wait) {
+		std::uint8_t l_chunk[65536];
+#if defined(_WIN32)
+		if (!p_wait) {
+			// No MSG_DONTWAIT under Windows: ask how many bytes wait
+			u_long l_waiting = 0;
+			if (::ioctlsocket(p_link->m_socket, FIONREAD, &l_waiting) != 0) {
+				return Read::Closed;
+			}
+			if (l_waiting == 0) {
+				return Read::Nothing;
+			}
+		}
+		const int l_read = ::recv(p_link->m_socket, reinterpret_cast<char*>(l_chunk), static_cast<int>(sizeof l_chunk), 0);
+#else
+		const auto l_read = ::recv(p_link->m_socket, l_chunk, sizeof l_chunk, p_wait ? 0 : MSG_DONTWAIT);
+		if (l_read < 0 && !p_wait && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			return Read::Nothing;
+		}
+#endif
+		if (l_read <= 0 || !p_link->m_alive) {
+			return Read::Closed;
+		}
+		std::vector<std::uint8_t>& l_buffer = p_link->m_buffer;
+		l_buffer.insert(l_buffer.end(), l_chunk, l_chunk + l_read);
+		while (l_buffer.size() - p_link->m_read_offset >= 4) {
+			const std::uint8_t* l_head = l_buffer.data() + p_link->m_read_offset;
+			std::size_t l_size = 0;
+			for (std::size_t i = 0; i < 4; i++) {
+				l_size |= static_cast<std::size_t>(l_head[i]) << (8 * i);
+			}
+			if (l_size < 3 || l_size > m_max_bytes + 1024) {
+				return Read::Closed;  // not a frame of this bus
+			}
+			if (l_buffer.size() - p_link->m_read_offset < 4 + l_size) {
+				break;  // the rest comes next
+			}
+			const std::uint8_t l_kind = l_head[4];
+			const std::size_t l_target_size = static_cast<std::size_t>(l_head[5]) | (static_cast<std::size_t>(l_head[6]) << 8);
+			if (3 + l_target_size > l_size) {
+				return Read::Closed;
+			}
+			std::string l_target(reinterpret_cast<const char*>(l_head + 7), l_target_size);
+			std::vector<std::uint8_t> l_payload(l_head + 7 + l_target_size, l_head + 4 + l_size);
+			p_link->m_read_offset += 4 + l_size;
+			if (l_kind == HELLO) {
+				on_hello(p_link, l_target);
+			} else if (l_kind <= static_cast<std::uint8_t>(AddressKind::NodePresence) && m_handlers.m_receive) {
+				m_handlers.m_receive(Address{static_cast<AddressKind>(l_kind), m_namespace, std::move(l_target)}, std::move(l_payload));
+			}
+		}
+		if (p_link->m_read_offset == l_buffer.size()) {
+			l_buffer.clear();
+			p_link->m_read_offset = 0;
+		} else if (p_link->m_read_offset > l_buffer.size() / 2) {
+			l_buffer.erase(l_buffer.begin(), l_buffer.begin() + static_cast<std::ptrdiff_t>(p_link->m_read_offset));
+			p_link->m_read_offset = 0;
+		}
+		return Read::Data;
+	}
+
+	void MachineBus::read_loop() {
+		auto l_last = std::chrono::steady_clock::now() - m_active_read;  // asleep until a first message
+		std::vector<poll_entry> l_entries;
+		std::vector<std::shared_ptr<Link>> l_links;
+		std::uint64_t l_version = m_links_version.load(std::memory_order_acquire) + 1;  // copy at the first turn
+		unsigned l_turn = 0;
+		while (m_open) {
+			if (const auto l_now = m_links_version.load(std::memory_order_acquire); l_now != l_version) {
+				const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+				l_links = m_links;
+				l_version = m_links_version.load(std::memory_order_relaxed);
+			}
+			// Active after a message: read what waits on each link without sleeping, as cheaply as possible (a poll costs
+			// several microseconds under macOS, measured on 2026-11-30)
+			if (std::chrono::steady_clock::now() - l_last < m_active_read) {
+				if (++l_turn % LISTENER_EVERY == 0) {
+					poll_entry l_listener{};
+					l_listener.fd = to_native(m_listener);
+					l_listener.events = READABLE;
+					if (poll_native(&l_listener, 1, 0) > 0 && (l_listener.revents & READABLE)) {
+						accept_link();
+					}
+				}
+				for (const auto& l_link: l_links) {
+					const Read l_read = read_link(l_link, false);
+					if (l_read == Read::Data) {
+						l_last = std::chrono::steady_clock::now();
+					} else if (l_read == Read::Closed) {
+						lose_link(l_link);
+					}
+				}
+				continue;
+			}
+			// Asleep until something comes on a link or on the listening socket
+			l_entries.assign(1 + l_links.size(), poll_entry{});
+			l_entries[0].fd = to_native(m_listener);
+			l_entries[0].events = READABLE;
+			for (std::size_t i = 0; i < l_links.size(); i++) {
+				l_entries[1 + i].fd = l_links[i]->m_socket;
+				l_entries[1 + i].events = READABLE;
+			}
+			if (poll_native(l_entries.data(), l_entries.size(), SLEEP_MS) <= 0) {
+				continue;
+			}
+			if (l_entries[0].revents & READABLE) {
+				accept_link();
+			}
+			for (std::size_t i = 0; i < l_links.size(); i++) {
+				if (l_entries[1 + i].revents == 0) {
+					continue;
+				}
+				if (read_link(l_links[i], true) == Read::Data) {
+					l_last = std::chrono::steady_clock::now();
+				} else {
+					lose_link(l_links[i]);
+				}
+			}
+		}
+	}
+
+} // namespace cam::transport

@@ -328,6 +328,7 @@ namespace {
 			std::cout << "unknown peer scenario: " << p_scenario << std::endl;
 			return 2;
 		}
+		cam::test::peer::leave_machine_bus();  // this test is about the network: the two processes meet only through it
 		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Mqtt, .m_host = g_host,
 										   .m_port = static_cast<std::uint16_t>(std::stoi(p_port)), .m_namespace = p_namespace};
 		return cam::test::peer::serve<Traveler>(l_network, g_recorder, g_stop_keepers);
@@ -779,6 +780,8 @@ TEST_SUITE("mqtt") {
 		CHECK(l_peer.finish() != 0);
 		CHECK(l_peer.count("bye") == 0);
 		REQUIRE(l_parent.disconnect());
+		std::error_code l_ignored;
+		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)), l_ignored);  // killed: it could not
 	}
 #endif
 

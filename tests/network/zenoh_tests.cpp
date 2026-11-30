@@ -303,15 +303,19 @@ namespace {
 	// This program, started again as a peer: --peer serve <port> <namespace>
 	std::string g_self;
 
-	std::string peer_command(const std::uint16_t p_port, const std::string& p_namespace) {
-		return "\"" + g_self + "\" --peer serve " + std::to_string(p_port) + " " + p_namespace;
+	// serve: the peer meets the test only through Zenoh; serve-machine: through the loopback of the machine too
+	std::string peer_command(const std::uint16_t p_port, const std::string& p_namespace, const std::string& p_scenario = "serve") {
+		return "\"" + g_self + "\" --peer " + p_scenario + " " + std::to_string(p_port) + " " + p_namespace;
 	}
 
 	// The peer mode of this program
 	int run_peer(const std::string& p_scenario, const std::string& p_port, const std::string& p_namespace) {
-		if (p_scenario != "serve") {
+		if (p_scenario != "serve" && p_scenario != "serve-machine") {
 			std::cout << "unknown peer scenario: " << p_scenario << std::endl;
 			return 2;
+		}
+		if (p_scenario == "serve") {
+			cam::test::peer::leave_machine_bus();  // this test is about the network: the two processes meet only through it
 		}
 		return cam::test::peer::serve<Traveler>(zenoh(static_cast<std::uint16_t>(std::stoi(p_port)), p_namespace), g_recorder, g_stop_keepers);
 	}
@@ -838,8 +842,44 @@ TEST_SUITE("zenoh") {
 		CHECK(l_peer.finish() != 0);
 		CHECK(l_peer.count("bye") == 0);
 		REQUIRE(l_parent.disconnect());
+		std::error_code l_ignored;
+		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)), l_ignored);  // killed: it could not
 	}
 #endif
+
+	TEST_CASE("two processes of the machine on Zenoh reach each other through the loopback of the machine, even when their peers do not meet") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		REQUIRE(connect_beside(l_parent, zenoh(17476, "cam-test-machine-zenoh")));  // listens on 17476
+		// The peer listens on 17477: no Zenoh link between them, only the loopback of the machine
+		cam::test::PeerProcess l_peer(peer_command(17477, "cam-test-machine-zenoh", "serve-machine"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		l_parent.add<cam::test::peer::Caller>("caller", *l_echo, g_recorder, g_stop_keepers);
+		l_parent.add<cam::test::peer::Waver>("waver", 2, g_stop_keepers);
+		l_parent.add<Keeper>("keeper");
+		std::optional<std::chrono::steady_clock::time_point> l_first;
+		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
+			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+				l_peer.count("record listener-b:\"wave\"") == 0) {
+				return false;
+			}
+			if (!l_first) {
+				l_first = std::chrono::steady_clock::now();
+			}
+			return std::chrono::steady_clock::now() - *l_first >= 1s;
+		}, 30s);
+		CHECK(l_done);
+		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
+		REQUIRE(l_parent.disconnect());
+		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
+		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
+	}
 
 	TEST_CASE("two environments of this process on Zenoh in different namespaces stay isolated") {
 		g_recorder.clear();

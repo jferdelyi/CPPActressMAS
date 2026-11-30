@@ -135,3 +135,8 @@ if (CAM_BUILD_TESTS)
 	cam_fail_on_sanitizer_report(perf.compare.skip perf.compare.time_slow perf.compare.time_fast perf.compare.throughput_slow
 		perf.compare.throughput_fast)
 endif()
+
+# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+if (COMMAND cam_isolate_machine_bus)
+	cam_isolate_machine_bus()
+endif()

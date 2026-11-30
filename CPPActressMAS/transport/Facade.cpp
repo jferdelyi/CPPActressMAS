@@ -222,7 +222,9 @@ namespace cam::transport {
 		Result<std::shared_ptr<Transport>> make_transport(ParsedUrl& p_url) {
 			const auto l_codec = make_codec(p_url.m_config.m_codec);  // one codec per transport, so per namespace
 			if (p_url.m_scheme == "loopback") {
-				return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), LoopbackOptions{}, l_codec));
+				LoopbackOptions l_options;
+				l_options.m_machine = true;  // the environments of the other processes of the machine too
+				return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), std::move(l_options), l_codec));
 			}
 			if (is_mqtt(p_url.m_scheme)) {
 #if CAM_TRANSPORT_MQTT

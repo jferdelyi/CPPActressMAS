@@ -19,9 +19,12 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <optional>
 
 #include "../Endpoint.h"
+#include "MachineBus.h"
 
 /**
  * CPPActressMAS transport layer.
@@ -33,6 +36,12 @@ namespace cam::transport {
 	 * codec, as a network transport would; the injections serve the tests of the end-to-end layer.
 	 **/
 	struct LoopbackOptions {
+		/**
+		 * True if the transport also reaches the other processes of the machine in its namespace (MachineBus): what the
+		 * facade opens. False keeps it to this process, as a transport built by hand in a test.
+		 **/
+		bool m_machine = false;
+
 		/**
 		 * True if every envelope is encoded and decoded with the codec, as a network transport does.
 		 **/
@@ -65,9 +74,11 @@ namespace cam::transport {
 	};
 
 	/**
-	 * Transport for the environments of one process: direct delivery between endpoints, no socket.
-	 * In-memory by default (no encoding), serializing on request. Presence is retained: a newcomer
-	 * receives the last presence of every attached endpoint.
+	 * Transport for the environments of one machine. In the process: direct delivery between endpoints, in memory by
+	 * default (no encoding), serializing on request. With the machine scope (LoopbackOptions::m_machine), the other
+	 * processes of the machine in the same namespace are reached through local sockets (MachineBus), encoded by the
+	 * codec. Presence is retained: a newcomer receives the last presence of every environment, of this process and of
+	 * the others; the end of a process takes its environments offline.
 	 **/
 	class LoopbackTransport final : public Transport {
 	private:
@@ -132,6 +143,34 @@ namespace cam::transport {
 		std::vector<std::pair<Address, Envelope>> m_held;
 
 		/**
+		 * Last presence of each online environment of the other processes of the machine, by environment id.
+		 **/
+		std::map<std::string, Envelope> m_remote_presence;
+
+		/**
+		 * The other processes of the machine (machine scope only).
+		 **/
+		std::unique_ptr<MachineBus> m_bus;
+
+		/**
+		 * Why the machine could not be joined at open(), if it could not.
+		 **/
+		std::optional<Error> m_machine_error;
+
+		/**
+		 * A publication of another process of the machine (reader thread of the bus).
+		 * @param p_address The destination
+		 * @param p_bytes The encoded envelope
+		 **/
+		void receive_from_machine(const Address& p_address, std::vector<std::uint8_t>&& p_bytes);
+
+		/**
+		 * Another process of the machine is gone: its environments go offline.
+		 * @param p_node The node id of its transport
+		 **/
+		void node_lost(const std::string& p_node);
+
+		/**
 		 * Hand a publication to the attached endpoints, encoded in the serializing mode.
 		 * @param p_sender The publishing endpoint (null for a released publication)
 		 * @param p_address The destination
@@ -150,13 +189,15 @@ namespace cam::transport {
 								   std::shared_ptr<const EnvelopeCodec> p_codec = nullptr);
 
 		/**
-		 * Check the namespace; nothing to connect.
-		 * @return Success, or InvalidConfiguration
+		 * Check the namespace; with the machine scope, join the other processes of the machine in it. A machine that
+		 * cannot be joined (folder unusable, socket path too long) leaves the transport to this process, and
+		 * machine_error() says why.
+		 * @return Success, or InvalidConfiguration (namespace)
 		 **/
 		Result<void> open() override;
 
 		/**
-		 * Stop accepting attachments and publications; nothing to wait for.
+		 * Stop accepting attachments and publications; with the machine scope, leave the other processes.
 		 * @param p_timeout Unused
 		 * @return Success
 		 **/
@@ -186,7 +227,8 @@ namespace cam::transport {
 		Result<void> publish(const Endpoint& p_sender, const Address& p_address, const Envelope& p_envelope) override;
 
 		/**
-		 * Capabilities: retained presence, and the ordering and delivery the options leave.
+		 * Capabilities: retained presence, liveliness with the machine scope, and the ordering and delivery the options
+		 * leave.
 		 * @return The capabilities
 		 **/
 		[[nodiscard]] Capabilities capabilities() const override;
@@ -232,6 +274,18 @@ namespace cam::transport {
 		 * @return The count
 		 **/
 		[[nodiscard]] std::size_t dropped() const;
+
+		/**
+		 * Why the machine scope could not be joined at the last open().
+		 * @return The error, or nothing when it was joined or not asked for
+		 **/
+		[[nodiscard]] std::optional<Error> machine_error() const;
+
+		/**
+		 * The node ids of the other processes of the machine linked now (machine scope).
+		 * @return The node ids; empty without the machine scope
+		 **/
+		[[nodiscard]] std::vector<std::string> machine_nodes() const;
 	};
 
 } // namespace cam::transport

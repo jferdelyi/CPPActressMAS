@@ -200,6 +200,13 @@ namespace cam::transport {
 		std::chrono::milliseconds m_connect_timeout{5000};
 
 		/**
+		 * How long a reader of local sockets keeps polling after a message before it sleeps (0: it always sleeps). Waking
+		 * a sleeping thread costs tens of microseconds per message (about 40 on macOS); polling a little avoids it during
+		 * an exchange and costs nothing when the link is quiet. Used by the machine scope of the loopback.
+		 **/
+		std::chrono::microseconds m_active_read{200};
+
+		/**
 		 * Time the MQTT broker keeps the session of a disconnected client.
 		 **/
 		std::chrono::seconds m_session_expiry{300};
