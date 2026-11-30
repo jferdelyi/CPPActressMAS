@@ -27,6 +27,7 @@
 #include <vector>
 
 #include <Environment.h>
+#include <transport/Endpoint.h>
 #include <transport/codec/EnvelopeCodec.h>
 #include <transport/loopback/LoopbackTransport.h>
 #include <util/Identifier.h>
@@ -288,6 +289,47 @@ namespace {
 } // namespace
 
 TEST_SUITE("loopback") {
+
+	TEST_CASE("an environment whose last presence has no name leaves with the name it had") {
+		// A transport that loses a peer (the end of a Zenoh liveliness) makes an offline presence without a name
+		g_recorder.clear();
+		const std::string l_peer = "cccccccc-0000-4000-8000-000000000005";
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		REQUIRE(l_a.connect(l_transport, named("A")));
+		Endpoint l_x(l_peer, named("X"));
+		REQUIRE(l_x.attach(l_transport));
+		const auto l_presence = [&](const bool p_online, const std::string& p_name, const std::uint64_t p_sequence) {
+			Envelope l_envelope;
+			l_envelope.m_kind = EnvelopeKind::Presence;
+			l_envelope.m_sender_environment = l_peer;
+			l_envelope.m_epoch = 1;
+			l_envelope.m_stream_kind = StreamKind::Presence;
+			l_envelope.m_stream_target = l_peer;
+			l_envelope.m_sequence = p_sequence;
+			Presence l_payload;
+			l_payload.m_node_id = l_transport->node_id();
+			l_payload.m_environment_id = l_peer;
+			l_payload.m_environment_name = p_name;
+			l_payload.m_namespace = "default";
+			l_payload.m_online = p_online;
+			l_envelope.m_payload = std::move(l_payload);
+			return l_envelope;
+		};
+		const Address l_address{AddressKind::EnvPresence, "default", l_peer};
+		REQUIRE(l_transport->publish(l_x, l_address, l_presence(true, "X", 1)));
+		l_a.start();
+		CHECK(g_recorder.contains("A:joined:X"));
+		REQUIRE(l_transport->publish(l_x, l_address, l_presence(false, "", 2)));
+		l_a.start();
+		CHECK(g_recorder.count_of("A:left:X") == 1);
+		CHECK_FALSE(g_recorder.contains("A:left:"));
+		REQUIRE(l_a.environments().size() == 1);
+		CHECK(l_a.environments()[0].m_name == "X");
+		CHECK_FALSE(l_a.environments()[0].m_online);
+		REQUIRE(l_x.detach());
+		REQUIRE(l_a.disconnect());
+	}
 
 	TEST_CASE("connect and disconnect") {
 		auto l_transport = open_loopback();

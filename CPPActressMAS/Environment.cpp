@@ -1134,18 +1134,24 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 			}
 			const bool l_known = p_from.knows_environment(l_presence->m_environment_id);
 			p_from.update_environment(*l_presence);
-			transport::EnvironmentInfo l_info;
-			l_info.m_id = l_presence->m_environment_id;
-			l_info.m_name = l_presence->m_environment_name;
-			l_info.m_node = l_presence->m_node_id;
-			l_info.m_online = l_presence->m_online;
-			l_info.m_last_seen = std::chrono::steady_clock::now();
 			if (l_presence->m_online && !l_known) {
+				transport::EnvironmentInfo l_info;
+				l_info.m_id = l_presence->m_environment_id;
+				l_info.m_name = l_presence->m_environment_name;
+				l_info.m_node = l_presence->m_node_id;
+				l_info.m_online = true;
+				l_info.m_last_seen = std::chrono::steady_clock::now();
 				// A newcomer may hold a stale picture of this environment: answer with a fresh presence.
 				announce_presence(p_from, true);
 				on_environment_joined(l_info);
 			} else if (!l_presence->m_online && l_known) {
-				on_environment_left(l_info);
+				// What the endpoint knows of it: an offline presence made by a transport carries no name
+				for (const auto& l_info: p_from.environments()) {
+					if (l_info.m_id == l_presence->m_environment_id) {
+						on_environment_left(l_info);
+						break;
+					}
+				}
 			}
 			break;
 		}

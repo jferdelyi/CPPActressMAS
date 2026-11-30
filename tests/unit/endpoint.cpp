@@ -302,6 +302,15 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.locate_agent("b") == OTHER);
 		CHECK_FALSE(l_endpoint.environments()[0].m_online);
 
+		// An offline presence made by a transport (end of a liveliness) has no name: the known one stays
+		l_endpoint.update_environment(l_online);
+		auto l_nameless = std::get<Presence>(presence(PEER, false, 3).m_payload);
+		l_nameless.m_environment_name.clear();
+		l_endpoint.update_environment(l_nameless);
+		CHECK_FALSE(l_endpoint.knows_environment(PEER));
+		REQUIRE(l_endpoint.environments().size() == 1);
+		CHECK(l_endpoint.environments()[0].m_name == "peer");
+
 		CHECK_FALSE(l_endpoint.previous_host("a"));
 		l_endpoint.set_previous_host("a", OTHER);
 		CHECK(l_endpoint.previous_host("a") == OTHER);

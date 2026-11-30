@@ -374,7 +374,9 @@ namespace cam::transport {
 	void Endpoint::update_environment(const Presence& p_presence) {
 		EnvironmentInfo& l_info = m_environments[p_presence.m_environment_id];
 		l_info.m_id = p_presence.m_environment_id;
-		l_info.m_name = p_presence.m_environment_name;
+		if (!p_presence.m_environment_name.empty()) {
+			l_info.m_name = p_presence.m_environment_name;  // a presence made by a transport (end of liveliness) has none
+		}
 		l_info.m_node = p_presence.m_node_id;
 		l_info.m_online = p_presence.m_online;
 		l_info.m_last_seen = std::chrono::steady_clock::now();

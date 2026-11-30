@@ -435,7 +435,8 @@ namespace cam::transport {
 		std::vector<EnvironmentInfo> purge_node(const std::string& p_node_id);
 
 		/**
-		 * Apply a presence: an online one records the environment and its agents, an offline one purges it.
+		 * Apply a presence: an online one records the environment and its agents, an offline one purges it. A presence
+		 * without a name (made by a transport, at the end of a liveliness) keeps the name known.
 		 * @param p_presence The presence
 		 **/
 		void update_environment(const Presence& p_presence);
