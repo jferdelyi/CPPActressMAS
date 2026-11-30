@@ -69,7 +69,7 @@ neither a broker nor Zenoh, so the network tests skip):
 | macOS | Apple clang, `core` preset (Debug) | every type |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
-| Windows | MSVC, `msvc` preset (Debug) | `unit` and `iso` |
+| Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included) and `iso` |
 
 `.github/workflows/bench.yml`, started by hand, measures the C# benchmarks on a Linux runner, then runs the `perf`
 tests of the C++ against them on the same runner (`bench/README.md`).
