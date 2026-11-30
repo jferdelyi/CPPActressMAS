@@ -102,15 +102,15 @@ namespace {
 	};
 
 	// Opens the transport of one environment according to the settings; the loopback is shared. A network transport goes
-	// through a factory of the environment: the transport alone, without the loopback of the process beside it, so that
-	// the two environments of this process talk through the network.
+	// through a factory of the environment: a transport of its own, without the loopback of the process beside it, so
+	// that the two environments of this process talk through the network.
 	cam::transport::Result<void> connect(cam::Environment& p_environment, const Settings& p_settings,
 										 const std::shared_ptr<cam::transport::Transport>& p_loopback) {
 		if (p_settings.m_transport == "loopback") {
 			return p_environment.connect(p_loopback);
 		}
 		p_environment.set_transport_factory([](const std::string& p_url, cam::transport::TransportConfig p_config) {
-			return cam::transport::open(p_url, std::move(p_config));
+			return cam::transport::open_unshared(p_url, std::move(p_config));
 		});
 		const cam::NetworkConfig l_network{.m_protocol = p_settings.m_transport == "mqtt" ? cam::Protocol::Mqtt : cam::Protocol::Zenoh,
 										   .m_host = p_settings.m_host,

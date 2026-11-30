@@ -217,64 +217,46 @@ namespace cam::transport {
 		return l_parsed;
 	}
 
-	Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config) {
-		auto l_parsed = parse_url(p_url, std::move(p_config));
-		if (!l_parsed) {
-			return l_parsed.error();
-		}
-		ParsedUrl& l_url = l_parsed.value();
-		const auto l_codec = make_codec(l_url.m_config.m_codec);  // one codec per transport, so per namespace
-		std::shared_ptr<Transport> l_transport;
-		if (l_url.m_scheme == "loopback") {
-			// The environments of one process that name the same loopback namespace share one transport:
-			// that is what lets them see each other. A reused one is already open.
-			static std::mutex s_mutex;
-			static std::map<std::string, std::weak_ptr<LoopbackTransport>> s_loopbacks;
-			const std::lock_guard<std::mutex> l_lock(s_mutex);
-			if (auto l_shared = s_loopbacks[l_url.m_config.m_namespace].lock()) {
-				if (l_shared->config().m_codec != l_url.m_config.m_codec) {
-					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-									  "loopback namespace " + l_url.m_config.m_namespace + " already uses the codec " + l_shared->config().m_codec);
-				}
-				return std::shared_ptr<Transport>(l_shared);
+	namespace {
+
+		// The transport of a parsed URL, not open yet; the URL gives up its configuration
+		Result<std::shared_ptr<Transport>> make_transport(ParsedUrl& p_url) {
+			const auto l_codec = make_codec(p_url.m_config.m_codec);  // one codec per transport, so per namespace
+			if (p_url.m_scheme == "loopback") {
+				return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), LoopbackOptions{}, l_codec));
 			}
-			auto l_loopback = std::make_shared<LoopbackTransport>(std::move(l_url.m_config), LoopbackOptions{}, l_codec);
-			if (const auto l_result = l_loopback->open(); !l_result) {
-				return l_result.error();
-			}
-			s_loopbacks[l_loopback->config().m_namespace] = l_loopback;
-			return std::shared_ptr<Transport>(l_loopback);
-		} else if (is_mqtt(l_url.m_scheme)) {
+			if (is_mqtt(p_url.m_scheme)) {
 #if CAM_TRANSPORT_MQTT
-			MqttOptions l_options;
-			for (const auto& [l_key, l_value]: l_url.m_options) {
-				if (l_key == "mqtt") {
-					l_options.m_mqtt5 = l_value != "3.1.1";
+				MqttOptions l_options;
+				for (const auto& [l_key, l_value]: p_url.m_options) {
+					if (l_key == "mqtt") {
+						l_options.m_mqtt5 = l_value != "3.1.1";
+					}
 				}
-			}
-			l_transport = std::make_shared<MqttTransport>(std::move(l_url.m_config), l_options, l_codec);
+				return std::shared_ptr<Transport>(std::make_shared<MqttTransport>(std::move(p_url.m_config), l_options, l_codec));
 #else
-			return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no MQTT transport (CAM_TRANSPORT_MQTT)");
+				return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no MQTT transport (CAM_TRANSPORT_MQTT)");
 #endif
-		} else if (l_url.m_scheme == "actressmas") {
+			}
+			if (p_url.m_scheme == "actressmas") {
 #if CAM_TRANSPORT_ACTRESSMAS
-			ActressMasOptions l_options;
-			for (const auto& [l_key, l_value]: l_url.m_options) {
-				if (l_key == "container") {
-					l_options.m_container = l_value;
+				ActressMasOptions l_options;
+				for (const auto& [l_key, l_value]: p_url.m_options) {
+					if (l_key == "container") {
+						l_options.m_container = l_value;
+					}
 				}
-			}
-			l_transport = std::make_shared<ActressMasTransport>(std::move(l_url.m_config), std::move(l_options), l_codec);
+				return std::shared_ptr<Transport>(std::make_shared<ActressMasTransport>(std::move(p_url.m_config), std::move(l_options), l_codec));
 #else
-			return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no ActressMAS transport (CAM_TRANSPORT_ACTRESSMAS)");
+				return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no ActressMAS transport (CAM_TRANSPORT_ACTRESSMAS)");
 #endif
-		} else {
+			}
 #if CAM_TRANSPORT_ZENOH
 			ZenohOptions l_options;
-			if (!l_url.m_config.m_endpoint.empty()) {
-				l_options.m_connect.push_back(l_url.m_config.m_endpoint);
+			if (!p_url.m_config.m_endpoint.empty()) {
+				l_options.m_connect.push_back(p_url.m_config.m_endpoint);
 			}
-			for (const auto& [l_key, l_value]: l_url.m_options) {
+			for (const auto& [l_key, l_value]: p_url.m_options) {
 				if (l_key == "mode") {
 					l_options.m_mode = l_value;
 				} else if (l_key == "scouting") {
@@ -289,15 +271,62 @@ namespace cam::transport {
 					}
 				}
 			}
-			l_transport = std::make_shared<ZenohTransport>(std::move(l_url.m_config), std::move(l_options), l_codec);
+			return std::shared_ptr<Transport>(std::make_shared<ZenohTransport>(std::move(p_url.m_config), std::move(l_options), l_codec));
 #else
 			return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no Zenoh transport (CAM_TRANSPORT_ZENOH)");
 #endif
 		}
-		if (const auto l_result = l_transport->open(); !l_result) {
-			return l_result.error();
+
+		// The transport of a parsed URL, open
+		Result<std::shared_ptr<Transport>> open_parsed(ParsedUrl& p_url) {
+			auto l_transport = make_transport(p_url);
+			if (!l_transport) {
+				return l_transport.error();
+			}
+			if (const auto l_result = l_transport.value()->open(); !l_result) {
+				return l_result.error();
+			}
+			return l_transport;
 		}
-		return l_transport;
+
+	} // namespace
+
+	Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config) {
+		auto l_parsed = parse_url(p_url, std::move(p_config));
+		if (!l_parsed) {
+			return l_parsed.error();
+		}
+		ParsedUrl& l_url = l_parsed.value();
+		if (l_url.m_scheme != "loopback") {
+			return open_parsed(l_url);
+		}
+		// The environments of one process that name the same loopback namespace share one transport:
+		// that is what lets them see each other. A reused one is already open.
+		static std::mutex s_mutex;
+		static std::map<std::string, std::weak_ptr<Transport>> s_loopbacks;
+		const std::lock_guard<std::mutex> l_lock(s_mutex);
+		if (auto l_shared = s_loopbacks[l_url.m_config.m_namespace].lock()) {
+			if (l_shared->config().m_codec != l_url.m_config.m_codec) {
+				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+								  "loopback namespace " + l_url.m_config.m_namespace + " already uses the codec " + l_shared->config().m_codec);
+			}
+			return l_shared;
+		}
+		const std::string l_namespace = l_url.m_config.m_namespace;
+		auto l_loopback = open_parsed(l_url);
+		if (!l_loopback) {
+			return l_loopback.error();
+		}
+		s_loopbacks[l_namespace] = l_loopback.value();
+		return l_loopback;
+	}
+
+	Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url, TransportConfig p_config) {
+		auto l_parsed = parse_url(p_url, std::move(p_config));
+		if (!l_parsed) {
+			return l_parsed.error();
+		}
+		return open_parsed(l_parsed.value());
 	}
 
 } // namespace cam::transport

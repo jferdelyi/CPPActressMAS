@@ -23,6 +23,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 
 #include <Environment.h>
 #include <transport/Facade.h>
@@ -147,6 +148,35 @@ TEST_SUITE("connect") {
 		CHECK(l_b.environments().empty());
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("open shares a loopback namespace, open_unshared never does") {
+		const auto l_first = open("loopback://unit-connect-unshared");
+		const auto l_second = open("loopback://unit-connect-unshared");
+		REQUIRE(l_first);
+		REQUIRE(l_second);
+		CHECK(l_first.value() == l_second.value());
+		const auto l_own = open_unshared("loopback://unit-connect-unshared");
+		const auto l_other = open_unshared("loopback://unit-connect-unshared");
+		REQUIRE(l_own);
+		REQUIRE(l_other);
+		CHECK(l_own.value() != l_first.value());
+		CHECK(l_own.value() != l_other.value());
+		CHECK(l_own.value()->node_id() != l_other.value()->node_id());  // two nodes in one process
+		// An unshared transport is not in the table: the next open still returns the shared one
+		const auto l_third = open("loopback://unit-connect-unshared");
+		REQUIRE(l_third);
+		CHECK(l_third.value() == l_first.value());
+		// It reads its URL like open: the same refusals, before anything opens
+		const auto l_unknown = open_unshared("carrier-pigeon://nowhere");
+		REQUIRE_FALSE(l_unknown);
+		CHECK(l_unknown.error().m_code == ErrorCode::NotSupported);
+		const auto l_malformed = open_unshared("loopback://unit-connect-bad?colour=red");
+		REQUIRE_FALSE(l_malformed);
+		CHECK(l_malformed.error().m_code == ErrorCode::InvalidConfiguration);
+		for (const auto* l_transport: {&l_first, &l_own, &l_other}) {
+			REQUIRE(l_transport->value()->close(std::chrono::milliseconds(1000)));
+		}
 	}
 
 	TEST_CASE("a transport not compiled in is refused before anything opens") {

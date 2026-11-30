@@ -93,4 +93,13 @@ namespace cam::transport {
 	 **/
 	[[nodiscard]] Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config = {});
 
+	/**
+	 * Open a transport of its own from a URL: never shared with the environments of the process, even for
+	 * loopback (tests, benchmarks, two nodes in one process).
+	 * @param p_url The URL
+	 * @param p_config Defaults completed by the URL
+	 * @return The open transport, or an error (unknown scheme: NotSupported)
+	 **/
+	[[nodiscard]] Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url, TransportConfig p_config = {});
+
 } // namespace cam::transport

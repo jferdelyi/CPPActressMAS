@@ -5,7 +5,8 @@ The network transports, label `network` plus the transport (`mqtt` or `zenoh`). 
 run off the network.
 
 The helpers give each environment its network (`set_network`: protocol, host, port, namespace) and connect it through a
-factory (`set_transport_factory`): the transport alone, so two environments of one process talk through the protocol.
+factory (`set_transport_factory`): a transport of its own (`transport::open_unshared`), so two environments of one process
+talk through the protocol.
 With Zenoh, the two environments of a test share the same meeting point: the first listens on it, the second connects to
 it. The cases at the end connect without a factory: two environments of the process in the same namespace then talk
 through the loopback of the process, the network copies of their traffic are dropped, and two namespaces stay isolated.

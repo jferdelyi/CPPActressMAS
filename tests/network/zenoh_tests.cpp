@@ -234,11 +234,11 @@ namespace {
 		return {.m_protocol = cam::Protocol::Zenoh, .m_port = p_port, .m_namespace = p_namespace, .m_codec = p_codec};
 	}
 
-	// Through a factory of the environment: Zenoh alone, without the loopback of the process beside it, so that two
-	// environments of this process talk through Zenoh.
+	// Through a factory of the environment: a Zenoh session of its own, without the loopback of the process beside it,
+	// so that two environments of this process talk through Zenoh.
 	Result<void> connect(cam::Environment& p_environment, cam::NetworkConfig p_network) {
 		p_environment.set_transport_factory([](const std::string& p_url, TransportConfig p_config) {
-			return cam::transport::open(p_url, std::move(p_config));
+			return cam::transport::open_unshared(p_url, std::move(p_config));
 		});
 		if (auto l_result = p_environment.set_network(std::move(p_network)); !l_result) {
 			return l_result;
