@@ -31,6 +31,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <random>
@@ -42,6 +43,8 @@
 #include <Environment.h>
 #include <transport/Facade.h>
 
+#include "Peer.hpp"
+#include "PeerProcess.hpp"
 #include "Recorder.hpp"
 #include "tcp_probe.hpp"
 #include "wait_until.hpp"
@@ -310,6 +313,34 @@ namespace {
 			l_thread.join();
 		}
 		return l_result;
+	}
+
+	// This program, started again as a peer: --peer serve <broker port> <namespace>
+	std::string g_self;
+
+	std::string peer_command(const std::string& p_namespace) {
+		return "\"" + g_self + "\" --peer serve " + std::to_string(g_port) + " " + p_namespace;
+	}
+
+	// The peer mode of this program, on the broker of the environment variables
+	int run_peer(const std::string& p_scenario, const std::string& p_port, const std::string& p_namespace) {
+		if (p_scenario != "serve") {
+			std::cout << "unknown peer scenario: " << p_scenario << std::endl;
+			return 2;
+		}
+		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Mqtt, .m_host = g_host,
+										   .m_port = static_cast<std::uint16_t>(std::stoi(p_port)), .m_namespace = p_namespace};
+		return cam::test::peer::serve<Traveler>(l_network, g_recorder, g_stop_keepers);
+	}
+
+	// The environment of the test seen from it, by name
+	std::optional<EnvironmentInfo> environment_named(const cam::Environment& p_environment, const std::string& p_name) {
+		for (const auto& l_info: p_environment.environments()) {
+			if (l_info.m_name == p_name) {
+				return l_info;
+			}
+		}
+		return std::nullopt;
 	}
 
 	bool recorded_prefix(const std::string& p_prefix) {
@@ -650,6 +681,107 @@ TEST_SUITE("mqtt") {
 		REQUIRE(l_env_b.disconnect());
 	}
 
+	// Two processes: this program and itself as a peer (Peer.hpp), whose two environments share one MQTT client.
+
+	TEST_CASE("another process on the broker: its two environments are one node, answer by id and receive a broadcast once each") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		const cam::NetworkConfig l_network = mqtt("cam-test-peer");
+		REQUIRE(connect_beside(l_parent, l_network));
+		cam::test::PeerProcess l_peer(peer_command(l_network.m_namespace));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		l_parent.add<cam::test::peer::Caller>("caller", *l_echo, g_recorder, g_stop_keepers);
+		l_parent.add<cam::test::peer::Waver>("waver", 2, g_stop_keepers);  // once peer-a and peer-b are seen
+		l_parent.add<Keeper>("keeper");
+		// Once the answer and both waves arrived, one more second for a second copy, which must not come
+		std::optional<std::chrono::steady_clock::time_point> l_first;
+		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
+			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+				l_peer.count("record listener-b:\"wave\"") == 0) {
+				return false;
+			}
+			if (!l_first) {
+				l_first = std::chrono::steady_clock::now();
+			}
+			return std::chrono::steady_clock::now() - *l_first >= 1s;
+		}, 30s);
+		CHECK(l_done);
+		// One node: both environments of the peer are reached through its one client
+		const auto l_peer_a = environment_named(l_parent, "peer-a");
+		const auto l_peer_b = environment_named(l_parent, "peer-b");
+		REQUIRE(l_peer_a);
+		REQUIRE(l_peer_b);
+		CHECK(l_peer_a->m_online);
+		CHECK(l_peer_b->m_online);
+		CHECK_FALSE(l_peer_a->m_node.empty());
+		CHECK(l_peer_a->m_node == l_peer_b->m_node);
+		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
+		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
+		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
+		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
+		CHECK(l_peer.count("bye") == 1);
+	}
+
+	TEST_CASE("an agent migrates to another process through the broker and back with its state") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		l_parent.register_agent_type<Traveler>("Traveler");
+		const cam::NetworkConfig l_network = mqtt("cam-test-peer-move");
+		REQUIRE(connect_beside(l_parent, l_network));
+		cam::test::PeerProcess l_peer(peer_command(l_network.m_namespace));
+		REQUIRE(l_peer.started());
+		const auto l_ready = l_peer.wait_for_prefix("ready ", 20s);
+		REQUIRE(l_ready);
+		const std::string l_away = l_ready->substr(0, l_ready->find(' '));
+		l_parent.add<Traveler>("traveler", l_parent.get_id(), l_away);
+		l_parent.add<Keeper>("keeper");
+		const bool l_done = run_until({&l_parent}, [] { return recorded_prefix("traveler:done@"); }, 30s);
+		CHECK(l_done);
+		CHECK(g_recorder.count_of("traveler:done@" + l_parent.get_id() + " counter=3") == 1);  // state carried over
+		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.get_id()) == 2);
+		REQUIRE(l_parent.disconnect());
+		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.count("record traveler:setup@" + l_away) == 1);
+	}
+
+#if !defined(_WIN32)
+	TEST_CASE("the death of another process takes its environments offline through its testament") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		const cam::NetworkConfig l_network = mqtt("cam-test-peer-kill");
+		REQUIRE(connect_beside(l_parent, l_network));
+		cam::test::PeerProcess l_peer(peer_command(l_network.m_namespace));
+		REQUIRE(l_peer.started());
+		const auto l_pid = l_peer.wait_for_prefix("pid ", 20s);
+		REQUIRE(l_pid);
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		l_parent.add<Keeper>("keeper");
+		bool l_killed = false;
+		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
+			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
+				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+			}
+			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+		}, 30s);
+		CHECK(l_killed);
+		CHECK(l_left);
+		if (!l_left) {
+			for (const auto& l_entry: g_recorder.entries()) {
+				MESSAGE(l_entry);
+			}
+		}
+		CHECK(l_peer.finish() != 0);
+		CHECK(l_peer.count("bye") == 0);
+		REQUIRE(l_parent.disconnect());
+	}
+#endif
+
 	TEST_CASE("two environments of this process on the broker in different namespaces stay isolated") {
 		g_recorder.clear();
 		TestEnvironment l_env_a("A");
@@ -690,6 +822,10 @@ int main(int argc, char** argv) {
 	g_port = static_cast<std::uint16_t>(std::atoi(l_port));
 	if (const char* l_control = std::getenv("CAM_MQTT_BROKER_CONTROL"); l_control) {
 		g_broker_control = l_control;
+	}
+	g_self = std::filesystem::absolute(argv[0]).string();
+	if (argc == 5 && std::string(argv[1]) == "--peer") {
+		return run_peer(argv[2], argv[3], argv[4]);
 	}
 	doctest::Context l_context(argc, argv);
 	return l_context.run();

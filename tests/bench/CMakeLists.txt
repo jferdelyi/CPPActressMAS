@@ -28,10 +28,11 @@ cam_add_bench(Churn)
 # Micro-benchmark of the envelope codecs (encode, decode, bytes on the wire), linked to the core only.
 cam_add_bench(Envelope)
 
-# End-to-end transport benchmark: two environments, two nodes, round trips through the directory, over the
-# transports compiled in the core (loopback always, mqtt and zenoh with their options).
+# End-to-end transport benchmark: round trips through the directory between two environments, over the transports
+# compiled in the core (loopback always, mqtt and zenoh with their options): two nodes of this process, one shared
+# transport (--shared), or the pong in another process (--peer, --peer-command).
 add_executable(bench_Transport ${CMAKE_CURRENT_LIST_DIR}/Transport.cpp)
-target_include_directories(bench_Transport PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+target_include_directories(bench_Transport PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../support)
 target_link_libraries(bench_Transport CPPActressMASStatic)
 
 # Smoke tests (label perf): the benchmarks run once and their invariant is checked, behind CAM_RUN_CHECKED (an error
@@ -45,6 +46,16 @@ if (CAM_BUILD_TESTS)
 	set_tests_properties(perf.smoke.PingPong PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "msg/ms" TIMEOUT 300)
 	add_test(NAME perf.smoke.Transport COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Transport> --transport loopback --pings 50 --trials 1)
 	set_tests_properties(perf.smoke.Transport PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "msg/ms" TIMEOUT 300)
+	add_test(NAME perf.smoke.Transport.Shared COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Transport> --transport loopback --shared --pings 50 --trials 1)
+	set_tests_properties(perf.smoke.Transport.Shared PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "msg/ms" TIMEOUT 300)
+	set(l_transport_smokes perf.smoke.Transport perf.smoke.Transport.Shared)
+	if (CAM_TRANSPORT_ZENOH)
+		# The pong in another process (this program with --serve), on 127.0.0.1:17474
+		add_test(NAME perf.smoke.Transport.ZenohPeer
+			COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Transport> --transport zenoh --port 17474 --peer --pings 50 --trials 2)
+		set_tests_properties(perf.smoke.Transport.ZenohPeer PROPERTIES LABELS "perf;network;zenoh" PASS_REGULAR_EXPRESSION "msg/ms" TIMEOUT 300)
+		list(APPEND l_transport_smokes perf.smoke.Transport.ZenohPeer)
+	endif()
 	add_test(NAME perf.smoke.Envelope COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Envelope> --count 2000)
 	set_tests_properties(perf.smoke.Envelope PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "json content=1024 encode_ns" TIMEOUT 300)
 	# The sum of Skynet is N(N - 1) / 2 for N agents, whatever their number
@@ -71,7 +82,7 @@ if (CAM_BUILD_TESTS)
 	add_test(NAME perf.smoke.Churn COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Churn> --agents 100)
 	set_tests_properties(perf.smoke.Churn PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^200 agents\n" TIMEOUT 300)
 	cam_fail_on_sanitizer_report(perf.smoke.Skynet perf.smoke.Skynet.N1000 perf.smoke.Skynet.N50000 perf.smoke.SkynetNumeric perf.smoke.PingPong
-		perf.smoke.PingPongPairs perf.smoke.PingPongPairs.Sequential perf.smoke.Wsg perf.smoke.Flockers perf.smoke.Churn perf.smoke.Transport
+		perf.smoke.PingPongPairs perf.smoke.PingPongPairs.Sequential perf.smoke.Wsg perf.smoke.Flockers perf.smoke.Churn ${l_transport_smokes}
 		perf.smoke.Envelope)
 
 	# Growth with the number of agents (label perf), whatever the machine: four times the agents of Churn in less than
