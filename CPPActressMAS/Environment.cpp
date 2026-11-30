@@ -875,7 +875,11 @@ cam::Environment::attach_transport(std::shared_ptr<transport::Transport> p_trans
 		}
 		return l_result;
 	}
-	m_endpoint = std::move(l_endpoint);
+	{
+		// Under the exclusive lock: a send from another thread reads the endpoint under the shared one
+		const std::unique_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+		m_endpoint = std::move(l_endpoint);
+	}
 	m_connect_on_start = false;
 	announce_presence(*m_endpoint, true);
 	flush_outbox();
@@ -925,7 +929,10 @@ void cam::Environment::join_loopback_beside(const std::string& p_namespace, cons
 	if (!l_endpoint->attach(std::move(l_transport.value()))) {
 		return;
 	}
-	m_loopback_endpoint = std::move(l_endpoint);
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+		m_loopback_endpoint = std::move(l_endpoint);
+	}
 	announce_presence(*m_loopback_endpoint, true);
 	flush_outbox();
 	for (auto& l_envelope: m_loopback_endpoint->drain()) {
@@ -956,10 +963,16 @@ cam::transport::Result<void> cam::Environment::detach_endpoint() {
 	flush_outbox();
 	if (m_loopback_endpoint) {
 		(void) m_loopback_endpoint->detach();
-		m_loopback_endpoint.reset();
 	}
 	const auto l_result = m_endpoint->detach();
-	m_endpoint.reset();
+	// Taken under the exclusive lock (a send from another thread reads them under the shared one), destroyed after it
+	std::unique_ptr<transport::Endpoint> l_loopback_gone;
+	std::unique_ptr<transport::Endpoint> l_gone;
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+		l_loopback_gone = std::move(m_loopback_endpoint);
+		l_gone = std::move(m_endpoint);
+	}
 	m_implicit_loopback = false;
 	return l_result;
 }

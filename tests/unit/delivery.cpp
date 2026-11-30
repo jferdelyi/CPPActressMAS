@@ -465,6 +465,27 @@ TEST_SUITE("delivery") {
 		CHECK(l_env.agents_count() == 0);
 	}
 
+	TEST_CASE("a send from outside while start() joins the loopback reads the endpoint safely") {
+		// start() joins the loopback of the process, so the endpoint appears, while this thread sends to agents that are
+		// not here, which reads the endpoint: under ThreadSanitizer, a change of endpoint outside the exclusive lock of the
+		// agents is a data race
+		g_recorder.clear();
+		cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Parallel});
+		l_env.add<Idle>("idle");
+		std::atomic<bool> l_done{false};
+		std::thread l_runner([&l_env, &l_done] {
+			l_env.start();
+			l_done = true;
+		});
+		int l_sent = 0;
+		while (!l_done.load()) {
+			(void) l_env.send_content("outside", cam::AgentId::generate(), cam::MessageContent(std::string("x")));
+			++l_sent;
+		}
+		l_runner.join();
+		CHECK(l_sent > 0);
+	}
+
 	TEST_CASE("a broadcast JSON value is one read-only value shared by its receivers") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
