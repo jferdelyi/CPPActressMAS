@@ -24,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -174,6 +175,12 @@ namespace cam::transport {
 		 * Reception state, by (sender, epoch, stream).
 		 **/
 		std::unordered_map<std::string, FlowState> m_flows;
+
+		/**
+		 * Guards m_directory, m_moved_from and m_environments: written at the turn boundary, read as well by the sends of
+		 * other threads (a service, a request from outside the agents).
+		 **/
+		mutable std::shared_mutex m_directory_mutex;
 
 		/**
 		 * Environment of each known remote agent, by agent id.
@@ -426,6 +433,12 @@ namespace cam::transport {
 		 * @param p_environment_id The environment id
 		 **/
 		void purge_environment(const std::string& p_environment_id);
+
+		/**
+		 * purge_environment with m_directory_mutex held.
+		 * @param p_environment_id The environment id
+		 **/
+		void purge_environment_locked(const std::string& p_environment_id);
 
 		/**
 		 * A node died: every environment it hosted goes offline and loses its agents.

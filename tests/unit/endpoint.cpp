@@ -20,6 +20,11 @@
 
 #include <doctest/doctest.h>
 
+#include <atomic>
+#include <string>
+#include <thread>
+#include <vector>
+
 #include <transport/codec/CompactCodec.h>
 #include <transport/codec/ProtobufCodec.h>
 #include <transport/loopback/LoopbackTransport.h>
@@ -427,5 +432,46 @@ TEST_SUITE("endpoint") {
 			REQUIRE(l_peer.detach());
 			REQUIRE(l_me.detach());
 		}
+	}
+
+	TEST_CASE("the directory and the known environments are read by other threads while the turn boundary writes them") {
+		// A service sends by id from its own thread while the environment applies presences and directory events: under
+		// ThreadSanitizer, a directory without its lock is a data race
+		Endpoint l_endpoint(ME, EndpointConfig{});
+		std::atomic<bool> l_stop{false};
+		std::atomic<int> l_reads{0};
+		std::vector<std::thread> l_readers;
+		for (int r = 0; r < 2; r++) {
+			l_readers.emplace_back([&l_endpoint, &l_stop, &l_reads] {
+				while (!l_stop.load()) {
+					(void) l_endpoint.locate_agent("agent-1");
+					(void) l_endpoint.knows_environment(PEER);
+					(void) l_endpoint.environments();
+					(void) l_endpoint.previous_host("agent-1");
+					l_reads.fetch_add(1);
+				}
+			});
+		}
+		for (int i = 0; i < 2000; i++) {
+			Presence l_presence;
+			l_presence.m_node_id = "node-peer";
+			l_presence.m_environment_id = PEER;
+			l_presence.m_environment_name = "peer";
+			l_presence.m_online = i % 3 != 2;
+			l_presence.m_agents = {{"agent-" + std::to_string(i % 50), "agent"}};
+			l_endpoint.update_environment(l_presence);
+			l_endpoint.set_agent_location("agent-1", PEER);
+			l_endpoint.set_previous_host("agent-1", PEER);
+			l_endpoint.remove_agent("agent-" + std::to_string(i % 50));
+			if (i % 100 == 50) {  // a node dies now and then, never at the last round
+				(void) l_endpoint.purge_node("node-peer");
+			}
+		}
+		l_stop = true;
+		for (auto& l_reader: l_readers) {
+			l_reader.join();
+		}
+		CHECK(l_reads.load() > 0);
+		CHECK(l_endpoint.locate_agent("agent-1") == PEER);
 	}
 }

@@ -330,6 +330,7 @@ namespace cam::transport {
 	// ---------------------------------------------------------------- directory and presence
 
 	std::optional<std::string> Endpoint::locate_agent(const std::string& p_agent_id) const {
+		const std::shared_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		const auto l_it = m_directory.find(p_agent_id);
 		if (l_it == m_directory.end()) {
 			return std::nullopt;
@@ -338,14 +339,21 @@ namespace cam::transport {
 	}
 
 	void Endpoint::set_agent_location(const std::string& p_agent_id, const std::string& p_environment_id) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		m_directory[p_agent_id] = p_environment_id;
 	}
 
 	void Endpoint::remove_agent(const std::string& p_agent_id) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		m_directory.erase(p_agent_id);
 	}
 
 	void Endpoint::purge_environment(const std::string& p_environment_id) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
+		purge_environment_locked(p_environment_id);
+	}
+
+	void Endpoint::purge_environment_locked(const std::string& p_environment_id) {
 		for (auto l_it = m_directory.begin(); l_it != m_directory.end();) {
 			if (l_it->second == p_environment_id) {
 				l_it = m_directory.erase(l_it);
@@ -359,6 +367,7 @@ namespace cam::transport {
 	}
 
 	std::vector<EnvironmentInfo> Endpoint::purge_node(const std::string& p_node_id) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		std::vector<EnvironmentInfo> l_lost;
 		for (auto& [l_id, l_info]: m_environments) {
 			if (l_info.m_node == p_node_id && l_info.m_online) {
@@ -366,12 +375,13 @@ namespace cam::transport {
 			}
 		}
 		for (const auto& l_info: l_lost) {
-			purge_environment(l_info.m_id);
+			purge_environment_locked(l_info.m_id);
 		}
 		return l_lost;
 	}
 
 	void Endpoint::update_environment(const Presence& p_presence) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		EnvironmentInfo& l_info = m_environments[p_presence.m_environment_id];
 		l_info.m_id = p_presence.m_environment_id;
 		if (!p_presence.m_environment_name.empty()) {
@@ -385,11 +395,12 @@ namespace cam::transport {
 				m_directory[l_agent_id] = p_presence.m_environment_id;
 			}
 		} else {
-			purge_environment(p_presence.m_environment_id);
+			purge_environment_locked(p_presence.m_environment_id);
 		}
 	}
 
 	std::vector<EnvironmentInfo> Endpoint::environments() const {
+		const std::shared_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		std::vector<EnvironmentInfo> l_result;
 		l_result.reserve(m_environments.size());
 		for (const auto& [l_id, l_info]: m_environments) {
@@ -399,11 +410,13 @@ namespace cam::transport {
 	}
 
 	bool Endpoint::knows_environment(const std::string& p_environment_id) const {
+		const std::shared_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		const auto l_it = m_environments.find(p_environment_id);
 		return l_it != m_environments.end() && l_it->second.m_online;
 	}
 
 	std::optional<std::string> Endpoint::previous_host(const std::string& p_agent_id) const {
+		const std::shared_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		const auto l_it = m_moved_from.find(p_agent_id);
 		if (l_it == m_moved_from.end()) {
 			return std::nullopt;
@@ -412,6 +425,7 @@ namespace cam::transport {
 	}
 
 	void Endpoint::set_previous_host(const std::string& p_agent_id, const std::string& p_environment_id) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		m_moved_from[p_agent_id] = p_environment_id;
 	}
 
