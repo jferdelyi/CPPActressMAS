@@ -97,7 +97,7 @@ The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, 
 
 The full documentation of each class is in its header: [`Environment.h`](CPPActressMAS/Environment.h), [`Agent.h`](CPPActressMAS/Agent.h), [`Message.h`](CPPActressMAS/Message.h).
 
-**The environment** (`cam::Environment`) runs the agents turn by turn. It is built from a configuration written with designated initializers: `m_turns` (0 for no limit), `m_mode`, `m_delay_after_turn` (ms), `m_seed`, `m_random`, `m_run_setup_separately` (`false` runs the setup of an agent in the same turn as its first see and action), and, for the network, `m_network` and `m_endpoint`. The modes are those of ActressMAS: `Parallel` (the agents of a turn run on several threads), `Sequential` (in their order of insertion) and `SequentialRandom` (in an order drawn at each turn). `start()` runs the simulation until the last turn or until no agent is left; `continue_simulation(n)` runs it further. An exception thrown by an agent leaves `start()` as in ActressMAS: at once in the sequential modes, and in `Parallel` mode once every agent of the turn has run, together with those of the others, in a `cam::AggregateException`. An environment of your own may override `turn_finished(turn)` and `simulation_finished()`.
+**The environment** (`cam::Environment`) runs the agents turn by turn. It is built from a configuration written with designated initializers: `m_turns` (0 for no limit), `m_mode`, `m_delay_after_turn` (ms), `m_seed`, `m_random`, `m_run_setup_separately` (`false` runs the setup of an agent in the same turn as its first see and action), `m_stop_if_empty` (`false` keeps an environment with no agent running, see below), and, for the network, `m_network` and `m_endpoint`. The modes are those of ActressMAS: `Parallel` (the agents of a turn run on several threads), `Sequential` (in their order of insertion) and `SequentialRandom` (in an order drawn at each turn). `start()` runs the simulation until the last turn or until no agent is left; `continue_simulation(n)` runs it further; `stop()`, from any thread, ends it at its next turn boundary. An exception thrown by an agent leaves `start()` as in ActressMAS: at once in the sequential modes, and in `Parallel` mode once every agent of the turn has run, together with those of the others, in a `cam::AggregateException`. An environment of your own may override `turn_finished(turn)` and `simulation_finished()`.
 
 | Environment | |
 |---|---|
@@ -107,6 +107,7 @@ The full documentation of each class is in its header: [`Environment.h`](CPPActr
 | `set_global_data(key, value)`, `get_global_data()`, `get_global_data(key)` | data shared with the agents, from any thread |
 | `send(...)`, `send_by_name(...)`, `broadcast(...)` | sends from outside the agents |
 | `ask(id, content, timeout)`, `ask_by_name(name, content, timeout)` | asks an agent from outside and gives its reply as a `std::future` (see below) |
+| `stop()` | ends the simulation at its next turn boundary, from any thread |
 
 **An agent** (`cam::Agent`) is a class of your own that overrides some of its phases: `setup()` at its first turn, then at each turn `see(observables)` when it uses observables, `action(message)` for each message received, or `default_action()` when none came. It sends with `send(id, content)`, `send_to_many(ids, content)`, `send_by_name(name, content)`, `send_by_fragment_name(fragment, content)` and `broadcast(content)` (`{.m_include_sender = true}` in its options to receive its own copy), lists the agents with `all_agents()`, checks a destination with `can_move(environment id)` before `move()`, and leaves the simulation with `stop()`. `get_id()`, `get_name()` and `get_environment()` give its identity and its environment.
 
@@ -124,6 +125,8 @@ if (const auto l_result = l_reply.get(); l_result) {
 	std::cout << cam::transport::to_string(l_result.error().m_code) << std::endl;   // unknown destination, timeout...
 }
 ```
+**An environment with no agent** ends its simulation, as in ActressMAS. With `m_stop_if_empty = false`, it runs no turn and sleeps until something arrives (an agent added from another thread or arriving by migration, a message, a request or its reply), then runs its turns again; `stop()` ends it. A service, or a tool that only asks agents elsewhere, keeps running that way without an agent to keep it alive.
+
 **Randomness**: the random order and `random_agent()` draw from the seed of the environment (`seed()`), with `RandomEngine::Mt19937` (the same numbers with every standard library) or `RandomEngine::DotNet` (the numbers of the seeded `System.Random` of .NET, so that a port follows the order of its C# original).
 
 ## Network

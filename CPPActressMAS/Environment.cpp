@@ -116,7 +116,8 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_connect_on_start(p_config.m_network.m_protocol != Protocol::None),
 		m_endpoint_config(p_config.m_endpoint),
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
-		m_boundary(0) {
+		m_boundary(0),
+		m_stop_if_empty(p_config.m_stop_if_empty) {
 	if (!transport::is_valid_namespace(m_network.m_namespace)) {
 		throw std::invalid_argument("invalid namespace \"" + m_network.m_namespace + "\": [a-z0-9-]{1,32}");
 	}
@@ -132,6 +133,7 @@ cam::Environment::~Environment() {
 cam::AgentId cam::Environment::add(AgentPointer p_agent) {
 	p_agent->set_environment(this);
 	m_agent_collection.add(p_agent);
+	wake();
 	return p_agent->get_id();
 }
 
@@ -609,7 +611,9 @@ cam::Environment::enqueue_message(transport::Endpoint& p_endpoint, const transpo
 	l_envelope.m_priority = p_options.m_priority;
 	l_envelope.m_content_encoding = p_content_encoding;
 	l_envelope.m_content = std::move(p_content);
-	return p_endpoint.enqueue(p_address, std::move(l_envelope));
+	auto l_queued = p_endpoint.enqueue(p_address, std::move(l_envelope));
+	wake();  // an environment with no agent sends what is queued when it wakes, not at the end of a turn
+	return l_queued;
 }
 
 cam::transport::Result<void>
@@ -653,24 +657,92 @@ void cam::Environment::run_turns(const int p_no_turns) {
 	try {
 		int l_turn = 0;
 		process_buffers();
-		while (true) {
+		while (!m_stop_requested.load()) {
+			// With no agent: no turn, the environment waits for what arrives (EnvironmentConfig::m_stop_if_empty)
+			if (!m_stop_if_empty && m_agent_collection.count() == 0) {
+				idle();
+				continue;
+			}
 			run_turn(l_turn++);
 			if (p_no_turns != 0 && l_turn >= p_no_turns) {
 				break;
 			}
 			process_buffers();
-			if (m_agent_collection.count() == 0) {
+			if (m_stop_if_empty && m_agent_collection.count() == 0) {
 				break;
 			}
 		}
 	} catch (...) {
 		// The exceptions of the agents leave the simulation, as in the C#: raw in the Sequential modes, together in an
 		// AggregateException in Parallel mode
+		m_stop_requested = false;
 		m_agent_collection.set_simulation_running(false);
 		throw;
 	}
+	m_stop_requested = false;
 	m_agent_collection.set_simulation_running(false);
 	simulation_finished();
+}
+
+void cam::Environment::stop() {
+	m_stop_requested = true;
+	wake();
+}
+
+void cam::Environment::idle() {
+	m_idle = true;
+	while (!m_stop_requested.load()) {
+		// What arrived before the flag was raised, or since the last wake; what was queued from outside leaves now
+		process_buffers();
+		if (m_endpoint) {
+			flush_outbox();
+		}
+		if (m_agent_collection.count() != 0) {
+			break;
+		}
+		std::unique_lock<std::mutex> l_lock(m_idle_mutex);
+		const auto l_woken = [this] { return m_wake_pending || m_stop_requested.load(); };
+		if (const auto l_deadline = next_deadline(); l_deadline) {
+			m_idle_condition.wait_until(l_lock, *l_deadline, l_woken);
+		} else {
+			m_idle_condition.wait(l_lock, l_woken);
+		}
+		m_wake_pending = false;
+	}
+	m_idle = false;
+}
+
+void cam::Environment::wake() const {
+	if (!m_idle.load()) {
+		return;
+	}
+	{
+		const std::lock_guard<std::mutex> l_lock(m_idle_mutex);
+		m_wake_pending = true;
+	}
+	m_idle_condition.notify_one();
+}
+
+std::optional<std::chrono::steady_clock::time_point> cam::Environment::next_deadline() const {
+	std::optional<std::chrono::steady_clock::time_point> l_next;
+	const auto l_keep = [&l_next](const std::chrono::steady_clock::time_point p_deadline) {
+		if (!l_next || p_deadline < *l_next) {
+			l_next = p_deadline;
+		}
+	};
+	{
+		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
+		for (const auto& [l_address, l_ask]: m_asks) {
+			l_keep(l_ask.m_deadline);
+		}
+	}
+	for (const auto& [l_transfer, l_transit]: m_transits) {
+		l_keep(l_transit.m_deadline);
+	}
+	for (const auto& [l_transfer, l_arrival]: m_arrivals) {
+		l_keep(l_arrival.m_deadline);
+	}
+	return l_next;
 }
 
 size_t cam::Environment::agents_count() const {
@@ -1024,6 +1096,7 @@ cam::Environment::attach_transport(std::shared_ptr<transport::Transport> p_trans
 		(void) detach_endpoint();
 	}
 	auto l_endpoint = std::make_unique<transport::Endpoint>(m_id, std::move(p_config));
+	l_endpoint->set_wake([this] { wake(); });
 	if (const auto l_result = l_endpoint->attach(std::move(p_transport)); !l_result) {
 		if (l_was_implicit) {
 			join_loopback();
@@ -1081,6 +1154,7 @@ void cam::Environment::join_loopback_beside(const std::string& p_namespace, cons
 		return;  // the network transport alone, as before
 	}
 	auto l_endpoint = std::make_unique<transport::Endpoint>(m_id, p_config);
+	l_endpoint->set_wake([this] { wake(); });
 	if (!l_endpoint->attach(std::move(l_transport.value()))) {
 		return;
 	}

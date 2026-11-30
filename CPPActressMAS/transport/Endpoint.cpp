@@ -159,30 +159,45 @@ namespace cam::transport {
 	// ---------------------------------------------------------------- receiving
 
 	bool Endpoint::deliver(const Address& p_address, Envelope&& p_envelope) {
-		const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
-		if (m_inbox.size() >= m_config.m_inbox_capacity) {
-			++m_inbox_overflow;
-			return false;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
+			if (m_inbox.size() >= m_config.m_inbox_capacity) {
+				++m_inbox_overflow;
+				return false;
+			}
+			++m_received;
+			m_inbox.push_back(Incoming{p_address, {}, std::move(p_envelope)});
 		}
-		++m_received;
-		m_inbox.push_back(Incoming{p_address, {}, std::move(p_envelope)});
+		if (m_wake) {
+			m_wake();
+		}
 		return true;
 	}
 
 	bool Endpoint::deliver(const Address& p_address, std::vector<std::uint8_t>&& p_bytes) {
-		const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
-		if (m_inbox.size() >= m_config.m_inbox_capacity) {
-			++m_inbox_overflow;
-			return false;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
+			if (m_inbox.size() >= m_config.m_inbox_capacity) {
+				++m_inbox_overflow;
+				return false;
+			}
+			++m_received;
+			m_inbox.push_back(Incoming{p_address, std::move(p_bytes), std::nullopt});
 		}
-		++m_received;
-		m_inbox.push_back(Incoming{p_address, std::move(p_bytes), std::nullopt});
+		if (m_wake) {
+			m_wake();
+		}
 		return true;
 	}
 
 	void Endpoint::push_event(const TransportEvent p_event) {
-		const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
-		m_events.push_back(p_event);
+		{
+			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
+			m_events.push_back(p_event);
+		}
+		if (m_wake) {
+			m_wake();
+		}
 	}
 
 	std::vector<TransportEvent> Endpoint::take_events() {

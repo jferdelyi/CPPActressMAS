@@ -55,6 +55,10 @@ cam_add_doctest(delivery cam_delivery_tests delivery.cpp)
 # Timeout at the deadline, Cancelled when the environment ends; requests from several threads at once.
 cam_add_doctest(ask cam_ask_tests ask.cpp)
 
+# An environment with no agent (EnvironmentConfig::m_stop_if_empty): it ends by default; with the option off, it runs no
+# turn and sleeps until an agent, a request or its reply arrives; stop() ends it.
+cam_add_doctest(idle cam_idle_tests idle.cpp)
+
 # Generator of the seeded System.Random of .NET, against the series of the C#.
 cam_add_doctest(dotnet_random cam_dotnet_random_tests dotnet_random.cpp)
 target_compile_definitions(cam_dotnet_random_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")

@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -155,6 +156,11 @@ namespace cam::transport {
 		 * Connection events since the last take_events().
 		 **/
 		std::vector<TransportEvent> m_events;
+
+		/**
+		 * Called after each deposit (set_wake), outside the lock of the inbox.
+		 **/
+		std::function<void()> m_wake;
 
 		/**
 		 * Guards m_outbox and m_sequences.
@@ -390,6 +396,13 @@ namespace cam::transport {
 		 * @param p_event The event
 		 **/
 		void push_event(TransportEvent p_event);
+
+		/**
+		 * Set what is called after each deposit (an envelope, bytes or an event), outside the lock of the inbox, on the
+		 * thread that deposits: an environment with no agent sleeps until something arrives. Set before attach().
+		 * @param p_wake The call; empty for none
+		 **/
+		void set_wake(std::function<void()> p_wake) { m_wake = std::move(p_wake); }
 
 		/**
 		 * Take the connection events received since the last call (simulation thread).

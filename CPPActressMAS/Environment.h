@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <deque>
 #include <functional>
 #include <future>
@@ -128,6 +129,13 @@ namespace cam {
 		 * see() and the action, in every mode, an agent that arrives by migration included.
 		 **/
 		bool m_run_setup_separately = true;
+
+		/**
+		 * True: the simulation ends when no agent is left, as the C#. False: an environment with no agent stops running
+		 * turns and sleeps until something arrives (an agent added or arriving by migration, a message, a request or
+		 * its reply, a presence, stop()), then runs its turns again once it has an agent; stop() ends it.
+		 **/
+		bool m_stop_if_empty = true;
 	};
 
 	/**
@@ -388,6 +396,36 @@ namespace cam {
 		 **/
 		std::deque<AgentId> m_reply_route_order;
 
+		/**
+		 * True: the simulation ends when no agent is left (EnvironmentConfig::m_stop_if_empty).
+		 **/
+		bool m_stop_if_empty;
+
+		/**
+		 * Set by stop(), from any thread: the simulation ends at its next turn boundary.
+		 **/
+		std::atomic<bool> m_stop_requested{false};
+
+		/**
+		 * True while the environment, with no agent, sleeps until something arrives (see idle()).
+		 **/
+		mutable std::atomic<bool> m_idle{false};
+
+		/**
+		 * Guards m_wake_pending.
+		 **/
+		mutable std::mutex m_idle_mutex;
+
+		/**
+		 * Wakes the idle environment.
+		 **/
+		mutable std::condition_variable m_idle_condition;
+
+		/**
+		 * Something arrived since the idle environment last looked.
+		 **/
+		mutable bool m_wake_pending = false;
+
 	public:
 
 		/**
@@ -434,6 +472,7 @@ namespace cam {
 			const AgentPointer l_agent = make_agent<T>(std::forward<decltype(p_args)>(p_args)...);
 			l_agent->set_environment(this);
 			m_agent_collection.add(l_agent);
+			wake();
 			return l_agent->get_id();
 		}
 
@@ -587,6 +626,13 @@ namespace cam {
 		 * in an AggregateException; turn_finished() and simulation_finished() are not called then.
 		 **/
 		void start();
+
+		/**
+		 * Ends the simulation at its next turn boundary, from any thread, whether it runs turns or idles with no agent
+		 * (EnvironmentConfig::m_stop_if_empty); simulation_finished() is called as usual. A stop asked while no
+		 * simulation runs ends the next one at its first boundary.
+		 **/
+		void stop();
 
 		/**
 		 * The number of agents in the environment, the stopped or removed ones excluded.
@@ -825,6 +871,23 @@ namespace cam {
 		 * @param p_no_turns The maximum number of turns, 0 for no limit
 		 **/
 		void run_turns(int p_no_turns);
+
+		/**
+		 * With no agent (and m_stop_if_empty false): apply what arrives and send what is queued, sleeping in between,
+		 * until an agent is there or a stop is asked. No turn runs (simulation thread).
+		 **/
+		void idle();
+
+		/**
+		 * Wake the environment if it idles (any thread).
+		 **/
+		void wake() const;
+
+		/**
+		 * The nearest deadline the idle environment wakes for: a request from outside, a migration under way.
+		 * @return The deadline, or nothing
+		 **/
+		[[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
 
 		//###############################################################
 		//	Transport handlers (simulation thread, turn boundary)
