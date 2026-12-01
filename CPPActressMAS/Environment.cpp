@@ -1083,7 +1083,8 @@ cam::transport::TransportConfig cam::Environment::transport_config() const {
 }
 
 cam::transport::Result<void>
-cam::Environment::attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config) {
+cam::Environment::attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config,
+								   const bool p_implicit) {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
@@ -1107,6 +1108,7 @@ cam::Environment::attach_transport(std::shared_ptr<transport::Transport> p_trans
 		// Under the exclusive lock: a send from another thread reads the endpoint under the shared one
 		const std::unique_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 		m_endpoint = std::move(l_endpoint);
+		m_implicit_loopback = p_implicit;
 	}
 	m_connect_on_start = false;
 	announce_presence(*m_endpoint, true);
@@ -1141,9 +1143,7 @@ void cam::Environment::join_loopback() {
 	if (!l_transport) {
 		return;
 	}
-	if (attach_transport(std::move(l_transport.value()), m_endpoint_config)) {
-		m_implicit_loopback = true;
-	}
+	(void) attach_transport(std::move(l_transport.value()), m_endpoint_config, true);
 }
 
 void cam::Environment::join_loopback_beside(const std::string& p_namespace, const transport::EndpointConfig& p_config) {
@@ -1201,12 +1201,19 @@ cam::transport::Result<void> cam::Environment::detach_endpoint() {
 		const std::unique_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 		l_loopback_gone = std::move(m_loopback_endpoint);
 		l_gone = std::move(m_endpoint);
+		m_implicit_loopback = false;
 	}
-	m_implicit_loopback = false;
 	return l_result;
 }
 
+bool cam::Environment::is_connected() const {
+	// Under the shared lock: start() may connect on another thread, changing the endpoint under the exclusive one
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	return m_endpoint != nullptr && !m_implicit_loopback;
+}
+
 std::vector<cam::transport::EnvironmentInfo> cam::Environment::environments() const {
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	if (!m_endpoint) {
 		return {};
 	}
@@ -1226,6 +1233,7 @@ std::vector<cam::transport::EnvironmentInfo> cam::Environment::environments() co
 }
 
 cam::transport::Statistics cam::Environment::statistics() const {
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	if (!m_endpoint || m_implicit_loopback) {
 		return {};
 	}

@@ -486,6 +486,29 @@ TEST_SUITE("delivery") {
 		CHECK(l_sent > 0);
 	}
 
+	TEST_CASE("the environments, the statistics and the connection are read safely while start() joins the loopback") {
+		// A tool polls what an environment knows while its thread connects: under ThreadSanitizer, an endpoint read
+		// outside the shared lock of the agents is a data race
+		g_recorder.clear();
+		cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Parallel});
+		l_env.add<Idle>("idle");
+		std::atomic<bool> l_done{false};
+		std::thread l_runner([&l_env, &l_done] {
+			l_env.start();
+			l_done = true;
+		});
+		int l_reads = 0;
+		while (!l_done.load()) {
+			(void) l_env.environments();
+			(void) l_env.statistics();
+			(void) l_env.is_connected();
+			++l_reads;
+		}
+		l_runner.join();
+		CHECK(l_reads > 0);
+		CHECK_FALSE(l_env.is_connected());  // the loopback joined without configuration is not a connection
+	}
+
 	TEST_CASE("a broadcast JSON value is one read-only value shared by its receivers") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});

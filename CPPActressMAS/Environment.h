@@ -785,7 +785,7 @@ namespace cam {
 		 * True if connected to a transport (not the loopback joined without configuration).
 		 * @return True if connected
 		 **/
-		[[nodiscard]] bool is_connected() const { return m_endpoint != nullptr && !m_implicit_loopback; }
+		[[nodiscard]] bool is_connected() const;
 
 		/**
 		 * The other environments known through the transport, or through the loopback joined without configuration
@@ -1263,9 +1263,11 @@ namespace cam {
 		 * there; an explicit connection replaces the loopback joined without configuration, which comes back if it fails.
 		 * @param p_transport The transport
 		 * @param p_config The endpoint configuration
+		 * @param p_implicit True for the loopback joined without configuration (set with the endpoint, under the same lock)
 		 * @return Success, or an error (already connected, null or closed transport...)
 		 **/
-		transport::Result<void> attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config);
+		transport::Result<void> attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config,
+												 bool p_implicit = false);
 
 		/**
 		 * Connect through the network of this environment: the URL of its protocol, its meeting point and its namespace,
