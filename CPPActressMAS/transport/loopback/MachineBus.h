@@ -63,6 +63,12 @@ namespace cam::transport {
 			 * What a new link learns first: the retained presences of this process, encoded.
 			 **/
 			std::function<std::vector<std::pair<Address, std::vector<std::uint8_t>>>()> m_snapshot;
+
+			/**
+			 * Optional, for the tests: called on the writing thread before each write to a link, before its write lock
+			 * (a test holds a writer there while the link is lost).
+			 **/
+			std::function<void()> m_before_write;
 		};
 
 		/**
@@ -167,11 +173,18 @@ namespace cam::transport {
 		void read_loop();
 
 		/**
+		 * Close the socket of a link, under its write lock: a writer that saw the link alive never writes to a
+		 * descriptor that another file or socket took since.
+		 * @param p_link The link
+		 **/
+		static void close_link(Link& p_link);
+
+		/**
 		 * Write a frame on one link.
 		 * @param p_link The link
 		 * @param p_frame The frame
 		 **/
-		static void send_frame(Link& p_link, const std::vector<std::uint8_t>& p_frame);
+		void send_frame(Link& p_link, const std::vector<std::uint8_t>& p_frame) const;
 
 		/**
 		 * Namespace.

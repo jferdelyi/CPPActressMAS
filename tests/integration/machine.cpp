@@ -23,6 +23,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -34,6 +35,11 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include <Client.h>
 #include <Environment.h>
@@ -459,6 +465,61 @@ TEST_SUITE("machine") {
 		CHECK(l_stays.linked_nodes().empty());
 		l_stays.close();
 	}
+
+#if !defined(_WIN32)
+	TEST_CASE("a writer that saw a link alive never writes to its descriptor once the link is lost and closed") {
+		// A writer is held before its write while the link is lost and its descriptor closed; new sockets then take the
+		// freed numbers, the one of that link among them. Released, the writer must not write into any of them
+		std::atomic<int> l_lost{0};
+		std::atomic<bool> l_hold{false};
+		std::atomic<bool> l_held{false};
+		std::atomic<bool> l_release{false};
+		MachineBus::Handlers l_handlers{.m_receive = [](const Address&, std::vector<std::uint8_t>&&) {},
+										.m_node_lost = [&l_lost](const std::string&) { l_lost.fetch_add(1); },
+										.m_snapshot = [] { return std::vector<std::pair<Address, std::vector<std::uint8_t>>>{}; },
+										.m_before_write = [&l_hold, &l_held, &l_release] {
+											if (l_hold.exchange(false)) {
+												l_held = true;
+												while (!l_release.load()) {
+													std::this_thread::sleep_for(1ms);
+												}
+											}
+										}};
+		MachineBus l_stays("cam-test-reused", "stays-node", 0us, 1 << 20, l_handlers);
+		auto l_leaves = std::make_unique<MachineBus>("cam-test-reused", "leaves-node", 0us, 1 << 20, l_handlers);
+		REQUIRE(l_stays.open());
+		REQUIRE(l_leaves->open());
+		REQUIRE(cam::test::wait_until([&] { return l_stays.linked_nodes().size() == 1 && l_leaves->linked_nodes().size() == 1; }, 5s));
+		l_hold = true;
+		std::thread l_writer([&l_stays] {
+			l_stays.publish(Address{AddressKind::AllIn, "cam-test-reused", {}}, std::vector<std::uint8_t>(64, 0x2A));
+		});
+		CHECK(cam::test::wait_until([&l_held] { return l_held.load(); }, 5s));
+		l_leaves.reset();  // the link is lost: the bus that stays closes its descriptor
+		CHECK(cam::test::wait_until([&l_lost] { return l_lost.load() == 1; }, 5s));
+		std::vector<std::array<int, 2>> l_pairs(8);
+		for (auto& l_pair: l_pairs) {
+			CHECK(::socketpair(AF_UNIX, SOCK_STREAM, 0, l_pair.data()) == 0);
+		}
+		l_release = true;
+		l_writer.join();
+		std::size_t l_received = 0;
+		for (const auto& l_pair: l_pairs) {
+			for (const int l_end: l_pair) {
+				char l_byte = 0;
+				while (::recv(l_end, &l_byte, 1, MSG_DONTWAIT) == 1) {
+					++l_received;
+				}
+			}
+		}
+		CHECK(l_received == 0);
+		for (const auto& l_pair: l_pairs) {
+			::close(l_pair[0]);
+			::close(l_pair[1]);
+		}
+		l_stays.close();
+	}
+#endif
 
 	TEST_CASE("a machine that cannot be joined leaves the loopback to the process, and says why") {
 		const ScopedVariable l_long("CAM_LOCAL_DIR", (std::filesystem::temp_directory_path() / std::string(200, 'x')).string());

@@ -238,9 +238,7 @@ namespace cam::transport {
 			l_links.swap(m_links);
 		}
 		for (const auto& l_link: l_links) {
-			l_link->m_alive = false;
-			shutdown_native(l_link->m_socket);
-			close_native(l_link->m_socket);
+			close_link(*l_link);
 		}
 		close_native(to_native(m_listener));
 		m_listener = to_handle(INVALID_NATIVE);
@@ -278,8 +276,23 @@ namespace cam::transport {
 		return l_nodes;
 	}
 
-	void MachineBus::send_frame(Link& p_link, const std::vector<std::uint8_t>& p_frame) {
+	void MachineBus::close_link(Link& p_link) {
+		p_link.m_alive = false;
+		shutdown_native(p_link.m_socket);  // a writer blocked on it returns
 		const std::lock_guard<std::mutex> l_lock(p_link.m_write_mutex);
+		close_native(p_link.m_socket);
+		p_link.m_socket = INVALID_NATIVE;
+	}
+
+	void MachineBus::send_frame(Link& p_link, const std::vector<std::uint8_t>& p_frame) const {
+		if (m_handlers.m_before_write) {
+			m_handlers.m_before_write();
+		}
+		const std::lock_guard<std::mutex> l_lock(p_link.m_write_mutex);
+		// A link is closed under this lock (close_link): once closed, its descriptor may be another file's
+		if (!p_link.m_alive || p_link.m_socket == INVALID_NATIVE) {
+			return;
+		}
 		std::size_t l_done = 0;
 		while (l_done < p_frame.size()) {
 #if defined(_WIN32)
@@ -340,8 +353,7 @@ namespace cam::transport {
 				}
 			}
 		}
-		shutdown_native(p_link->m_socket);
-		close_native(p_link->m_socket);
+		close_link(*p_link);
 		if (l_last && m_handlers.m_node_lost) {
 			m_handlers.m_node_lost(p_link->m_node);
 		}
