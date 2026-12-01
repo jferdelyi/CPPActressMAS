@@ -1,0 +1,259 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+// The REST adapter (docs/ADAPTERS.md) on 127.0.0.1, a client of cpp-httplib playing the bus: it pushes to an agent,
+// asks it and reads what it set, asks the administration service through a route with the payload alone, and meets the
+// limits (no reply in time, no agent of the name, a body too large, a port taken, the adapter detached). The agents
+// write to a Recorder and never assert.
+
+#include <doctest/doctest.h>
+
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <string>
+#include <thread>
+
+#include <httplib.h>
+
+#include <Environment.h>
+#include <adapter/rest/RestAdapter.h>
+
+#include "MemoryAdapter.hpp"
+#include "Recorder.hpp"
+#include "wait_until.hpp"
+
+namespace {
+
+	using namespace std::chrono_literals;
+
+	cam::test::Recorder g_recorder;
+
+	// Keeps what is pushed to it, answers its state, and lowers the setpoint of a station that draws more than 40 kW.
+	struct Supervisor final : cam::Agent {
+		explicit Supervisor(const std::string& p_name) : Agent(p_name) {}
+		void action(const cam::MessagePointer& p_message) override {
+			if (p_message->kind() != cam::ContentKind::Json) {
+				g_recorder.record("text:" + p_message->to_string());
+				return;
+			}
+			const json& l_content = p_message->as_json();
+			const std::string l_path = l_content.value("path", std::string());
+			if (l_path.ends_with("/power")) {
+				g_recorder.record("power:" + l_content["payload"].dump());
+				if (l_content["payload"].is_number() && l_content["payload"].get<double>() > 40.0) {
+					(void) send_by_name("web", json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
+				}
+			} else if (l_path.ends_with("/state")) {
+				(void) send(p_message->get_sender(), json{{"state", "supervised"}, {"asked", l_content["payload"]}});
+			} else if (l_path.ends_with("/echo")) {
+				(void) send(p_message->get_sender(), "echo:" + l_content["payload"].dump());
+			}
+		}
+	};
+
+	// Never answers.
+	struct Mute final : cam::Agent {
+		explicit Mute(const std::string& p_name) : Agent(p_name) {}
+		void action(const cam::MessagePointer&) override {}
+	};
+
+	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
+	struct Started {
+		explicit Started(cam::Environment& p_environment) : m_environment(p_environment), m_thread(&cam::Environment::start, &p_environment) {}
+		Started(const Started&) = delete;
+		Started& operator=(const Started&) = delete;
+		~Started() {
+			m_environment.stop();
+			m_thread.join();
+		}
+		cam::Environment& m_environment;
+		std::thread m_thread;
+	};
+
+	cam::EnvironmentConfig site() {
+		return {.m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false};
+	}
+
+	cam::RestAdapterConfig web(const std::uint16_t p_port = 0) {
+		return {.m_port = p_port,
+				.m_push = {{"/v1/stations/:id/power", "supervisor"}, {"/v1/notes", "supervisor", true}, {"/v1/data.json", "supervisor", true}},
+				.m_ask = {{"/v1/site/state", "supervisor"}, {"/v1/site/echo", "supervisor"}, {"/v1/site/mute", "mute"},
+						  {"/v1/site/nobody", "nobody"}, {"/v1/cam-admin", "cam-admin", true}},
+				.m_ask_timeout = 500ms};
+	}
+
+} // namespace
+
+TEST_CASE("the bus pushes to an agent, asks it, and reads the value the agent set") {
+	g_recorder.clear();
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
+	REQUIRE(l_site.attach(l_web));
+	REQUIRE(l_web->port() != 0);
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+
+	// Push: the agent receives the path and the payload, read as JSON, or a text
+	const auto l_pushed = l_client.Post("/v1/stations/07/power", "48.5", "application/json");
+	REQUIRE(l_pushed);
+	CHECK(l_pushed->status == 202);
+	REQUIRE(l_client.Post("/v1/notes", "hello", "text/plain"));
+	CHECK(cam::test::wait_until([] { return g_recorder.contains("power:48.5") && g_recorder.contains("text:hello"); }, 5s));
+
+	// Act: the agent set the value of a path, read by a GET; nothing there before
+	CHECK(cam::test::wait_until([&l_client] {
+		const auto l_read = l_client.Get("/v1/stations/07/setpoint");
+		return l_read && l_read->status == 200 && l_read->body == "32";
+	}, 5s));
+	const auto l_nothing = l_client.Get("/v1/stations/08/setpoint");
+	REQUIRE(l_nothing);
+	CHECK(l_nothing->status == 404);
+
+	// Ask: by POST with a body, by GET with parameters; the reply of the agent is the answer
+	const auto l_posted = l_client.Post("/v1/site/state", R"({"q": "all"})", "application/json");
+	REQUIRE(l_posted);
+	CHECK(l_posted->status == 200);
+	CHECK(l_posted->get_header_value("Content-Type") == "application/json");
+	CHECK(json::parse(l_posted->body) == json{{"state", "supervised"}, {"asked", {{"q", "all"}}}});
+	const auto l_got = l_client.Get("/v1/site/echo?unit=kW");
+	REQUIRE(l_got);
+	CHECK(l_got->status == 200);
+	CHECK(l_got->get_header_value("Content-Type") == "text/plain");
+	CHECK(l_got->body == R"(echo:{"unit":"kW"})");
+
+	const cam::RestAdapterStatistics l_statistics = l_web->statistics();
+	CHECK(l_statistics.m_pushed == 2);
+	CHECK(l_statistics.m_asked == 2);
+	CHECK(l_statistics.m_answered == 2);
+	CHECK(l_statistics.m_set == 1);
+	CHECK(l_statistics.m_read >= 1);
+}
+
+TEST_CASE("the bus asks the administration service through a route with the payload alone") {
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	const auto l_agents = l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "agents"})", "application/json");
+	REQUIRE(l_agents);
+	CHECK(l_agents->status == 200);
+	const json l_answer = json::parse(l_agents->body);
+	REQUIRE(l_answer.contains("agents"));
+	REQUIRE(l_answer["agents"].size() == 1);
+	CHECK(l_answer["agents"][0]["name"] == "supervisor");
+	const auto l_environment = l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "environment"})", "application/json");
+	REQUIRE(l_environment);
+	CHECK(json::parse(l_environment->body)["id"] == l_site.get_id());
+}
+
+TEST_CASE("a question without a reply, to no agent, or too large, and a path without route, get their status") {
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	l_site.add<Mute>("mute");
+	cam::RestAdapterConfig l_config = web();
+	l_config.m_max_body = 64;
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	const auto l_mute = l_client.Post("/v1/site/mute", "{}", "application/json");
+	REQUIRE(l_mute);
+	CHECK(l_mute->status == 504);
+	const auto l_nobody = l_client.Post("/v1/site/nobody", "{}", "application/json");
+	REQUIRE(l_nobody);
+	CHECK(l_nobody->status == 404);  // the environment knows every agent: no agent of that name, said at once
+	const auto l_large = l_client.Post("/v1/site/state", std::string(200, 'x'), "text/plain");
+	REQUIRE(l_large);
+	CHECK(l_large->status == 413);
+	const auto l_unknown = l_client.Post("/v1/elsewhere", "{}", "application/json");
+	REQUIRE(l_unknown);
+	CHECK(l_unknown->status == 404);
+	// A path is compared as it is written: its dot is not any character
+	const auto l_dot = l_client.Post("/v1/dataXjson", "{}", "application/json");
+	REQUIRE(l_dot);
+	CHECK(l_dot->status == 404);
+	const auto l_exact = l_client.Post("/v1/data.json", "{}", "application/json");
+	REQUIRE(l_exact);
+	CHECK(l_exact->status == 202);
+	CHECK(l_web->statistics().m_unanswered == 2);
+}
+
+TEST_CASE("a port taken by another server is refused, and a detached adapter no longer listens") {
+	cam::Environment l_site(site());
+	const auto l_first = std::make_shared<cam::RestAdapter>("first", web());
+	REQUIRE(l_site.attach(l_first));
+	const std::uint16_t l_port = l_first->port();
+	const auto l_second = l_site.attach(std::make_shared<cam::RestAdapter>("second", web(l_port)));
+	REQUIRE_FALSE(l_second);
+	CHECK(l_second.error().m_code == cam::transport::ErrorCode::TransportFailure);
+	{
+		const Started l_started(l_site);
+		httplib::Client l_client("127.0.0.1", l_port);
+		REQUIRE(l_client.Get("/v1/anything"));
+		REQUIRE(l_site.detach("first"));
+		CHECK(l_first->port() == 0);
+		httplib::Client l_after("127.0.0.1", l_port);
+		l_after.set_connection_timeout(1s);
+		CHECK_FALSE(l_after.Get("/v1/anything"));
+	}
+}
+
+TEST_CASE("a question in progress when the adapter is detached ends at once") {
+	cam::Environment l_site(site());
+	l_site.add<Mute>("mute");
+	cam::RestAdapterConfig l_config = web();
+	l_config.m_ask_timeout = 10s;
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	std::atomic<int> l_status{0};
+	std::thread l_asker([&l_status, l_port = l_web->port()] {
+		httplib::Client l_client("127.0.0.1", l_port);
+		l_client.set_read_timeout(20s);
+		if (const auto l_answer = l_client.Post("/v1/site/mute", "{}", "application/json")) {
+			l_status = l_answer->status;
+		}
+	});
+	REQUIRE(cam::test::wait_until([&l_web] { return l_web->statistics().m_asked == 1; }, 5s));
+	const auto l_begin = std::chrono::steady_clock::now();
+	REQUIRE(l_site.detach("web"));
+	l_asker.join();
+	CHECK(std::chrono::steady_clock::now() - l_begin < 5s);
+	CHECK(l_status.load() == 503);
+}
+
+TEST_CASE("a question to an environment that stays idle ends at its deadline all the same") {
+	// No agent: the environment stays idle, and still ends the request at its deadline
+	cam::Environment l_site(site());
+	REQUIRE(l_site.attach(std::make_shared<cam::test::MemoryAdapter>("silent")));
+	cam::RestAdapterConfig l_config = web();
+	l_config.m_ask = {{"/v1/silent", "silent"}};
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	l_client.set_read_timeout(10s);
+	const auto l_begin = std::chrono::steady_clock::now();
+	const auto l_answer = l_client.Post("/v1/silent", "{}", "application/json");
+	REQUIRE(l_answer);
+	CHECK(l_answer->status == 504);
+	CHECK(std::chrono::steady_clock::now() - l_begin < 5s);
+}

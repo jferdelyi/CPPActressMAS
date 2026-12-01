@@ -51,6 +51,8 @@ option(CAM_TRANSPORT_ACTRESSMAS "Build the ActressMAS transport (a client of the
 # Adapters (docs/ADAPTERS.md): the MQTT one uses the libmosquitto of the MQTT transport, on with it, off without it
 include(CMakeDependentOption)
 cmake_dependent_option(CAM_ADAPTER_MQTT "Build the MQTT adapter (needs CAM_TRANSPORT_MQTT)" ON "CAM_TRANSPORT_MQTT" OFF)
+# the REST one serves HTTP with cpp-httplib, fetched by the project
+option(CAM_ADAPTER_REST "Build the REST adapter (cpp-httplib fetched by the project)" OFF)
 
 # Warnings of the project, in every configuration, for the library, the tests, the benchmarks and the examples (GCC and
 # Clang; MSVC keeps /W4 in Release). Not for the dependencies built by the project.
@@ -140,6 +142,10 @@ endif()
 if (CAM_ADAPTER_MQTT)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/mqtt)
 	cam_add_transport(ADAPTER_MQTT CAM_ADAPTER_MQTT)
+endif()
+if (CAM_ADAPTER_REST)
+	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/rest)
+	cam_add_transport(ADAPTER_REST CAM_ADAPTER_REST)
 endif()
 
 # Compatibility name of the former facade library: the facade is part of the core now.

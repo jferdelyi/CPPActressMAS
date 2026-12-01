@@ -1,0 +1,271 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+#include "RestAdapter.h"
+
+#include <future>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <string_view>
+#include <thread>
+
+#include <httplib.h>
+
+namespace {
+
+	using cam::transport::ErrorCategory;
+	using cam::transport::ErrorCode;
+	using cam::transport::make_error;
+
+	// How often a question waiting for its reply looks whether the adapter closes
+	constexpr std::chrono::milliseconds POLL{20};
+
+	// A body in JSON when it is JSON, a text otherwise
+	json body_value(const std::string& p_body) {
+		json l_value = json::parse(p_body, nullptr, false);
+		return l_value.is_discarded() ? json(p_body) : l_value;
+	}
+
+	// What a request carries: its body, or the parameters of a GET as a JSON object of strings
+	json request_payload(const httplib::Request& p_request) {
+		if (p_request.method == "GET") {
+			json l_parameters = json::object();
+			for (const auto& [l_key, l_value]: p_request.params) {
+				l_parameters[l_key] = l_value;
+			}
+			return l_parameters;
+		}
+		return p_request.body.empty() ? json() : body_value(p_request.body);
+	}
+
+	// A value in an answer: a string as text, any other value as compact JSON
+	void set_value(httplib::Response& p_response, const json& p_value) {
+		if (p_value.is_string()) {
+			p_response.set_content(p_value.get<std::string>(), "text/plain");
+		} else {
+			p_response.set_content(p_value.dump(), "application/json");
+		}
+	}
+
+	void set_error(httplib::Response& p_response, const int p_status, const std::string& p_error) {
+		p_response.status = p_status;
+		p_response.set_content(json{{"error", p_error}}.dump(), "application/json");
+	}
+
+	// A path without :name segments is compared as it is written, whatever characters it holds
+	std::string literal_pattern(const std::string& p_path) {
+		if (p_path.find("/:") != std::string::npos) {
+			return p_path;
+		}
+		std::string l_pattern;
+		for (const char l_char: p_path) {
+			if (std::string_view(".^$|()[]{}*+?\\").find(l_char) != std::string_view::npos) {
+				l_pattern += '\\';
+			}
+			l_pattern += l_char;
+		}
+		return l_pattern;
+	}
+
+	// The status of a question its reply did not answer
+	int unanswered_status(const ErrorCode p_code) {
+		switch (p_code) {
+			case ErrorCode::UnknownDestination: return 404;
+			case ErrorCode::Timeout: return 504;
+			case ErrorCode::Cancelled:
+			case ErrorCode::NotConnected: return 503;
+			default: return 502;
+		}
+	}
+
+} // namespace
+
+struct cam::RestAdapter::Server {
+	httplib::Server m_http;
+	std::thread m_listen;
+	std::atomic<bool> m_stopping{false};
+
+	std::mutex m_values_mutex;
+	std::map<std::string, json> m_values;
+};
+
+cam::RestAdapter::RestAdapter(std::string p_name, RestAdapterConfig p_config) : m_name(std::move(p_name)), m_config(std::move(p_config)) {
+}
+
+cam::RestAdapter::~RestAdapter() {
+	shutdown();
+}
+
+const std::string& cam::RestAdapter::name() const {
+	return m_name;
+}
+
+cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
+	if (m_server) {
+		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "REST adapter already open");
+	}
+	m_server = std::make_unique<Server>();
+	Server& l_server = *m_server;
+	httplib::Server& l_http = l_server.m_http;
+	// One server on a port: no SO_REUSEPORT, which would share it with another server in silence
+	l_http.set_socket_options([](const socket_t p_socket) {
+#ifdef _WIN32
+		(void) httplib::set_socket_opt(p_socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
+#else
+		(void) httplib::set_socket_opt(p_socket, SOL_SOCKET, SO_REUSEADDR, 1);
+#endif
+	});
+	l_http.set_payload_max_length(m_config.m_max_body);
+	const std::size_t l_threads = m_config.m_threads > 0 ? m_config.m_threads : 1;
+	l_http.new_task_queue = [l_threads] { return new httplib::ThreadPool(l_threads); };
+
+	// The content of a route: wrapped with its path, or the payload alone (a text stays a text)
+	const auto l_content = [](const AdapterRoute& p_route, const httplib::Request& p_request) {
+		json l_payload = request_payload(p_request);
+		if (p_route.m_payload_only) {
+			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>()) : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+		}
+		return MessageContent(std::make_shared<const json>(json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
+	};
+	// The bus asks: a request holds a thread until the reply, its deadline, or the close of the adapter
+	for (const AdapterRoute& l_route: m_config.m_ask) {
+		const httplib::Server::Handler l_ask = [this, &l_server, l_route, l_content](const httplib::Request& p_request, httplib::Response& p_response) {
+			AdapterContext* const l_context = m_context.load();
+			if (!l_context) {
+				set_error(p_response, 503, "the adapter is closing");
+				return;
+			}
+			auto l_reply = l_context->ask_by_name(l_route.m_agent, l_content(l_route, p_request), m_config.m_ask_timeout);
+			m_asked.fetch_add(1);
+			// The reply comes by the deadline of the request; a close does not wait for it
+			while (l_reply.wait_for(POLL) != std::future_status::ready) {
+				if (l_server.m_stopping.load()) {
+					m_unanswered.fetch_add(1);
+					set_error(p_response, 503, "the adapter is closing");
+					return;
+				}
+			}
+			const auto l_result = l_reply.get();
+			if (!l_result) {
+				m_unanswered.fetch_add(1);
+				set_error(p_response, unanswered_status(l_result.error().m_code), l_result.error().m_message);
+				return;
+			}
+			const Message& l_message = *l_result.value();
+			if (l_message.kind() == ContentKind::Json) {
+				p_response.set_content(l_message.as_json().dump(), "application/json");
+			} else {
+				p_response.set_content(l_message.to_string(), "text/plain");
+			}
+			m_answered.fetch_add(1);
+		};
+		const std::string l_pattern = literal_pattern(l_route.m_pattern);
+		l_http.Get(l_pattern, l_ask);
+		l_http.Post(l_pattern, l_ask);
+	}
+	// The bus pushes
+	for (const AdapterRoute& l_route: m_config.m_push) {
+		l_http.Post(literal_pattern(l_route.m_pattern), [this, l_route, l_content](const httplib::Request& p_request, httplib::Response& p_response) {
+			AdapterContext* const l_context = m_context.load();
+			if (!l_context) {
+				set_error(p_response, 503, "the adapter is closing");
+				return;
+			}
+			if (const auto l_sent = l_context->send_by_name(l_route.m_agent, l_content(l_route, p_request)); !l_sent) {
+				m_refused.fetch_add(1);
+				set_error(p_response, 503, l_sent.error().m_message);
+				return;
+			}
+			m_pushed.fetch_add(1);
+			p_response.status = 202;
+		});
+	}
+	// What the agents set: the value of a path, read by a GET
+	l_http.Get(R"(/.*)", [this, &l_server](const httplib::Request& p_request, httplib::Response& p_response) {
+		std::optional<json> l_value;
+		{
+			const std::lock_guard<std::mutex> l_lock(l_server.m_values_mutex);
+			if (const auto l_it = l_server.m_values.find(p_request.path); l_it != l_server.m_values.end()) {
+				l_value = l_it->second;
+			}
+		}
+		if (!l_value) {
+			set_error(p_response, 404, "nothing at " + p_request.path);
+			return;
+		}
+		m_read.fetch_add(1);
+		set_value(p_response, *l_value);
+	});
+
+	// In the table before it listens: the context of a request is there from the first one
+	m_context = &p_context;
+	const int l_port = m_config.m_port == 0 ? l_http.bind_to_any_port(m_config.m_host)
+											: (l_http.bind_to_port(m_config.m_host, m_config.m_port) ? m_config.m_port : -1);
+	if (l_port <= 0) {
+		shutdown();
+		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
+						  "cannot listen on " + m_config.m_host + ":" + std::to_string(m_config.m_port));
+	}
+	m_port = static_cast<std::uint16_t>(l_port);
+	l_server.m_listen = std::thread([&l_http] { (void) l_http.listen_after_bind(); });
+	l_http.wait_until_ready();
+	return {};
+}
+
+void cam::RestAdapter::close() {
+	shutdown();
+}
+
+void cam::RestAdapter::shutdown() {
+	if (!m_server) {
+		m_context = nullptr;
+		return;
+	}
+	// The questions in progress give up first, then the server waits for its requests to end
+	m_server->m_stopping = true;
+	m_server->m_http.stop();
+	if (m_server->m_listen.joinable()) {
+		m_server->m_listen.join();
+	}
+	m_context = nullptr;
+	m_port = 0;
+	m_server.reset();
+}
+
+void cam::RestAdapter::receive(const MessagePointer& p_message) {
+	// {"path": "/...", "payload": ...}, as a JSON value or a JSON text
+	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json() : json::parse(p_message->to_string(), nullptr, false);
+	if (!m_server || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("path") || !l_order["path"].is_string() ||
+		!l_order["path"].get<std::string>().starts_with("/")) {
+		m_refused.fetch_add(1);
+		return;
+	}
+	{
+		const std::lock_guard<std::mutex> l_lock(m_server->m_values_mutex);
+		m_server->m_values[l_order["path"].get<std::string>()] = l_order.contains("payload") ? l_order["payload"] : json();
+	}
+	m_set.fetch_add(1);
+}
+
+std::uint16_t cam::RestAdapter::port() const {
+	return m_port.load();
+}
+
+cam::RestAdapterStatistics cam::RestAdapter::statistics() const {
+	return {m_pushed.load(), m_asked.load(), m_answered.load(), m_unanswered.load(), m_set.load(), m_read.load(), m_refused.load()};
+}

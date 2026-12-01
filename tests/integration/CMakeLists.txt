@@ -18,6 +18,13 @@ add_test(NAME integration.machine COMMAND cam_machine_tests)
 set_tests_properties(integration.machine PROPERTIES LABELS integration TIMEOUT 180)
 cam_apply_tsan_suppressions(integration.machine)
 
+# The REST adapter on 127.0.0.1, a client of cpp-httplib playing the bus (label rest).
+if (CAM_ADAPTER_REST)
+	cam_add_doctest(rest_adapter cam_rest_adapter_tests rest_adapter.cpp)
+	target_include_directories(cam_rest_adapter_tests SYSTEM PRIVATE ${CAM_HTTPLIB_INCLUDES})
+	set_tests_properties(integration.rest_adapter PROPERTIES LABELS "integration;rest")
+endif()
+
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)
 	cam_isolate_machine_bus()

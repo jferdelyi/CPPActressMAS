@@ -71,6 +71,7 @@ adapter knows nothing of administration.
 
 ``` cpp
 .m_ask = {{"site/admin", "cam-admin", true}}      // MQTT: a tool publishes {"cam-admin": 1, "op": "agents"}
+.m_ask = {{"/v1/cam-admin", "cam-admin", true}}   // HTTP: curl -d '{"cam-admin":1,"op":"agents"}' .../v1/cam-admin
 ```
 
 ## The MQTT adapter
@@ -103,9 +104,52 @@ an order, a publication the broker refused, a message of the bus no agent could 
 
 The example `MqttAdapter` (`Examples/Features`) plays a site of charging stations: `MqttAdapter [host port]`.
 
+## The REST adapter
+
+`cam::RestAdapter` ([`adapter/rest/RestAdapter.h`](../CPPActressMAS/adapter/rest/RestAdapter.h)), built with the option
+`CAM_ADAPTER_REST` (cpp-httplib 0.69.0, one header, fetched by CMake), serves HTTP/1.1. It listens on `127.0.0.1` by
+default: the machine only, since version 1 has no rights.
+
+``` cpp
+auto l_web = std::make_shared<cam::RestAdapter>("web", cam::RestAdapterConfig{
+	.m_port = 8080,                                          // 0: a free port, read by port()
+	.m_push = {{"/v1/stations/:id/power", "supervisor"}},    // the bus pushes to the agent "supervisor"
+	.m_ask = {{"/v1/site/state", "supervisor"},              // the bus asks it
+			  {"/v1/cam-admin", "cam-admin", true}}});       // and the administration service
+l_environment.attach(l_web);
+// in an agent: set the value of a path, read by a GET
+send_by_name("web", json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
+```
+
+| Gesture | Contract |
+|---|---|
+| push | a POST on a path of `m_push` is sent to the agent of the name as `{"path": "...", "payload": ...}`, or its payload alone; answered 202 |
+| ask | a GET or a POST on a path of `m_ask` is asked to the agent of the name, with the same content; its reply is the body of the answer (200), `application/json` for a JSON value, `text/plain` for a text |
+| act | a message of an agent to the adapter, `{"path": "/...", "payload": ...}` (a JSON value or a JSON text), is the value of that path: a GET of the path reads the last one (200), 404 before any |
+
+A path is exact, or takes `:name` segments (`/v1/stations/:id/power`); the content carries the path received. A body is
+read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a JSON object of strings (`?unit=kW` gives
+`{"unit": "kW"}`).
+
+| Status | When |
+|---|---|
+| 404 | a path without route nor value; a question to a name no agent has, when the environment knows every agent (offline) |
+| 413 | a body larger than `m_max_body` (1 MiB) |
+| 503 | the environment ended, or the adapter closes while the question waits |
+| 504 | no reply within `m_ask_timeout` (an online environment cannot tell at once that a name is unknown: it waits too) |
+
+- **Threads.** The server has its own thread and `m_threads` workers (4); a question holds one until its reply or its
+  deadline. `receive` only keeps the value and returns. `detach` ends the questions in progress (503), then stops.
+- **One server on a port.** The port is bound exclusively: an address already taken fails `attach`.
+- **SIGPIPE.** The server of cpp-httplib ignores SIGPIPE for the whole process (Linux, macOS), as most servers do; the
+  paths of CPPActressMAS protect their own sockets and do not depend on it.
+
+`statistics()` counts pushed, asked, answered, unanswered, values set, values read, and refused (a message of an agent
+that is not an order, a request no agent could take).
+
 ## Rights
 
-Version 1 has no rights. When they come, an adapter authenticates at the edge with the means of its bus (a token over
+Version 1 has no rights: the REST adapter listens on the machine only by default. When they come, an adapter authenticates at the edge with the means of its bus (a token over
 HTTPS, the users and ACLs of an MQTT broker, the users of OPC UA) and may filter its routes; the environment authorises,
 because a client of the protocol passes through no adapter. A message from an adapter already carries the id of the
 adapter as sender.
