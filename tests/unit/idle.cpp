@@ -221,6 +221,35 @@ TEST_CASE("an idle environment sends a request from outside and receives its rep
 	CHECK(l_tool.m_turns.load() == 0);  // served without a turn
 }
 
+TEST_CASE("an idle environment that joins after an agent was announced learns it all the same") {
+	std::atomic<bool> l_leave{false};
+	CountingEnvironment l_server(true, loopback("idle-late"));
+	const cam::AgentId l_answerer = l_server.add<Answerer>("answerer", l_leave);
+	const Started l_server_started(l_server);
+	// The agent is announced before the tool joins: the tool learns the server from its retained presence, older than
+	// that announce, and the fresh presence that answers the tool waits behind the announce it never received
+	REQUIRE(cam::test::wait_until([&l_server] { return l_server.m_turns.load() > 2; }, 5s));
+	CountingEnvironment l_tool(false, loopback("idle-late"));
+	const Started l_tool_started(l_tool);
+	std::optional<cam::transport::Result<cam::MessagePointer>> l_result;
+	CHECK(cam::test::wait_until([&] {
+		auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 2s);
+		if (l_reply.wait_for(2s) != std::future_status::ready) {
+			return false;
+		}
+		auto l_got = l_reply.get();
+		if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+			return false;
+		}
+		l_result = std::move(l_got);
+		return true;
+	}, 5s));
+	REQUIRE(l_result);
+	REQUIRE(l_result->has_value());
+	CHECK(l_result->value()->as_text() == "re:load?");
+	CHECK(l_tool.m_turns.load() == 0);
+}
+
 TEST_CASE("an idle environment receives an agent by migration, runs it, then idles again") {
 	g_recorder.clear();
 	// Both idle once empty: the home ends the migration of its agent while idle (the confirmation comes after it left)

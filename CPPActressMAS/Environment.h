@@ -437,6 +437,12 @@ namespace cam {
 		 **/
 		mutable bool m_wake_pending = false;
 
+		/**
+		 * Pace of the drains of an idle environment while an endpoint holds envelopes behind a missing sequence: they
+		 * are given out after EndpointConfig::m_reorder_turns drains, as between turns.
+		 **/
+		static constexpr std::chrono::milliseconds IDLE_DRAIN_PERIOD{10};
+
 	public:
 
 		/**
@@ -912,7 +918,8 @@ namespace cam {
 		void wake() const;
 
 		/**
-		 * The nearest deadline the idle environment wakes for: a request from outside, a migration under way.
+		 * The nearest deadline the idle environment wakes for: a request from outside, a migration under way, envelopes
+		 * held behind a missing sequence.
 		 * @return The deadline, or nothing
 		 **/
 		[[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;

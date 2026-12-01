@@ -342,6 +342,10 @@ namespace cam::transport {
 		return l_ready;
 	}
 
+	bool Endpoint::has_gap() const {
+		return std::any_of(m_flows.begin(), m_flows.end(), [](const auto& p_flow) { return p_flow.second.m_has_gap; });
+	}
+
 	// ---------------------------------------------------------------- directory and presence
 
 	std::optional<std::string> Endpoint::locate_agent(const std::string& p_agent_id) const {

@@ -419,6 +419,13 @@ namespace cam::transport {
 		 **/
 		std::vector<Envelope> drain();
 
+		/**
+		 * Whether a flow holds envelopes behind a missing sequence: drain() gives them out when the missing ones arrive,
+		 * or after EndpointConfig::m_reorder_turns calls (simulation thread).
+		 * @return True while envelopes wait
+		 **/
+		[[nodiscard]] bool has_gap() const;
+
 		// ---------------------------------------------------------------- directory and presence (simulation thread)
 
 		/**

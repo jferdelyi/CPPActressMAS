@@ -842,6 +842,10 @@ std::optional<std::chrono::steady_clock::time_point> cam::Environment::next_dead
 	for (const auto& [l_transfer, l_arrival]: m_arrivals) {
 		l_keep(l_arrival.m_deadline);
 	}
+	// Without drains, envelopes held behind a missing sequence would wait until something else arrives
+	if ((m_endpoint && m_endpoint->has_gap()) || (m_loopback_endpoint && m_loopback_endpoint->has_gap())) {
+		l_keep(std::chrono::steady_clock::now() + IDLE_DRAIN_PERIOD);
+	}
 	return l_next;
 }
 
