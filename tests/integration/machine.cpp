@@ -521,6 +521,53 @@ TEST_SUITE("machine") {
 	}
 #endif
 
+	TEST_CASE("the nodes of the bus are read from another thread while a hello arrives") {
+		// For ThreadSanitizer: the hello of a newcomer is held while the bus that stays already has the link; a thread that
+		// synchronises with nobody reads its nodes all along, then the hello arrives and names the node of the link on the
+		// reader thread
+		std::atomic<bool> l_reading{true};
+		std::atomic<std::size_t> l_reads{0};
+		std::atomic<bool> l_hold{false};
+		std::atomic<bool> l_held{false};
+		std::atomic<bool> l_release{false};
+		std::atomic<bool> l_accepted{false};
+		const MachineBus::Handlers l_quiet{.m_receive = [](const Address&, std::vector<std::uint8_t>&&) {},
+										   .m_node_lost = [](const std::string&) {},
+										   .m_snapshot = [] { return std::vector<std::pair<Address, std::vector<std::uint8_t>>>{}; }};
+		MachineBus::Handlers l_stays_handlers = l_quiet;
+		l_stays_handlers.m_before_write = [&l_accepted] { l_accepted = true; };  // its own hello: the link is there
+		MachineBus::Handlers l_comes_handlers = l_quiet;
+		l_comes_handlers.m_before_write = [&l_hold, &l_held, &l_release] {
+			if (l_hold.exchange(false)) {
+				l_held = true;
+				while (!l_release.load()) {
+					std::this_thread::sleep_for(1ms);
+				}
+			}
+		};
+		MachineBus l_stays("cam-test-hello", "stays-node", 0us, 1 << 20, l_stays_handlers);
+		MachineBus l_comes("cam-test-hello", "comes-node", 0us, 1 << 20, l_comes_handlers);
+		REQUIRE(l_stays.open());
+		std::thread l_poller([&l_stays, &l_reading, &l_reads] {
+			while (l_reading.load(std::memory_order_relaxed)) {
+				(void) l_stays.linked_nodes();
+				l_reads.fetch_add(1, std::memory_order_relaxed);
+			}
+		});
+		l_hold = true;
+		std::thread l_opener([&l_comes] { (void) l_comes.open(); });
+		CHECK(cam::test::wait_until([&l_held, &l_accepted] { return l_held.load() && l_accepted.load(); }, 5s));
+		std::this_thread::sleep_for(50ms);  // the reader of the bus that stays has taken the new link; the poller reads it
+		l_release = true;
+		l_opener.join();
+		CHECK(cam::test::wait_until([&l_stays] { return l_stays.linked_nodes().size() == 1; }, 5s));
+		l_reading.store(false, std::memory_order_relaxed);
+		l_poller.join();
+		CHECK(l_reads.load() > 0);
+		l_comes.close();
+		l_stays.close();
+	}
+
 	TEST_CASE("a machine that cannot be joined leaves the loopback to the process, and says why") {
 		const ScopedVariable l_long("CAM_LOCAL_DIR", (std::filesystem::temp_directory_path() / std::string(200, 'x')).string());
 		const auto l_opened = open_unshared("loopback://cam-test-long");

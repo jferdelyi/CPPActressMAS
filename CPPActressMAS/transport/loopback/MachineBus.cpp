@@ -131,7 +131,7 @@ namespace cam::transport {
 	struct MachineBus::Link {
 		native_socket m_socket = INVALID_NATIVE;
 		bool m_outgoing = false;              // opened by this process
-		std::string m_node;                   // known after its hello (reader thread only)
+		std::string m_node;                   // known after its hello; written by the reader under m_links_mutex
 		std::vector<std::uint8_t> m_buffer;   // bytes not handed over yet (reader thread only)
 		std::size_t m_read_offset = 0;        // first byte of m_buffer not handed over (reader thread only)
 		std::mutex m_write_mutex;
@@ -360,10 +360,11 @@ namespace cam::transport {
 	}
 
 	void MachineBus::on_hello(const std::shared_ptr<Link>& p_link, const std::string& p_node) {
-		p_link->m_node = p_node;
 		std::shared_ptr<Link> l_extra;
 		{
+			// The node of a link changes under this lock: linked_nodes() reads it from any thread
 			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
+			p_link->m_node = p_node;
 			for (const auto& l_other: m_links) {
 				if (l_other != p_link && l_other->m_alive && l_other->m_node == p_node) {
 					// Both processes connected to each other at once: keep the link opened by the smaller node id
@@ -372,9 +373,11 @@ namespace cam::transport {
 					break;
 				}
 			}
+			if (l_extra) {
+				l_extra->m_node.clear();  // its end is not the end of the process
+			}
 		}
 		if (l_extra) {
-			l_extra->m_node.clear();  // its end is not the end of the process
 			l_extra->m_alive = false;
 			shutdown_native(l_extra->m_socket);
 		}
