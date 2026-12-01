@@ -1321,6 +1321,13 @@ namespace cam {
 		void serve_adapters();
 
 		/**
+		 * True if an adapter of this environment has that name.
+		 * @param p_name The name
+		 * @return True if a send to that name from here reaches an adapter
+		 **/
+		[[nodiscard]] bool has_named_adapter(const std::string& p_name) const;
+
+		/**
 		 * Close and forget every adapter (the end of the environment).
 		 **/
 		void close_adapters();

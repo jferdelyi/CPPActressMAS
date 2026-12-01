@@ -278,6 +278,20 @@ TEST_CASE("a client attaches an adapter: a gateway between a bus and the agents 
 	l_leave = true;
 }
 
+TEST_CASE("an ask by name with the local scope reaches an adapter of that name") {
+	CountingEnvironment l_environment;
+	const auto l_echo = std::make_shared<MemoryAdapter>("echo", false, true);
+	REQUIRE(l_environment.attach(l_echo));
+	const Started l_started(l_environment);
+	cam::transport::SendOptions l_local;
+	l_local.m_scope = cam::transport::Scope::Local;
+	auto l_reply = l_environment.ask_by_name("echo", std::string("question"), 5s, l_local);
+	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
+	const auto l_result = l_reply.get();
+	REQUIRE(l_result);
+	CHECK(l_result.value()->as_text() == "re:question");
+}
+
 TEST_CASE("an environment without a network path serves its adapters") {
 	CountingEnvironment l_environment;
 	(void) l_environment.disconnect();  // never joins the loopback of the process: no path at all

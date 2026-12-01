@@ -63,8 +63,10 @@ namespace cam::test {
 		 * An adapter of a name.
 		 * @param p_name Its name
 		 * @param p_refuse True: its open() fails
+		 * @param p_echo True: it answers "re:<text>" to the sender of each message, through its context
 		 **/
-		explicit MemoryAdapter(std::string p_name, const bool p_refuse = false) : m_name(std::move(p_name)), m_refuse(p_refuse) {}
+		explicit MemoryAdapter(std::string p_name, const bool p_refuse = false, const bool p_echo = false) :
+				m_name(std::move(p_name)), m_refuse(p_refuse), m_echo(p_echo) {}
 
 		[[nodiscard]] const std::string& name() const override { return m_name; }
 
@@ -84,8 +86,13 @@ namespace cam::test {
 		}
 
 		void receive(const cam::MessagePointer& p_message) override {
-			const std::lock_guard<std::mutex> l_lock(m_mutex);
-			m_received.push_back({p_message->get_sender(), p_message->get_sender_name(), p_message->to_string(), std::this_thread::get_id()});
+			{
+				const std::lock_guard<std::mutex> l_lock(m_mutex);
+				m_received.push_back({p_message->get_sender(), p_message->get_sender_name(), p_message->to_string(), std::this_thread::get_id()});
+			}
+			if (cam::AdapterContext* const l_context = m_context.load(); m_echo && l_context) {
+				(void) l_context->send(p_message->get_sender(), "re:" + p_message->to_string());
+			}
 		}
 
 		/**
@@ -116,6 +123,7 @@ namespace cam::test {
 	private:
 		std::string m_name;
 		bool m_refuse;
+		bool m_echo;
 		std::atomic<cam::AdapterContext*> m_context{nullptr};
 		mutable std::mutex m_mutex;
 		std::vector<Received> m_received;

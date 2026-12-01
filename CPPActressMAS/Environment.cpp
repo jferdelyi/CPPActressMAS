@@ -477,8 +477,8 @@ cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent
 							  const transport::SendOptions& p_options) const {
 	auto [l_address, l_reply] = open_ask(p_timeout);
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	// With the local scope, no agent of that name means no reply: said at once rather than at the deadline
-	if (p_options.m_scope == transport::Scope::Local && find_agents(p_receiver_name, false, true).empty()) {
+	// With the local scope, no agent nor adapter of that name means no reply: said at once rather than at the deadline
+	if (p_options.m_scope == transport::Scope::Local && find_agents(p_receiver_name, false, true).empty() && !has_named_adapter(p_receiver_name)) {
 		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no agent named " + p_receiver_name));
 		return std::move(l_reply);
 	}
@@ -1769,6 +1769,14 @@ bool cam::Environment::deliver_to_adapters_by_name(const AgentId& p_sender_id, c
 	}
 	wake();
 	return true;
+}
+
+bool cam::Environment::has_named_adapter(const std::string& p_name) const {
+	if (m_adapter_count.load() == 0) {
+		return false;
+	}
+	const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+	return std::any_of(m_adapters.begin(), m_adapters.end(), [&](const auto& p_slot) { return p_slot->m_name == p_name; });
 }
 
 void cam::Environment::serve_adapters() {
