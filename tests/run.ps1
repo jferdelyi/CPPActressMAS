@@ -1,12 +1,14 @@
 # Runs the tests of CPPActressMAS by hand on Windows (MSVC): configures and builds the msvc preset (core only, no network
 # transport), then runs the tests of the types given, or all of them.
 #
-# Usage: tests\run.ps1 [-Preset msvc] [-Configuration Debug|Release] [type...]
+# Usage: tests\run.ps1 [-Preset msvc|msvc-asan] [-Configuration Debug|Release] [type...]
 #   type    unit, integration, network, characterization, iso or examples (the CTest labels, tests\README.md)
+#   msvc-asan  the same under AddressSanitizer: the tests load the ASan runtime of MSVC, found here and put on the PATH
 #
 # Examples: tests\run.ps1                    every test, Debug
 #           tests\run.ps1 unit iso           the unit and oracle tests
 #           tests\run.ps1 -Configuration Release
+#           tests\run.ps1 -Preset msvc-asan unit integration
 # Preset and Configuration are named only: otherwise "unit iso" would bind to them by position
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -24,6 +26,17 @@ foreach ($l_type in $Types) {
 }
 
 Set-Location (Split-Path -Parent $PSScriptRoot)
+if ($Preset -like "*asan*") {
+	# The runtime of the default toolset of the latest Visual Studio, the one CMake builds with, for the host x64
+	$l_vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+	$l_studio = & $l_vswhere -latest -products * -property installationPath
+	$l_toolset = (Get-Content (Join-Path $l_studio "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt")).Trim()
+	$l_bin = Join-Path $l_studio "VC\Tools\MSVC\$l_toolset\bin\Hostx64\x64"
+	if (-not (Test-Path (Join-Path $l_bin "clang_rt.asan_dynamic-x86_64.dll"))) {
+		Write-Error "no ASan runtime of MSVC in $l_bin"
+	}
+	$env:PATH = "$l_bin;$env:PATH"
+}
 cmake --preset $Preset
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 cmake --build --preset $Preset --config $Configuration

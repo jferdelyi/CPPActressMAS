@@ -100,6 +100,18 @@
 			}
 		},
 		{
+			"name": "msvc-asan",
+			"displayName": "Windows, MSVC, Debug + AddressSanitizer (MSVC has neither UBSan nor TSan), as msvc; the tests need the ASan runtime of MSVC on the PATH (tests/run.ps1)",
+			"inherits": "msvc",
+			"environment": { "CFLAGS": "/fsanitize=address", "CXXFLAGS": "/fsanitize=address" },
+			"cacheVariables": {
+				"CAM_SANITIZER": "asan",
+				"CMAKE_C_FLAGS_DEBUG": "/Zi /Ob0 /Od",
+				"CMAKE_CXX_FLAGS_DEBUG": "/Zi /Ob0 /Od",
+				"CMAKE_EXE_LINKER_FLAGS_DEBUG": "/debug /INCREMENTAL:NO"
+			}
+		},
+		{
 			"name": "ios",
 			"displayName": "iOS arm64, 16.3 or later (std::to_chars of a double), static library only, core only (the iOS SDK forbids the std::system of the tests)",
 			"inherits": "base",
@@ -142,6 +154,7 @@
 		{ "name": "coverage", "configurePreset": "coverage" },
 		{ "name": "bench", "configurePreset": "bench" },
 		{ "name": "msvc", "configurePreset": "msvc", "configuration": "Debug" },
+		{ "name": "msvc-asan", "configurePreset": "msvc-asan", "configuration": "Debug" },
 		{ "name": "ios", "configurePreset": "ios" },
 		{ "name": "android", "configurePreset": "android" }
 	],
@@ -179,6 +192,7 @@
 		},
 		{ "name": "bench", "configurePreset": "bench", "inherits": "parallel" },
 		{ "name": "msvc", "configurePreset": "msvc", "inherits": "parallel", "configuration": "Debug" },
+		{ "name": "msvc-asan", "configurePreset": "msvc-asan", "inherits": "base", "configuration": "Debug" },
 		{ "name": "debug-unit", "configurePreset": "debug", "inherits": "type-unit" },
 		{ "name": "debug-integration", "configurePreset": "debug", "inherits": "type-integration" },
 		{ "name": "debug-network", "configurePreset": "debug", "inherits": "type-network" },
@@ -224,6 +238,7 @@
 		{ "name": "coverage", "steps": [ { "type": "configure", "name": "coverage" }, { "type": "build", "name": "coverage" }, { "type": "test", "name": "coverage" } ] },
 		{ "name": "bench", "steps": [ { "type": "configure", "name": "bench" }, { "type": "build", "name": "bench" }, { "type": "test", "name": "bench" } ] },
 		{ "name": "msvc", "steps": [ { "type": "configure", "name": "msvc" }, { "type": "build", "name": "msvc" }, { "type": "test", "name": "msvc" } ] },
+		{ "name": "msvc-asan", "steps": [ { "type": "configure", "name": "msvc-asan" }, { "type": "build", "name": "msvc-asan" }, { "type": "test", "name": "msvc-asan" } ] },
 		{ "name": "ios", "steps": [ { "type": "configure", "name": "ios" }, { "type": "build", "name": "ios" } ] },
 		{ "name": "android", "steps": [ { "type": "configure", "name": "android" }, { "type": "build", "name": "android" } ] },
 		{ "name": "unit", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-unit" } ] },

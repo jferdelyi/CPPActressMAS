@@ -29,15 +29,15 @@ The presets need CMake 3.25 or later.
 
 | Command | What it does |
 |---|---|
-| `cmake --workflow --preset debug` | Configures, builds and runs every test of a preset: `debug`, `release`, `core` (no network transport), `asan` (AddressSanitizer and UBSan), `tsan` (ThreadSanitizer), `coverage`, `bench`, `msvc` (Windows); `ios` and `android` configure and build the library only, without tests (Xcode for `ios`, the Android NDK of `ANDROID_NDK_HOME` for `android`) |
+| `cmake --workflow --preset debug` | Configures, builds and runs every test of a preset: `debug`, `release`, `core` (no network transport), `asan` (AddressSanitizer and UBSan), `tsan` (ThreadSanitizer), `coverage`, `bench`, `msvc` (Windows), `msvc-asan` (Windows, AddressSanitizer); `ios` and `android` configure and build the library only, without tests (Xcode for `ios`, the Android NDK of `ANDROID_NDK_HOME` for `android`) |
 | `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples` |
 | `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` for `msvc`) |
 | `tests/run.sh [preset] [type...]` | macOS and Linux: configures, builds and runs the types given (all of them by default) |
 | `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>` |
-| `tests\run.ps1 [-Configuration Debug] [type...]` | Windows (MSVC, `msvc` preset) |
+| `tests\run.ps1 [-Preset msvc\|msvc-asan] [-Configuration Debug] [type...]` | Windows (MSVC, `msvc` preset, or `msvc-asan` under AddressSanitizer: the script puts the ASan runtime of MSVC on the `PATH`) |
 
 The build folders are `build/<preset>`; `CAM_BUILD_PREFIX` in the environment puts a prefix before the preset name
-(`tests/run.sh --linux` uses it). The test presets run 8 tests at once, except `asan` and `tsan`, whose timings are fragile:
+(`tests/run.sh --linux` uses it). The test presets run 8 tests at once, except `asan`, `tsan` and `msvc-asan`, whose timings are fragile:
 they run one test at a time (`-j` overrides both).
 
 Coverage of the library (Clang): `cmake --workflow --preset coverage` writes one profile per process into
@@ -57,7 +57,7 @@ Environment variables read by the tests:
 
 - **macOS** (Apple clang): every preset.
 - **Linux** (gcc and clang): every preset; `tests/run.sh --linux` runs them in a container.
-- **Windows** (MSVC): the `msvc` preset, core only (no network transport); the loopback of the machine uses `AF_UNIX` sockets (Windows 10 version 1803 or later).
+- **Windows** (MSVC): the `msvc` preset, core only (no network transport), and `msvc-asan`, the same under AddressSanitizer (MSVC has neither UBSan nor TSan); the loopback of the machine uses `AF_UNIX` sockets (Windows 10 version 1803 or later).
 
 ## Continuous integration
 
@@ -70,6 +70,7 @@ neither a broker nor Zenoh, so the network tests skip):
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
 | Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included) and `iso` |
+| Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) |
 
 `.github/workflows/bench.yml`, started by hand, measures the C# benchmarks on a Linux runner, then runs the `perf`
 tests of the C++ against them on the same runner (`bench/README.md`).
@@ -110,7 +111,8 @@ Notes:
   shared library, so they are left out (`BUILD_EXAMPLES=OFF`).
 - The Visual Studio generator is multi-configuration: `CMAKE_BUILD_TYPE` is empty, so give `--config` to the build
   and `-C` to CTest. The `asan`, `tsan`, `coverage` and `bench` presets pass GCC and Clang options: they do not apply
-  to MSVC.
+  to MSVC. Under MSVC, `msvc-asan` adds `/fsanitize=address` and leaves out what AddressSanitizer refuses (`/RTC1`,
+  incremental linking).
 - The crash probes of `characterization/` have a verdict under a sanitizer only; without one, only the probes that
   must run to completion and the value cases of `known_defects.cpp` run.
 - `network.zenoh` opens TCP sockets on 127.0.0.1 (ports 17447 to 17455 and 17460), no multicast: the Windows firewall
