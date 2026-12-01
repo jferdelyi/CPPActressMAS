@@ -52,23 +52,23 @@ namespace cam::transport {
 			/**
 			 * A publication of another process: its address and its encoded envelope.
 			 **/
-			std::function<void(const Address&, std::vector<std::uint8_t>&&)> m_receive;
+			std::function<void(const Address&, std::vector<std::uint8_t>&&)> m_receive{};
 
 			/**
 			 * Another process is gone: the node id it announced.
 			 **/
-			std::function<void(const std::string&)> m_node_lost;
+			std::function<void(const std::string&)> m_node_lost{};
 
 			/**
 			 * What a new link learns first: the retained presences of this process, encoded.
 			 **/
-			std::function<std::vector<std::pair<Address, std::vector<std::uint8_t>>>()> m_snapshot;
+			std::function<std::vector<std::pair<Address, std::vector<std::uint8_t>>>()> m_snapshot{};
 
 			/**
 			 * Optional, for the tests: called on the writing thread before each write to a link, before its write lock
 			 * (a test holds a writer there while the link is lost).
 			 **/
-			std::function<void()> m_before_write;
+			std::function<void()> m_before_write{};
 		};
 
 		/**
