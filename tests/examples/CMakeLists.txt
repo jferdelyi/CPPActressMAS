@@ -105,6 +105,14 @@ if (TARGET AdminProbe)
 	cam_apply_tsan_suppressions(examples.AdminProbe)
 	cam_fail_on_sanitizer_report(examples.AdminProbe)
 endif()
+# Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one
+if (TARGET MqttAdapter)
+	add_test(NAME examples.MqttAdapter COMMAND $<TARGET_FILE:MqttAdapter>)
+	set_tests_properties(examples.MqttAdapter PROPERTIES LABELS "examples;network;mqtt" SKIP_RETURN_CODE 77
+		PASS_REGULAR_EXPRESSION "station 07 setpoint: 32\noperator answer: [^\n]*supervised" TIMEOUT 60)
+	cam_apply_tsan_suppressions(examples.MqttAdapter)
+	cam_fail_on_sanitizer_report(examples.MqttAdapter)
+endif()
 
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)

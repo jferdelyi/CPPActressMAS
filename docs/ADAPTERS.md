@@ -76,6 +76,8 @@ payload published is the string itself for a string, compact JSON for any other 
 `m_ask_timeout`, the environment ended), without response topic, published, refused (a message of an agent that is not
 an order, a publication the broker refused, a message of the bus no agent could take).
 
+The example `MqttAdapter` (`Examples/Features`) plays a site of charging stations: `MqttAdapter [host port]`.
+
 ## Rights
 
 Version 1 has no rights. When they come, an adapter authenticates at the edge with the means of its bus (a token over
