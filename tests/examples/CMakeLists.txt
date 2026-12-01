@@ -113,6 +113,14 @@ if (TARGET MqttAdapter)
 	cam_apply_tsan_suppressions(examples.MqttAdapter)
 	cam_fail_on_sanitizer_report(examples.MqttAdapter)
 endif()
+# The REST adapter on a free port of 127.0.0.1: no service needed
+if (TARGET RestAdapter)
+	add_test(NAME examples.RestAdapter COMMAND $<TARGET_FILE:RestAdapter>)
+	set_tests_properties(examples.RestAdapter PROPERTIES LABELS "examples;rest"
+		PASS_REGULAR_EXPRESSION "station 07 setpoint: 32\noperator answer: [^\n]*supervised[^\n]*\nagents: supervisor" TIMEOUT 60)
+	cam_apply_tsan_suppressions(examples.RestAdapter)
+	cam_fail_on_sanitizer_report(examples.RestAdapter)
+endif()
 
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)

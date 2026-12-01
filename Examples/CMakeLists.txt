@@ -132,3 +132,11 @@ if (CAM_ADAPTER_MQTT)
     target_link_libraries(MqttAdapter ${CAM_CORE_TARGET} libmosquitto_static)
     apply_compile_options(MqttAdapter)
 endif()
+
+# The REST adapter, with the client of cpp-httplib that plays the stations, the operator and the tool
+if (CAM_ADAPTER_REST)
+    add_executable(RestAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/RestAdapter.cpp)
+    target_include_directories(RestAdapter SYSTEM PRIVATE ${CAM_HTTPLIB_INCLUDES})
+    target_link_libraries(RestAdapter ${CAM_CORE_TARGET})
+    apply_compile_options(RestAdapter)
+endif()

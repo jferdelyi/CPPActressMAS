@@ -145,7 +145,8 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
   paths of CPPActressMAS protect their own sockets and do not depend on it.
 
 `statistics()` counts pushed, asked, answered, unanswered, values set, values read, and refused (a message of an agent
-that is not an order, a request no agent could take).
+that is not an order, a request no agent could take). The example `RestAdapter` (`Examples/Features`) plays a site of
+charging stations, an operator and a tool over HTTP.
 
 ## Rights
 
