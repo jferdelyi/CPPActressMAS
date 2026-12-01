@@ -48,6 +48,34 @@ it. `cam::Client::attach` and `detach` do the same for a gateway.
   the first agent of the name in each environment, here and, once the environment is connected, in the others. The
   context can be used from any thread (the threads of the bus).
 
+## The MQTT adapter
+
+`cam::MqttAdapter` ([`adapter/mqtt/MqttAdapter.h`](../CPPActressMAS/adapter/mqtt/MqttAdapter.h)), built with the option
+`CAM_ADAPTER_MQTT`, on by default with the MQTT transport (it uses its libmosquitto), off without it.
+
+``` cpp
+auto l_stations = std::make_shared<cam::MqttAdapter>("stations", cam::MqttAdapterConfig{
+	.m_host = "127.0.0.1", .m_port = 1883,
+	.m_push = {{"site/stations/+/power", "supervisor"}},   // the bus pushes to the agent "supervisor"
+	.m_ask = {{"site/operator/state", "supervisor"}}});   // the bus asks it (MQTT 5)
+l_environment.attach(l_stations);
+// in an agent: act on the bus
+send_by_name("stations", json{{"topic", "site/stations/07/setpoint"}, {"payload", 32}});
+```
+
+| Gesture | Contract |
+|---|---|
+| push | a message on a topic of a filter of `m_push` (MQTT wildcards `+` and `#`) is sent to the agent of the name as `{"topic": "...", "payload": ...}` |
+| ask | a message on a topic of a filter of `m_ask` is asked to the agent of the name, with the same content; its reply is published on the response topic of the question (MQTT 5), with its correlation data; a question without a response topic is counted and left; a topic of both lists is asked |
+| act | a message of an agent to the adapter, `{"topic": "...", "payload": ..., "retain": false}` (a JSON value or a JSON text), is published |
+
+A payload of the bus is read as JSON when it is JSON (`42`, `{"q": "state"}`), as a text otherwise (`hello`). A
+payload published is the string itself for a string, compact JSON for any other value. The quality of service is 1.
+
+`statistics()` counts what the adapter did: pushed, asked, answered, unanswered (no agent of the name, no reply in
+`m_ask_timeout`, the environment ended), without response topic, published, refused (a message of an agent that is not
+an order, a publication the broker refused, a message of the bus no agent could take).
+
 ## Rights
 
 Version 1 has no rights. When they come, an adapter authenticates at the edge with the means of its bus (a token over

@@ -31,6 +31,7 @@
 
 #include "../../util/Identifier.h"
 #include "../codec/ProtobufCodec.h"
+#include "MosquittoLibrary.h"
 
 namespace cam::transport {
 
@@ -54,15 +55,6 @@ namespace cam::transport {
 		std::uint64_t now_ms() {
 			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
 					std::chrono::system_clock::now().time_since_epoch()).count());
-		}
-
-		// libmosquitto is initialised once per process (mosquitto_lib_init is not thread-safe) and released at exit.
-		void ensure_library() {
-			static const struct Library {
-				Library() { mosquitto_lib_init(); }
-				~Library() { mosquitto_lib_cleanup(); }
-			} s_library;
-			(void) s_library;
 		}
 
 		// "tcp://host:port" or "ssl://host:port", as the facade builds it; a bracketed IPv6 host is accepted.
@@ -420,7 +412,7 @@ namespace cam::transport {
 		if (m_config.m_endpoint.empty() || !split_endpoint(m_config.m_endpoint, l_host, l_port)) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "no broker address");
 		}
-		ensure_library();
+		detail::ensure_mosquitto_library();
 		m_client = std::make_unique<Client>();
 		m_client->m_handle = mosquitto_new(m_client_id.c_str(), false, this);  // clean start false: the session survives a gap
 		if (!m_client->m_handle) {

@@ -37,6 +37,7 @@ add_subdirectory(${libmosquitto_SOURCE_DIR} ${libmosquitto_BINARY_DIR} EXCLUDE_F
 
 # Sources and dependencies taken by the core targets (root CMakeLists.txt, cam_add_transport). libmosquitto
 # headers are a dependency: system headers, their warnings are not the project's.
-set(CAM_MQTT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.h PARENT_SCOPE)
+set(CAM_MQTT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.h
+	${CMAKE_CURRENT_LIST_DIR}/MosquittoLibrary.h PARENT_SCOPE)
 set(CAM_MQTT_INCLUDES ${libmosquitto_SOURCE_DIR}/include PARENT_SCOPE)
 set(CAM_MQTT_LIBRARIES libmosquitto_static PARENT_SCOPE)

@@ -26,6 +26,17 @@ if (CAM_TRANSPORT_ACTRESSMAS)
 	cam_apply_tsan_suppressions(network.actressmas)
 endif()
 
+# The MQTT adapter: the external bus is played by a client of libmosquitto (its headers and library, as the transport
+# takes them); needs a broker, as network.mqtt. Built with the adapter only.
+if (CAM_ADAPTER_MQTT)
+	add_executable(cam_mqtt_adapter_tests mqtt_adapter_tests.cpp)
+	target_include_directories(cam_mqtt_adapter_tests SYSTEM PRIVATE ${CAM_MQTT_INCLUDES})
+	target_link_libraries(cam_mqtt_adapter_tests cam_test_support ${CAM_TEST_LIBRARY} libmosquitto_static)
+	add_test(NAME network.mqtt_adapter COMMAND cam_mqtt_adapter_tests)
+	set_tests_properties(network.mqtt_adapter PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120)
+	cam_apply_tsan_suppressions(network.mqtt_adapter)
+endif()
+
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)
 	cam_isolate_machine_bus()

@@ -48,6 +48,9 @@ option(CAM_BUILD_TESTS "Enable building tests (tests/, CTest)" ${PROJECT_IS_TOP_
 option(CAM_TRANSPORT_MQTT "Build the MQTT transport (libmosquitto fetched and built by the project, needs OpenSSL)" OFF)
 option(CAM_TRANSPORT_ZENOH "Build the Zenoh transport (zenoh-c and zenoh-cpp 1.7.1 from the system)" OFF)
 option(CAM_TRANSPORT_ACTRESSMAS "Build the ActressMAS transport (a client of the ContainerServer of ActressMAS v3.1, C#; no dependency)" OFF)
+# Adapters (docs/ADAPTERS.md): the MQTT one uses the libmosquitto of the MQTT transport, on with it, off without it
+include(CMakeDependentOption)
+cmake_dependent_option(CAM_ADAPTER_MQTT "Build the MQTT adapter (needs CAM_TRANSPORT_MQTT)" ON "CAM_TRANSPORT_MQTT" OFF)
 
 # Warnings of the project, in every configuration, for the library, the tests, the benchmarks and the examples (GCC and
 # Clang; MSVC keeps /W4 in Release). Not for the dependencies built by the project.
@@ -132,6 +135,11 @@ endif()
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/actressmas)
 	cam_add_transport(ACTRESSMAS CAM_TRANSPORT_ACTRESSMAS)
+endif()
+# Adapters join the core the same way
+if (CAM_ADAPTER_MQTT)
+	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/mqtt)
+	cam_add_transport(ADAPTER_MQTT CAM_ADAPTER_MQTT)
 endif()
 
 # Compatibility name of the former facade library: the facade is part of the core now.

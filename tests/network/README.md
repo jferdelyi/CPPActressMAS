@@ -29,6 +29,7 @@ s), and a test waits for its end: no process outlives a test.
 | Test | File | Needs |
 |---|---|---|
 | `network.mqtt` | `network_tests.cpp` | The MQTT transport (`CAM_TRANSPORT_MQTT`) and a broker: `CAM_MQTT_HOST` and `CAM_MQTT_PORT`. The reconnection case also needs `CAM_MQTT_BROKER_CONTROL`, a command that takes `stop` or `start` and stops or starts the broker; without it, that case is skipped. Namespaces get a random suffix per process, so two machines can share a broker. |
+| `network.mqtt_adapter` | `mqtt_adapter_tests.cpp` | The MQTT adapter (`CAM_ADAPTER_MQTT`) and a broker, as `network.mqtt`: the external bus is played by a client of libmosquitto; the bus pushes to an agent, asks one through MQTT 5 request and response, an agent acts on the bus; a question without a response topic, one left unanswered and an order that is not one are counted; a broker that does not answer is refused. Topics carry a random suffix per process |
 | `network.zenoh` | `zenoh_tests.cpp` | The Zenoh transport (`CAM_TRANSPORT_ZENOH`). Peers of the process, or of a peer process, on 127.0.0.1, explicit endpoints (ports 17447 to 17482, 17474 aside), no multicast, no router. |
 
 ``` bash

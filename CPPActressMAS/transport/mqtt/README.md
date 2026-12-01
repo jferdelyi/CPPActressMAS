@@ -5,6 +5,7 @@ Built when `CAM_TRANSPORT_MQTT=ON` (OFF by default). URL: `mqtt://host:port/name
 | File | Role |
 |---|---|
 | `MqttTransport.{h,cpp}` | MQTT 5 transport on the libmosquitto C client: one connection per transport (node), its own loop thread, `TCP_NODELAY`, presence retained on the broker, waits bounded in time. |
+| `MosquittoLibrary.h` | libmosquitto initialised once per process, for the MQTT transport and the MQTT adapter alike |
 | `CMakeLists.txt` | Fetches libmosquitto 2.0.22 (`FetchContent`, pinned by SHA-256) and builds its static client library with TLS; adds the sources and the dependency to the core library. |
 
 ## Notes
