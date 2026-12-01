@@ -274,8 +274,22 @@ TEST_CASE("reading an environment changes nothing of its agents") {
 	std::atomic<int> l_count{0};
 	cam::Environment l_observed(config("admin-quiet", true, TURNS));
 	l_observed.add<Counter>("counter", l_count);
+	REQUIRE(l_observed.connect());
 	cam::Environment l_tool(tool("admin-quiet"));
 	const Started l_tool_started(l_tool);
+	REQUIRE(cam::test::wait_until([&] {
+		for (const auto& l_info: l_tool.environments()) {
+			if (l_info.m_id == l_observed.get_id() && l_info.m_online) {
+				return true;
+			}
+		}
+		return false;
+	}, 5s));
+	// A first request waits in the environment before its first turn, whatever the speed of the machine: it is answered
+	// at the first boundary, while the simulation runs
+	const auto l_received = l_observed.statistics().m_received;
+	auto l_first = l_tool.ask_environment(l_observed.get_id(), request("agents"), 10s);
+	REQUIRE(cam::test::wait_until([&] { return l_observed.statistics().m_received > l_received; }, 5s));
 	std::atomic<bool> l_done{false};
 	std::thread l_runner([&l_observed, &l_done] {
 		l_observed.start();
@@ -283,6 +297,9 @@ TEST_CASE("reading an environment changes nothing of its agents") {
 	});
 	// Requests all along the simulation: the counter still acts once per turn, the setup turn aside
 	int l_answers = 0;
+	if (l_first.wait_for(10s) == std::future_status::ready && l_first.get()) {
+		++l_answers;
+	}
 	while (!l_done.load()) {
 		auto l_reply = l_tool.ask_environment(l_observed.get_id(), request("agents"), 1s);
 		if (l_reply.wait_for(2s) == std::future_status::ready && l_reply.get()) {
