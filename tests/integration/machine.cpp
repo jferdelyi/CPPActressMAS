@@ -46,6 +46,7 @@
 #include <transport/Facade.h>
 #include <transport/loopback/LoopbackTransport.h>
 
+#include "MemoryAdapter.hpp"
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
 #include "Recorder.hpp"
@@ -323,6 +324,29 @@ TEST_SUITE("machine") {
 			}
 			CHECK(std::find(l_names.begin(), l_names.end(), "echo") != l_names.end());
 			CHECK(std::find(l_names.begin(), l_names.end(), "listener-a") != l_names.end());
+		}
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client left
+	}
+
+	TEST_CASE("an adapter of a client is reached by id from another process of the machine") {
+		cam::test::PeerProcess l_peer(peer_command("loopback", "cam-test-machine-adapter"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		{
+			cam::Client l_client(loopback("cam-test-machine-adapter"), {.m_name = "parent"});  // the peer ends when "parent" leaves
+			const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
+			REQUIRE(l_client.attach(l_bus));
+			cam::AdapterContext* const l_context = l_bus->context();
+			REQUIRE(l_context);
+			// The echo of the peer answers the adapter by its id, which the peer learned from the client
+			CHECK(cam::test::wait_until([&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
+			CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 20s));
+			REQUIRE_FALSE(l_bus->received().empty());
+			CHECK(l_bus->received().front().m_text == "\"pong\"");
 		}
 		CHECK(l_peer.finish() == 0);  // the peer ends once the client left
 	}

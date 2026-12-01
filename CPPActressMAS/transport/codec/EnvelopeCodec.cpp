@@ -258,6 +258,7 @@ namespace cam::transport {
 			case ErrorCode::NotSupported: return "not supported";
 			case ErrorCode::InTransit: return "agent in transit";
 			case ErrorCode::Cancelled: return "cancelled";
+			case ErrorCode::AlreadyExists: return "already exists";
 			default: return "unknown";
 		}
 	}

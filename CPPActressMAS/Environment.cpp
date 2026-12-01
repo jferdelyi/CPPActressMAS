@@ -126,6 +126,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 }
 
 cam::Environment::~Environment() {
+	close_adapters();
 	cancel_asks();
 	if (m_endpoint) {
 		disconnect();
@@ -231,6 +232,10 @@ cam::Environment::send_content(const AgentId& p_sender_id, const std::string& p_
 		}
 		return {};
 	}
+	// An adapter of this environment takes it at the turn boundary
+	if (deliver_to_adapter(p_sender_id, p_sender_name, p_receiver_id, p_content)) {
+		return {};
+	}
 	// A reply to a request from outside the agents made here (ask)
 	if (reply_to_ask(p_sender_id, p_sender_name, p_receiver_id, p_content, {})) {
 		return {};
@@ -327,13 +332,17 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		AgentPointer l_hold;
 		Agent* const l_first = find_first_agent(p_receiver_name, p_is_fragment, l_hold);
 		if (!l_first) {
-			return false;
+			// No agent of that name: the first adapter of that name
+			return deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, true, p_sender_environment);
 		}
 		l_first->receive(make_message(p_sender_id, p_sender_name, l_first->get_id(), std::move(p_content), p_sender_environment));
 		return true;
 	}
-	// Every matching agent: each receiver is served once the next one is known, the last one takes the content without a
-	// copy; the agents added and not inserted yet come last, as in the order of addition of the C#
+	// The adapters of that name take a copy; then every matching agent: each receiver is served once the next one is known,
+	// the last one takes the content without a copy; the agents added and not inserted yet come last, as in the order of
+	// addition of the C#
+	const bool l_adapters = deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, false,
+														p_sender_environment);
 	const AgentId* l_last_id = nullptr;
 	Agent* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, Agent* p_agent) {
@@ -368,7 +377,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		}
 	}
 	if (!l_last_agent) {
-		return false;
+		return l_adapters;
 	}
 	l_last_agent->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
 	return true;
@@ -1068,6 +1077,7 @@ void cam::Environment::process_buffers() {
 	for (const auto& [l_id, l_name]: l_changes.m_added) {
 		announce_agent(transport::DirectoryEventKind::AgentAdded, l_id, l_name);
 	}
+	serve_adapters();
 }
 
 //###############################################################
@@ -1397,6 +1407,11 @@ void cam::Environment::announce_presence(transport::Endpoint& p_endpoint, const 
 				l_presence.m_agents.emplace_back(l_id.str(), l_agent->get_name());
 			}
 		}
+		// The adapters, reachable as agents
+		const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		for (const auto& l_slot: m_adapters) {
+			l_presence.m_agents.emplace_back(l_slot->m_id.str(), l_slot->m_name);
+		}
 	}
 	transport::Envelope l_envelope = p_endpoint.make_envelope(transport::EnvelopeKind::Presence);
 	l_envelope.m_payload = std::move(l_presence);
@@ -1463,6 +1478,14 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 				if (m_ask_count.load() != 0) {
 					if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_reply) {
 						if (reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_reply.value(), l_origin)) {
+							break;
+						}
+					}
+				}
+				// An adapter of this environment
+				if (m_adapter_count.load() != 0) {
+					if (auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_content) {
+						if (deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(), l_origin)) {
 							break;
 						}
 					}
@@ -1589,6 +1612,213 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 			// Queries and replies belong to transports with request/reply.
 			m_endpoint->count_rejected();
 			break;
+	}
+}
+
+//###############################################################
+//	Adapters
+//###############################################################
+
+cam::Environment::AdapterSlot::AdapterSlot(Environment& p_environment, std::shared_ptr<Adapter> p_adapter, AgentId p_id) :
+		m_environment(p_environment), m_adapter(std::move(p_adapter)), m_id(std::move(p_id)), m_name(m_adapter->name()) {
+}
+
+const cam::AgentId& cam::Environment::AdapterSlot::id() const {
+	return m_id;
+}
+
+const std::string& cam::Environment::AdapterSlot::name() const {
+	return m_name;
+}
+
+cam::transport::Result<void> cam::Environment::AdapterSlot::send(const AgentId& p_receiver_id, MessageContent p_content) {
+	const std::shared_lock<std::shared_mutex> l_lock(m_environment.m_agent_collection.m_agents_mutex);
+	return m_environment.send_content(m_id, m_name, p_receiver_id, std::move(p_content), {});
+}
+
+cam::transport::Result<void> cam::Environment::AdapterSlot::send_by_name(const std::string& p_receiver_name, MessageContent p_content) {
+	const std::shared_lock<std::shared_mutex> l_lock(m_environment.m_agent_collection.m_agents_mutex);
+	// Here and, once connected, in the other environments: the adapter of a client has no agent of its own
+	transport::SendOptions l_options;
+	l_options.m_scope = m_environment.is_offline() ? transport::Scope::Local : transport::Scope::Network;
+	return m_environment.send_content_by_name(m_id, m_name, p_receiver_name, std::move(p_content), false, true, l_options);
+}
+
+std::future<cam::transport::Result<cam::MessagePointer>>
+cam::Environment::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent p_content, const std::chrono::milliseconds p_timeout) {
+	return m_environment.ask(p_receiver_id, std::move(p_content), p_timeout);
+}
+
+std::future<cam::transport::Result<cam::MessagePointer>>
+cam::Environment::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content, const std::chrono::milliseconds p_timeout) {
+	transport::SendOptions l_options;
+	{
+		const std::shared_lock<std::shared_mutex> l_lock(m_environment.m_agent_collection.m_agents_mutex);
+		l_options.m_scope = m_environment.is_offline() ? transport::Scope::Local : transport::Scope::Network;
+	}
+	return m_environment.ask_by_name(p_receiver_name, std::move(p_content), p_timeout, l_options);
+}
+
+cam::transport::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Adapter> p_adapter) {
+	if (!p_adapter) {
+		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "null adapter");
+	}
+	auto l_slot = std::make_shared<AdapterSlot>(*this, std::move(p_adapter), AgentId::generate());
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		for (const auto& l_other: m_adapters) {
+			if (l_other->m_name == l_slot->m_name) {
+				return make_error(ErrorCategory::State, ErrorCode::AlreadyExists, "an adapter named " + l_slot->m_name + " is attached");
+			}
+		}
+		m_adapters.push_back(l_slot);
+		m_adapter_count.fetch_add(1);
+	}
+	// In the table before it opens: what it sends from open() on is routed, and the replies to it come back
+	if (auto l_opened = l_slot->m_adapter->open(*l_slot); !l_opened) {
+		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		m_adapters.erase(std::remove(m_adapters.begin(), m_adapters.end(), l_slot), m_adapters.end());
+		m_adapter_count.fetch_sub(1);
+		return l_opened.error();
+	}
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		m_adapter_events.emplace_back(transport::DirectoryEventKind::AgentAdded, l_slot->m_id, l_slot->m_name);
+		m_adapter_events_pending = true;
+	}
+	wake();
+	return l_slot->m_id;
+}
+
+cam::transport::Result<void> cam::Environment::detach(const std::string& p_name) {
+	std::shared_ptr<AdapterSlot> l_slot;
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		const auto l_it = std::find_if(m_adapters.begin(), m_adapters.end(), [&p_name](const auto& p_slot) { return p_slot->m_name == p_name; });
+		if (l_it == m_adapters.end()) {
+			return make_error(ErrorCategory::State, ErrorCode::NotAttached, "no adapter named " + p_name);
+		}
+		l_slot = *l_it;
+		m_adapters.erase(l_it);
+		m_adapter_count.fetch_sub(1);
+		m_adapter_events.emplace_back(transport::DirectoryEventKind::AgentRemoved, l_slot->m_id, l_slot->m_name);
+		m_adapter_events_pending = true;
+	}
+	{
+		// Never during a receive
+		const std::lock_guard<std::mutex> l_serving(l_slot->m_serve_mutex);
+		l_slot->m_closed = true;
+		l_slot->m_adapter->close();
+	}
+	wake();
+	return {};
+}
+
+bool cam::Environment::deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
+										  MessageContent& p_content, const std::string& p_sender_environment) const {
+	if (m_adapter_count.load() == 0) {
+		return false;
+	}
+	std::shared_ptr<AdapterSlot> l_slot;
+	{
+		const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		for (const auto& l_candidate: m_adapters) {
+			if (l_candidate->m_id == p_receiver_id) {
+				l_slot = l_candidate;
+				break;
+			}
+		}
+	}
+	if (!l_slot) {
+		return false;
+	}
+	{
+		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
+		l_slot->m_inbox.push_back(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+	}
+	wake();  // an environment with no agent serves its adapters when it wakes
+	return true;
+}
+
+bool cam::Environment::deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+												   const std::string& p_receiver_name, const MessageContent& p_content, const bool p_is_fragment,
+												   const bool p_first_only, const std::string& p_sender_environment) const {
+	if (m_adapter_count.load() == 0) {
+		return false;
+	}
+	std::vector<std::shared_ptr<AdapterSlot>> l_receivers;
+	{
+		const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		for (const auto& l_slot: m_adapters) {
+			if (p_is_fragment ? l_slot->m_name.find(p_receiver_name) != std::string::npos : l_slot->m_name == p_receiver_name) {
+				l_receivers.push_back(l_slot);
+				if (p_first_only) {
+					break;
+				}
+			}
+		}
+	}
+	for (const auto& l_slot: l_receivers) {
+		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
+		l_slot->m_inbox.push_back(make_message(p_sender_id, p_sender_name, l_slot->m_id, MessageContent(p_content), p_sender_environment));
+	}
+	if (l_receivers.empty()) {
+		return false;
+	}
+	wake();
+	return true;
+}
+
+void cam::Environment::serve_adapters() {
+	if (m_adapter_count.load() == 0 && !m_adapter_events_pending.load()) {
+		return;
+	}
+	std::vector<std::tuple<transport::DirectoryEventKind, AgentId, std::string>> l_events;
+	std::vector<std::shared_ptr<AdapterSlot>> l_slots;
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		l_events.swap(m_adapter_events);
+		m_adapter_events_pending = false;
+		l_slots = m_adapters;
+	}
+	// Announced as agents added or removed; the presence of a newcomer lists them anyway
+	if (announces_agents()) {
+		for (const auto& [l_event, l_id, l_name]: l_events) {
+			announce_agent(l_event, l_id, l_name);
+		}
+	}
+	for (const auto& l_slot: l_slots) {
+		std::vector<MessagePointer> l_messages;
+		{
+			const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
+			l_messages.swap(l_slot->m_inbox);
+		}
+		if (l_messages.empty()) {
+			continue;
+		}
+		const std::lock_guard<std::mutex> l_serving(l_slot->m_serve_mutex);
+		if (l_slot->m_closed) {
+			continue;  // detached since
+		}
+		for (const auto& l_message: l_messages) {
+			l_slot->m_adapter->receive(l_message);
+		}
+	}
+}
+
+void cam::Environment::close_adapters() {
+	std::vector<std::shared_ptr<AdapterSlot>> l_slots;
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		l_slots.swap(m_adapters);
+		m_adapter_count = 0;
+	}
+	for (const auto& l_slot: l_slots) {
+		const std::lock_guard<std::mutex> l_serving(l_slot->m_serve_mutex);
+		if (!l_slot->m_closed) {
+			l_slot->m_closed = true;
+			l_slot->m_adapter->close();
+		}
 	}
 }
 

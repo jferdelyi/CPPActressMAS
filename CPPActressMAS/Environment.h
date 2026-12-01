@@ -29,6 +29,7 @@
 #include <optional>
 #include <random>
 #include <shared_mutex>
+#include <tuple>
 #include <typeindex>
 #include <unordered_map>
 #include <vector>
@@ -37,6 +38,7 @@
 
 using json = nlohmann::json;
 
+#include "Adapter.h"
 #include "Agent.h"
 #include "AggregateException.h"
 #include "AgentTypes.h"
@@ -255,6 +257,70 @@ namespace cam {
 		};
 
 		/**
+		 * An adapter attached to the environment: its id and name, the messages sent to it until the turn boundary, and
+		 * the context it acts through (docs/ADAPTERS.md).
+		 **/
+		class AdapterSlot final : public AdapterContext {
+		public:
+			/**
+			 * A slot for an adapter.
+			 * @param p_environment The environment it is attached to
+			 * @param p_adapter The adapter
+			 * @param p_id Its id
+			 **/
+			AdapterSlot(Environment& p_environment, std::shared_ptr<Adapter> p_adapter, AgentId p_id);
+
+			[[nodiscard]] const AgentId& id() const override;
+			[[nodiscard]] const std::string& name() const override;
+			transport::Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) override;
+			transport::Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) override;
+			[[nodiscard]] std::future<transport::Result<MessagePointer>> ask(const AgentId& p_receiver_id, MessageContent p_content,
+																			 std::chrono::milliseconds p_timeout) override;
+			[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+																					 std::chrono::milliseconds p_timeout) override;
+
+			/**
+			 * The environment it is attached to.
+			 **/
+			Environment& m_environment;
+
+			/**
+			 * The adapter.
+			 **/
+			std::shared_ptr<Adapter> m_adapter;
+
+			/**
+			 * Its id, announced as the id of an agent.
+			 **/
+			AgentId m_id;
+
+			/**
+			 * Its name.
+			 **/
+			std::string m_name;
+
+			/**
+			 * Guards m_inbox: filled by the sends of any thread, emptied at the turn boundary.
+			 **/
+			std::mutex m_inbox_mutex;
+
+			/**
+			 * The messages sent to the adapter since the last turn boundary, in their order.
+			 **/
+			std::vector<MessagePointer> m_inbox;
+
+			/**
+			 * Held while the adapter receives and while it closes: a detached adapter never closes during a receive.
+			 **/
+			std::mutex m_serve_mutex;
+
+			/**
+			 * True once the adapter is closed (under m_serve_mutex): it receives nothing more.
+			 **/
+			bool m_closed = false;
+		};
+
+		/**
 		 * Unique id of the environment (UUID), the same online and offline.
 		 **/
 		std::string m_id;
@@ -442,6 +508,32 @@ namespace cam {
 		 * are given out after EndpointConfig::m_reorder_turns drains, as between turns.
 		 **/
 		static constexpr std::chrono::milliseconds IDLE_DRAIN_PERIOD{10};
+
+		/**
+		 * Guards m_adapters and m_adapter_events: attached and detached from any thread, read by the sends of the agents
+		 * and of the outside, and at the turn boundary.
+		 **/
+		mutable std::shared_mutex m_adapters_mutex;
+
+		/**
+		 * The adapters attached, in their order of attachment.
+		 **/
+		std::vector<std::shared_ptr<AdapterSlot>> m_adapters;
+
+		/**
+		 * Number of adapters attached, read without the lock: a send looks for an adapter only when there is one.
+		 **/
+		std::atomic<std::size_t> m_adapter_count{0};
+
+		/**
+		 * Adapters attached or detached since the last turn boundary, announced there as agents added or removed.
+		 **/
+		std::vector<std::tuple<transport::DirectoryEventKind, AgentId, std::string>> m_adapter_events;
+
+		/**
+		 * True while m_adapter_events is not empty, read without the lock at each turn boundary.
+		 **/
+		std::atomic<bool> m_adapter_events_pending{false};
 
 	public:
 
@@ -653,6 +745,25 @@ namespace cam {
 		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_environment(const std::string& p_environment_id, json p_request,
 																					 std::chrono::milliseconds p_timeout,
 																					 const transport::SendOptions& p_options = {}) const;
+
+		/**
+		 * Attaches an adapter (docs/ADAPTERS.md): it gets the id and the name of an agent, is announced as one at the next
+		 * turn boundary, and opens with its context. It receives what is sent to it by id, name or fragment, at the turn
+		 * boundary, but no broadcast, and does not count as an agent. Callable from any thread, before or during the
+		 * simulation.
+		 * @param p_adapter The adapter
+		 * @return Its id; or InvalidConfiguration for a null adapter, AlreadyExists when an adapter of that name is
+		 * attached, or the error of its open()
+		 **/
+		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter);
+
+		/**
+		 * Detaches an adapter: it is closed, announced as removed at the next turn boundary, and the messages that wait
+		 * for it are dropped. Callable from any thread.
+		 * @param p_name The name of the adapter
+		 * @return Success, or NotAttached when no adapter has that name
+		 **/
+		transport::Result<void> detach(const std::string& p_name);
 
 		/**
 		 * Starts the simulation. An exception thrown by an agent leaves it, as in the C#: at once in the Sequential modes,
@@ -1175,6 +1286,44 @@ namespace cam {
 		 **/
 		void deliver_broadcast(const AgentId& p_sender_id, const std::string& p_sender_name, MessageContent p_content,
 							   bool p_include_sender, const std::string& p_sender_environment = {}) const;
+
+		/**
+		 * Queue a message for an adapter of this environment, given to it at the turn boundary (any thread).
+		 * @param p_sender_id Id of the sender
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_receiver_id Id of the adapter
+		 * @param p_content The content, moved into the message
+		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @return True if an adapter has that id
+		 **/
+		bool deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
+								MessageContent& p_content, const std::string& p_sender_environment = {}) const;
+
+		/**
+		 * Queue a message for the adapters of a name, or whose name holds a fragment (any thread).
+		 * @param p_sender_id Id of the sender
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_receiver_name Name, or fragment of name, of the receivers
+		 * @param p_content The content, copied for each adapter
+		 * @param p_is_fragment If true, every adapter whose name contains p_receiver_name
+		 * @param p_first_only If true, the first adapter attached that matches only
+		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @return True if at least one adapter received it
+		 **/
+		bool deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name, const std::string& p_receiver_name,
+										 const MessageContent& p_content, bool p_is_fragment, bool p_first_only,
+										 const std::string& p_sender_environment = {}) const;
+
+		/**
+		 * At the turn boundary (simulation thread): announce the adapters attached or detached since the last one, and
+		 * give each adapter the messages sent to it, in their order.
+		 **/
+		void serve_adapters();
+
+		/**
+		 * Close and forget every adapter (the end of the environment).
+		 **/
+		void close_adapters();
 
 		/**
 		 * Build a message for a local queue.

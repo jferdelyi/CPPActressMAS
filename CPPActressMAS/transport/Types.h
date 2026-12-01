@@ -482,7 +482,8 @@ namespace cam::transport {
 		InvalidConfiguration,
 		NotSupported,
 		InTransit,
-		Cancelled
+		Cancelled,
+		AlreadyExists
 	};
 
 	/**

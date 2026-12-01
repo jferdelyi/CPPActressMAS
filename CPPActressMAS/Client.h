@@ -103,6 +103,21 @@ namespace cam {
 																					 std::chrono::milliseconds p_timeout,
 																					 const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Attach an adapter (Environment::attach, docs/ADAPTERS.md): a gateway between an external bus and the agents of
+		 * the namespace, without agents of its own.
+		 * @param p_adapter The adapter
+		 * @return Its id, or InvalidConfiguration, AlreadyExists, or the error of its open()
+		 **/
+		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter);
+
+		/**
+		 * Detach an adapter (Environment::detach).
+		 * @param p_name The name of the adapter
+		 * @return Success, or NotAttached
+		 **/
+		transport::Result<void> detach(const std::string& p_name);
+
 	private:
 		/**
 		 * The environment inside: no agent, idle until something arrives.

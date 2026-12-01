@@ -66,6 +66,10 @@ cam_add_doctest(admin cam_admin_tests admin.cpp)
 # A client (cam::Client): joins a namespace, asks agents and environments, leaves when destroyed.
 cam_add_doctest(client cam_client_tests client.cpp)
 
+# The facade of the adapters: reached by id, name and fragment, here and from another environment, at the turn
+# boundary on the thread of the environment; it pushes and asks; no broadcast; idle alone; detached; a client's.
+cam_add_doctest(adapter cam_adapter_tests adapter.cpp)
+
 # Generator of the seeded System.Random of .NET, against the series of the C#.
 cam_add_doctest(dotnet_random cam_dotnet_random_tests dotnet_random.cpp)
 target_compile_definitions(cam_dotnet_random_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")
