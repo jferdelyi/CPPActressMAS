@@ -284,6 +284,9 @@ namespace cam::transport {
 		while (l_done < p_frame.size()) {
 #if defined(_WIN32)
 			const int l_sent = ::send(p_link.m_socket, reinterpret_cast<const char*>(p_frame.data() + l_done), static_cast<int>(p_frame.size() - l_done), 0);
+#elif defined(MSG_NOSIGNAL)
+			// A write on a link whose other end is gone returns an error instead of raising SIGPIPE (Linux)
+			const auto l_sent = ::send(p_link.m_socket, p_frame.data() + l_done, p_frame.size() - l_done, MSG_NOSIGNAL);
 #else
 			const auto l_sent = ::send(p_link.m_socket, p_frame.data() + l_done, p_frame.size() - l_done, 0);
 #endif
@@ -296,6 +299,11 @@ namespace cam::transport {
 	}
 
 	void MachineBus::add_link(const std::shared_ptr<Link>& p_link) {
+#if defined(SO_NOSIGPIPE)
+		// A write on a link whose other end is gone returns an error instead of raising SIGPIPE (macOS)
+		const int l_one = 1;
+		setsockopt(p_link->m_socket, SOL_SOCKET, SO_NOSIGPIPE, &l_one, sizeof(l_one));
+#endif
 		{
 			const std::lock_guard<std::mutex> l_lock(m_links_mutex);
 			m_links.push_back(p_link);

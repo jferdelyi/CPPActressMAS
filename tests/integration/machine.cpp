@@ -429,6 +429,37 @@ TEST_SUITE("machine") {
 		std::filesystem::remove(l_fresh);
 	}
 
+	TEST_CASE("a process keeps running when another process of the machine leaves while it publishes to it") {
+		// Two buses of this process stand for two processes: a write on a link whose other end just closed must fail,
+		// never raise SIGPIPE, which would end the whole process. With the network transports built in, the old code
+		// survived this case: the defect showed in the core build
+		std::atomic<int> l_lost{0};
+		MachineBus::Handlers l_handlers{.m_receive = [](const Address&, std::vector<std::uint8_t>&&) {},
+										.m_node_lost = [&l_lost](const std::string&) { l_lost.fetch_add(1); },
+										.m_snapshot = [] { return std::vector<std::pair<Address, std::vector<std::uint8_t>>>{}; }};
+		MachineBus l_stays("cam-test-leaver", "stays-node", 0us, 1 << 20, l_handlers);
+		auto l_leaves = std::make_unique<MachineBus>("cam-test-leaver", "leaves-node", 0us, 1 << 20, l_handlers);
+		REQUIRE(l_stays.open());
+		REQUIRE(l_leaves->open());
+		REQUIRE(cam::test::wait_until([&l_stays] { return l_stays.linked_nodes().size() == 1; }, 5s));
+		std::atomic<bool> l_publishing{true};
+		std::thread l_publisher([&l_stays, &l_publishing] {
+			const Address l_address{AddressKind::AllIn, "cam-test-leaver", {}};
+			const std::vector<std::uint8_t> l_bytes(64, 0x2A);
+			while (l_publishing.load()) {
+				l_stays.publish(l_address, l_bytes);
+			}
+		});
+		std::this_thread::sleep_for(50ms);
+		l_leaves.reset();  // closes its links while the other one writes to them
+		CHECK(cam::test::wait_until([&l_lost] { return l_lost.load() == 1; }, 5s));
+		std::this_thread::sleep_for(50ms);
+		l_publishing = false;
+		l_publisher.join();
+		CHECK(l_stays.linked_nodes().empty());
+		l_stays.close();
+	}
+
 	TEST_CASE("a machine that cannot be joined leaves the loopback to the process, and says why") {
 		const ScopedVariable l_long("CAM_LOCAL_DIR", (std::filesystem::temp_directory_path() / std::string(200, 'x')).string());
 		const auto l_opened = open_unshared("loopback://cam-test-long");
