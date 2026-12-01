@@ -47,6 +47,31 @@ it. `cam::Client::attach` and `detach` do the same for a gateway.
   the adapter: the reply of an agent to what the adapter sent comes back to it. `send_by_name` and `ask_by_name` reach
   the first agent of the name in each environment, here and, once the environment is connected, in the others. The
   context can be used from any thread (the threads of the bus).
+- **A reserved name.** `cam-admin` is the name of the administration service of the environment: `attach` refuses an
+  adapter of that name (`AlreadyExists`), as `add` refuses an agent of that name.
+
+## Routes
+
+The adapters of this library map a pattern of their bus to the name of an agent with a `cam::AdapterRoute`:
+
+``` cpp
+struct AdapterRoute {
+	std::string m_pattern;        // an MQTT topic filter, an HTTP path
+	std::string m_agent;          // the name of the agent
+	bool m_payload_only = false;  // true: the payload alone, as it came
+};
+```
+
+By default the agent receives the payload wrapped with where it came from (`{"topic": ..., "payload": ...}` for MQTT,
+`{"path": ..., "payload": ...}` for HTTP). With `m_payload_only`, it receives the payload alone: a JSON value, or a text.
+
+**The administration service through any adapter.** A route to the name `cam-admin` with the payload alone reaches the
+administration service of the environment ([`ADMIN.md`](ADMIN.md)), which reads the request as its own protocol: the
+adapter knows nothing of administration.
+
+``` cpp
+.m_ask = {{"site/admin", "cam-admin", true}}      // MQTT: a tool publishes {"cam-admin": 1, "op": "agents"}
+```
 
 ## The MQTT adapter
 
@@ -65,7 +90,7 @@ send_by_name("stations", json{{"topic", "site/stations/07/setpoint"}, {"payload"
 
 | Gesture | Contract |
 |---|---|
-| push | a message on a topic of a filter of `m_push` (MQTT wildcards `+` and `#`) is sent to the agent of the name as `{"topic": "...", "payload": ...}` |
+| push | a message on a topic of a filter of `m_push` (MQTT wildcards `+` and `#`) is sent to the agent of the name as `{"topic": "...", "payload": ...}`, or its payload alone |
 | ask | a message on a topic of a filter of `m_ask` is asked to the agent of the name, with the same content; its reply is published on the response topic of the question (MQTT 5), with its correlation data; a question without a response topic is counted and left; a topic of both lists is asked |
 | act | a message of an agent to the adapter, `{"topic": "...", "payload": ..., "retain": false}` (a JSON value or a JSON text), is published |
 

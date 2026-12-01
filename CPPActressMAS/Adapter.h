@@ -31,6 +31,28 @@
 namespace cam {
 
 	/**
+	 * A route of an adapter: what arrives on a pattern of its bus (an MQTT topic filter, an HTTP path) goes to the agent
+	 * of a name, or to the administration service of the environment by the name "cam-admin" (docs/ADAPTERS.md).
+	 **/
+	struct AdapterRoute {
+		/**
+		 * The pattern of the bus (its own syntax: MQTT wildcards, HTTP path parameters).
+		 **/
+		std::string m_pattern;
+
+		/**
+		 * The name of the agent.
+		 **/
+		std::string m_agent;
+
+		/**
+		 * True: the agent receives the payload alone, as it came; false: wrapped with where it came from
+		 * ({"topic", "payload"} for MQTT, {"path", "payload"} for HTTP).
+		 **/
+		bool m_payload_only = false;
+	};
+
+	/**
 	 * What an adapter may do in its environment: send and ask as the outside of the agents does, under its own id and
 	 * name, so that the replies of the agents come back to it. Callable from any thread (the threads of the external bus).
 	 **/

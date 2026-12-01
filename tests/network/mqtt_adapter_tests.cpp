@@ -267,6 +267,32 @@ TEST_CASE("the bus pushes to an agent, asks an agent through MQTT 5, and an agen
 	CHECK(l_statistics.m_refused == 0);
 }
 
+TEST_CASE("the bus asks the administration service through a route with the payload alone") {
+	Bus l_bus;
+	REQUIRE(l_bus.connected());
+	REQUIRE(l_bus.subscribe(g_prefix + "/admin/reponses/#"));
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("superviseur");
+	cam::MqttAdapterConfig l_config = bornes();
+	l_config.m_ask.push_back({g_prefix + "/admin", "cam-admin", true});
+	const auto l_adapter = std::make_shared<cam::MqttAdapter>("bornes", l_config);
+	REQUIRE(l_site.attach(l_adapter));
+	const Started l_started(l_site);
+	// A tool that knows nothing of CAM but MQTT 5: a request of the administration channel, as a payload
+	REQUIRE(l_bus.publish(g_prefix + "/admin", R"({"cam-admin": 1, "op": "agents"})", g_prefix + "/admin/reponses/1", "a1"));
+	CHECK(cam::test::wait_until([&] { return l_bus.has_seen(g_prefix + "/admin/reponses/1"); }, 5s));
+	for (const auto& l_seen: l_bus.seen()) {
+		if (l_seen.m_topic == g_prefix + "/admin/reponses/1") {
+			const json l_answer = json::parse(l_seen.m_payload);
+			REQUIRE(l_answer.contains("agents"));
+			REQUIRE(l_answer["agents"].size() == 1);
+			CHECK(l_answer["agents"][0]["name"] == "superviseur");
+			CHECK(l_seen.m_correlation == "a1");
+		}
+	}
+	CHECK(l_adapter->statistics().m_answered == 1);
+}
+
 TEST_CASE("a question without a response topic, a question left unanswered and an order that is not one are counted") {
 	g_recorder.clear();
 	Bus l_bus;

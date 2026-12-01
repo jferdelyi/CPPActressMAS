@@ -160,8 +160,8 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 	transport::detail::ensure_mosquitto_library();
 	m_client = std::make_unique<Client>();
 	for (const auto& l_routes: {&m_config.m_push, &m_config.m_ask}) {
-		for (const auto& [l_filter, l_agent]: *l_routes) {
-			m_client->m_filters.push_back(l_filter);
+		for (const AdapterRoute& l_route: *l_routes) {
+			m_client->m_filters.push_back(l_route.m_pattern);
 		}
 	}
 	const std::string l_client_id = "cam-adapter-" + generate_uuid();
@@ -243,19 +243,24 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 	if (!l_context) {
 		return;
 	}
-	const auto l_content = [&] {
-		return MessageContent(std::make_shared<const json>(json{{"topic", p_topic}, {"payload", payload_value(p_payload, p_length)}}));
+	// Wrapped with its topic, or the payload alone (a text stays a text)
+	const auto l_content = [&](const AdapterRoute& p_route) {
+		json l_payload = payload_value(p_payload, p_length);
+		if (p_route.m_payload_only) {
+			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>()) : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+		}
+		return MessageContent(std::make_shared<const json>(json{{"topic", p_topic}, {"payload", std::move(l_payload)}}));
 	};
 	// A question first: a topic of both lists is asked
-	for (const auto& [l_filter, l_agent]: m_config.m_ask) {
-		if (!matches(l_filter, p_topic)) {
+	for (const AdapterRoute& l_route: m_config.m_ask) {
+		if (!matches(l_route.m_pattern, p_topic)) {
 			continue;
 		}
 		if (p_response_topic.empty()) {
 			m_no_response_topic.fetch_add(1);
 			return;
 		}
-		Client::Question l_question{l_context->ask_by_name(l_agent, l_content(), m_config.m_ask_timeout), p_response_topic, std::move(p_correlation)};
+		Client::Question l_question{l_context->ask_by_name(l_route.m_agent, l_content(l_route), m_config.m_ask_timeout), p_response_topic, std::move(p_correlation)};
 		m_asked.fetch_add(1);
 		{
 			const std::lock_guard<std::mutex> l_lock(m_client->m_questions_mutex);
@@ -264,11 +269,11 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 		m_client->m_questions_condition.notify_one();
 		return;
 	}
-	for (const auto& [l_filter, l_agent]: m_config.m_push) {
-		if (!matches(l_filter, p_topic)) {
+	for (const AdapterRoute& l_route: m_config.m_push) {
+		if (!matches(l_route.m_pattern, p_topic)) {
 			continue;
 		}
-		if (l_context->send_by_name(l_agent, l_content())) {
+		if (l_context->send_by_name(l_route.m_agent, l_content(l_route))) {
 			m_pushed.fetch_add(1);
 		} else {
 			m_refused.fetch_add(1);

@@ -27,6 +27,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
@@ -278,6 +279,100 @@ TEST_CASE("a client attaches an adapter: a gateway between a bus and the agents 
 	l_leave = true;
 }
 
+TEST_CASE("an adapter asks the administration service of its environment by its name") {
+	std::atomic<bool> l_leave{false};
+	CountingEnvironment l_environment;
+	l_environment.add<Answerer>("sensor", l_leave);
+	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
+	REQUIRE(l_environment.attach(l_bus));
+	const Started l_started(l_environment);
+	cam::AdapterContext* const l_context = l_bus->context();
+	REQUIRE(l_context);
+	const auto l_ask = [l_context](cam::MessageContent p_request) {
+		auto l_reply = l_context->ask_by_name("cam-admin", std::move(p_request), 5s);
+		REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
+		auto l_result = l_reply.get();
+		REQUIRE(l_result);
+		CHECK(l_result.value()->get_sender().str() == "cam-admin");
+		return l_result.value();
+	};
+	// A JSON value gets a JSON value
+	const json l_environment_answer = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}))->as_json();
+	CHECK(l_environment_answer["id"] == l_environment.get_id());
+	const json l_agents = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}))->as_json();
+	REQUIRE(l_agents.contains("agents"));
+	REQUIRE(l_agents["agents"].size() == 1);
+	CHECK(l_agents["agents"][0]["name"] == "sensor");
+	const json l_agent = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agent"}, {"id", l_agents["agents"][0]["id"]}}))->as_json();
+	CHECK(l_agent["name"] == "sensor");
+	// A text gets a text
+	const cam::MessagePointer l_text = l_ask(std::string(R"({"cam-admin": 1, "op": "agents"})"));
+	CHECK(json::parse(l_text->as_text())["agents"].size() == 1);
+	l_leave = true;
+}
+
+TEST_CASE("with the administration off, the service reached by its name answers that it is off") {
+	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false, .m_admin = false});
+	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
+	REQUIRE(l_environment.attach(l_bus));
+	const Started l_started(l_environment);
+	auto l_reply = l_bus->context()->ask_by_name("cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}), 5s);
+	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
+	const auto l_result = l_reply.get();
+	REQUIRE(l_result);
+	CHECK(l_result.value()->as_json()["error"] == "administration off");
+}
+
+TEST_CASE("the administration service answers its name from its own environment only, and never a fragment of it") {
+	std::atomic<bool> l_leave{false};
+	CountingEnvironment l_first(loopback("admin-door"));
+	CountingEnvironment l_second(loopback("admin-door"));
+	l_second.add<Answerer>("my-cam-admin", l_leave);
+	const auto l_probe = std::make_shared<MemoryAdapter>("probe");
+	const auto l_probe_id = l_second.attach(l_probe);
+	REQUIRE(l_probe_id);
+	const Started l_first_started(l_first);
+	const Started l_second_started(l_second);
+	REQUIRE(cam::test::wait_until([&l_second] { return !l_second.environments().empty(); }, 5s));
+	// By name to every environment: only the service of the environment of the probe answers
+	REQUIRE(l_probe->context()->send_by_name("cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}})));
+	// The name as a fragment, here and through the network: the agents whose name holds it, never a service
+	cam::transport::SendOptions l_network;
+	l_network.m_scope = cam::transport::Scope::Network;
+	REQUIRE(l_second.send_content_by_name(l_probe_id.value(), "cam-admin", std::string("by fragment"), true, false, l_network));
+	REQUIRE(cam::test::wait_until([&l_probe] { return l_probe->received().size() == 2; }, 5s));
+	std::this_thread::sleep_for(300ms);
+	const auto l_received = l_probe->received();
+	REQUIRE(l_received.size() == 2);
+	int l_answers = 0;
+	for (const auto& l_message: l_received) {
+		if (l_message.m_sender.str() == "cam-admin") {
+			++l_answers;
+			CHECK(json::parse(l_message.m_text)["id"] == l_second.get_id());
+		} else {
+			CHECK(l_message.m_sender_name == "my-cam-admin");
+			CHECK(l_message.m_text == "re:by fragment");
+		}
+	}
+	CHECK(l_answers == 1);
+	l_leave = true;
+}
+
+TEST_CASE("the name of the administration service is reserved: no agent nor adapter takes it") {
+	std::atomic<bool> l_leave{true};
+	CountingEnvironment l_environment;
+	CHECK_THROWS_AS(l_environment.add<Answerer>("cam-admin", l_leave), std::invalid_argument);
+	CHECK_THROWS_AS(l_environment.add(std::make_shared<Answerer>("cam-admin", l_leave)), std::invalid_argument);
+	CHECK(l_environment.agents_count() == 0);
+	const auto l_adapter = l_environment.attach(std::make_shared<MemoryAdapter>("cam-admin"));
+	REQUIRE_FALSE(l_adapter);
+	CHECK(l_adapter.error().m_code == cam::transport::ErrorCode::AlreadyExists);
+	// A name that holds it is free
+	l_environment.add<Answerer>("my-cam-admin", l_leave);
+	CHECK(l_environment.attach(std::make_shared<MemoryAdapter>("cam-admin-bus")));
+	CHECK(l_environment.agents_count() == 1);
+}
+
 TEST_CASE("an ask by name with the local scope reaches an adapter of that name") {
 	CountingEnvironment l_environment;
 	const auto l_echo = std::make_shared<MemoryAdapter>("echo", false, true);
@@ -292,7 +387,7 @@ TEST_CASE("an ask by name with the local scope reaches an adapter of that name")
 	CHECK(l_result.value()->as_text() == "re:question");
 }
 
-TEST_CASE("an environment without a network path serves its adapters") {
+TEST_CASE("an environment without a network path serves its adapters and its administration service") {
 	CountingEnvironment l_environment;
 	(void) l_environment.disconnect();  // never joins the loopback of the process: no path at all
 	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
@@ -301,4 +396,9 @@ TEST_CASE("an environment without a network path serves its adapters") {
 	const Started l_started(l_environment);
 	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("offline")));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
+	auto l_reply = l_bus->context()->ask_by_name("cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}), 5s);
+	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
+	const auto l_result = l_reply.get();
+	REQUIRE(l_result);
+	CHECK(l_result.value()->as_json()["id"] == l_environment.get_id());
 }

@@ -58,17 +58,18 @@ namespace cam {
 		std::string m_password{};
 
 		/**
-		 * The bus pushes: each message on a topic of the filter goes to the agent of the name, as
-		 * {"topic": ..., "payload": ...}.
+		 * The bus pushes: each message on a topic of the filter (the pattern of the route, MQTT wildcards) goes to the
+		 * agent of the name, as {"topic": ..., "payload": ...}, or its payload alone.
 		 **/
-		std::vector<std::pair<std::string, std::string>> m_push{};
+		std::vector<AdapterRoute> m_push{};
 
 		/**
 		 * The bus asks (MQTT 5): each message on a topic of the filter is asked to the agent of the name, as
-		 * {"topic": ..., "payload": ...}, and its reply is published on the response topic of the question, with its
-		 * correlation data. A question without a response topic is counted and left.
+		 * {"topic": ..., "payload": ...} or its payload alone, and its reply is published on the response topic of the
+		 * question, with its correlation data. A question without a response topic is counted and left. A route to
+		 * "cam-admin" with the payload alone asks the administration service (docs/ADMIN.md).
 		 **/
-		std::vector<std::pair<std::string, std::string>> m_ask{};
+		std::vector<AdapterRoute> m_ask{};
 
 		/**
 		 * How long the reply of an agent is awaited.

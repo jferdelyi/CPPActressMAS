@@ -97,6 +97,12 @@ namespace cam {
 		static constexpr const char* KEY = "cam-admin";
 
 		/**
+		 * The name of the service in its environment, reserved (no agent nor adapter takes it), and the id its answers
+		 * come from.
+		 **/
+		static constexpr const char* NAME = "cam-admin";
+
+		/**
 		 * Check a request.
 		 * @param p_request The request
 		 * @return The error answer, or nothing when the request is one of version 1 with a known operation

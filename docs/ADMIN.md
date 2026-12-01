@@ -23,6 +23,14 @@ simulation. The answer is a message by id from the agent id `cam-admin` to the r
 environment the request came from. A client knows an environment from its presence (the list of the environments of
 the namespace); a request to an unknown environment is not sent.
 
+**From inside the environment, by its name.** The service also answers a message sent to its name, `cam-admin`, from its
+own environment: an adapter reaches it with a route to that name and the payload alone ([`ADAPTERS.md`](ADAPTERS.md)), so
+any bus (MQTT, HTTP) exposes it without code of its own. The request is the same JSON value (or a JSON text, answered
+with a text), answered at the next turn boundary to its sender. The name is reserved: no agent nor adapter takes it (an
+agent of that name is refused when added or when it arrives by migration). A fragment of the name, a broadcast, or the
+name sent from another environment never reaches the service: from elsewhere, a request is addressed to the id of the
+environment.
+
 From C++, `Environment::ask_environment(id, request, timeout)` and `cam::Client::ask_environment` do all of this and
 give the answer as a `std::future`. A client that hosts no agent is a `cam::Client`:
 

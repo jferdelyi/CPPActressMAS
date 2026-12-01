@@ -310,3 +310,44 @@ TEST_CASE("reading an environment changes nothing of its agents") {
 	CHECK(l_count.load() == TURNS - 1);
 	CHECK(l_answers > 0);
 }
+
+TEST_CASE("an agent named as the administration service is refused when it arrives by migration") {
+	cam::Environment l_observed(config("admin-reserved"));
+	const Started l_observed_started(l_observed);
+	// An endpoint of the test plays another implementation of the protocol that offers such an agent
+	const auto l_loopback = cam::transport::open("loopback://admin-reserved");
+	REQUIRE(l_loopback);
+	Endpoint l_peer(cam::generate_uuid(), EndpointConfig{.m_name = "peer"});
+	REQUIRE(l_peer.attach(l_loopback.value()));
+	REQUIRE(cam::test::wait_until([&] {
+		for (const auto& l_received: l_peer.drain()) {
+			if (l_received.m_kind == EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
+				return true;
+			}
+		}
+		return false;
+	}, 10s));
+	AgentTransfer l_transfer;
+	l_transfer.m_transfer_id = cam::generate_uuid();
+	l_transfer.m_type_name = "Thermometer";
+	l_transfer.m_agent_id = cam::AgentId::generate().str();
+	l_transfer.m_agent_name = "cam-admin";
+	Envelope l_offer = l_peer.make_envelope(EnvelopeKind::AgentOffer);
+	l_offer.m_payload = std::move(l_transfer);
+	REQUIRE(l_peer.enqueue(l_peer.address(AddressKind::EnvAgent, l_observed.get_id()), std::move(l_offer)));
+	(void) l_peer.flush_outbox();
+	std::optional<AgentControl> l_reply;
+	CHECK(cam::test::wait_until([&] {
+		for (auto& l_received: l_peer.drain()) {
+			if (l_received.m_kind == EnvelopeKind::AgentReject) {
+				l_reply = std::get<AgentControl>(l_received.m_payload);
+			}
+		}
+		return l_reply.has_value();
+	}, 10s));
+	REQUIRE(l_reply);
+	CHECK_FALSE(l_reply->m_accepted);
+	CHECK(l_reply->m_reason == "reserved name cam-admin");
+	CHECK(l_observed.agents_count() == 0);
+	REQUIRE(l_peer.detach());
+}

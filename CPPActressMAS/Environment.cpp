@@ -134,6 +134,7 @@ cam::Environment::~Environment() {
 }
 
 cam::AgentId cam::Environment::add(AgentPointer p_agent) {
+	refuse_reserved_name(p_agent->get_name());
 	p_agent->set_environment(this);
 	m_agent_collection.add(p_agent);
 	wake();
@@ -327,6 +328,15 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 									   const std::string& p_receiver_name, MessageContent p_content, const bool p_is_fragment,
 									   const bool p_first_only, const std::string& p_sender_environment) const {
+	// The administration service by its exact name, reserved: from this environment only, the network asks it by the id
+	// of the environment
+	if (!p_is_fragment && p_receiver_name == Admin::NAME) {
+		if (!p_sender_environment.empty() && p_sender_environment != m_id) {
+			return false;
+		}
+		deliver_to_admin(p_sender_id, std::move(p_content));
+		return true;
+	}
 	// The first agent is the one a search finds first, whatever the order of the name index
 	if (p_first_only) {
 		AgentPointer l_hold;
@@ -477,7 +487,8 @@ cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent
 							  const transport::SendOptions& p_options) const {
 	auto [l_address, l_reply] = open_ask(p_timeout);
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	// With the local scope, no agent nor adapter of that name means no reply: said at once rather than at the deadline
+	// With the local scope, no agent, adapter nor service of that name means no reply: said at once rather than at the
+	// deadline
 	if (p_options.m_scope == transport::Scope::Local && find_agents(p_receiver_name, false, true).empty() && !has_named_adapter(p_receiver_name)) {
 		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no agent named " + p_receiver_name));
 		return std::move(l_reply);
@@ -600,12 +611,40 @@ void cam::Environment::cancel_asks() const {
 void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request) {
 	// The request: a JSON value in any JSON encoding, or a JSON text
 	json l_answer;
-	std::optional<json> l_request;
 	if (auto l_content = transport::decode_content(p_request.m_content, p_request.m_content_encoding); !l_content) {
 		l_answer = Admin::error({}, "unreadable content: " + l_content.error().m_message);
-	} else if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&l_content.value()); l_value && *l_value) {
+	} else {
+		l_answer = admin_answer(l_content.value());
+	}
+	// The answer takes the encoding of the request: a text for a text, the same JSON encoding otherwise
+	static const AgentId s_admin(Admin::NAME);
+	transport::SendOptions l_options;
+	MessageContent l_content;
+	if (p_request.m_content_encoding == ContentEncoding::Text) {
+		l_content = l_answer.dump();
+	} else {
+		l_content = std::make_shared<const json>(l_answer);
+		if (p_request.m_content_encoding != ContentEncoding::Raw) {
+			l_options.m_encoding = p_request.m_content_encoding;
+		}
+	}
+	const std::string& l_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
+	if (const auto l_sent = send_content(s_admin, l_name, p_reply_to, std::move(l_content), l_options);
+		!l_sent && l_sent.error().m_code == ErrorCode::TooLarge) {
+		// Too large for one envelope (many agents, a large state): said in a short answer
+		const json l_short = Admin::error(l_answer.value("op", std::string()), "too large");
+		MessageContent l_small = p_request.m_content_encoding == ContentEncoding::Text ? MessageContent(l_short.dump())
+																					   : MessageContent(std::make_shared<const json>(l_short));
+		(void) send_content(s_admin, l_name, p_reply_to, std::move(l_small), l_options);
+	}
+}
+
+json cam::Environment::admin_answer(const MessageContent& p_content) {
+	json l_answer;
+	std::optional<json> l_request;
+	if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&p_content); l_value && *l_value) {
 		l_request = **l_value;
-	} else if (const auto* l_text = std::get_if<std::string>(&l_content.value())) {
+	} else if (const auto* l_text = std::get_if<std::string>(&p_content)) {
 		if (json l_parsed = json::parse(*l_text, nullptr, false); !l_parsed.is_discarded()) {
 			l_request = std::move(l_parsed);
 		} else {
@@ -648,27 +687,7 @@ void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::
 			l_answer = l_agent ? Admin::agent(*l_agent) : Admin::error(l_operation, "unknown agent");
 		}
 	}
-	// The answer takes the encoding of the request: a text for a text, the same JSON encoding otherwise
-	static const AgentId s_admin("cam-admin");
-	transport::SendOptions l_options;
-	MessageContent l_content;
-	if (p_request.m_content_encoding == ContentEncoding::Text) {
-		l_content = l_answer.dump();
-	} else {
-		l_content = std::make_shared<const json>(l_answer);
-		if (p_request.m_content_encoding != ContentEncoding::Raw) {
-			l_options.m_encoding = p_request.m_content_encoding;
-		}
-	}
-	const std::string& l_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
-	if (const auto l_sent = send_content(s_admin, l_name, p_reply_to, std::move(l_content), l_options);
-		!l_sent && l_sent.error().m_code == ErrorCode::TooLarge) {
-		// Too large for one envelope (many agents, a large state): said in a short answer
-		const json l_short = Admin::error(l_answer.value("op", std::string()), "too large");
-		MessageContent l_small = p_request.m_content_encoding == ContentEncoding::Text ? MessageContent(l_short.dump())
-																					   : MessageContent(std::make_shared<const json>(l_short));
-		(void) send_content(s_admin, l_name, p_reply_to, std::move(l_small), l_options);
-	}
+	return l_answer;
 }
 
 void cam::Environment::learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id) {
@@ -1041,8 +1060,9 @@ void cam::Environment::process_buffers() {
 	++m_boundary;
 	expire_asks();
 	if (!m_endpoint) {
-		// Offline (disconnected, or the loopback could not be joined): the adapters are served all the same
+		// Offline (disconnected, or the loopback could not be joined): the service and the adapters are served all the same
 		m_agent_collection.process_buffers();
+		serve_admin();
 		serve_adapters();
 		return;
 	}
@@ -1079,6 +1099,7 @@ void cam::Environment::process_buffers() {
 	for (const auto& [l_id, l_name]: l_changes.m_added) {
 		announce_agent(transport::DirectoryEventKind::AgentAdded, l_id, l_name);
 	}
+	serve_admin();
 	serve_adapters();
 }
 
@@ -1666,6 +1687,9 @@ cam::transport::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Ad
 		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "null adapter");
 	}
 	auto l_slot = std::make_shared<AdapterSlot>(*this, std::move(p_adapter), AgentId::generate());
+	if (l_slot->m_name == Admin::NAME) {
+		return make_error(ErrorCategory::State, ErrorCode::AlreadyExists, std::string("the name ") + Admin::NAME + " is the administration service");
+	}
 	{
 		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
 		for (const auto& l_other: m_adapters) {
@@ -1772,11 +1796,56 @@ bool cam::Environment::deliver_to_adapters_by_name(const AgentId& p_sender_id, c
 }
 
 bool cam::Environment::has_named_adapter(const std::string& p_name) const {
+	if (p_name == Admin::NAME) {
+		return true;
+	}
 	if (m_adapter_count.load() == 0) {
 		return false;
 	}
 	const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
 	return std::any_of(m_adapters.begin(), m_adapters.end(), [&](const auto& p_slot) { return p_slot->m_name == p_name; });
+}
+
+void cam::Environment::deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content) const {
+	{
+		const std::lock_guard<std::mutex> l_lock(m_admin_mutex);
+		m_admin_inbox.push_back({p_sender_id, std::move(p_content)});
+		m_admin_pending = true;
+	}
+	wake();  // an idle environment answers when it wakes
+}
+
+void cam::Environment::serve_admin() {
+	if (!m_admin_pending.load()) {
+		return;
+	}
+	std::vector<AdminRequest> l_requests;
+	{
+		const std::lock_guard<std::mutex> l_lock(m_admin_mutex);
+		l_requests.swap(m_admin_inbox);
+		m_admin_pending = false;
+	}
+	// The answers first (they read the agents under their own lock), then sent as the adapters send
+	std::vector<MessageContent> l_answers;
+	l_answers.reserve(l_requests.size());
+	for (const AdminRequest& l_request: l_requests) {
+		json l_answer = admin_answer(l_request.m_content);
+		// A text for a text, a JSON value otherwise
+		l_answers.push_back(std::holds_alternative<std::string>(l_request.m_content) ? MessageContent(l_answer.dump())
+																					 : MessageContent(std::make_shared<const json>(std::move(l_answer))));
+	}
+	static const AgentId s_admin(Admin::NAME);
+	const std::string& l_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	for (std::size_t l_index = 0; l_index < l_requests.size(); ++l_index) {
+		(void) send_content(s_admin, l_name, l_requests[l_index].m_reply_to, std::move(l_answers[l_index]), {});
+	}
+}
+
+void cam::Environment::refuse_reserved_name(const std::string& p_name) {
+	if (p_name == Admin::NAME) {
+		throw std::invalid_argument(std::string("the name ") + Admin::NAME + " is reserved for the administration service");
+	}
 }
 
 void cam::Environment::serve_adapters() {
@@ -2023,6 +2092,13 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 	if (!l_agent_id) {
 		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, AgentId(), false,
 					 "agent identifier longer than 15 characters");
+		m_endpoint->count_migration_failed();
+		return;
+	}
+	// The name of the administration service is reserved: no agent takes it, even one that arrives
+	if (l_transfer->m_agent_name == Admin::NAME) {
+		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
+					 std::string("reserved name ") + Admin::NAME);
 		m_endpoint->count_migration_failed();
 		return;
 	}

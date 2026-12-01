@@ -535,6 +535,36 @@ namespace cam {
 		 **/
 		std::atomic<bool> m_adapter_events_pending{false};
 
+		/**
+		 * A request to the administration service by its name, from this environment (docs/ADMIN.md).
+		 **/
+		struct AdminRequest {
+			/**
+			 * Its sender: the answer goes there.
+			 **/
+			AgentId m_reply_to;
+
+			/**
+			 * The request: a JSON value or a JSON text.
+			 **/
+			MessageContent m_content;
+		};
+
+		/**
+		 * Guards m_admin_inbox: filled by the sends of any thread, emptied at the turn boundary.
+		 **/
+		mutable std::mutex m_admin_mutex;
+
+		/**
+		 * The mailbox of the administration service: the requests sent to its name from this environment.
+		 **/
+		mutable std::vector<AdminRequest> m_admin_inbox;
+
+		/**
+		 * True while m_admin_inbox is not empty, read without the lock at each turn boundary.
+		 **/
+		mutable std::atomic<bool> m_admin_pending{false};
+
 	public:
 
 		/**
@@ -573,12 +603,14 @@ namespace cam {
 		 * turn boundary).
 		 * @param p_args Argument to create a new agent
 		 * @return Id of the agent, a copy that stays valid after the agent is gone
+		 * @throw std::invalid_argument for an agent named "cam-admin", the name of the administration service
 		 **/
 		template<ConceptAgent T>
 		AgentId add(auto&& ... p_args) {
 			static const bool s_catalogued = AgentTypes::catalogue<T>();  // once per type: its wire name for migration
 			(void) s_catalogued;
 			const AgentPointer l_agent = make_agent<T>(std::forward<decltype(p_args)>(p_args)...);
+			refuse_reserved_name(l_agent->get_name());
 			l_agent->set_environment(this);
 			m_agent_collection.add(l_agent);
 			wake();
@@ -589,6 +621,7 @@ namespace cam {
 		 * Adds an agent built by the caller (for instance restored with load_state()).
 		 * @param p_agent The agent
 		 * @return Id of the agent
+		 * @throw std::invalid_argument for an agent named "cam-admin", the name of the administration service
 		 **/
 		AgentId add(AgentPointer p_agent);
 
@@ -1321,11 +1354,39 @@ namespace cam {
 		void serve_adapters();
 
 		/**
-		 * True if an adapter of this environment has that name.
+		 * Queue a request for the administration service, sent to its name from this environment (any thread).
+		 * @param p_sender_id Id of the sender, where the answer goes
+		 * @param p_content The request, moved into the mailbox
+		 **/
+		void deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content) const;
+
+		/**
+		 * At the turn boundary (simulation thread): answer each request of the mailbox of the administration service, in
+		 * their order, to its sender.
+		 **/
+		void serve_admin();
+
+		/**
+		 * The answer of the administration service to a request (turn boundary): what the network and the name ask the
+		 * same way.
+		 * @param p_content The request: a JSON value, or a text holding one
+		 * @return The answer
+		 **/
+		json admin_answer(const MessageContent& p_content);
+
+		/**
+		 * True if an adapter of this environment has that name, or the administration service has it.
 		 * @param p_name The name
-		 * @return True if a send to that name from here reaches an adapter
+		 * @return True if a send to that name from here reaches someone that is not an agent
 		 **/
 		[[nodiscard]] bool has_named_adapter(const std::string& p_name) const;
+
+		/**
+		 * Refuse the name of the administration service for an agent.
+		 * @param p_name The name of the agent
+		 * @throw std::invalid_argument for "cam-admin"
+		 **/
+		static void refuse_reserved_name(const std::string& p_name);
 
 		/**
 		 * Close and forget every adapter (the end of the environment).
