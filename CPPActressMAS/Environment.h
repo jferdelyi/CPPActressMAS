@@ -136,6 +136,12 @@ namespace cam {
 		 * its reply, a presence, stop()), then runs its turns again once it has an agent; stop() ends it.
 		 **/
 		bool m_stop_if_empty = true;
+
+		/**
+		 * True: the environment answers the requests of the administration channel (cam-admin: what it is, its agents,
+		 * the observables and saved state of an agent; read only, at its turn boundary). False: they get an error.
+		 **/
+		bool m_admin = true;
 	};
 
 	/**
@@ -402,6 +408,11 @@ namespace cam {
 		bool m_stop_if_empty;
 
 		/**
+		 * True: the environment answers the administration channel (EnvironmentConfig::m_admin).
+		 **/
+		bool m_admin;
+
+		/**
 		 * Set by stop(), from any thread: the simulation ends at its next turn boundary.
 		 **/
 		std::atomic<bool> m_stop_requested{false};
@@ -619,6 +630,23 @@ namespace cam {
 		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
 																				 std::chrono::milliseconds p_timeout,
 																				 const transport::SendOptions& p_options = {}) const;
+
+		/**
+		 * Asks another environment through the administration channel (cam-admin, docs/ADMIN.md), as ask asks an agent:
+		 * {"cam-admin": 1, "op": "environment"}, {"cam-admin": 1, "op": "agents"} or {"cam-admin": 1, "op": "agent",
+		 * "id": "..."}. The environment answers at its turn boundary, in the content encoding of the request; an answer
+		 * with "error" tells why it could not. Callable from any thread.
+		 * @param p_environment_id The environment asked (one of environments())
+		 * @param p_request The request
+		 * @param p_timeout How long the answer is awaited, checked at each turn boundary
+		 * @param p_options Send options (the encoding of the request, MessagePack by default; the answer takes it)
+		 * @return The answer, its content a JSON value (a text for a text request); or UnknownDestination at once when
+		 * the environment is not known, InvalidTarget for this environment itself (its own functions read it), Timeout,
+		 * Cancelled
+		 **/
+		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_environment(const std::string& p_environment_id, json p_request,
+																					 std::chrono::milliseconds p_timeout,
+																					 const transport::SendOptions& p_options = {}) const;
 
 		/**
 		 * Starts the simulation. An exception thrown by an agent leaves it, as in the C#: at once in the Sequential modes,
@@ -1038,6 +1066,14 @@ namespace cam {
 		 * End every request still waiting with Cancelled (end of the environment).
 		 **/
 		void cancel_asks() const;
+
+		/**
+		 * Answer a request of the administration channel received at the turn boundary, in the content encoding of the
+		 * request (detail/Admin.h).
+		 * @param p_reply_to Its sender, the reply address of the request
+		 * @param p_request The envelope of the request
+		 **/
+		void answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request);
 
 		/**
 		 * Remember where a sender the directory does not know is reached: the environment its message came from

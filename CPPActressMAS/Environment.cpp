@@ -24,6 +24,7 @@
 #include <thread>
 
 #include "Agent.h"
+#include "detail/Admin.h"
 #include "detail/RecyclingAllocator.hpp"
 #include "transport/codec/ContentCodec.h"
 #include "transport/Facade.h"
@@ -117,7 +118,8 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_endpoint_config(p_config.m_endpoint),
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
 		m_boundary(0),
-		m_stop_if_empty(p_config.m_stop_if_empty) {
+		m_stop_if_empty(p_config.m_stop_if_empty),
+		m_admin(p_config.m_admin) {
 	if (!transport::is_valid_namespace(m_network.m_namespace)) {
 		throw std::invalid_argument("invalid namespace \"" + m_network.m_namespace + "\": [a-z0-9-]{1,32}");
 	}
@@ -477,6 +479,30 @@ cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent
 	return std::move(l_reply);
 }
 
+std::future<cam::transport::Result<cam::MessagePointer>>
+cam::Environment::ask_environment(const std::string& p_environment_id, json p_request, const std::chrono::milliseconds p_timeout,
+								  const transport::SendOptions& p_options) const {
+	auto [l_address, l_reply] = open_ask(p_timeout);
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	if (p_environment_id == m_id) {
+		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "this environment: read it through its own functions"));
+		return std::move(l_reply);
+	}
+	if (!m_endpoint || !knows_environment(p_environment_id)) {
+		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown environment " + p_environment_id));
+		return std::move(l_reply);
+	}
+	transport::Endpoint& l_endpoint = endpoint_for(p_environment_id);
+	const MessageContent l_request(std::make_shared<const json>(std::move(p_request)));
+	if (auto l_sent = enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_environment_id),
+									  transport::TargetKind::Environment, p_environment_id, {}, false, l_address.str(), s_no_name, l_request,
+									  p_options);
+		!l_sent) {
+		fail_ask(l_address, l_sent.error());
+	}
+	return std::move(l_reply);
+}
+
 std::pair<cam::AgentId, std::future<cam::transport::Result<cam::MessagePointer>>>
 cam::Environment::open_ask(const std::chrono::milliseconds p_timeout) const {
 	const AgentId l_address = AgentId::generate();
@@ -559,6 +585,80 @@ void cam::Environment::cancel_asks() const {
 	}
 	for (auto& [l_address, l_ask]: l_left) {
 		l_ask.m_promise.set_value(make_error(ErrorCategory::State, ErrorCode::Cancelled, "the environment ended before the reply"));
+	}
+}
+
+void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request) {
+	// The request: a JSON value in any JSON encoding, or a JSON text
+	json l_answer;
+	std::optional<json> l_request;
+	if (auto l_content = transport::decode_content(p_request.m_content, p_request.m_content_encoding); !l_content) {
+		l_answer = Admin::error({}, "unreadable content: " + l_content.error().m_message);
+	} else if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&l_content.value()); l_value && *l_value) {
+		l_request = **l_value;
+	} else if (const auto* l_text = std::get_if<std::string>(&l_content.value())) {
+		if (json l_parsed = json::parse(*l_text, nullptr, false); !l_parsed.is_discarded()) {
+			l_request = std::move(l_parsed);
+		} else {
+			l_answer = Admin::error({}, "the text of the request is not JSON");
+		}
+	} else {
+		l_answer = Admin::error({}, "a request is a JSON value or a JSON text");
+	}
+	if (l_request) {
+		if (const auto l_invalid = Admin::check(*l_request); l_invalid) {
+			l_answer = *l_invalid;
+		} else if (!m_admin) {
+			l_answer = Admin::error(Admin::operation(*l_request), "administration off");
+		} else if (const std::string l_operation = Admin::operation(*l_request); l_operation == "environment") {
+			AdminEnvironment l_facts;
+			l_facts.m_id = m_id;
+			l_facts.m_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
+			l_facts.m_namespace = m_network.m_namespace;
+			l_facts.m_node = m_endpoint && m_endpoint->transport() ? m_endpoint->transport()->node_id() : std::string();
+			switch (m_agent_collection.m_environment_mas_mode) {
+				case EnvironmentMasMode::Parallel: l_facts.m_mode = "parallel"; break;
+				case EnvironmentMasMode::Sequential: l_facts.m_mode = "sequential"; break;
+				case EnvironmentMasMode::SequentialRandom: l_facts.m_mode = "sequential_random"; break;
+			}
+			l_facts.m_boundaries = m_boundary;
+			l_facts.m_agents = agents_count();
+			l_facts.m_statistics = statistics();
+			l_answer = Admin::environment(l_facts);
+		} else if (l_operation == "agents") {
+			std::vector<AgentPointer> l_agents;
+			for (const AgentId& l_id: all_agents()) {
+				if (AgentPointer l_agent = get(l_id)) {
+					l_agents.push_back(std::move(l_agent));
+				}
+			}
+			l_answer = Admin::agents(l_agents);
+		} else {
+			const auto l_id = AgentId::parse((*l_request)["id"].get<std::string>());
+			const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
+			l_answer = l_agent ? Admin::agent(*l_agent) : Admin::error(l_operation, "unknown agent");
+		}
+	}
+	// The answer takes the encoding of the request: a text for a text, the same JSON encoding otherwise
+	static const AgentId s_admin("cam-admin");
+	transport::SendOptions l_options;
+	MessageContent l_content;
+	if (p_request.m_content_encoding == ContentEncoding::Text) {
+		l_content = l_answer.dump();
+	} else {
+		l_content = std::make_shared<const json>(l_answer);
+		if (p_request.m_content_encoding != ContentEncoding::Raw) {
+			l_options.m_encoding = p_request.m_content_encoding;
+		}
+	}
+	const std::string& l_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
+	if (const auto l_sent = send_content(s_admin, l_name, p_reply_to, std::move(l_content), l_options);
+		!l_sent && l_sent.error().m_code == ErrorCode::TooLarge) {
+		// Too large for one envelope (many agents, a large state): said in a short answer
+		const json l_short = Admin::error(l_answer.value("op", std::string()), "too large");
+		MessageContent l_small = p_request.m_content_encoding == ContentEncoding::Text ? MessageContent(l_short.dump())
+																					   : MessageContent(std::make_shared<const json>(l_short));
+		(void) send_content(s_admin, l_name, p_reply_to, std::move(l_small), l_options);
 	}
 }
 
@@ -1335,6 +1435,17 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 			const std::string& l_origin = p_envelope.effective_sender_environment();
 			// No agent identifier here is longer than AgentId::CAPACITY: such a message is refused and counted
 			const auto l_sender = AgentId::parse(p_envelope.m_sender_agent);
+			if (l_sender && p_envelope.m_target_kind == TargetKind::Environment) {
+				// A request of the administration channel, answered here at the turn boundary while no agent runs; its
+				// target is the id of an environment, not of an agent
+				learn_reply_route(*l_sender, l_origin);
+				if (p_envelope.m_target_id == m_id) {
+					answer_admin(*l_sender, p_envelope);
+				} else {
+					m_endpoint->count_rejected();
+				}
+				break;
+			}
 			const auto l_target = AgentId::parse(p_envelope.m_target_id);
 			if (!l_sender || !l_target) {
 				m_endpoint->count_rejected();

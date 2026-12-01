@@ -37,6 +37,7 @@
 #include <thread>
 #include <vector>
 
+#include <Client.h>
 #include <Environment.h>
 #include <transport/Facade.h>
 #include <util/Identifier.h>
@@ -828,6 +829,37 @@ TEST_SUITE("zenoh") {
 		CHECK(l_done);
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
+		CHECK(l_peer.finish() == 0);
+	}
+
+	TEST_CASE("a client reads an environment of another process through Zenoh and the administration channel") {
+		cam::test::PeerProcess l_peer(peer_command(17482, "cam-test-peer-admin"));
+		REQUIRE(l_peer.started());
+		const auto l_ready = l_peer.wait_for_prefix("ready ", 20s);
+		REQUIRE(l_ready);
+		const std::string l_peer_a = l_ready->substr(0, l_ready->find(' '));
+		{
+			const cam::Client l_client(zenoh(17482, "cam-test-peer-admin"), {.m_name = "parent"});  // the peer ends when "parent" leaves
+			std::optional<json> l_agents;
+			CHECK(cam::test::wait_until([&] {
+				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+				if (l_reply.wait_for(5s) != std::future_status::ready) {
+					return false;
+				}
+				const auto l_result = l_reply.get();
+				if (!l_result) {
+					return false;  // not known yet
+				}
+				l_agents = l_result.value()->as_json();
+				return true;
+			}, 20s));
+			REQUIRE(l_agents);
+			bool l_echo = false;
+			for (const auto& l_agent: (*l_agents)["agents"]) {
+				l_echo = l_echo || l_agent["name"] == "echo";
+			}
+			CHECK(l_echo);
+		}
 		CHECK(l_peer.finish() == 0);
 	}
 

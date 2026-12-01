@@ -22,6 +22,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -34,6 +35,7 @@
 #include <thread>
 #include <vector>
 
+#include <Client.h>
 #include <Environment.h>
 #include <transport/Facade.h>
 #include <transport/loopback/LoopbackTransport.h>
@@ -284,6 +286,39 @@ TEST_SUITE("machine") {
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());
 		CHECK(l_peer.finish() == 0);
+	}
+
+	TEST_CASE("a client reads an environment of another process of the machine through the administration channel") {
+		cam::test::PeerProcess l_peer(peer_command("loopback", "cam-test-machine-admin"));
+		REQUIRE(l_peer.started());
+		const auto l_ready = l_peer.wait_for_prefix("ready ", 20s);
+		REQUIRE(l_ready);
+		const std::string l_peer_a = l_ready->substr(0, l_ready->find(' '));
+		{
+			const cam::Client l_client(loopback("cam-test-machine-admin"), {.m_name = "parent"});  // the peer ends when "parent" leaves
+			// The agents of peer-a, once its directory reached the client
+			std::optional<json> l_agents;
+			CHECK(cam::test::wait_until([&] {
+				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+				if (l_reply.wait_for(5s) != std::future_status::ready) {
+					return false;
+				}
+				const auto l_result = l_reply.get();
+				if (!l_result) {
+					return false;  // not known yet
+				}
+				l_agents = l_result.value()->as_json();
+				return true;
+			}, 20s));
+			REQUIRE(l_agents);
+			std::vector<std::string> l_names;
+			for (const auto& l_agent: (*l_agents)["agents"]) {
+				l_names.push_back(l_agent["name"].get<std::string>());
+			}
+			CHECK(std::find(l_names.begin(), l_names.end(), "echo") != l_names.end());
+			CHECK(std::find(l_names.begin(), l_names.end(), "listener-a") != l_names.end());
+		}
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client left
 	}
 
 	TEST_CASE("an agent migrates to another process of the machine and back with its state") {

@@ -59,6 +59,13 @@ cam_add_doctest(ask cam_ask_tests ask.cpp)
 # turn and sleeps until an agent, a request or its reply arrives; stop() ends it.
 cam_add_doctest(idle cam_idle_tests idle.cpp)
 
+# The administration channel (cam-admin, read only): what an environment is, its agents, one agent with its observables
+# and saved state; the errors; the answer in the encoding of the request; reading changes nothing.
+cam_add_doctest(admin cam_admin_tests admin.cpp)
+
+# A client (cam::Client): joins a namespace, asks agents and environments, leaves when destroyed.
+cam_add_doctest(client cam_client_tests client.cpp)
+
 # Generator of the seeded System.Random of .NET, against the series of the C#.
 cam_add_doctest(dotnet_random cam_dotnet_random_tests dotnet_random.cpp)
 target_compile_definitions(cam_dotnet_random_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")
