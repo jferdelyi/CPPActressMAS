@@ -120,3 +120,7 @@ apply_compile_options(SharedText)
 add_executable(AskReply ${CMAKE_CURRENT_LIST_DIR}/Features/AskReply.cpp)
 target_link_libraries(AskReply ${CAM_CORE_TARGET})
 apply_compile_options(AskReply)
+
+add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
+target_link_libraries(AdminProbe ${CAM_CORE_TARGET})
+apply_compile_options(AdminProbe)

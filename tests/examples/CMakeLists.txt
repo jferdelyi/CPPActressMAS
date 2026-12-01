@@ -98,6 +98,13 @@ if (TARGET AskReply)
 	cam_apply_tsan_suppressions(examples.AskReply)
 	cam_fail_on_sanitizer_report(examples.AskReply)
 endif()
+if (TARGET AdminProbe)
+	add_test(NAME examples.AdminProbe COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:AdminProbe>)
+	set_tests_properties(examples.AdminProbe PROPERTIES LABELS examples
+		PASS_REGULAR_EXPRESSION "environment site [^\n]*, parallel, 3 agents[^$]*sensor-1: observables [^$]*1 environment\\(s\\) looked at" TIMEOUT 60)
+	cam_apply_tsan_suppressions(examples.AdminProbe)
+	cam_fail_on_sanitizer_report(examples.AdminProbe)
+endif()
 
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)
