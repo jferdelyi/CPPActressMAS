@@ -1041,7 +1041,9 @@ void cam::Environment::process_buffers() {
 	++m_boundary;
 	expire_asks();
 	if (!m_endpoint) {
+		// Offline (disconnected, or the loopback could not be joined): the adapters are served all the same
 		m_agent_collection.process_buffers();
+		serve_adapters();
 		return;
 	}
 	for (const auto l_event: m_endpoint->take_events()) {

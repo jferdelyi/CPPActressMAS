@@ -277,3 +277,14 @@ TEST_CASE("a client attaches an adapter: a gateway between a bus and the agents 
 	CHECK(texts(*l_bus) == std::vector<std::string>{"re:push"});
 	l_leave = true;
 }
+
+TEST_CASE("an environment without a network path serves its adapters") {
+	CountingEnvironment l_environment;
+	(void) l_environment.disconnect();  // never joins the loopback of the process: no path at all
+	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
+	const auto l_id = l_environment.attach(l_bus);
+	REQUIRE(l_id);
+	const Started l_started(l_environment);
+	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("offline")));
+	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
+}
