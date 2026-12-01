@@ -21,7 +21,7 @@ it meets the test only through the network; with `serve-machine` (Zenoh), it sha
 processes of the machine then reach each other through the loopback even when their Zenoh peers do not meet, and a
 process reached by both paths joins once, leaves once and receives a message by id whichever path brings it. The cases
 check that both are reached through one node, a round trip by id, a request from outside (`ask`) answered by the echo of
-the peer, a client that reads an environment of the peer (administration channel), a broadcast received once by each, an
+the peer, a client that reads an environment of the peer (administration channel, through Zenoh and through the broker), a broadcast received once by each, an
 agent that migrates there and back, and the death of the peer (killed, not on Windows) seen by the test: the end of its
 liveliness with Zenoh, its testament with MQTT. The peer prints what it records, ends when the test leaves (or after 40
 s), and a test waits for its end: no process outlives a test.
