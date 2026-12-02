@@ -4,7 +4,7 @@
 #
 # Usage: tests/run.sh [--linux [--compiler gcc|clang]] [preset] [type...]
 #   preset    debug (default), release, core, asan, tsan, coverage or bench (CMakePresets.json)
-#   type      unit, integration, network, characterization, iso, examples or perf (the CTest labels, tests/README.md)
+#   type      unit, integration, network, characterization, iso, examples, rust or perf (the CTest labels, tests/README.md)
 #   --linux   runs the same in a Linux container of the Podman machine: connection CAM_PODMAN_CONNECTION (cam by
 #             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh by default), build folder
 #             build/linux-<compiler>-<preset>
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 readonly s_root="$(cd "$(dirname "$0")/.." && pwd)"
-readonly s_types="unit integration network characterization iso examples perf"
+readonly s_types="unit integration network characterization iso examples rust perf"
 
 l_linux=0
 l_compiler=gcc

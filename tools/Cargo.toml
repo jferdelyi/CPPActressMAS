@@ -1,0 +1,26 @@
+# The Rust tools of CPPActressMAS: the wire protocol for clients in Rust, and the `cam` command line.
+[workspace]
+members = ["cam-protocol", "cam"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "EPL-2.0"
+authors = ["Jean-François Erdelyi"]
+repository = "https://github.com/jferdelyi/CPPActressMAS"
+publish = false
+
+[workspace.dependencies]
+# The JSON values of the administration channel (requests, answers: docs/ADMIN.md); std only, no derive macros.
+serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
+# The protocol library of this workspace, used by the command line.
+cam-protocol = { path = "cam-protocol" }
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }

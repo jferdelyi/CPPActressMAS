@@ -1,0 +1,446 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+//! A client of the administration channel on the machine bus (docs/ADMIN.md). It joins a namespace as an environment
+//! with no agent, as cam::Client does in C++: it announces its presence, learns the environments from theirs, sends a
+//! request to the id of an environment and waits for the answer of cam-admin, addressed to a reply id of its own.
+
+use crate::envelope::{ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace};
+use crate::error::{Error, ErrorKind, Result};
+use crate::identity::{generate_agent_id, generate_epoch, generate_uuid};
+use crate::machine_bus::{AddressKind, BusEvent, MachineBus, rendezvous_folder};
+use crate::protobuf;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// How a client joins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientConfig {
+    /// The namespace joined.
+    pub namespace: String,
+    /// The name of the client, announced in its presence.
+    pub name: String,
+    /// The largest envelope accepted.
+    pub max_envelope_bytes: usize,
+    /// The folder of the rendezvous folders, in place of CAM_LOCAL_DIR (the tests give their own).
+    pub local_dir: Option<PathBuf>,
+}
+
+impl Default for ClientConfig {
+    fn default() -> Self {
+        Self { namespace: "default".into(), name: "cam".into(), max_envelope_bytes: MAX_ENVELOPE_BYTES, local_dir: None }
+    }
+}
+
+/// An environment of the namespace, from its presence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvironmentInfo {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The node (process) that hosts it.
+    pub node_id: String,
+    /// The number of agents (and adapters) its presence names.
+    pub agents: usize,
+    /// When its presence was written, in milliseconds since the epoch.
+    pub timestamp_ms: u64,
+    /// The version of the envelope of its presence: major, minor.
+    pub version: (u8, u8),
+}
+
+/// A client of the administration channel, joined to a namespace on the machine bus.
+pub struct AdminClient {
+    config: ClientConfig,
+    bus: MachineBus,
+    events: Receiver<BusEvent>,
+    node_id: String,
+    environment_id: String,
+    epoch: u32,
+    sequences: HashMap<String, u64>,
+    presences: BTreeMap<String, EnvironmentInfo>,
+    replies: Vec<Envelope>,
+    rejected: usize,
+    joined: bool,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+}
+
+impl AdminClient {
+    /// Join a namespace: open the machine bus, which announces the presence of the client to every process.
+    pub fn join(config: ClientConfig) -> Result<Self> {
+        if !is_valid_namespace(&config.namespace) {
+            return Err(Error::new(ErrorKind::InvalidConfiguration, format!("invalid namespace {}", config.namespace)));
+        }
+        let node_id = generate_uuid();
+        let environment_id = generate_uuid();
+        let mut sequences = HashMap::new();
+        let parts = (node_id.clone(), environment_id.clone(), generate_epoch());
+        let presence = presence_envelope(&config, &parts, &mut sequences, true);
+        // Every link receives the presence right after the hello, the ones opened now and the ones opened later
+        let snapshot = vec![(AddressKind::EnvPresence as u8, environment_id.clone(), protobuf::encode(&presence))];
+        let folder = rendezvous_folder(config.local_dir.as_deref(), &config.namespace)?;
+        let (bus, events) = MachineBus::open(&folder, &node_id, config.max_envelope_bytes, snapshot)?;
+        let epoch = parts.2;
+        Ok(Self {
+            config,
+            bus,
+            events,
+            node_id,
+            environment_id,
+            epoch,
+            sequences,
+            presences: BTreeMap::new(),
+            replies: Vec::new(),
+            rejected: 0,
+            joined: true,
+        })
+    }
+
+    /// The node id of the client.
+    pub fn node_id(&self) -> &str {
+        &self.node_id
+    }
+
+    /// The id of the client in the namespace (the environment it announces).
+    pub fn environment_id(&self) -> &str {
+        &self.environment_id
+    }
+
+    /// The rendezvous folder of the namespace.
+    pub fn folder(&self) -> &Path {
+        self.bus.folder()
+    }
+
+    /// The node ids of the processes linked now.
+    pub fn linked_nodes(&self) -> Vec<String> {
+        self.bus.linked_nodes()
+    }
+
+    /// The envelopes received that could not be decoded.
+    pub fn rejected(&self) -> usize {
+        self.rejected
+    }
+
+    /// Learn the environments: wait until every link has said hello, every linked process has announced an environment,
+    /// and nothing more came for `quiet`; at most `timeout`. A process sends the presences it keeps right after its
+    /// hello, and announces a new environment at its first turn boundary.
+    pub fn discover(&mut self, quiet: Duration, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                return;
+            }
+            match self.events.recv_timeout(quiet.min(deadline - now)) {
+                Ok(event) => self.handle(event),
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.discovered() {
+                        return;
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// True when every link has said hello and every linked process has announced an environment.
+    fn discovered(&self) -> bool {
+        let nodes = self.bus.linked_nodes();
+        nodes.len() >= self.bus.link_count() && nodes.iter().all(|node| self.presences.values().any(|environment| &environment.node_id == node))
+    }
+
+    /// The environments of the namespace, online, by name then id (the client itself left out).
+    pub fn environments(&self) -> Vec<EnvironmentInfo> {
+        let mut environments: Vec<EnvironmentInfo> = self.presences.values().cloned().collect();
+        environments.sort_by(|left, right| left.name.cmp(&right.name).then_with(|| left.id.cmp(&right.id)));
+        environments
+    }
+
+    /// The environment that a text names: its id, its name, or the start of its id.
+    pub fn find(&self, query: &str) -> Result<EnvironmentInfo> {
+        if let Some(found) = self.presences.get(query) {
+            return Ok(found.clone());
+        }
+        for candidates in [
+            self.environments().into_iter().filter(|environment| environment.name == query).collect::<Vec<_>>(),
+            self.environments().into_iter().filter(|environment| environment.id.starts_with(query)).collect::<Vec<_>>(),
+        ] {
+            match candidates.as_slice() {
+                [] => {}
+                [only] => return Ok(only.clone()),
+                several => {
+                    let ids: Vec<&str> = several.iter().map(|environment| environment.id.as_str()).collect();
+                    return Err(Error::new(ErrorKind::Ambiguous, format!("several environments match {query}: {}", ids.join(", "))));
+                }
+            }
+        }
+        Err(Error::new(ErrorKind::UnknownEnvironment, format!("no environment {query} in namespace {}", self.config.namespace)))
+    }
+
+    /// Ask an environment, by its id, and wait for the answer of its administration service, at most `timeout`.
+    pub fn ask(&mut self, environment_id: &str, request: &Value, timeout: Duration) -> Result<Value> {
+        // A request to an unknown environment is not sent (Environment::ask_environment of the C++)
+        if !self.presences.contains_key(environment_id) {
+            return Err(Error::new(ErrorKind::UnknownEnvironment, format!("unknown environment {environment_id}")));
+        }
+        let reply_id = generate_agent_id();
+        let content = serde_json::to_vec(request).map_err(|error| Error::invalid(format!("request not encoded: {error}")))?;
+        let envelope = Envelope {
+            version_minor: VERSION_MINOR,
+            kind: EnvelopeKind::Message,
+            sender_environment: self.environment_id.clone(),
+            epoch: self.epoch,
+            stream_kind: StreamKind::In,
+            stream_target: environment_id.to_string(),
+            sequence: self.next_sequence(AddressKind::EnvIn, environment_id),
+            sender_agent: reply_id.clone(),
+            target_kind: TargetKind::Environment,
+            target_id: environment_id.to_string(),
+            content_encoding: ContentEncoding::Json,
+            content,
+            ..Envelope::default()
+        };
+        self.bus.publish(AddressKind::EnvIn, environment_id, &protobuf::encode(&envelope));
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(position) = self.replies.iter().position(|reply| reply.target_id == reply_id) {
+                let reply = self.replies.remove(position);
+                return answer(&reply);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(Error::new(ErrorKind::Timeout, format!("no answer from {environment_id} within {} ms", timeout.as_millis())));
+            }
+            match self.events.recv_timeout(deadline - now) {
+                Ok(event) => self.handle(event),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Err(Error::new(ErrorKind::Io, "the machine bus stopped")),
+            }
+        }
+    }
+
+    /// Leave the namespace: announce the client offline, then close the bus.
+    pub fn leave(mut self) {
+        self.leave_now();
+    }
+
+    fn leave_now(&mut self) {
+        if !self.joined {
+            return;
+        }
+        self.joined = false;
+        let parts = (self.node_id.clone(), self.environment_id.clone(), self.epoch);
+        let offline = presence_envelope(&self.config, &parts, &mut self.sequences, false);
+        self.bus.publish(AddressKind::EnvPresence, &self.environment_id, &protobuf::encode(&offline));
+        self.bus.close();
+    }
+
+    fn next_sequence(&mut self, kind: AddressKind, target: &str) -> u64 {
+        next_sequence(&mut self.sequences, &self.config.namespace, kind, target)
+    }
+
+    fn handle(&mut self, event: BusEvent) {
+        match event {
+            BusEvent::NodeLost(node) => self.presences.retain(|_, environment| environment.node_id != node),
+            BusEvent::Frame(frame) => {
+                let kind = AddressKind::from_byte(frame.kind);
+                let to_me = kind == Some(AddressKind::EnvIn) && frame.target == self.environment_id;
+                if kind != Some(AddressKind::EnvPresence) && !to_me {
+                    return; // for another process
+                }
+                let envelope = match protobuf::decode(&frame.payload, self.config.max_envelope_bytes) {
+                    Ok(envelope) => envelope,
+                    Err(_) => {
+                        self.rejected += 1;
+                        return;
+                    }
+                };
+                if to_me {
+                    if envelope.kind == EnvelopeKind::Message && envelope.target_kind == TargetKind::Id {
+                        self.replies.push(envelope);
+                    }
+                    return;
+                }
+                if let Payload::Presence(presence) = &envelope.payload {
+                    self.on_presence(presence, (envelope.version_major, envelope.version_minor));
+                }
+            }
+        }
+    }
+
+    fn on_presence(&mut self, presence: &Presence, version: (u8, u8)) {
+        if presence.environment_id == self.environment_id {
+            return;
+        }
+        if !presence.online {
+            // A node that goes offline (its environment id is its node id) takes its environments with it
+            let node = presence.node_id.clone();
+            let whole_node = presence.environment_id == presence.node_id;
+            self.presences.remove(&presence.environment_id);
+            if whole_node {
+                self.presences.retain(|_, environment| environment.node_id != node);
+            }
+            return;
+        }
+        self.presences.insert(
+            presence.environment_id.clone(),
+            EnvironmentInfo {
+                id: presence.environment_id.clone(),
+                name: presence.environment_name.clone(),
+                node_id: presence.node_id.clone(),
+                agents: presence.agents.len(),
+                timestamp_ms: presence.timestamp_ms,
+                version,
+            },
+        );
+    }
+}
+
+impl Drop for AdminClient {
+    fn drop(&mut self) {
+        self.leave_now();
+    }
+}
+
+/// The next sequence of the flow of an address, from 1 (Endpoint::enqueue of the C++).
+fn next_sequence(sequences: &mut HashMap<String, u64>, namespace: &str, kind: AddressKind, target: &str) -> u64 {
+    let sequence = sequences.entry(kind.key(namespace, target)).or_insert(0);
+    *sequence += 1;
+    *sequence
+}
+
+/// The presence of the client: an environment with no agent (Environment::announce_presence of the C++).
+fn presence_envelope(config: &ClientConfig, parts: &(String, String, u32), sequences: &mut HashMap<String, u64>, online: bool) -> Envelope {
+    let (node_id, environment_id, epoch) = parts;
+    Envelope {
+        version_minor: VERSION_MINOR,
+        kind: EnvelopeKind::Presence,
+        sender_environment: environment_id.clone(),
+        epoch: *epoch,
+        stream_kind: StreamKind::Presence,
+        stream_target: environment_id.clone(),
+        sequence: next_sequence(sequences, &config.namespace, AddressKind::EnvPresence, environment_id),
+        payload: Payload::Presence(Presence {
+            node_id: node_id.clone(),
+            environment_id: environment_id.clone(),
+            environment_name: config.name.clone(),
+            namespace: config.namespace.clone(),
+            online,
+            turn: None,
+            timestamp_ms: now_ms(),
+            agents: Vec::new(),
+        }),
+        ..Envelope::default()
+    }
+}
+
+/// The JSON value of an answer: the answer takes the encoding of the request (JSON), or a JSON text.
+fn answer(reply: &Envelope) -> Result<Value> {
+    match reply.content_encoding {
+        ContentEncoding::Json | ContentEncoding::Text => {
+            serde_json::from_slice(&reply.content).map_err(|error| Error::invalid(format!("answer not JSON: {error}")))
+        }
+        other => Err(Error::new(ErrorKind::NotSupported, format!("answer in the encoding {other:?}, not read by this library"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sequences_of_a_flow_start_at_one_and_follow_each_other() {
+        let mut sequences = HashMap::new();
+        assert_eq!(next_sequence(&mut sequences, "demo", AddressKind::EnvIn, "e1"), 1);
+        assert_eq!(next_sequence(&mut sequences, "demo", AddressKind::EnvIn, "e1"), 2);
+        assert_eq!(next_sequence(&mut sequences, "demo", AddressKind::EnvIn, "e2"), 1);
+        assert_eq!(next_sequence(&mut sequences, "demo", AddressKind::EnvPresence, "e1"), 1);
+    }
+
+    #[test]
+    fn the_presence_of_the_client_is_a_valid_envelope_without_agents() {
+        let mut sequences = HashMap::new();
+        let parts = (generate_uuid(), generate_uuid(), 7);
+        let envelope = presence_envelope(&ClientConfig::default(), &parts, &mut sequences, true);
+        let decoded = protobuf::decode(&protobuf::encode(&envelope), MAX_ENVELOPE_BYTES).unwrap();
+        let Payload::Presence(presence) = decoded.payload else { panic!("no presence") };
+        assert!(presence.online && presence.agents.is_empty());
+        assert_eq!(presence.environment_name, "cam");
+        assert_eq!(decoded.sequence, 1);
+    }
+
+    #[test]
+    fn an_answer_in_json_is_read_and_another_encoding_is_refused() {
+        let mut reply = Envelope { content_encoding: ContentEncoding::Json, content: br#"{"cam-admin":1,"op":"agents"}"#.to_vec(), ..Envelope::default() };
+        assert_eq!(answer(&reply).unwrap()["op"], "agents");
+        reply.content_encoding = ContentEncoding::MessagePack;
+        assert_eq!(answer(&reply).unwrap_err().kind, ErrorKind::NotSupported);
+    }
+
+    #[test]
+    fn discovery_waits_for_the_first_presence_of_a_process_that_already_said_hello() {
+        let folder = std::path::PathBuf::from("/tmp").join(format!("cam-admin-{}-late", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let namespace_folder = folder.join("late");
+        // A process that says hello at once but announces its environment 300 ms later, as a new environment does at
+        // its first turn boundary
+        let (peer, _peer_events) = MachineBus::open(&namespace_folder, "dddddddd-0000-4000-8000-000000000004", MAX_ENVELOPE_BYTES, Vec::new()).unwrap();
+        let config = ClientConfig { namespace: "late".into(), local_dir: Some(folder.clone()), ..ClientConfig::default() };
+        let mut client = AdminClient::join(config).unwrap();
+        let presence = Envelope {
+            version_minor: VERSION_MINOR,
+            kind: EnvelopeKind::Presence,
+            sender_environment: "env-late".into(),
+            epoch: 5,
+            stream_kind: StreamKind::Presence,
+            stream_target: "env-late".into(),
+            sequence: 1,
+            payload: Payload::Presence(Presence {
+                node_id: "dddddddd-0000-4000-8000-000000000004".into(),
+                environment_id: "env-late".into(),
+                environment_name: "late".into(),
+                namespace: "late".into(),
+                online: true,
+                ..Presence::default()
+            }),
+            ..Envelope::default()
+        };
+        let announcer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            peer.publish(AddressKind::EnvPresence, "env-late", &protobuf::encode(&presence));
+            peer
+        });
+        client.discover(Duration::from_millis(100), Duration::from_secs(3));
+        let names: Vec<String> = client.environments().into_iter().map(|environment| environment.name).collect();
+        assert_eq!(names, ["late"]);
+        client.leave();
+        drop(announcer.join().unwrap());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_namespace_with_forbidden_characters_is_refused_before_anything_opens() {
+        let config = ClientConfig { namespace: "Site Lyon".into(), ..ClientConfig::default() };
+        assert_eq!(AdminClient::join(config).err().map(|error| error.kind), Some(ErrorKind::InvalidConfiguration));
+    }
+}

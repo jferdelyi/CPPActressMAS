@@ -6,6 +6,7 @@
 #   characterization/  characterization  known defects, and the probes of the fixed ones kept as regression tests
 #   iso/               iso               the behaviour of ActressMAS v3.1 (C#), compared with the output of its examples
 #   examples/          examples          the programs of Examples/, when they are built
+#   rust/              rust              the Rust tools of tools/ against a C++ environment (cargo, not under Windows)
 #   bench/             perf              the benchmarks, run once (BUILD_BENCH, bench preset)
 #
 # One type runs with ctest -L <label>. tools/ produces the C# references (oracles, vectors); support/ holds what the
@@ -97,3 +98,4 @@ add_subdirectory(network)
 add_subdirectory(characterization)
 add_subdirectory(iso)
 add_subdirectory(examples)
+add_subdirectory(rust)

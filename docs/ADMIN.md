@@ -31,8 +31,10 @@ agent of that name is refused when added or when it arrives by migration). A fra
 name sent from another environment never reaches the service: from elsewhere, a request is addressed to the id of the
 environment.
 
-From C++, `Environment::ask_environment(id, request, timeout)` and `cam::Client::ask_environment` do all of this and
-give the answer as a `std::future`. A client that hosts no agent is a `cam::Client`:
+From a terminal, `cam` does all of this (`cam env info site`, `cam agent list site`, `cam agent info site sensor-1`:
+[`tools/cam`](../tools/cam/README.md)); the envelopes, the flows and the machine bus under a request are in
+[`PROTOCOL.md`](PROTOCOL.md). From C++, `Environment::ask_environment(id, request, timeout)` and
+`cam::Client::ask_environment` do all of this and give the answer as a `std::future`. A client that hosts no agent is a `cam::Client`:
 
 ``` cpp
 const cam::Client l_client({.m_protocol = cam::Protocol::Zenoh, .m_namespace = "site-lyon"});

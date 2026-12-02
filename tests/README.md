@@ -10,6 +10,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | [`characterization/`](characterization/README.md) | `characterization` | The known defects, and the tests of the fixed ones, kept as regression tests |
 | [`iso/`](iso/README.md) | `iso`, plus `stat` | The behaviour of ActressMAS v3.1 (C#): its examples ported as they are, compared with the output of the C# originals; `stat` marks the 6 tests that compare distributions of runs |
 | [`examples/`](examples/README.md) | `examples` | The programs of `Examples/`, when they are built |
+| [`rust/`](rust/README.md) | `rust` | The Rust tools of `tools/` against a C++ environment, through cargo; when cargo is found, not under Windows |
 | [`bench/`](bench/README.md) | `perf` | The benchmarks, run once (`bench` preset) |
 
 [`tools/`](tools/README.md) produces what the tests compare with (the C# oracles and vectors); [`support/`](support/README.md)
@@ -30,8 +31,8 @@ The presets need CMake 3.25 or later.
 | Command | What it does |
 |---|---|
 | `cmake --workflow --preset debug` | Configures, builds and runs every test of a preset: `debug`, `release`, `core` (no network transport), `asan` (AddressSanitizer and UBSan), `tsan` (ThreadSanitizer), `coverage`, `bench`, `msvc` (Windows), `msvc-asan` (Windows, AddressSanitizer); `ios` and `android` configure and build the library only, without tests (Xcode for `ios`, the Android NDK of `ANDROID_NDK_HOME` for `android`) |
-| `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples` |
-| `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` for `msvc`) |
+| `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples`, `rust` |
+| `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` nor `rust` for `msvc`) |
 | `tests/run.sh [preset] [type...]` | macOS and Linux: configures, builds and runs the types given (all of them by default) |
 | `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>` |
 | `tests\run.ps1 [-Preset msvc\|msvc-asan] [-Configuration Debug] [type...]` | Windows (MSVC, `msvc` preset, or `msvc-asan` under AddressSanitizer: the script puts the ASan runtime of MSVC on the `PATH`) |

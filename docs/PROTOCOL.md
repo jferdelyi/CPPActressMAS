@@ -1,0 +1,92 @@
+# The wire protocol (version 1.1)
+
+What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
+and their sequences, the presence of an environment, and the machine bus that links the processes of one machine. The
+administration channel rides on it ([`ADMIN.md`](ADMIN.md)). Two implementations: the C++ library
+(`CPPActressMAS/transport/`) and the Rust library of the tools ([`tools/cam-protocol`](../tools/cam-protocol/README.md)),
+tested against the same vectors and against each other.
+
+## The envelope
+
+Everything that travels is an envelope: a 4-byte header, then the envelope written by one codec.
+
+| Byte | Value |
+|---|---|
+| 0 | magic `0xCA` |
+| 1 | codec id: 1 compact, 2 protobuf (the default), 3 json |
+| 2 | major version of the codec: 1 |
+| 3 | reserved, 0 |
+
+A namespace uses one codec (URL option `codec=`). The protobuf codec writes one `Envelope` message of
+[`envelope.proto`](../CPPActressMAS/transport/codec/envelope.proto) in the proto3 wire format: defaults are omitted, a
+nested message is always written, unknown fields are skipped, the last occurrence of a field wins. The C++ writes the
+fields in their number order, except `sender_name` (24), written last; a decoder must not depend on the order.
+
+- **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
+  (`sender_name`). A 1.1 decoder reads a 1.0 envelope.
+- **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
+- **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
+  characters among `a` to `z`, `0` to `9` and `-`.
+- **Validation** after decoding: the sender environment and the stream target are identifiers (no stream target on the
+  all stream); a message has a sender agent and no typed payload, and an id, a name or an environment id according to
+  its target kind; an offer carries a transfer, an accept, reject, commit or abort a control, a presence a presence, a
+  directory event an event, each with valid identifiers.
+- **Vectors**: `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each; the protobuf
+  ones were checked against `protoc`. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
+  bytes.
+
+## Addresses and flows
+
+An envelope is published to an address: a kind, the namespace, a target.
+
+| Kind | Byte | Key | Stream kind |
+|---|---|---|---|
+| EnvIn | 0 | `cam/v1/<ns>/env/<id>/in` | In: a message to one environment, a reply |
+| EnvAgent | 1 | `cam/v1/<ns>/env/<id>/agent` | Agent: an incoming migration |
+| EnvQuery | 2 | `cam/v1/<ns>/env/<id>/query` | Query |
+| EnvPresence | 3 | `cam/v1/<ns>/env/<id>/presence` | Presence: a presence, a directory event |
+| AllIn | 4 | `cam/v1/<ns>/all/in` | All: broadcast, name or fragment to every environment |
+| NodePresence | 5 | `cam/v1/<ns>/node/<id>/presence` | Presence: the presence of a node |
+
+The sender of an envelope fills its flow: `sender_environment`, `epoch` (random, never 0, drawn once per endpoint: the
+sequences of a restarted environment never mix with the old ones), `stream_kind` from the kind of the address,
+`stream_target` (the target of the address, empty on the all stream), and `sequence`, counted per address from 1.
+A receiver keeps each flow, `(sender_environment, epoch, stream_kind, stream_target)`, in order: it counts duplicates,
+waits for a missing sequence a few turns or until its reorder buffer is full, then counts it lost. The C++ counters are what `cam env info -v` shows.
+
+## Presence
+
+An environment announces itself with a `PRESENCE` envelope to its EnvPresence address: its node, its id, its name, the
+namespace, online, its agents (id and name, the adapters included). It announces itself when it connects, again when a
+new environment appears (the newcomer learns it at once) or after a reconnection, and offline when it leaves; its agents
+that come and go are directory events (`DIRECTORY` envelopes) to the same address. A process keeps the last presence of each environment and gives them to a newcomer. When a
+process is gone, its peers make the presence of its node offline (`environment_id` = `node_id`): every environment it
+hosted is gone.
+
+## The machine bus
+
+The processes of one machine that share a namespace, linked by Unix domain sockets (AF_UNIX, under Windows too):
+the loopback of the machine, what an environment joins without a network configured. No relay, no daemon.
+
+- **Rendezvous folder**: `CAM_LOCAL_DIR/<namespace>` when the variable is set; otherwise `/tmp/cam-<user id>/<namespace>`
+  (macOS, Linux) or `<temporary folder>/cam/<namespace>` (Windows). It is the user's alone (0700).
+- **Socket**: `<the first 12 characters of the node id>.sock` in that folder. A process listens on it, then connects to
+  every other socket there. A socket that refuses a connection and is older than two seconds was left by a dead process:
+  it is removed.
+- **Frame**: its length (4 bytes, little endian, what follows), the kind of its address (1 byte), the length of its
+  target (2 bytes, little endian), the target, the payload (an encoded envelope). A frame longer than the largest
+  envelope plus 1024 bytes, or whose target does not fit, ends the link.
+- **Hello**: the first frame of a link, kind `0xFF`, the node id of its sender as target, no payload. Right after its
+  hello, a process sends the presences it keeps (EnvPresence frames).
+- **Delivery**: a process sends every frame to every link; each one keeps what concerns it: EnvIn, EnvAgent and EnvQuery
+  to the environment of the target, EnvPresence and AllIn to all its environments.
+- **Two links between the same processes** (both connected at once): the one opened by the process of the smaller node
+  id stays, the other is closed.
+- **End of a link**: the end of its process; its environments are offline.
+
+## A client
+
+A program that hosts no agent (`cam::Client` in C++, `cam` in Rust) joins as an environment with no agent: a node id and
+an environment id (UUID version 4), its presence announced online with no agent, a request sent to an environment by
+id ([`ADMIN.md`](ADMIN.md)) with a reply id of its own as sender agent, the answer awaited on its EnvIn address, then
+its presence offline when it leaves.

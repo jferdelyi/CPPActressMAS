@@ -89,6 +89,7 @@ It prints `[ping -> pong]: ping` and `[pong -> ping]: pong` three times each.
 | OpenSSL | 3 | the system (development headers), with `CAM_TRANSPORT_MQTT` | TLS of the MQTT transport (`mqtts://`) | Apache-2.0 |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.69.0 | fetched by CMake from a pinned archive (SHA-256), with `CAM_ADAPTER_REST`; one header, HTTP only | the REST adapter | MIT |
 | [zenoh-c](https://github.com/eclipse-zenoh/zenoh-c) and [zenoh-cpp](https://github.com/eclipse-zenoh/zenoh-cpp) | 1.7.1 exactly | the system, `find_package(zenohc)` and `find_package(zenohcxx)`, with `CAM_TRANSPORT_ZENOH` | the Zenoh transport | EPL-2.0 or Apache-2.0 |
+| [serde_json](https://github.com/serde-rs/json) and its dependencies (itoa, memchr, serde_core, zmij) | 1.0.151 | cargo, pinned in `tools/Cargo.lock` | the Rust tools only (`tools/`): the JSON of the administration channel | MIT or Apache-2.0 (memchr: MIT or Unlicense; zmij: MIT) |
 
 The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, nothing else. The tests also use tools that are never linked: a Mosquitto 2 broker for the MQTT tests, and the .NET SDK, in containers, to produce the outputs of the C# originals the oracle tests compare with (`tests/tools/csharp-ref/`).
 
@@ -189,7 +190,7 @@ if (l_transport->open()) {
 
 ## Tests
 
-One folder of `tests/` per type of test, one CTest label per type: `unit`, `integration`, `network` (plus `mqtt` or `zenoh`), `characterization`, `iso` (the C# examples ported as they are, compared with the output of the C# originals), `examples` and `perf`. How to run them, by hand and on each platform: [tests/README.md](tests/README.md).
+One folder of `tests/` per type of test, one CTest label per type: `unit`, `integration`, `network` (plus `mqtt` or `zenoh`), `characterization`, `iso` (the C# examples ported as they are, compared with the output of the C# originals), `examples`, `rust` (the Rust tools against a C++ environment, when cargo is found) and `perf`. How to run them, by hand and on each platform: [tests/README.md](tests/README.md).
 ``` bash
 cmake --workflow --preset debug        # every test
 cmake --workflow --preset iso          # one type
@@ -201,6 +202,17 @@ tests/run.sh asan unit iso             # types under a sanitizer preset
 `Examples/` holds C++ versions of the examples of ActressMAS v3.1, built with `-DBUILD_EXAMPLES=ON` ([Examples/README.md](Examples/README.md)): first steps, observables, reactive agents, mobile agents, BDI, the game of life, mechanism design, the prisoner's dilemma, serialization, benchmarks. They run offline; `Mobile` and `MobilePingPong` also go through the network.
 
 Every example project of ActressMAS v3.1 that runs agents (33 of them; the two servers of its remote example have no environment) is also ported line by line, its bugs included, in `tests/iso/ports/`: the `iso` tests run the ports and compare their output with the output of the C# originals ([tests/iso/README.md](tests/iso/README.md)).
+
+## Tools
+
+`tools/` holds the tools, in Rust ([tools/README.md](tools/README.md)): `cam`, the command line, looks at a running system without writing code, through the administration channel ([docs/ADMIN.md](docs/ADMIN.md)). Its commands follow `ros2`: a noun then a verb. It joins a namespace on the loopback of the machine (macOS and Linux for now), as `cam::Client` does.
+``` bash
+cargo build --release --manifest-path tools/Cargo.toml     # Rust 1.100 or later; tools/target/release/cam
+cam -n my-simulation env list                             # the environments of a namespace
+cam -n my-simulation agent list site                      # the agents of one, then one agent: agent info site sensor-1
+cam -n my-simulation doctor                               # the rendezvous folder, the sockets, the links, the versions, the administration
+```
+Messages in French by default, in English with `--lang en`; `--json` gives the raw answer to a script. The wire it speaks, for a client in another language: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Benchmarks and performance
 
