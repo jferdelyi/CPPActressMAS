@@ -75,7 +75,15 @@ namespace {
 		std::condition_variable m_condition;
 		std::string m_setpoint;
 		std::string m_answer;
+		bool m_connected = false;
 		int m_subscribed = 0;
+
+		static void on_connect(struct mosquitto*, void* p_object, int, int, const mosquitto_property*) {
+			auto& l_field = *static_cast<Field*>(p_object);
+			const std::lock_guard<std::mutex> l_lock(l_field.m_mutex);
+			l_field.m_connected = true;
+			l_field.m_condition.notify_all();
+		}
 
 		static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message, const mosquitto_property*) {
 			auto& l_field = *static_cast<Field*>(p_object);
@@ -98,19 +106,26 @@ namespace {
 			mosquitto_lib_init();
 			m_handle = mosquitto_new(nullptr, true, this);
 			mosquitto_int_option(m_handle, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
+			mosquitto_connect_v5_callback_set(m_handle, &Field::on_connect);
 			mosquitto_message_v5_callback_set(m_handle, &Field::on_message);
 			mosquitto_subscribe_v5_callback_set(m_handle, &Field::on_subscribe);
 			(void) mosquitto_connect_bind_v5(m_handle, p_host.c_str(), p_port, 30, nullptr, nullptr);
 			(void) mosquitto_loop_start(m_handle);
+			// Subscribed once the broker acknowledged the connection: libmosquitto reads what the acknowledgement sets on the
+			// thread that subscribes
+			std::unique_lock<std::mutex> l_lock(m_mutex);
+			(void) m_condition.wait_for(l_lock, 5s, [this] { return m_connected; });
+			l_lock.unlock();
 			(void) mosquitto_subscribe_v5(m_handle, nullptr, (g_site + "/stations/+/setpoint").c_str(), 1, 0, nullptr);
 			(void) mosquitto_subscribe_v5(m_handle, nullptr, (g_site + "/operator/answers").c_str(), 1, 0, nullptr);
-			std::unique_lock<std::mutex> l_lock(m_mutex);
+			l_lock.lock();
 			(void) m_condition.wait_for(l_lock, 5s, [this] { return m_subscribed == 2; });
 		}
 
 		~Field() {
+			// The loop returns on the disconnection: never cancelled, a loop cancelled while it writes leaves a mutex locked
 			(void) mosquitto_disconnect_v5(m_handle, 0, nullptr);
-			(void) mosquitto_loop_stop(m_handle, true);
+			(void) mosquitto_loop_stop(m_handle, false);
 			mosquitto_destroy(m_handle);
 			mosquitto_lib_cleanup();
 		}

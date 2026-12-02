@@ -79,8 +79,9 @@ namespace {
 		}
 
 		~Bus() {
+			// The loop returns on the disconnection: never cancelled, a loop cancelled while it writes leaves a mutex locked
 			(void) mosquitto_disconnect_v5(m_handle, 0, nullptr);
-			(void) mosquitto_loop_stop(m_handle, true);
+			(void) mosquitto_loop_stop(m_handle, false);
 			mosquitto_destroy(m_handle);
 			mosquitto_lib_cleanup();
 		}
