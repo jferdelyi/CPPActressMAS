@@ -34,5 +34,5 @@ sensor-3  ·     vivant  1AFpA5JZWef1gBO
 | `src/text.rs` | Every text in French and in English |
 | `tests/cli.rs` | The program as a user runs it: output and exit code, with and without the C++ admin host (`CAM_ADMIN_HOST`) |
 
-On the loopback of the machine only (macOS, Linux): it reaches the environments of the namespace on this machine, in its
+On the loopback of the machine only (macOS, Linux, Windows): it reaches the environments of the namespace on this machine, in its
 rendezvous folder (`CAM_LOCAL_DIR` to change it). Zenoh and MQTT come later.

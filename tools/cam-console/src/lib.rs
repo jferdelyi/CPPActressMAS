@@ -20,11 +20,9 @@
 
 #![forbid(unsafe_code)]
 
-#[cfg(unix)]
 pub mod app;
 pub mod icons;
 pub mod model;
-#[cfg(unix)]
 pub mod reader;
 pub mod style;
 pub mod theme;

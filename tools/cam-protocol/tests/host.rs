@@ -19,8 +19,6 @@
 //! sensors in an environment "site". Run by ctest (rust.cam), which builds the host and names it in CAM_ADMIN_HOST;
 //! ignored by a plain `cargo test`.
 
-#![cfg(unix)]
-
 use cam_protocol::ErrorKind;
 use cam_protocol::admin::{AdminClient, ClientConfig};
 use serde_json::{Value, json};
@@ -33,7 +31,7 @@ const NEEDS_HOST: &str = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest
 
 /// A rendezvous folder of the test alone, short enough for a socket path.
 fn private_dir() -> PathBuf {
-    let folder = PathBuf::from("/tmp").join(format!("cam-rs-{}-{:x}", std::process::id(), cam_protocol::identity::random_u64() & 0xFFFF_FFFF));
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-rs-{}-{:x}", std::process::id(), cam_protocol::identity::random_u64() & 0xFFFF_FFFF));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }

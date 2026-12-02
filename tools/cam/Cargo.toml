@@ -15,5 +15,9 @@ cam-protocol.workspace = true
 # The JSON answers of the administration channel, printed as tables or as they came.
 serde_json.workspace = true
 
+# A socket left by a dead process, made by the tests of cam doctor: under Windows, AF_UNIX comes from this crate.
+[target.'cfg(windows)'.dev-dependencies]
+uds_windows = "=1.2.1"
+
 [lints]
 workspace = true

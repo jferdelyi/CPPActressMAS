@@ -238,7 +238,8 @@
 		{ "name": "msvc-integration", "configurePreset": "msvc", "inherits": "type-integration", "configuration": "Debug" },
 		{ "name": "msvc-network", "configurePreset": "msvc", "inherits": "type-network", "configuration": "Debug" },
 		{ "name": "msvc-characterization", "configurePreset": "msvc", "inherits": "type-characterization", "configuration": "Debug" },
-		{ "name": "msvc-iso", "configurePreset": "msvc", "inherits": "type-iso", "configuration": "Debug" }
+		{ "name": "msvc-iso", "configurePreset": "msvc", "inherits": "type-iso", "configuration": "Debug" },
+		{ "name": "msvc-rust", "configurePreset": "msvc", "inherits": "type-rust", "configuration": "Debug" }
 	],
 	"workflowPresets": [
 		{ "name": "debug", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug" } ] },

@@ -1,11 +1,7 @@
-# The Rust tools (tools/: the cam-protocol library and the cam command line) against a C++ environment: cargo runs
-# their tests, including those that need the admin host built here (CAM_ADMIN_HOST). Not under Windows, where the
-# machine bus of the Rust tools does not run yet; the host is built even without cargo (its warnings count), the test
-# is added only when cargo is found.
+# The Rust tools (tools/: the cam-protocol library, the cam command line and the console) against a C++ environment:
+# cargo runs their tests, including those that need the admin host built here (CAM_ADMIN_HOST), under Windows too. The
+# host is built even without cargo (its warnings count), the test is added only when cargo is found.
 set(CAM_TEST_TYPE rust)
-if (WIN32)
-	return()
-endif()
 
 add_executable(cam_admin_host admin_host.cpp)
 target_link_libraries(cam_admin_host ${CAM_TEST_LIBRARY})

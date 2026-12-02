@@ -35,6 +35,7 @@ builds their C++ host first.
 | `itoa`, `memchr`, `serde_core`, `zmij` | those of `Cargo.lock` | the dependencies of `serde_json` | MIT or Apache-2.0; `memchr`: MIT or Unlicense; `zmij`: MIT |
 | `eframe`, `egui` | 0.36.2 | the window of `cam-console`: OpenGL (glow), AccessKit, the settings kept, X11 and Wayland | MIT or Apache-2.0 |
 | `winit` | 0.30.13 | under Linux only, its own features that eframe leaves out: the title bar drawn under Wayland, libwayland loaded at run time | Apache-2.0 |
+| `uds_windows` | 1.2.1 | under Windows only: the Unix domain sockets of the machine bus | MIT |
 | `egui_kittest` | 0.36.2 | the tests of the window and the example of the captures only (with wgpu): never in a binary | MIT or Apache-2.0 |
 
 The crates under eframe are many (in `cam-console`: about 130 under macOS, 210 under Linux, 120 under Windows), all
@@ -49,6 +50,6 @@ both.
 
 ## Platforms
 
-macOS and Linux. Under Windows the workspace builds, but `cam` and `cam-console` say that the loopback of the machine is
-not supported there yet: the standard library of Rust has no Unix domain socket under Windows. Under Linux, the console
-needs X11 or Wayland and OpenGL at run time, nothing to build it: their libraries are loaded when it starts.
+macOS, Linux and Windows (10 version 1803 or later). The machine bus uses Unix domain sockets on all three, as the C++
+does; the standard library of Rust has them under Unix only, `uds_windows` brings them under Windows. Under Linux, the
+console needs X11 or Wayland and OpenGL at run time, nothing to build it: their libraries are loaded when it starts.

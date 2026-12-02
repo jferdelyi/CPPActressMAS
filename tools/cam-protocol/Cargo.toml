@@ -13,5 +13,10 @@ publish.workspace = true
 # The JSON content of the administration requests and answers.
 serde_json.workspace = true
 
+# Unix domain sockets under Windows (AF_UNIX, Windows 10 1803 and later), which the standard library of Rust has only
+# under Unix: the machine bus of Windows, as the C++ opens it.
+[target.'cfg(windows)'.dependencies]
+uds_windows = "=1.2.1"
+
 [lints]
 workspace = true

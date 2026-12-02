@@ -1,8 +1,8 @@
 # Tests of the Rust tools against a C++ environment
 
 Label `rust`, one test: `rust.cam` runs `cargo test` on the workspace of [`tools/`](../../tools/README.md), including the
-tests that need a C++ environment, with the admin host built here. Added when cargo is found; not under Windows, where
-the machine bus of the Rust tools does not run yet (the host is still built elsewhere, so its warnings count).
+tests that need a C++ environment, with the admin host built here. Added when cargo is found, under Windows too (the
+host is built even without cargo, so its warnings count).
 
 | File | Role |
 |---|---|

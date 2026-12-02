@@ -15,8 +15,8 @@
  *                                                                        *
  **************************************************************************/
 
-//! The machine bus: the processes of one machine that share a namespace, linked by Unix domain sockets
-//! (CPPActressMAS/transport/loopback/MachineBus.cpp). Each process listens on its socket in a rendezvous folder, one per
+//! The machine bus: the processes of one machine that share a namespace, linked by Unix domain sockets, under Windows
+//! too (CPPActressMAS/transport/loopback/MachineBus.cpp). Each process listens on its socket in a rendezvous folder, one per
 //! user and namespace, and connects to the sockets already there: direct links, no relay, no daemon. Every frame goes
 //! to every linked process; each one keeps what is addressed to it.
 //!
@@ -26,8 +26,12 @@
 
 use crate::error::{Error, Result};
 use std::io::{ErrorKind as IoErrorKind, Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -156,6 +160,7 @@ impl FrameReader {
 }
 
 /// The user id, read on a file this process creates: the rendezvous folder is the user's own.
+#[cfg(unix)]
 fn user_id() -> std::io::Result<u32> {
     let probe = std::env::temp_dir().join(format!(".cam-uid-{}-{:x}", std::process::id(), crate::identity::random_u64()));
     let file = std::fs::File::create(&probe)?;
@@ -165,8 +170,14 @@ fn user_id() -> std::io::Result<u32> {
     uid
 }
 
+/// A temporary folder where the path of a socket stays short: /tmp under Unix (the own temporary folder of macOS is too
+/// deep for the 104 bytes of a socket path), the temporary folder of the user under Windows.
+pub fn short_temp_dir() -> PathBuf {
+    if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() }
+}
+
 /// The rendezvous folder of a namespace: under `local_dir` when given, otherwise under CAM_LOCAL_DIR when set,
-/// otherwise under /tmp/cam-<user id>.
+/// otherwise /tmp/cam-<user id>/<namespace> (macOS, Linux) or <temporary folder>/cam/<namespace> (Windows), as the C++.
 pub fn rendezvous_folder(local_dir: Option<&Path>, namespace: &str) -> Result<PathBuf> {
     if let Some(folder) = local_dir {
         return Ok(folder.join(namespace));
@@ -174,8 +185,21 @@ pub fn rendezvous_folder(local_dir: Option<&Path>, namespace: &str) -> Result<Pa
     if let Some(folder) = std::env::var_os("CAM_LOCAL_DIR").filter(|folder| !folder.is_empty()) {
         return Ok(PathBuf::from(folder).join(namespace));
     }
-    let uid = user_id().map_err(|error| Error::io("cannot read the user id", &error))?;
-    Ok(PathBuf::from("/tmp").join(format!("cam-{uid}")).join(namespace))
+    Ok(default_rendezvous_base()?.join(namespace))
+}
+
+/// Where the rendezvous folders are when nothing is set: /tmp/cam-<user id> (macOS, Linux) or <temporary folder>/cam
+/// (Windows, whose temporary folder of a user is already the user's alone).
+fn default_rendezvous_base() -> Result<PathBuf> {
+    #[cfg(unix)]
+    {
+        let uid = user_id().map_err(|error| Error::io("cannot read the user id", &error))?;
+        Ok(short_temp_dir().join(format!("cam-{uid}")))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(short_temp_dir().join("cam"))
+    }
 }
 
 /// A socket file of the rendezvous folder, as `cam doctor` sees it.
@@ -266,7 +290,8 @@ impl MachineBus {
     pub fn open(folder: &Path, node_id: &str, max_bytes: usize, snapshot: Vec<(u8, String, Vec<u8>)>) -> Result<(Self, Receiver<BusEvent>)> {
         let folder = folder.to_path_buf();
         std::fs::create_dir_all(&folder).map_err(|error| Error::io(&format!("cannot create the rendezvous folder {}", folder.display()), &error))?;
-        // The folder is the user's alone
+        // The folder is the user's alone (under Windows, the temporary folder of the user already is)
+        #[cfg(unix)]
         let _ = std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700));
         let socket_path = folder.join(format!("{}.sock", &node_id[..node_id.len().min(SOCKET_NAME_LENGTH)]));
         let _ = std::fs::remove_file(&socket_path);
@@ -490,6 +515,20 @@ mod tests {
     }
 
     #[test]
+    fn the_rendezvous_folders_are_where_the_cpp_puts_them() {
+        // MachineBus::rendezvous_folder of the C++: /tmp/cam-<user id>, or the temporary folder of the user under Windows
+        let base = default_rendezvous_base().unwrap();
+        #[cfg(unix)]
+        {
+            let name = base.file_name().unwrap().to_string_lossy().into_owned();
+            assert_eq!(base.parent(), Some(Path::new("/tmp")));
+            assert!(name.strip_prefix("cam-").is_some_and(|uid| uid.parse::<u32>().is_ok()), "{name}");
+        }
+        #[cfg(windows)]
+        assert_eq!(base, std::env::temp_dir().join("cam"));
+    }
+
+    #[test]
     fn a_frame_has_its_length_its_kind_its_target_then_its_payload() {
         assert_eq!(encode_frame(3, "ab", &[9]), vec![6, 0, 0, 0, 3, 2, 0, b'a', b'b', 9]);
     }
@@ -516,7 +555,7 @@ mod tests {
 
     /// A rendezvous folder of the test alone, short enough for a socket path.
     fn private_folder(name: &str) -> PathBuf {
-        let folder = PathBuf::from("/tmp").join(format!("cam-bus-{}-{name}", std::process::id()));
+        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-bus-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         folder
     }

@@ -19,8 +19,6 @@
 //! tests/rust/admin_host.cpp, three sensors in an environment "site". Run by ctest (rust.cam), which names the host in
 //! CAM_ADMIN_HOST; ignored by a plain `cargo test`.
 
-#![cfg(unix)]
-
 #[path = "fixtures/host.rs"]
 mod fixture;
 
@@ -82,7 +80,7 @@ fn read_until(reader: &Reader, dashboard: &mut Dashboard, condition: impl Fn(&Da
 #[test]
 #[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
 fn the_reader_reads_a_cpp_host_and_the_dashboard_shows_its_environment_its_rate_and_an_agent() {
-    let folder = PathBuf::from("/tmp").join(format!("cam-console-{}", std::process::id()));
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start(&admin_host(), &folder, "console-read");
     let reader = Reader::spawn(ReaderConfig {
@@ -119,7 +117,7 @@ fn the_reader_reads_a_cpp_host_and_the_dashboard_shows_its_environment_its_rate_
 #[test]
 #[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
 fn the_window_shows_a_cpp_host_its_environment_its_rate_and_an_agent() {
-    let folder = PathBuf::from("/tmp").join(format!("cam-console-window-{}", std::process::id()));
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-window-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start(&admin_host(), &folder, "console-window");
     let config = ReaderConfig { namespace: "console-window".into(), local_dir: Some(folder.clone()), period: Duration::from_millis(200), timeout: Duration::from_secs(5) };

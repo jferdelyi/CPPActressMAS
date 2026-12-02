@@ -117,7 +117,6 @@ fn main() -> ExitCode {
     }
 }
 
-#[cfg(unix)]
 fn window(namespace: Option<String>, lang: Option<Lang>) -> ExitCode {
     use cam_console::app::{ConsoleApp, Settings};
     let options = eframe::NativeOptions {
@@ -141,12 +140,6 @@ fn window(namespace: Option<String>, lang: Option<Lang>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-#[cfg(not(unix))]
-fn window(_namespace: Option<String>, _lang: Option<Lang>) -> ExitCode {
-    eprintln!("cam-console : la boucle locale de la machine n'est pas encore prise en charge sous Windows (the loopback of the machine is not supported under Windows yet)");
-    ExitCode::FAILURE
 }
 
 #[cfg(test)]

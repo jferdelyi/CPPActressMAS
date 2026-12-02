@@ -21,11 +21,8 @@
 #![forbid(unsafe_code)]
 
 mod cli;
-#[cfg(unix)]
 mod commands;
-#[cfg(unix)]
 mod doctor;
-#[cfg(unix)]
 mod output;
 mod text;
 
@@ -57,7 +54,6 @@ fn main() -> ExitCode {
     }
 }
 
-#[cfg(unix)]
 fn run(options: &cli::Options) -> ExitCode {
     if options.command == Command::Doctor {
         let (text, failed) = doctor::run(options);
@@ -74,13 +70,4 @@ fn run(options: &cli::Options) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-#[cfg(not(unix))]
-fn run(options: &cli::Options) -> ExitCode {
-    eprintln!(
-        "cam : {}",
-        options.lang.pick("la boucle locale de la machine n'est pas encore prise en charge sous Windows", "the loopback of the machine is not supported under Windows yet")
-    );
-    ExitCode::FAILURE
 }

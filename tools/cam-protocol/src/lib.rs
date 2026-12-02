@@ -21,15 +21,15 @@
 
 #![forbid(unsafe_code)]
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod admin;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod doctor;
 pub mod envelope;
 pub mod error;
 pub mod identity;
 pub mod lang;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod machine_bus;
 pub mod protobuf;
 

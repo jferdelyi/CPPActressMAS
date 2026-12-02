@@ -20,8 +20,6 @@
 //! the smallest size, a choice sent to the reader, the window in English without a French word. The captures are
 //! drawn by the example `captures`.
 
-#![cfg(unix)]
-
 use cam_console::app::{ConsoleApp, Page, Settings, Source, ThemeChoice};
 #[path = "fixtures/site.rs"]
 mod fixture;

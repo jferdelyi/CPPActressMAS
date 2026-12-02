@@ -2,7 +2,7 @@
 # transport), then runs the tests of the types given, or all of them.
 #
 # Usage: tests\run.ps1 [-Preset msvc|msvc-asan] [-Configuration Debug|Release] [type...]
-#   type    unit, integration, network, characterization, iso or examples (the CTest labels, tests\README.md)
+#   type    unit, integration, network, characterization, iso, examples or rust (the CTest labels, tests\README.md)
 #   msvc-asan  the same under AddressSanitizer: the tests load the ASan runtime of MSVC, found here and put on the PATH
 #
 # Examples: tests\run.ps1                    every test, Debug
@@ -18,7 +18,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$s_types = @("unit", "integration", "network", "characterization", "iso", "examples")
+$s_types = @("unit", "integration", "network", "characterization", "iso", "examples", "rust")
 foreach ($l_type in $Types) {
 	if ($s_types -notcontains $l_type) {
 		Write-Error "unknown type: $l_type (types: $($s_types -join ' '))"

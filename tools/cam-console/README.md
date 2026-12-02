@@ -32,7 +32,7 @@ window holds at 960 × 540 points, so a Full HD screen at 200 % shows it whole.
 | File | Role |
 |---|---|
 | `src/lib.rs` | The modules; no unsafe code |
-| `src/main.rs` | The command line, then the window (eframe, OpenGL); under Windows, a message: the loopback of the machine is not supported there yet |
+| `src/main.rs` | The command line, then the window (eframe, OpenGL) |
 | `src/app.rs` | The window: the header, the sections, the pages, the agent panel; the settings kept; a choice sent to the reader thread |
 | `src/model.rs` | The view model, without a window: from the successive readings, the tiles, the cards, the agents filtered and sorted, the agent panel; numbers, counts and errors said in French or English |
 | `src/reader.rs` | The reader thread: it owns the administration client, reads the namespace once a period, hands each reading to the window; a namespace or a selection changed is read at once |

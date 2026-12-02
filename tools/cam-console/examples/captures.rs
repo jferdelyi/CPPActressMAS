@@ -20,14 +20,11 @@
 //! admin host of tests/rust/, the window that reads it, a sensor chosen.
 //!   cargo run -p cam-console --example captures -- <folder> [<cam_admin_host>]
 
-#[cfg(unix)]
 #[path = "../tests/fixtures/host.rs"]
 mod host;
-#[cfg(unix)]
 #[path = "../tests/fixtures/site.rs"]
 mod site;
 
-#[cfg(unix)]
 fn main() {
     use cam_console::app::{ConsoleApp, Settings, Source, ThemeChoice};
     use cam_console::model::Lang;
@@ -99,7 +96,7 @@ fn main() {
     let Some(program) = program else {
         return;
     };
-    let rendezvous = PathBuf::from("/tmp").join(format!("cam-console-captures-{}", std::process::id()));
+    let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-captures-{}", std::process::id()));
     std::fs::create_dir_all(&rendezvous).unwrap();
     let host = host::Host::start(&program, &rendezvous, "site-reel");
     for (size_name, size) in sizes {
@@ -128,10 +125,4 @@ fn main() {
     }
     println!("{}", host.stop().trim_end());
     let _ = std::fs::remove_dir_all(&rendezvous);
-}
-
-#[cfg(not(unix))]
-fn main() {
-    eprintln!("captures: the console reads the loopback of the machine, not supported on this platform yet");
-    std::process::exit(1);
 }

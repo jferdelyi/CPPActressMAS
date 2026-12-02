@@ -399,7 +399,7 @@ mod tests {
 
     #[test]
     fn discovery_waits_for_the_first_presence_of_a_process_that_already_said_hello() {
-        let folder = std::path::PathBuf::from("/tmp").join(format!("cam-admin-{}-late", std::process::id()));
+        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-late", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let namespace_folder = folder.join("late");
         // A process that says hello at once but announces its environment 300 ms later, as a new environment does at

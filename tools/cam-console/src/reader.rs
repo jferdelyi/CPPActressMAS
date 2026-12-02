@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn an_empty_namespace_is_read_once_a_period_and_the_reader_ends_when_dropped() {
-        let base = PathBuf::from("/tmp").join(format!("cam-reader-{}", std::process::id()));
+        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-{}", std::process::id()));
         let reader = Reader::spawn(ReaderConfig { namespace: "nobody".into(), local_dir: Some(base.clone()), period: Duration::from_millis(100), ..ReaderConfig::default() });
         let first = reader.next(Duration::from_secs(5)).unwrap();
         let second = reader.next(Duration::from_secs(5)).unwrap();

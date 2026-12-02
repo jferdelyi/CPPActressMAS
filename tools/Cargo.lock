@@ -581,6 +581,7 @@ version = "0.1.0"
 dependencies = [
  "cam-protocol",
  "serde_json",
+ "uds_windows",
 ]
 
 [[package]]
@@ -599,6 +600,7 @@ name = "cam-protocol"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "uds_windows",
 ]
 
 [[package]]

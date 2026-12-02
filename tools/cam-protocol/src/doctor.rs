@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn an_empty_namespace_has_no_folder_no_socket_and_no_environment() {
-        let base = PathBuf::from("/tmp").join(format!("cam-doctor-{}", std::process::id()));
+        let base = crate::machine_bus::short_temp_dir().join(format!("cam-doctor-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         // The folder of the namespace does not exist before this process joins
         let findings = examine("nobody", Some(&base), Duration::from_millis(50), Duration::from_millis(200)).unwrap();

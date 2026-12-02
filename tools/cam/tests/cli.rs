@@ -19,10 +19,11 @@
 //! admin host of tests/rust/admin_host.cpp (CAM_ADMIN_HOST, set by ctest rust.cam) and are ignored by a plain
 //! `cargo test`; each test has a rendezvous folder of its own (CAM_LOCAL_DIR).
 
-#![cfg(unix)]
-
 use std::io::{BufRead, BufReader};
+#[cfg(unix)]
 use std::os::unix::net::UnixListener;
+#[cfg(windows)]
+use uds_windows::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -46,7 +47,7 @@ impl Drop for Folder {
 
 fn private_dir() -> Folder {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
-    let folder = PathBuf::from("/tmp").join(format!("cam-cli-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-cli-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     Folder(folder)
