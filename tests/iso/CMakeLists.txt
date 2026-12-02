@@ -85,6 +85,13 @@ if (CAM_ISO_HAS_LRTA_MAPS)
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CAM_ISO_LRTA_MAPS} $<TARGET_FILE_DIR:iso_LrtaStar>)
 endif()
 
+# The time limit of an oracle test: 300 s, twice that under ThreadSanitizer, where the speed of the runner varies most
+# (on the runner of the CI, GameOfLife took from 185 s to more than 300 s on the same commit)
+set(CAM_ISO_TIMEOUT 300)
+if (CAM_SANITIZER STREQUAL "tsan")
+	set(CAM_ISO_TIMEOUT 600)
+endif()
+
 # Runs the port of a C# project and compares its facts with the output of the C# original (oracles/<oracle>.txt) under
 # rules/<oracle>.rules. The oracle is named after the project unless ORACLE names another one (a scenario of the same
 # project), the test is iso.<oracle> unless NAME says otherwise; SEED runs it with CAM_SEED=<seed> against the oracle of
@@ -107,7 +114,7 @@ function(cam_add_iso p_project)
 		COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/rules/${l_ORACLE}.rules ${l_oracle_file}
 			-- $<TARGET_FILE:iso_${p_project}> ${l_UNPARSED_ARGUMENTS}
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:iso_${p_project}>)
-	set_tests_properties(iso.${l_NAME} PROPERTIES LABELS iso TIMEOUT 300)
+	set_tests_properties(iso.${l_NAME} PROPERTIES LABELS iso TIMEOUT ${CAM_ISO_TIMEOUT})
 	if (DEFINED l_SEED)
 		set_property(TEST iso.${l_NAME} APPEND PROPERTY ENVIRONMENT "CAM_SEED=${l_SEED}")
 	endif()
@@ -166,7 +173,7 @@ if (CAM_TRANSPORT_ACTRESSMAS)
 		COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/rules/RemoteMessages.actressmas.rules ${CMAKE_CURRENT_LIST_DIR}/oracles/RemoteMessages.txt
 			-- $<TARGET_FILE:cam_actressmas_relay> -- $<TARGET_FILE:iso_RemoteMessages> 0 actressmas 127.0.0.1 {port}
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:iso_RemoteMessages>)
-	set_tests_properties(iso.RemoteMessages.actressmas PROPERTIES LABELS iso TIMEOUT 300)
+	set_tests_properties(iso.RemoteMessages.actressmas PROPERTIES LABELS iso TIMEOUT ${CAM_ISO_TIMEOUT})
 	cam_apply_tsan_suppressions(iso.RemoteMessages.actressmas)
 	# The relay sends the first answer of the pong agent 300 ms after the second, as the thread pool of the C# server may
 	# do: the scenario waits for both answers, whatever their order
@@ -174,7 +181,7 @@ if (CAM_TRANSPORT_ACTRESSMAS)
 		COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/rules/RemoteMessages.actressmas.unordered.rules ${CMAKE_CURRENT_LIST_DIR}/oracles/RemoteMessages.txt
 			-- $<TARGET_FILE:cam_actressmas_relay> --swap 300 -- $<TARGET_FILE:iso_RemoteMessages> 0 actressmas 127.0.0.1 {port}
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:iso_RemoteMessages>)
-	set_tests_properties(iso.RemoteMessages.actressmas.unordered PROPERTIES LABELS iso TIMEOUT 300)
+	set_tests_properties(iso.RemoteMessages.actressmas.unordered PROPERTIES LABELS iso TIMEOUT ${CAM_ISO_TIMEOUT})
 	cam_apply_tsan_suppressions(iso.RemoteMessages.actressmas.unordered)
 endif()
 cam_add_iso(MasMobileConsole)
