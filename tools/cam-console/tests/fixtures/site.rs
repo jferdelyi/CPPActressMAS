@@ -46,6 +46,7 @@ pub fn site() -> Vec<Reading> {
     let reading = |at_ms: u64, step: u64| Reading {
         at_ms,
         namespace: "site-lyon-nord".into(),
+        network: None,
         processes: 2,
         environments: vec![
             EnvironmentReading { info: info("e1", "bornes-recharge", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 12), environment: Some(answer("parallel", 18_508 + 24 * step, 10_000 + 318 * step, 0)), agents: Some(bornes.clone()) },

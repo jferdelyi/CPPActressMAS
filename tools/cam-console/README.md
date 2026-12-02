@@ -17,11 +17,14 @@ cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n my-sim
 
 The agent chosen shows its type, its id (a button copies it), its environment, its process, its observables and its
 saved state. The namespace is read once a second by a thread of its own, so the window never waits; a namespace typed
-in the header is read at once. The rates (turns, messages per second) come from two readings, never from one; a
-namespace that cannot be read shows why, and no figure.
+in the header is read at once. The field takes a namespace of the machine (`site`) or a URL, as `cam --url`
+(`zenoh://host:7447/site`, `mqtt://broker/site`, `mqtts://`): the header then names the network read
+(« Zenoh · tcp/10.0.0.2:7447 · site · 3 processus »). The rates (turns, messages per second) come from two readings,
+never from one; a namespace that cannot be read shows why, and no figure.
 
-The theme (system, light, dark), the language (French, English) and the namespace are kept from one launch to the next;
-`-n <namespace>` and `--lang fr|en` override them for one launch. The command line reads as the one of `cam`: `--help`,
+The theme (system, light, dark), the language (French, English) and what is read are kept from one launch to the next;
+`-n <namespace>`, `--url <url>` and `--lang fr|en` override them for one launch (`CAM_URL` is for `cam`: the window keeps
+its own setting). The command line reads as the one of `cam`: `--help`,
 `--version`, and a line badly written says what is wrong in both languages, with the exit code 2.
 
 Accessibility (WCAG 2.2, level AA): every control has a name and a role in the AccessKit tree, for the screen readers;

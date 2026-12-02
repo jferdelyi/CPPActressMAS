@@ -33,7 +33,7 @@ pub type Outcome = Result<String, String>;
 
 /// Join the namespace of the options.
 pub fn join(options: &Options) -> Result<AdminClient, String> {
-    let config = ClientConfig { namespace: options.namespace.clone(), ..ClientConfig::default() };
+    let config = ClientConfig { namespace: options.namespace.clone(), network: options.network.clone(), ..ClientConfig::default() };
     let mut client = AdminClient::join(config).map_err(|error| describe(&error, options))?;
     client.discover(QUIET, options.timeout);
     Ok(client)
@@ -77,6 +77,9 @@ pub fn describe(error: &Error, options: &Options) -> String {
         ErrorKind::Io => lang
             .pick(&format!("Le dossier de rendez-vous n'est pas utilisable : {}", error.message), &format!("The rendezvous folder cannot be used: {}", error.message))
             .to_string(),
+        ErrorKind::Unreachable => lang.pick(&format!("Réseau injoignable : {}", error.message), &format!("Network not reached: {}", error.message)).to_string(),
+        ErrorKind::InvalidUrl => lang.pick(&format!("URL refusée : {}", error.message), &format!("URL refused: {}", error.message)).to_string(),
+        ErrorKind::NotSupported => lang.pick(&format!("Pas pris en charge par les outils : {}", error.message), &format!("Not supported by the tools: {}", error.message)).to_string(),
         _ => lang.pick(&format!("Erreur : {}", error.message), &format!("Error: {}", error.message)).to_string(),
     }
 }

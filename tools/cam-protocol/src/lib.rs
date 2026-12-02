@@ -31,6 +31,12 @@ pub mod identity;
 pub mod lang;
 #[cfg(any(unix, windows))]
 pub mod machine_bus;
+#[cfg(any(unix, windows))]
+pub mod mqtt_link;
+#[cfg(any(unix, windows))]
+pub mod network;
 pub mod protobuf;
+#[cfg(any(unix, windows))]
+pub mod zenoh_link;
 
 pub use error::{Error, ErrorKind, Result};

@@ -42,6 +42,10 @@ pub enum ErrorKind {
     InvalidConfiguration,
     /// Several environments match what was asked.
     Ambiguous,
+    /// A URL of a network that cannot be read: no scheme, an option of another transport, a value it does not know.
+    InvalidUrl,
+    /// The peer or the broker of a network does not answer.
+    Unreachable,
 }
 
 /// An error of the protocol library: its kind and a message in English, for a log or a developer.

@@ -33,7 +33,7 @@ pub fn line(check: &Check, lang: Lang) -> String {
 
 /// Run the checks; the text to print and true when one failed.
 pub fn run(options: &Options) -> (String, bool) {
-    match examine(&options.namespace, None, QUIET, options.timeout) {
+    match examine(&options.network, &options.namespace, QUIET, options.timeout) {
         Ok(findings) => {
             let said = checks(&findings, options.lang, "--timeout", &|error| describe(error, options));
             finish(&said, &report(&findings), options)

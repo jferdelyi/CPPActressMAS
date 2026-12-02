@@ -119,6 +119,8 @@ pub struct Reading {
     pub at_ms: u64,
     /// The namespace read.
     pub namespace: String,
+    /// The network in a few words (`Zenoh · tcp/10.0.0.2:7447`), none for the loopback of the machine.
+    pub network: Option<String>,
     /// The processes linked.
     pub processes: usize,
     /// The environments, in the order of their names.
@@ -143,6 +145,9 @@ pub fn said(error: &Error, namespace: &str, lang: Lang) -> String {
             )
             .to_string(),
         ErrorKind::Io => lang.pick(&format!("Le dossier de rendez-vous n'est pas utilisable : {message}"), &format!("The rendezvous folder cannot be used: {message}")).to_string(),
+        ErrorKind::Unreachable => lang.pick(&format!("Réseau injoignable : {message}"), &format!("Network not reached: {message}")).to_string(),
+        ErrorKind::InvalidUrl => lang.pick(&format!("URL refusée : {message}"), &format!("URL refused: {message}")).to_string(),
+        ErrorKind::NotSupported => lang.pick(&format!("Pas pris en charge par les outils : {message}"), &format!("Not supported by the tools: {message}")).to_string(),
         _ => lang.pick(&format!("Erreur : {message}"), &format!("Error: {message}")).to_string(),
     }
 }
@@ -461,6 +466,7 @@ mod tests {
         Reading {
             at_ms,
             namespace: "site".into(),
+            network: None,
             processes: 2,
             environments: vec![
                 EnvironmentReading { info: info("e1", "bornes", "4c6a4504-aaaa", 3), environment: Some(answer(boundaries, received, 0)), agents: Some(agents()) },
@@ -504,6 +510,14 @@ mod tests {
         dashboard.update(early);
         assert_eq!(dashboard.tiles().unwrap().agents, 4);
         assert_eq!(dashboard.cards(Lang::Fr)[0].agents, 3);
+    }
+
+    #[test]
+    fn the_errors_of_a_network_are_said_as_cam_says_them() {
+        let unreachable = Error::new(ErrorKind::Unreachable, "no zenoh peer reached at tcp/10.0.0.2:7447");
+        assert_eq!(said(&unreachable, "site", Lang::Fr), "Réseau injoignable : no zenoh peer reached at tcp/10.0.0.2:7447");
+        assert_eq!(said(&unreachable, "site", Lang::En), "Network not reached: no zenoh peer reached at tcp/10.0.0.2:7447");
+        assert_eq!(said(&Error::new(ErrorKind::InvalidUrl, "unknown zenoh mode: router"), "site", Lang::Fr), "URL refusée : unknown zenoh mode: router");
     }
 
     #[test]

@@ -15,18 +15,18 @@
  *                                                                        *
  **************************************************************************/
 
-//! A client of the administration channel on the machine bus (docs/ADMIN.md). It joins a namespace as an environment
+//! A client of the administration channel (docs/ADMIN.md), on the machine bus or Zenoh. It joins a namespace as an environment
 //! with no agent, as cam::Client does in C++: it announces its presence, learns the environments from theirs, sends a
 //! request to the id of an environment and waits for the answer of cam-admin, addressed to a reply id of its own.
 
 use crate::envelope::{ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace};
 use crate::error::{Error, ErrorKind, Result};
 use crate::identity::{generate_agent_id, generate_epoch, generate_uuid};
-use crate::machine_bus::{AddressKind, BusEvent, MachineBus, rendezvous_folder};
+use crate::machine_bus::{AddressKind, BusEvent};
+use crate::network::{Joining, Link, Network};
 use crate::protobuf;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -39,13 +39,15 @@ pub struct ClientConfig {
     pub name: String,
     /// The largest envelope accepted.
     pub max_envelope_bytes: usize,
-    /// The folder of the rendezvous folders, in place of CAM_LOCAL_DIR (the tests give their own).
-    pub local_dir: Option<PathBuf>,
+    /// The network: the loopback of the machine by default.
+    pub network: Network,
+    /// How long the first link to a peer named by the network is awaited (TransportConfig::m_connect_timeout of the C++).
+    pub connect_timeout: Duration,
 }
 
 impl Default for ClientConfig {
     fn default() -> Self {
-        Self { namespace: "default".into(), name: "cam".into(), max_envelope_bytes: MAX_ENVELOPE_BYTES, local_dir: None }
+        Self { namespace: "default".into(), name: "cam".into(), max_envelope_bytes: MAX_ENVELOPE_BYTES, network: Network::default(), connect_timeout: Duration::from_secs(5) }
     }
 }
 
@@ -66,10 +68,10 @@ pub struct EnvironmentInfo {
     pub version: (u8, u8),
 }
 
-/// A client of the administration channel, joined to a namespace on the machine bus.
+/// A client of the administration channel, joined to a namespace.
 pub struct AdminClient {
     config: ClientConfig,
-    bus: MachineBus,
+    link: Box<dyn Link>,
     events: Receiver<BusEvent>,
     node_id: String,
     environment_id: String,
@@ -86,7 +88,7 @@ fn now_ms() -> u64 {
 }
 
 impl AdminClient {
-    /// Join a namespace: open the machine bus, which announces the presence of the client to every process.
+    /// Join a namespace: open its network, which announces the presence of the client to every process.
     pub fn join(config: ClientConfig) -> Result<Self> {
         if !is_valid_namespace(&config.namespace) {
             return Err(Error::new(ErrorKind::InvalidConfiguration, format!("invalid namespace {}", config.namespace)));
@@ -96,14 +98,19 @@ impl AdminClient {
         let mut sequences = HashMap::new();
         let parts = (node_id.clone(), environment_id.clone(), generate_epoch());
         let presence = presence_envelope(&config, &parts, &mut sequences, true);
-        // Every link receives the presence right after the hello, the ones opened now and the ones opened later
-        let snapshot = vec![(AddressKind::EnvPresence as u8, environment_id.clone(), protobuf::encode(&presence))];
-        let folder = rendezvous_folder(config.local_dir.as_deref(), &config.namespace)?;
-        let (bus, events) = MachineBus::open(&folder, &node_id, config.max_envelope_bytes, snapshot)?;
+        let joining = Joining {
+            namespace: config.namespace.clone(),
+            node_id: node_id.clone(),
+            environment_id: environment_id.clone(),
+            presence: protobuf::encode(&presence),
+            max_envelope_bytes: config.max_envelope_bytes,
+            connect_timeout: config.connect_timeout,
+        };
+        let (link, events) = crate::network::open(&config.network, &joining)?;
         let epoch = parts.2;
         Ok(Self {
             config,
-            bus,
+            link,
             events,
             node_id,
             environment_id,
@@ -126,14 +133,9 @@ impl AdminClient {
         &self.environment_id
     }
 
-    /// The rendezvous folder of the namespace.
-    pub fn folder(&self) -> &Path {
-        self.bus.folder()
-    }
-
-    /// The node ids of the processes linked now.
+    /// The node ids of the processes of the namespace the client knows now.
     pub fn linked_nodes(&self) -> Vec<String> {
-        self.bus.linked_nodes()
+        self.link.linked_nodes()
     }
 
     /// The envelopes received that could not be decoded.
@@ -141,9 +143,9 @@ impl AdminClient {
         self.rejected
     }
 
-    /// Learn the environments: wait until every link has said hello, every linked process has announced an environment,
-    /// and nothing more came for `quiet`; at most `timeout`. A process sends the presences it keeps right after its
-    /// hello, and announces a new environment at its first turn boundary.
+    /// Learn the environments: wait until the network waits for nothing more (a hello, a presence asked), every process
+    /// has announced an environment, and nothing more came for `quiet`; at most `timeout`. On the machine bus a process
+    /// sends the presences it keeps right after its hello; on Zenoh each environment answers when its token appears.
     pub fn discover(&mut self, quiet: Duration, timeout: Duration) {
         let deadline = Instant::now() + timeout;
         loop {
@@ -163,10 +165,9 @@ impl AdminClient {
         }
     }
 
-    /// True when every link has said hello and every linked process has announced an environment.
+    /// True when the network waits for nothing more and every process has announced an environment.
     fn discovered(&self) -> bool {
-        let nodes = self.bus.linked_nodes();
-        nodes.len() >= self.bus.link_count() && nodes.iter().all(|node| self.presences.values().any(|environment| &environment.node_id == node))
+        self.link.pending() == 0 && self.link.linked_nodes().iter().all(|node| self.presences.values().any(|environment| &environment.node_id == node))
     }
 
     /// The environments of the namespace, online, by name then id (the client itself left out).
@@ -220,7 +221,7 @@ impl AdminClient {
             content,
             ..Envelope::default()
         };
-        self.bus.publish(AddressKind::EnvIn, environment_id, &protobuf::encode(&envelope));
+        self.link.publish(AddressKind::EnvIn, environment_id, &protobuf::encode(&envelope));
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(position) = self.replies.iter().position(|reply| reply.target_id == reply_id) {
@@ -234,12 +235,12 @@ impl AdminClient {
             match self.events.recv_timeout(deadline - now) {
                 Ok(event) => self.handle(event),
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err(Error::new(ErrorKind::Io, "the machine bus stopped")),
+                Err(RecvTimeoutError::Disconnected) => return Err(Error::new(ErrorKind::Io, "the network stopped")),
             }
         }
     }
 
-    /// Leave the namespace: announce the client offline, then close the bus.
+    /// Leave the namespace: announce the client offline, then close the network.
     pub fn leave(mut self) {
         self.leave_now();
     }
@@ -251,8 +252,8 @@ impl AdminClient {
         self.joined = false;
         let parts = (self.node_id.clone(), self.environment_id.clone(), self.epoch);
         let offline = presence_envelope(&self.config, &parts, &mut self.sequences, false);
-        self.bus.publish(AddressKind::EnvPresence, &self.environment_id, &protobuf::encode(&offline));
-        self.bus.close();
+        self.link.publish(AddressKind::EnvPresence, &self.environment_id, &protobuf::encode(&offline));
+        self.link.close();
     }
 
     fn next_sequence(&mut self, kind: AddressKind, target: &str) -> u64 {
@@ -262,10 +263,14 @@ impl AdminClient {
     fn handle(&mut self, event: BusEvent) {
         match event {
             BusEvent::NodeLost(node) => self.presences.retain(|_, environment| environment.node_id != node),
+            BusEvent::EnvironmentLost(environment) => {
+                self.presences.remove(&environment);
+            }
             BusEvent::Frame(frame) => {
                 let kind = AddressKind::from_byte(frame.kind);
                 let to_me = kind == Some(AddressKind::EnvIn) && frame.target == self.environment_id;
-                if kind != Some(AddressKind::EnvPresence) && !to_me {
+                // The presence of a node (MQTT: its last will) takes its environments with it when it goes offline
+                if !matches!(kind, Some(AddressKind::EnvPresence | AddressKind::NodePresence)) && !to_me {
                     return; // for another process
                 }
                 let envelope = match protobuf::decode(&frame.payload, self.config.max_envelope_bytes) {
@@ -292,14 +297,17 @@ impl AdminClient {
         if presence.environment_id == self.environment_id {
             return;
         }
-        if !presence.online {
-            // A node that goes offline (its environment id is its node id) takes its environments with it
-            let node = presence.node_id.clone();
-            let whole_node = presence.environment_id == presence.node_id;
-            self.presences.remove(&presence.environment_id);
-            if whole_node {
+        // The presence of a node (its environment id is its node id; MQTT retains it, and its last will says it
+        // offline) is not an environment: offline, it takes the environments of the node with it
+        if presence.environment_id == presence.node_id {
+            if !presence.online {
+                let node = presence.node_id.clone();
                 self.presences.retain(|_, environment| environment.node_id != node);
             }
+            return;
+        }
+        if !presence.online {
+            self.presences.remove(&presence.environment_id);
             return;
         }
         self.presences.insert(
@@ -367,6 +375,7 @@ fn answer(reply: &Envelope) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::machine_bus::MachineBus;
 
     #[test]
     fn the_sequences_of_a_flow_start_at_one_and_follow_each_other() {
@@ -405,7 +414,7 @@ mod tests {
         // A process that says hello at once but announces its environment 300 ms later, as a new environment does at
         // its first turn boundary
         let (peer, _peer_events) = MachineBus::open(&namespace_folder, "dddddddd-0000-4000-8000-000000000004", MAX_ENVELOPE_BYTES, Vec::new()).unwrap();
-        let config = ClientConfig { namespace: "late".into(), local_dir: Some(folder.clone()), ..ClientConfig::default() };
+        let config = ClientConfig { namespace: "late".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, ..ClientConfig::default() };
         let mut client = AdminClient::join(config).unwrap();
         let presence = Envelope {
             version_minor: VERSION_MINOR,

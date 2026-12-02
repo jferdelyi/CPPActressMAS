@@ -13,7 +13,7 @@ a `doctor`.
 | `cam doctor` | five checks (rendezvous folder, sockets, links, envelope versions, administration), each ok, a warning or an error with what to do; warnings do not fail; `--report` adds what a request for help needs |
 
 `<env>` is a name, an id or the start of an id; `<agent>` a name or an id. Options, anywhere on the line: `-n` or
-`--namespace` (default `default`), `-v` or `--verbose`, `--json` (the raw answer, on one line), `--timeout <ms>` (2000),
+`--namespace` (default `default`), `--url <url>` (the network, default `CAM_URL`), `-v` or `--verbose`, `--json` (the raw answer, on one line), `--timeout <ms>` (2000),
 `--lang fr|en` (French by default). Exit codes: 0 success, 1 failure, 2 a command badly written.
 
 ```
@@ -34,5 +34,12 @@ sensor-3  ·     vivant  1AFpA5JZWef1gBO
 | `src/text.rs` | Every text in French and in English |
 | `tests/cli.rs` | The program as a user runs it: output and exit code, with and without the C++ admin host (`CAM_ADMIN_HOST`) |
 
-On the loopback of the machine only (macOS, Linux, Windows): it reaches the environments of the namespace on this machine, in its
-rendezvous folder (`CAM_LOCAL_DIR` to change it). Zenoh and MQTT come later.
+Without a URL, on the loopback of the machine (macOS, Linux, Windows): it reaches the environments of the namespace on
+this machine, in its rendezvous folder (`CAM_LOCAL_DIR` to change it). With `--url` (or `CAM_URL`), through the network
+of a C++ program: `zenoh://host:7447/<namespace>`, `mqtt://broker:1883/<namespace>`, `mqtts://` ([`docs/PROTOCOL.md`](../../docs/PROTOCOL.md)).
+The namespace comes from `-n`, otherwise from the URL; `cam doctor` then checks the network joined in place of the
+folder and the sockets.
+
+```
+$ cam --url zenoh://10.0.0.2:7447/site env list
+```

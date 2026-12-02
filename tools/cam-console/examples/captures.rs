@@ -17,8 +17,8 @@
 
 //! The captures of the console, drawn by wgpu: each page in light and dark, in French and English, at the comfortable
 //! and at the smallest size, from the site of the window tests; the focus of the keyboard on a card; given the C++
-//! admin host of tests/rust/, the window that reads it, a sensor chosen.
-//!   cargo run -p cam-console --example captures -- <folder> [<cam_admin_host>]
+//! admin host of tests/rust/, the window that reads it, a sensor chosen; with `zenoh`, the same host read over Zenoh.
+//!   cargo run -p cam-console --example captures -- <folder> [<cam_admin_host> [zenoh]]
 
 #[path = "../tests/fixtures/host.rs"]
 mod host;
@@ -43,6 +43,7 @@ fn main() {
         std::process::exit(2);
     };
     let program = arguments.next().map(PathBuf::from);
+    let over_zenoh = arguments.next().is_some_and(|word| word == "zenoh");
     std::fs::create_dir_all(&folder).unwrap();
     let pages = |lang| -> [(&'static str, &'static str); 4] {
         if lang == Lang::Fr {
@@ -99,29 +100,42 @@ fn main() {
     let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-captures-{}", std::process::id()));
     std::fs::create_dir_all(&rendezvous).unwrap();
     let host = host::Host::start(&program, &rendezvous, "site-reel");
+    // The window that reads a host: the overview once its rate is known, then a sensor chosen
+    let capture = |settings: Settings, config: ReaderConfig, size: egui::Vec2, path: PathBuf| {
+        let lang = settings.lang;
+        let mut harness = Harness::builder().wgpu().with_size(size).build_eframe(move |cc| ConsoleApp::with_reader(cc, settings, config));
+        let said = |harness: &Harness<'_, ConsoleApp>, wanted: &str| harness.root().children_recursive().any(|node| node.accesskit_node().value().is_some_and(|value| value.contains(wanted)));
+        let rate = lang.pick(" tours/s", " turns/s");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && !(said(&harness, rate) && !said(&harness, lang.pick("à la prochaine lecture", "at the next reading"))) {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        harness.get_by_role_and_label(Role::Button, "sensor-1").click_accesskit();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && !said(&harness, "celsius") {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        harness.run_steps(4);
+        harness.render().unwrap().save(&path).unwrap();
+        println!("{}", path.display());
+    };
     for (size_name, size) in sizes {
         for ((theme_name, theme), (lang_name, lang)) in themes.into_iter().zip(langs) {
             let settings = Settings { lang, theme, namespace: "site-reel".into() };
-            let config = ReaderConfig { namespace: "site-reel".into(), local_dir: Some(rendezvous.clone()), period: Duration::from_millis(200), timeout: Duration::from_secs(5) };
-            let mut harness = Harness::builder().wgpu().with_size(size).build_eframe(move |cc| ConsoleApp::with_reader(cc, settings, config));
-            let said = |harness: &Harness<'_, ConsoleApp>, wanted: &str| harness.root().children_recursive().any(|node| node.accesskit_node().value().is_some_and(|value| value.contains(wanted)));
-            let rate = lang.pick(" tours/s", " turns/s");
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < deadline && !(said(&harness, rate) && !said(&harness, lang.pick("à la prochaine lecture", "at the next reading"))) {
-                harness.run_steps(1);
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            harness.get_by_role_and_label(Role::Button, "sensor-1").click_accesskit();
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < deadline && !said(&harness, "celsius") {
-                harness.run_steps(1);
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            harness.run_steps(4);
-            let path = folder.join(format!("console-reel-{theme_name}-{lang_name}-{size_name}.png"));
-            harness.render().unwrap().save(&path).unwrap();
-            println!("{}", path.display());
+            let config = ReaderConfig { namespace: "site-reel".into(), network: cam_protocol::network::Network::Machine { local_dir: Some(rendezvous.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
+            capture(settings, config, size, folder.join(format!("console-reel-{theme_name}-{lang_name}-{size_name}.png")));
         }
+    }
+    // The same host, its namespace read over Zenoh (it listens on 127.0.0.1:17486)
+    if over_zenoh {
+        let zenoh_host = host::Host::start_with(&program, &rendezvous, "site-zenoh", &["zenoh", "17486"]);
+        let url = "zenoh://127.0.0.1:17486/site-zenoh";
+        let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: url.into() };
+        let config = ReaderConfig { period: Duration::from_millis(200), timeout: Duration::from_secs(5), ..ReaderConfig::of_text(url) };
+        capture(settings, config, sizes[0].1, folder.join("console-zenoh-clair-fr-1440x900.png"));
+        println!("{}", zenoh_host.stop().trim_end());
     }
     println!("{}", host.stop().trim_end());
     let _ = std::fs::remove_dir_all(&rendezvous);

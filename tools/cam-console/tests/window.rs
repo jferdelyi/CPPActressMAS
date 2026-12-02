@@ -412,6 +412,7 @@ fn every_count_agrees_with_its_noun() {
     let reading = |at_ms: u64, step: u64| Reading {
         at_ms,
         namespace: "site-lyon-nord".into(),
+        network: None,
         processes: 1,
         environments: vec![EnvironmentReading { info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1), environment: Some(answer("sequential", 100 + 24 * step, 1_000 + 46 * step, 1)), agents: Some(one.clone()) }],
         agent: None,
@@ -433,6 +434,24 @@ fn every_count_agrees_with_its_noun() {
             assert!(!texts.iter().any(|text| text.contains(wrong)), "{lang:?}: {wrong} in {texts:?}");
         }
     }
+}
+
+#[test]
+fn the_header_names_the_network_read() {
+    let mut readings = site();
+    for reading in &mut readings {
+        reading.network = Some("Zenoh · tcp/10.0.0.2:7447".into());
+    }
+    // The field holds the URL; the page says the namespace read, not the text of the field
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://10.0.0.2:7447/site-lyon-nord".into() };
+    let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::new(cc, settings, Source::Given(Vec::new()), readings));
+    harness.run_steps(4);
+    let texts: Vec<String> = elements(&harness).into_iter().map(|element| format!("{} {}", element.name, element.value)).collect();
+    assert!(texts.iter().any(|text| text.contains("Zenoh · tcp/10.0.0.2:7447 · site-lyon-nord · 2 processus")), "{texts:?}");
+    assert!(texts.iter().any(|text| text.contains("Espace site-lyon-nord · 3 environnements")), "{texts:?}");
+    // The field keeps the URL; no label says it
+    let labels: Vec<String> = elements(&harness).into_iter().filter(|element| element.role == Role::Label).map(|element| format!("{}{}", element.name, element.value)).collect();
+    assert!(!labels.iter().any(|text| text.contains("Boucle de la machine") || text.contains("zenoh://")), "{labels:?}");
 }
 
 #[test]

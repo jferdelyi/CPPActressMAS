@@ -24,8 +24,9 @@ use crate::envelope::{VERSION_MAJOR, VERSION_MINOR};
 use crate::error::{Error, Result};
 use crate::lang::Lang;
 use crate::machine_bus::{SocketReport, inspect, rendezvous_folder};
+use crate::network::Network;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// How an environment answered its administration service.
@@ -39,11 +40,13 @@ pub enum Administration {
     Silent,
 }
 
-/// What was found, in the order of the checks: the rendezvous folder, its sockets, the links, the versions, the
-/// administration.
+/// What was found, in the order of the checks: on the machine, the rendezvous folder and its sockets, on a network,
+/// the network joined; then the links, the versions, the administration.
 #[derive(Debug, Clone)]
 pub struct Findings {
-    /// The rendezvous folder of the namespace.
+    /// The network examined.
+    pub network: Network,
+    /// The rendezvous folder of the namespace (the loopback of the machine only).
     pub folder: PathBuf,
     /// True when it exists (a process of the namespace ran on this machine).
     pub folder_exists: bool,
@@ -91,14 +94,18 @@ impl Findings {
     }
 }
 
-/// Examine a namespace of this machine; an error only when its rendezvous folder cannot even be named.
-/// `local_dir` replaces CAM_LOCAL_DIR; `quiet` and `timeout` bound the discovery and each answer.
-pub fn examine(namespace: &str, local_dir: Option<&Path>, quiet: Duration, timeout: Duration) -> Result<Findings> {
-    let folder = rendezvous_folder(local_dir, namespace)?;
+/// Examine a namespace, on the loopback of the machine or on a network; an error only when the rendezvous folder of the
+/// machine cannot even be named. `quiet` and `timeout` bound the discovery and each answer.
+pub fn examine(network: &Network, namespace: &str, quiet: Duration, timeout: Duration) -> Result<Findings> {
+    let folder = match network {
+        Network::Machine { local_dir } => Some(rendezvous_folder(local_dir.as_deref(), namespace)?),
+        _ => None,
+    };
     let mut findings = Findings {
-        folder_exists: folder.is_dir(),
-        sockets: inspect(&folder),
-        folder,
+        network: network.clone(),
+        folder_exists: folder.as_ref().is_some_and(|folder| folder.is_dir()),
+        sockets: folder.as_deref().map(inspect).unwrap_or_default(),
+        folder: folder.unwrap_or_default(),
         join_error: None,
         linked: Vec::new(),
         client_node: String::new(),
@@ -107,7 +114,7 @@ pub fn examine(namespace: &str, local_dir: Option<&Path>, quiet: Duration, timeo
         rejected: 0,
         administration: Vec::new(),
     };
-    let config = ClientConfig { namespace: namespace.into(), name: "cam-doctor".into(), local_dir: local_dir.map(Path::to_path_buf), ..ClientConfig::default() };
+    let config = ClientConfig { namespace: namespace.into(), name: "cam-doctor".into(), network: network.clone(), ..ClientConfig::default() };
     let mut client = match AdminClient::join(config) {
         Ok(client) => client,
         Err(error) => {
@@ -158,6 +165,8 @@ impl Status {
 /// What a check looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckName {
+    /// The network joined (Zenoh, MQTT), in place of the folder and the sockets of the machine.
+    Network,
     /// The rendezvous folder.
     Folder,
     /// Its sockets.
@@ -174,6 +183,7 @@ impl CheckName {
     /// The name of the check.
     pub fn name(self, lang: Lang) -> &'static str {
         match self {
+            Self::Network => lang.pick("réseau", "network"),
             Self::Folder => lang.pick("dossier de rendez-vous", "rendezvous folder"),
             Self::Sockets => "sockets",
             Self::Links => lang.pick("liens", "links"),
@@ -210,6 +220,18 @@ fn plural(count: usize, lang: Lang, french: (&str, &str), english: (&str, &str))
 /// `cam`); `describe` says an error of the library (a namespace that cannot be joined).
 pub fn checks(findings: &Findings, lang: Lang, timeout: &str, describe: &dyn Fn(&Error) -> String) -> Vec<Check> {
     let mut checks = Vec::new();
+
+    // On a network: joined or not, then the processes seen, the versions, the administration
+    if let Some(network) = findings.network.describe() {
+        if let Some(error) = &findings.join_error {
+            checks.push(Check::new(CheckName::Network, Status::Error, format!("{network}{} {}", lang.pick(" :", ":"), describe(error))));
+            return checks;
+        }
+        checks.push(Check::new(CheckName::Network, Status::Ok, lang.pick(&format!("{network} : rejoint"), &format!("{network}: joined"))));
+        checks.push(Check::new(CheckName::Links, Status::Ok, plural(findings.linked.len(), lang, ("processus vu", "processus vus"), ("process seen", "processes seen"))));
+        versions_and_administration(findings, lang, timeout, &mut checks);
+        return checks;
+    }
 
     // 1. The rendezvous folder
     let shown = findings.folder.display().to_string();
@@ -258,7 +280,12 @@ pub fn checks(findings: &Findings, lang: Lang, timeout: &str, describe: &dyn Fn(
     } else {
         checks.push(Check::new(CheckName::Links, Status::Ok, plural(linked, lang, ("processus lié", "processus liés"), ("process linked", "processes linked"))));
     }
+    versions_and_administration(findings, lang, timeout, &mut checks);
+    checks
+}
 
+/// The checks of the versions and of the administration, the same on the machine and on a network.
+fn versions_and_administration(findings: &Findings, lang: Lang, timeout: &str, checks: &mut Vec<Check>) {
     // 4. The versions of the envelope, and the envelopes this process could not read
     let older = findings.older_environments();
     let ours = format!("{VERSION_MAJOR}.{VERSION_MINOR}");
@@ -308,7 +335,6 @@ pub fn checks(findings: &Findings, lang: Lang, timeout: &str, describe: &dyn Fn(
     } else {
         checks.push(Check::new(CheckName::Administration, Status::Ok, answering));
     }
-    checks
 }
 
 /// The last line: every check passed, or which ones failed.
@@ -327,7 +353,10 @@ pub fn summary(checks: &[Check], lang: Lang) -> String {
 /// What a request for help needs, by key: the folder, each socket, the process that checked, each environment, the
 /// envelopes not read.
 pub fn report(findings: &Findings) -> Vec<(String, String)> {
-    let mut report = vec![("folder".to_string(), findings.folder.display().to_string())];
+    let mut report = match findings.network.describe() {
+        Some(network) => vec![("network".to_string(), network)],
+        None => vec![("folder".to_string(), findings.folder.display().to_string())],
+    };
     for socket in &findings.sockets {
         let name = socket.path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
         report.push((format!("socket {name}"), format!("{} ({} s)", if socket.alive { "alive" } else { "stale" }, socket.age.as_secs())));
@@ -377,7 +406,7 @@ mod tests {
         let base = crate::machine_bus::short_temp_dir().join(format!("cam-doctor-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         // The folder of the namespace does not exist before this process joins
-        let findings = examine("nobody", Some(&base), Duration::from_millis(50), Duration::from_millis(200)).unwrap();
+        let findings = examine(&Network::Machine { local_dir: Some(base.clone()) }, "nobody", Duration::from_millis(50), Duration::from_millis(200)).unwrap();
         assert!(!findings.folder_exists);
         assert!(findings.sockets.is_empty() && findings.environments.is_empty() && findings.linked.is_empty());
         assert!(findings.join_error.is_none());

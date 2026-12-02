@@ -6,15 +6,17 @@ host is built even without cargo, so its warnings count).
 
 | File | Role |
 |---|---|
-| `admin_host.cpp` | `cam_admin_host <namespace>`: an environment "site" of three sensors on the loopback of the machine, that runs until its standard input closes; it prints `ready <id>` once connected, then the counters of its endpoint (received, rejected, lost, duplicates, out of order), so that a test sees whether the Rust client sent anything wrong |
-| `CMakeLists.txt` | The host and the test: `CAM_ADMIN_HOST` names the host, `CARGO_TARGET_DIR` gives each build of the project its own cargo folder |
+| `admin_host.cpp` | `cam_admin_host <namespace> [zenoh <port> \| mqtt <host> <port>]`: an environment "site" of three sensors on the loopback of the machine, on Zenoh (the peer that listens on 127.0.0.1:<port>) or on an MQTT broker, that runs until its standard input closes; it prints `ready <id>` once connected, then the counters of its endpoint (received, rejected, lost, duplicates, out of order), so that a test sees whether the Rust client sent anything wrong |
+| `CMakeLists.txt` | The host and the tests: `rust.cam`; `rust.cam.zenoh` (the tests named `over_zenoh`) when the host is built with Zenoh; `rust.cam.mqtt` (`over_mqtt`) when it is built with MQTT, skipped without a broker (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`). `CAM_ADMIN_HOST` names the host, `CARGO_TARGET_DIR` gives each build of the project its own cargo folder |
 
 By hand, from the root of the repository, after a build of the `debug` preset:
 ``` bash
-CAM_ADMIN_HOST=build/debug/tests/rust/cam_admin_host cargo test --manifest-path tools/Cargo.toml -- --include-ignored
+CAM_ADMIN_HOST=build/debug/tests/rust/cam_admin_host cargo test --manifest-path tools/Cargo.toml -- --include-ignored --skip over_mqtt
 ```
+The MQTT ones need a broker, as the MQTT tests of the C++ ([`tests/README.md`](../README.md)):
+`CAM_MQTT_HOST=127.0.0.1 CAM_MQTT_PORT=18831 ctest --preset debug-rust`.
 A plain `cargo test` runs the tests that need no host and ignores the others. The tests of the console drive its window
 without a screen; its captures are drawn by hand, the host given to draw it too:
 ``` bash
-cargo run --manifest-path tools/Cargo.toml -p cam-console --example captures -- <folder> build/debug/tests/rust/cam_admin_host
+cargo run --manifest-path tools/Cargo.toml -p cam-console --example captures -- <folder> build/debug/tests/rust/cam_admin_host zenoh
 ```

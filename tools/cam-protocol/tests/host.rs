@@ -21,6 +21,7 @@
 
 use cam_protocol::ErrorKind;
 use cam_protocol::admin::{AdminClient, ClientConfig};
+use cam_protocol::network::Network;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -45,9 +46,15 @@ struct Host {
 
 impl Host {
     fn start(local_dir: &Path, namespace: &str) -> Self {
+        Self::start_with(local_dir, namespace, &[])
+    }
+
+    /// Started with more arguments: `zenoh <port>` to join Zenoh, listening on 127.0.0.1:<port>.
+    fn start_with(local_dir: &Path, namespace: &str, arguments: &[&str]) -> Self {
         let program = std::env::var_os("CAM_ADMIN_HOST").expect(NEEDS_HOST);
         let mut child = Command::new(program)
             .arg(namespace)
+            .args(arguments)
             .env("CAM_LOCAL_DIR", local_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -81,7 +88,7 @@ fn request(operation: &str) -> Value {
 }
 
 fn join(local_dir: &Path, namespace: &str) -> AdminClient {
-    AdminClient::join(ClientConfig { namespace: namespace.into(), local_dir: Some(local_dir.to_path_buf()), ..ClientConfig::default() }).unwrap()
+    AdminClient::join(ClientConfig { namespace: namespace.into(), network: Network::Machine { local_dir: Some(local_dir.to_path_buf()) }, ..ClientConfig::default() }).unwrap()
 }
 
 /// Discover until an environment shows up, at most five seconds.
@@ -157,5 +164,70 @@ fn an_unknown_environment_is_refused_without_a_request_and_an_unknown_operation_
     client.leave();
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn the_client_reads_a_cpp_host_over_zenoh() {
+    // The host listens on 127.0.0.1:17480 (the meeting point of its NetworkConfig); the client connects there, as
+    // cam --url zenoh://127.0.0.1:17480/rs-zenoh-host does
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "rs-zenoh-host", &["zenoh", "17480"]);
+    let network = Network::parse("zenoh://127.0.0.1:17480/rs-zenoh-host").unwrap().network;
+    let mut client = AdminClient::join(ClientConfig { namespace: "rs-zenoh-host".into(), network, ..ClientConfig::default() }).unwrap();
+    discover_one(&mut client);
+    let environments = client.environments();
+    assert_eq!(environments.len(), 1, "{environments:?}");
+    assert_eq!((environments[0].id.as_str(), environments[0].name.as_str()), (host.id.as_str(), "site"));
+
+    let agents = client.ask(&host.id, &request("agents"), Duration::from_secs(5)).unwrap();
+    let mut names: Vec<&str> = agents["agents"].as_array().unwrap().iter().map(|agent| agent["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["sensor-1", "sensor-2", "sensor-3"]);
+    let mut one = request("agent");
+    one["id"] = agents["agents"][0]["id"].clone();
+    let agent = client.ask(&host.id, &one, Duration::from_secs(5)).unwrap();
+    assert!(agent["observables"]["celsius"].is_number(), "{agent}");
+
+    client.leave();
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0 out_of_order 0"), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The broker of the MQTT tests (CAM_MQTT_HOST, CAM_MQTT_PORT), or nothing: the test then says SKIP.
+fn mqtt_broker() -> Option<(String, String)> {
+    Some((std::env::var("CAM_MQTT_HOST").ok()?, std::env::var("CAM_MQTT_PORT").ok()?))
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with MQTT and a broker: CAM_ADMIN_HOST, CAM_MQTT_HOST, CAM_MQTT_PORT (rust.cam.mqtt)"]
+fn the_client_reads_a_cpp_host_then_sees_its_last_will_over_mqtt() {
+    let Some((host_name, port)) = mqtt_broker() else {
+        println!("SKIP: CAM_MQTT_HOST and CAM_MQTT_PORT are not set; the MQTT tests need a broker");
+        return;
+    };
+    let namespace = format!("rs-mqtt-host-{:x}", cam_protocol::identity::random_u64() & 0xFF_FFFF);
+    let folder = private_dir();
+    let mut host = Host::start_with(&folder, &namespace, &["mqtt", &host_name, &port]);
+    let network = Network::parse(&format!("mqtt://{host_name}:{port}/{namespace}")).unwrap().network;
+    let mut client = AdminClient::join(ClientConfig { namespace: namespace.clone(), network, ..ClientConfig::default() }).unwrap();
+    discover_one(&mut client);
+    let environments = client.environments();
+    assert_eq!(environments.len(), 1, "{environments:?}");
+    assert_eq!((environments[0].id.as_str(), environments[0].name.as_str()), (host.id.as_str(), "site"));
+    let agents = client.ask(&host.id, &request("agents"), Duration::from_secs(5)).unwrap();
+    assert_eq!(agents["agents"].as_array().map(Vec::len), Some(3), "{agents}");
+
+    // The host killed: the broker sends its last will, the presence offline of its node, and its environment goes
+    host.child.kill().unwrap();
+    let _ = host.child.wait();
+    let deadline = Instant::now() + Duration::from_secs(90);
+    while !client.environments().is_empty() && Instant::now() < deadline {
+        client.discover(Duration::from_millis(200), Duration::from_secs(1));
+    }
+    assert!(client.environments().is_empty(), "{:?}", client.environments());
+    client.leave();
     let _ = std::fs::remove_dir_all(&folder);
 }

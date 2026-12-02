@@ -148,7 +148,9 @@ Commandes :
 <env> : un nom, un id ou le début d'un id ; <agent> : un nom ou un id.
 
 Options :
-  -n, --namespace <espace>     l'espace (défaut : default)
+  -n, --namespace <espace>     l'espace (défaut : default, ou celui de l'URL)
+      --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts://
+                               (défaut : CAM_URL, sinon la boucle locale de la machine)
   -v, --verbose                plus de colonnes et de détails
       --json                   la réponse brute, en une ligne, pour un script
       --timeout <ms>           le délai de chaque réponse (défaut : 2000)
@@ -157,7 +159,7 @@ Options :
   -h, --help                   cette aide
       --version                la version de cam et du protocole
 
-Sur cette machine seulement (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
+Sans URL, sur cette machine (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
 Codes de sortie : 0 réussi, 1 échec (environnement ou agent inconnu, délai, doctor en erreur), 2 commande mal écrite.";
 
 const HELP_EN: &str = "cam: look at a running CPPActressMAS multi-agent system, without writing code
@@ -174,7 +176,9 @@ Commands:
 <env>: a name, an id or the start of an id; <agent>: a name or an id.
 
 Options:
-  -n, --namespace <namespace>  the namespace (default: default)
+  -n, --namespace <namespace>  the namespace (default: default, or the one of the URL)
+      --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://
+                               (default: CAM_URL, otherwise the loopback of the machine)
   -v, --verbose                more columns and details
       --json                   the raw answer, on one line, for a script
       --timeout <ms>           how long each answer is awaited (default: 2000)
@@ -183,7 +187,7 @@ Options:
   -h, --help                   this help
       --version                the version of cam and of the protocol
 
-On this machine only (the loopback of the machine); the rendezvous folder follows CAM_LOCAL_DIR.
+Without a URL, on this machine (the loopback of the machine); the rendezvous folder follows CAM_LOCAL_DIR.
 Exit codes: 0 success, 1 failure (unknown environment or agent, timeout, doctor in error), 2 command badly written.";
 
 #[cfg(test)]

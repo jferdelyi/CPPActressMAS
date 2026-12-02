@@ -1,8 +1,9 @@
 # The wire protocol (version 1.1)
 
 What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
-and their sequences, the presence of an environment, and the machine bus that links the processes of one machine. The
-administration channel rides on it ([`ADMIN.md`](ADMIN.md)). Two implementations: the C++ library
+and their sequences, the presence of an environment, the machine bus that links the processes of one machine, and how
+Zenoh and MQTT carry the same envelopes between machines. The administration channel rides on it
+([`ADMIN.md`](ADMIN.md)). Two implementations: the C++ library
 (`CPPActressMAS/transport/`) and the Rust library of the tools ([`tools/cam-protocol`](../tools/cam-protocol/README.md)),
 tested against the same vectors and against each other.
 
@@ -84,9 +85,41 @@ the loopback of the machine, what an environment joins without a network configu
   id stays, the other is closed.
 - **End of a link**: the end of its process; its environments are offline.
 
+## Zenoh
+
+`zenoh://host:port/<namespace>` (`transport/zenoh/ZenohTransport.cpp`; Zenoh 1.7.1). A session in peer mode by default
+(`?mode=client` for a client), linked to `tcp/host:port` (7447 by default), or listening (`?listen=tcp/host:port`), or
+looking for the others by multicast (`?scouting=multicast`); several endpoints are separated by commas. A session that
+names peers waits for its first link, at most its connect timeout: a peer that nobody listens to is an error.
+
+- **Keys**: the keys of the addresses above, as they are; an envelope is the payload of a `put` (congestion control
+  block, priority data). A process hears only the other processes (allowed origin: remote).
+- **Subscriptions**: `cam/v1/<ns>/all/in` and `cam/v1/<ns>/env/*/presence`; and, for each of its environments, its
+  `in` and `agent` addresses.
+- **Liveliness**: a token `cam/v1/<ns>/live/node/<node>` per process and `cam/v1/<ns>/live/node/<node>/env/<env>` per
+  environment; each process watches `cam/v1/<ns>/live/node/**` with the history, so a newcomer sees who is there.
+- **Presence**: each environment serves its presence on its `query` address, to a query with the parameters
+  `what=presence` (complete, remote origin only); the reply is on the key of the query. A process asks it when the token
+  of the environment appears. A token that goes away makes its environment offline; the token of a node, the whole node.
+
+## MQTT
+
+`mqtt://host:port/<namespace>` (1883 by default) and `mqtts://` with TLS (8883), MQTT 5 (`transport/mqtt/MqttTransport.cpp`).
+URL options: `user`, `password`, `ca` (the certificate of the authority, otherwise those of the system), `cert` and
+`key` (a client certificate).
+
+- **Topics**: the keys of the addresses; QoS 1. The client id is `cam-<namespace>-<node>`.
+- **Subscriptions**, without the messages of the process itself (no local): `cam/v1/<ns>/all/in`,
+  `cam/v1/<ns>/env/+/presence`, `cam/v1/<ns>/node/+/presence`; and, for each of its environments, its own addresses.
+- **Presence**: retained by the broker. A process publishes the presence of its node (a presence whose environment id is
+  the node id) when it connects, and sets the same presence offline as its last will; each environment publishes its
+  presence retained. An environment that leaves publishes its presence offline, not retained, then clears its retained
+  presence (an empty retained message). An empty message is a cleared presence: it is skipped. The retained presence of an
+  environment whose node is offline is skipped.
+
 ## A client
 
-A program that hosts no agent (`cam::Client` in C++, `cam` in Rust) joins as an environment with no agent: a node id and
-an environment id (UUID version 4), its presence announced online with no agent, a request sent to an environment by
-id ([`ADMIN.md`](ADMIN.md)) with a reply id of its own as sender agent, the answer awaited on its EnvIn address, then
-its presence offline when it leaves.
+A program that hosts no agent (`cam::Client` in C++, `cam` in Rust) joins as an environment with no agent, on the machine
+bus, Zenoh or MQTT alike: a node id and an environment id (UUID version 4), its presence announced online with no agent,
+a request sent to an environment by id ([`ADMIN.md`](ADMIN.md)) with a reply id of its own as sender agent, the answer
+awaited on its EnvIn address, then its presence offline when it leaves.

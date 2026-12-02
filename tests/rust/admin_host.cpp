@@ -16,10 +16,12 @@
  **************************************************************************/
 
 // The C++ side of the tests of the Rust tools (tools/): an environment "site" of three sensors in the namespace given,
-// on the loopback of the machine, that runs until its standard input closes. It prints "ready <id>" once it runs, then,
-// at the end, the counters of its endpoint, so that a test sees whether the Rust client sent anything wrong.
-//   cam_admin_host <namespace>
+// on the loopback of the machine, on Zenoh (the peer that listens on 127.0.0.1:<port>) or on MQTT (the broker given),
+// that runs until its standard input closes. It prints "ready <id>" once it runs, then, at the end, the counters of its
+// endpoint, so that a test sees whether the Rust client sent anything wrong.
+//   cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>]
 
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -48,11 +50,21 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-	if (argc != 2) {
-		std::cerr << "usage: cam_admin_host <namespace>" << std::endl;
+	const bool l_zenoh = argc == 4 && std::string(argv[2]) == "zenoh";
+	const bool l_mqtt = argc == 5 && std::string(argv[2]) == "mqtt";
+	if (argc != 2 && !l_zenoh && !l_mqtt) {
+		std::cerr << "usage: cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>]" << std::endl;
 		return 2;
 	}
-	const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = argv[1]};
+	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = argv[1]};
+	if (l_zenoh) {
+		l_network.m_protocol = cam::Protocol::Zenoh;
+		l_network.m_port = static_cast<std::uint16_t>(std::stoi(argv[3]));
+	} else if (l_mqtt) {
+		l_network.m_protocol = cam::Protocol::Mqtt;
+		l_network.m_host = argv[3];
+		l_network.m_port = static_cast<std::uint16_t>(std::stoi(argv[4]));
+	}
 	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network,
 							 .m_endpoint = {.m_name = "site"}, .m_stop_if_empty = false});
 	for (int i = 1; i <= 3; i++) {

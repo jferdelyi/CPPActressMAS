@@ -1,0 +1,302 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+//! The Zenoh link (CPPActressMAS/transport/zenoh/ZenohTransport.cpp): a session in peer or client mode; the keys of the
+//! addresses; a liveliness token for the node of the client and one for its environment; the presence of the client
+//! served to whoever asks; the presences of the others asked when their token appears, their departure when it goes.
+//! As in the C++, only what another process sends is heard, and nothing is sent back to this one.
+
+use crate::error::{Error, ErrorKind, Result};
+use crate::machine_bus::{AddressKind, BusEvent, Frame};
+use crate::network::{Joining, Link, ZenohMode, ZenohOptions};
+use std::collections::BTreeSet;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use zenoh::Wait;
+use zenoh::liveliness::LivelinessToken;
+use zenoh::pubsub::Subscriber;
+use zenoh::qos::{CongestionControl, Priority};
+use zenoh::query::{QueryTarget, Queryable};
+use zenoh::sample::{Locality, SampleKind};
+
+/// How long a presence asked is awaited (ZenohTransport::request_presence of the C++).
+const PRESENCE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// What the link knows of the namespace: the nodes alive, the environments whose presence is asked and not answered.
+#[derive(Default)]
+struct Known {
+    nodes: BTreeSet<String>,
+    asked: BTreeSet<String>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn zenoh_error(what: &str, error: &zenoh::Error) -> Error {
+    Error::new(ErrorKind::Io, format!("{what}: {error}"))
+}
+
+/// A namespace joined through Zenoh.
+pub struct ZenohLink {
+    session: zenoh::Session,
+    namespace: String,
+    known: Arc<Mutex<Known>>,
+    // Alive with the link: dropping them undeclares them, and the others see the client leave
+    subscribers: Vec<Subscriber<()>>,
+    queryable: Option<Queryable<()>>,
+    tokens: Vec<LivelinessToken>,
+    asks: Option<Sender<String>>,
+    asker: Option<JoinHandle<()>>,
+    closed: bool,
+}
+
+/// The node and the environment a liveliness key names: `cam/v1/<ns>/live/node/<node>[/env/<environment>]`.
+fn parse_live_key<'a>(key: &'a str, prefix: &str) -> Option<(&'a str, Option<&'a str>)> {
+    let rest = key.strip_prefix(prefix)?;
+    match rest.split_once('/') {
+        None => Some((rest, None)),
+        Some((node, tail)) => Some((node, Some(tail.strip_prefix("env/")?))),
+    }
+}
+
+impl ZenohLink {
+    /// Open the session, declare the subscribers, the queryable of the presence and the tokens; with peers named,
+    /// wait for the first link (an unreachable peer is an error, as a broker would be).
+    pub fn open(options: &ZenohOptions, joining: &Joining) -> Result<(Self, Receiver<BusEvent>)> {
+        if options.connect.is_empty() && options.listen.is_empty() && !options.multicast_scouting {
+            return Err(Error::new(ErrorKind::InvalidConfiguration, "zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast"));
+        }
+        let mut config = zenoh::Config::default();
+        let endpoints = |points: &[String]| format!("[{}]", points.iter().map(|point| format!("\"{point}\"")).collect::<Vec<_>>().join(","));
+        let mode = match options.mode {
+            ZenohMode::Peer => "\"peer\"",
+            ZenohMode::Client => "\"client\"",
+        };
+        let configured = config
+            .insert_json5("mode", mode)
+            .and_then(|()| config.insert_json5("scouting/multicast/enabled", if options.multicast_scouting { "true" } else { "false" }))
+            .and_then(|()| if options.connect.is_empty() { Ok(()) } else { config.insert_json5("connect/endpoints", &endpoints(&options.connect)) })
+            .and_then(|()| if options.listen.is_empty() { Ok(()) } else { config.insert_json5("listen/endpoints", &endpoints(&options.listen)) });
+        configured.map_err(|error| zenoh_error("zenoh configuration refused", &error))?;
+        let session = zenoh::open(config).wait().map_err(|error| zenoh_error("zenoh session failed", &error))?;
+        let (events, receiver) = channel();
+        let mut link = Self {
+            session,
+            namespace: joining.namespace.clone(),
+            known: Arc::new(Mutex::new(Known::default())),
+            subscribers: Vec::new(),
+            queryable: None,
+            tokens: Vec::new(),
+            asks: None,
+            asker: None,
+            closed: false,
+        };
+        link.declare(joining, &events)?;
+        if !options.connect.is_empty() {
+            let deadline = Instant::now() + joining.connect_timeout;
+            while !link.reached() {
+                if Instant::now() >= deadline {
+                    link.close();
+                    return Err(Error::new(ErrorKind::Unreachable, format!("no zenoh peer reached at {}", options.connect.join(", "))));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            // Let the declarations (subscribers, tokens) cross the new link before the first publication
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Ok((link, receiver))
+    }
+
+    /// True once a peer or a router is linked.
+    fn reached(&self) -> bool {
+        let info = self.session.info();
+        info.peers_zid().wait().next().is_some() || info.routers_zid().wait().next().is_some()
+    }
+
+    fn declare(&mut self, joining: &Joining, events: &Sender<BusEvent>) -> Result<()> {
+        let namespace = joining.namespace.clone();
+        let max_bytes = joining.max_envelope_bytes;
+        // What is addressed to the client, the network scope, and the presence of every environment
+        for key in [
+            AddressKind::EnvIn.key(&namespace, &joining.environment_id),
+            AddressKind::AllIn.key(&namespace, ""),
+            format!("cam/v1/{namespace}/env/*/presence"),
+        ] {
+            let events = events.clone();
+            let namespace = namespace.clone();
+            let subscriber = self
+                .session
+                .declare_subscriber(key)
+                .allowed_origin(Locality::Remote)
+                .callback(move |sample| {
+                    let payload = sample.payload().to_bytes();
+                    if payload.is_empty() || payload.len() > max_bytes {
+                        return;
+                    }
+                    if let Some((kind, target)) = AddressKind::parse_key(sample.key_expr().as_str(), &namespace) {
+                        let _ = events.send(BusEvent::Frame(Frame { kind: kind as u8, target, payload: payload.into_owned() }));
+                    }
+                })
+                .wait()
+                .map_err(|error| zenoh_error("zenoh subscriber refused", &error))?;
+            self.subscribers.push(subscriber);
+        }
+        // The presences of the others are asked from a thread of the link, never from a callback of Zenoh
+        let (asks, asked) = channel::<String>();
+        let asker_session = self.session.clone();
+        let asker_events = events.clone();
+        let asker_known = Arc::clone(&self.known);
+        let asker_namespace = namespace.clone();
+        self.asker = Some(std::thread::spawn(move || {
+            for environment in asked {
+                let selector = format!("{}?what=presence", AddressKind::EnvQuery.key(&asker_namespace, &environment));
+                if let Ok(replies) = asker_session.get(selector).target(QueryTarget::BestMatching).timeout(PRESENCE_TIMEOUT).wait() {
+                    while let Ok(reply) = replies.recv() {
+                        if let Ok(sample) = reply.result() {
+                            let payload = sample.payload().to_bytes().into_owned();
+                            if !payload.is_empty() && payload.len() <= max_bytes {
+                                let _ = asker_events.send(BusEvent::Frame(Frame { kind: AddressKind::EnvPresence as u8, target: environment.clone(), payload }));
+                            }
+                        }
+                    }
+                }
+                lock(&asker_known).asked.remove(&environment);
+            }
+        }));
+        self.asks = Some(asks.clone());
+        // The liveliness of the other nodes and environments, the history included for the newcomer the client is
+        let prefix = format!("cam/v1/{namespace}/live/node/");
+        let own_node = joining.node_id.clone();
+        let known = Arc::clone(&self.known);
+        let live_events = events.clone();
+        let live_prefix = prefix.clone();
+        let liveliness = self
+            .session
+            .liveliness()
+            .declare_subscriber(format!("{prefix}**"))
+            .history(true)
+            .callback(move |sample| {
+                let Some((node, environment)) = parse_live_key(sample.key_expr().as_str(), &live_prefix) else {
+                    return;
+                };
+                if node == own_node {
+                    return;
+                }
+                let alive = sample.kind() == SampleKind::Put;
+                let mut known = lock(&known);
+                match (environment, alive) {
+                    (None, true) => {
+                        known.nodes.insert(node.to_string());
+                    }
+                    (None, false) => {
+                        known.nodes.remove(node);
+                        let _ = live_events.send(BusEvent::NodeLost(node.to_string()));
+                    }
+                    (Some(environment), true) => {
+                        known.nodes.insert(node.to_string());
+                        if known.asked.insert(environment.to_string()) {
+                            let _ = asks.send(environment.to_string());
+                        }
+                    }
+                    (Some(environment), false) => {
+                        known.asked.remove(environment);
+                        let _ = live_events.send(BusEvent::EnvironmentLost(environment.to_string()));
+                    }
+                }
+            })
+            .wait()
+            .map_err(|error| zenoh_error("zenoh liveliness subscriber refused", &error))?;
+        self.subscribers.push(liveliness);
+        // The presence of the client, served to whoever asks (on the key of the query, which accepts only the replies
+        // whose key intersects its own)
+        let presence = joining.presence.clone();
+        let queryable = self
+            .session
+            .declare_queryable(AddressKind::EnvQuery.key(&namespace, &joining.environment_id))
+            .complete(true)
+            .allowed_origin(Locality::Remote)
+            .callback(move |query| {
+                if query.parameters().as_str().contains("what=presence") {
+                    let _ = query.reply(query.key_expr().clone(), presence.clone()).wait();
+                }
+            })
+            .wait()
+            .map_err(|error| zenoh_error("zenoh queryable refused", &error))?;
+        self.queryable = Some(queryable);
+        // The tokens last: whoever sees them can already ask the presence
+        for key in [format!("{prefix}{}", joining.node_id), format!("{prefix}{}/env/{}", joining.node_id, joining.environment_id)] {
+            let token = self.session.liveliness().declare_token(key).wait().map_err(|error| zenoh_error("zenoh token refused", &error))?;
+            self.tokens.push(token);
+        }
+        Ok(())
+    }
+}
+
+impl Link for ZenohLink {
+    fn publish(&self, kind: AddressKind, target: &str, payload: &[u8]) {
+        // The C++ also restricts the destination to the other processes; that option is unstable in the crate, and the
+        // subscribers of this client hear the other processes only, so nothing comes back to it
+        let _ = self.session.put(kind.key(&self.namespace, target), payload.to_vec()).congestion_control(CongestionControl::Block).priority(Priority::Data).wait();
+    }
+
+    fn linked_nodes(&self) -> Vec<String> {
+        lock(&self.known).nodes.iter().cloned().collect()
+    }
+
+    fn pending(&self) -> usize {
+        lock(&self.known).asked.len()
+    }
+
+    fn close(&mut self) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        // The tokens go first: the others see the client leave
+        self.tokens.clear();
+        self.queryable = None;
+        self.subscribers.clear();
+        self.asks = None;
+        if let Some(asker) = self.asker.take() {
+            let _ = asker.join();
+        }
+        let _ = self.session.close().wait();
+    }
+}
+
+impl Drop for ZenohLink {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_liveliness_key_names_a_node_or_an_environment_of_a_node() {
+        let prefix = "cam/v1/site/live/node/";
+        assert_eq!(parse_live_key("cam/v1/site/live/node/n1", prefix), Some(("n1", None)));
+        assert_eq!(parse_live_key("cam/v1/site/live/node/n1/env/e1", prefix), Some(("n1", Some("e1"))));
+        assert_eq!(parse_live_key("cam/v1/site/live/node/n1/other/e1", prefix), None);
+        assert_eq!(parse_live_key("cam/v1/lyon/live/node/n1", prefix), None);
+    }
+}

@@ -19,9 +19,23 @@ if (NOT l_cargo_result EQUAL 0 OR l_cargo_version VERSION_LESS 1.100)
 	return()
 endif()
 
-# One cargo build folder per build of the project: two presets tested at once never share it
-add_test(NAME rust.cam COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored)
+# One cargo build folder per build of the project: two presets tested at once never share it. The tests on Zenoh and
+# MQTT (named over_zenoh, over_mqtt) run apart, only when the host is built with that transport, as the network tests of
+# the C++; without a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), the MQTT ones say SKIP and ctest counts them skipped
+add_test(NAME rust.cam COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored --skip over_zenoh --skip over_mqtt)
 set_tests_properties(rust.cam PROPERTIES LABELS rust TIMEOUT 600
 	ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
 cam_apply_tsan_suppressions(rust.cam)
+if (CAM_TRANSPORT_ZENOH)
+	add_test(NAME rust.cam.zenoh COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored over_zenoh)
+	set_tests_properties(rust.cam.zenoh PROPERTIES LABELS "rust;zenoh" TIMEOUT 600 RUN_SERIAL TRUE DEPENDS rust.cam
+		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
+	cam_apply_tsan_suppressions(rust.cam.zenoh)
+endif()
+if (CAM_TRANSPORT_MQTT)
+	add_test(NAME rust.cam.mqtt COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored --nocapture over_mqtt)
+	set_tests_properties(rust.cam.mqtt PROPERTIES LABELS "rust;mqtt" TIMEOUT 600 RUN_SERIAL TRUE DEPENDS rust.cam SKIP_REGULAR_EXPRESSION "SKIP: CAM_MQTT_HOST"
+		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
+	cam_apply_tsan_suppressions(rust.cam.mqtt)
+endif()
 cam_isolate_machine_bus()

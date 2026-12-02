@@ -72,8 +72,13 @@ struct Host {
 
 impl Host {
     fn start(folder: &Path, namespace: &str) -> Self {
+        Self::start_with(folder, namespace, &[])
+    }
+
+    /// Started with more arguments: `zenoh <port>` to join Zenoh, listening on 127.0.0.1:<port>.
+    fn start_with(folder: &Path, namespace: &str, arguments: &[&str]) -> Self {
         let program = std::env::var_os("CAM_ADMIN_HOST").expect("needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)");
-        let mut child = Command::new(program).arg(namespace).env("CAM_LOCAL_DIR", folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = Command::new(program).arg(namespace).args(arguments).env("CAM_LOCAL_DIR", folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let stdin = child.stdin.take();
         let mut stdout = BufReader::new(child.stdout.take().unwrap());
         let mut line = String::new();
@@ -209,4 +214,36 @@ fn doctor_passes_on_a_running_system_and_warns_of_a_socket_left_by_a_dead_proces
     let (text, _) = cam(&folder, "-n cli-doctor --lang en doctor");
     assert!(text.contains("All 5 checks passed"), "{text}");
     host.stop();
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn cam_lists_a_cpp_host_and_doctor_checks_it_over_zenoh() {
+    // The host listens on 127.0.0.1:17482; cam reaches it by its URL, then by CAM_URL, as a person does
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-zenoh", &["zenoh", "17482"]);
+    let (text, code) = cam(&folder, "--lang en --url zenoh://127.0.0.1:17482/cli-zenoh env list");
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("site") && text.contains('3'), "{text}");
+    let output = Command::new(env!("CARGO_BIN_EXE_cam"))
+        .args(["--lang", "en", "doctor"])
+        .env("CAM_URL", "zenoh://127.0.0.1:17482/cli-zenoh")
+        .env("CAM_LOCAL_DIR", &*folder)
+        .output()
+        .expect("cam runs");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    assert!(text.contains("network : Zenoh · tcp/127.0.0.1:17482: joined"), "{text}");
+    assert!(text.contains("All 4 checks passed"), "{text}");
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs nothing but a closed port, run with the Zenoh tests (rust.cam.zenoh)"]
+fn a_zenoh_peer_not_reached_exits_with_1_and_names_the_network_over_zenoh() {
+    let folder = private_dir();
+    let (text, code) = cam(&folder, "--lang en --url zenoh://127.0.0.1:17483/cli-zenoh env list");
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("Network not reached: no zenoh peer reached at tcp/127.0.0.1:17483"), "{text}");
 }

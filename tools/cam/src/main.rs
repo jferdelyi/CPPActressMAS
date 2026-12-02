@@ -32,7 +32,8 @@ use text::Msg;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let options = match cli::parse(&arguments) {
+    let environment_url = std::env::var("CAM_URL").ok();
+    let options = match cli::parse(&arguments, environment_url.as_deref()) {
         Ok(options) => options,
         Err(error) => {
             let lang = cli::lang_of(&arguments);

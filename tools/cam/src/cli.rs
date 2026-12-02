@@ -18,6 +18,7 @@
 //! The command line of `cam`: a noun then a verb, as `ros2 node list`; the options may come anywhere.
 
 use crate::text::Lang;
+use cam_protocol::network::Network;
 use std::time::Duration;
 
 /// What `cam` is asked to do.
@@ -46,6 +47,8 @@ pub struct Options {
     pub command: Command,
     /// The namespace joined.
     pub namespace: String,
+    /// The network: the loopback of the machine, or the one of `--url` (or CAM_URL).
+    pub network: Network,
     /// More columns and details.
     pub verbose: bool,
     /// The raw answer, on one line.
@@ -87,11 +90,13 @@ pub fn lang_of(arguments: &[String]) -> Lang {
     }
 }
 
-/// Read a command line (without the program name).
-pub fn parse(arguments: &[String]) -> Result<Options, UsageError> {
+/// Read a command line (without the program name), with the URL of CAM_URL when it is set: `--url` replaces it; the
+/// namespace comes from `-n`, otherwise from the URL, otherwise `default`.
+pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Options, UsageError> {
     let mut options = Options {
         command: Command::Help,
         namespace: "default".into(),
+        network: Network::default(),
         verbose: false,
         json: false,
         timeout: Duration::from_millis(2000),
@@ -101,12 +106,16 @@ pub fn parse(arguments: &[String]) -> Result<Options, UsageError> {
     let mut words = Vec::new();
     let mut help = false;
     let mut version = false;
+    let mut given_namespace = false;
+    let mut given_url = None;
     let mut iterator = arguments.iter();
     while let Some(argument) = iterator.next() {
         match argument.as_str() {
             "-n" | "--namespace" => {
                 options.namespace = value(&mut iterator, argument)?;
+                given_namespace = true;
             }
+            "--url" => given_url = Some(value(&mut iterator, argument)?),
             "-v" | "--verbose" => options.verbose = true,
             "--json" => options.json = true,
             "--report" => options.report = true,
@@ -153,6 +162,21 @@ pub fn parse(arguments: &[String]) -> Result<Options, UsageError> {
     if options.report && options.command != Command::Doctor {
         return Err(UsageError::new("--report ne vaut que pour doctor", "--report only goes with doctor"));
     }
+    if let Some(url) = given_url.as_deref().or(environment_url.filter(|url| !url.is_empty())) {
+        let parsed = Network::parse(url).map_err(|error| UsageError::new(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
+        options.network = parsed.network;
+        match parsed.namespace {
+            // On the command line, the namespace is given once: by -n or by the URL
+            Some(named) if given_namespace && given_url.is_some() && named != options.namespace => {
+                return Err(UsageError::new(
+                    format!("l'espace est donné deux fois : -n {} et l'URL {named}", options.namespace),
+                    format!("the namespace is given twice: -n {} and the URL {named}", options.namespace),
+                ));
+            }
+            Some(named) if !given_namespace => options.namespace = named,
+            _ => {}
+        }
+    }
     Ok(options)
 }
 
@@ -165,7 +189,31 @@ mod tests {
     use super::*;
 
     fn read(line: &str) -> Result<Options, UsageError> {
-        parse(&line.split_whitespace().map(String::from).collect::<Vec<_>>())
+        parse(&line.split_whitespace().map(String::from).collect::<Vec<_>>(), None)
+    }
+
+    #[test]
+    fn a_url_names_the_network_and_the_namespace_and_cam_url_does_by_default() {
+        let options = read("--url zenoh://10.0.0.2:7447/site env list").unwrap();
+        assert_eq!((options.network.describe().as_deref(), options.namespace.as_str()), (Some("Zenoh · tcp/10.0.0.2:7447"), "site"));
+        // -n names the namespace when the URL names none
+        assert_eq!(read("--url mqtt://broker -n tournesol env list").unwrap().namespace, "tournesol");
+        // CAM_URL is the network by default; -n wins over the namespace it names, --url replaces it
+        let line: Vec<String> = ["-n", "lyon", "env", "list"].iter().map(|word| word.to_string()).collect();
+        let options = parse(&line, Some("zenoh://10.0.0.2/site")).unwrap();
+        assert_eq!((options.network.describe().as_deref(), options.namespace.as_str()), (Some("Zenoh · tcp/10.0.0.2:7447"), "lyon"));
+        let line: Vec<String> = ["--url", "mqtt://broker/site", "env", "list"].iter().map(|word| word.to_string()).collect();
+        assert_eq!(parse(&line, Some("zenoh://10.0.0.2/lyon")).unwrap().network.describe().as_deref(), Some("MQTT · broker:1883"));
+        assert_eq!(read("env list").unwrap().network, Network::default());
+    }
+
+    #[test]
+    fn a_url_badly_written_or_a_namespace_given_twice_is_refused_in_both_languages() {
+        let refused = read("--url zenoh://?mode=router env list").unwrap_err();
+        assert_eq!(refused.text(Lang::En), "URL refused \"zenoh://?mode=router\": unknown zenoh mode: router");
+        assert_eq!(refused.text(Lang::Fr), "URL refusée « zenoh://?mode=router » : unknown zenoh mode: router");
+        assert_eq!(read("--url zenoh://h/site -n lyon env list").unwrap_err().text(Lang::En), "the namespace is given twice: -n lyon and the URL site");
+        assert_eq!(read("--url").unwrap_err().text(Lang::En), "--url needs a value");
     }
 
     #[test]

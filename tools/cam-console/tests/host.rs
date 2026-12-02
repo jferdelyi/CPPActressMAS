@@ -25,6 +25,7 @@ mod fixture;
 use cam_console::app::{ConsoleApp, Settings, ThemeChoice};
 use cam_console::model::{AgentState, Dashboard, Lang};
 use cam_console::reader::{Command, Reader, ReaderConfig};
+use cam_protocol::network::Network;
 use eframe::egui;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -85,9 +86,10 @@ fn the_reader_reads_a_cpp_host_and_the_dashboard_shows_its_environment_its_rate_
     let host = Host::start(&admin_host(), &folder, "console-read");
     let reader = Reader::spawn(ReaderConfig {
         namespace: "console-read".into(),
-        local_dir: Some(folder.clone()),
+        network: Network::Machine { local_dir: Some(folder.clone()) },
         period: Duration::from_millis(200),
         timeout: Duration::from_secs(5),
+        refused: None,
     });
     let mut dashboard = Dashboard::default();
 
@@ -120,7 +122,7 @@ fn the_window_shows_a_cpp_host_its_environment_its_rate_and_an_agent() {
     let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-window-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start(&admin_host(), &folder, "console-window");
-    let config = ReaderConfig { namespace: "console-window".into(), local_dir: Some(folder.clone()), period: Duration::from_millis(200), timeout: Duration::from_secs(5) };
+    let config = ReaderConfig { namespace: "console-window".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
     let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "console-window".into() };
     let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::with_reader(cc, settings, config));
 
@@ -138,6 +140,27 @@ fn the_window_shows_a_cpp_host_its_environment_its_rate_and_an_agent() {
     harness.get_by_role_and_label(Role::Button, "sensor-1").click();
     assert!(draw_until(&mut harness, |texts| texts.iter().any(|text| text.contains("celsius")) && texts.iter().any(|text| text.contains("20,5"))), "{:?}", texts(&harness));
 
+    drop(harness);
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn the_window_shows_a_cpp_host_read_over_zenoh() {
+    // The field of the namespace holds a URL: the header names the network, the dashboard is the same
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let host = Host::start_with(&admin_host(), &folder, "console-zenoh", &["zenoh", "17484"]);
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17484/console-zenoh".into() };
+    let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::from_settings(cc, settings));
+    let read = draw_until(&mut harness, |texts| {
+        texts.iter().any(|text| text.contains("Zenoh · tcp/127.0.0.1:17484 · console-zenoh · 1 processus")) && texts.iter().any(|text| text.contains("3 vivants, 0 en transit"))
+    });
+    assert!(read, "{:?}", texts(&harness));
+    harness.get_by_role_and_label(Role::Button, "sensor-2").click();
+    assert!(draw_until(&mut harness, |texts| texts.iter().any(|text| text.contains("celsius"))), "{:?}", texts(&harness));
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");

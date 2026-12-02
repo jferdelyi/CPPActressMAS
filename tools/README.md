@@ -6,7 +6,7 @@ administer the C++ library and, later, a core in Rust.
 
 | Folder | Role |
 |---|---|
-| [`cam-protocol/`](cam-protocol/README.md) | The library: the envelope and its protobuf codec, the machine bus, a client of the administration channel, the checks of `doctor` |
+| [`cam-protocol/`](cam-protocol/README.md) | The library: the envelope and its protobuf codec, the networks (the machine bus, Zenoh, MQTT) read from a URL, a client of the administration channel, the checks of `doctor` |
 | [`cam/`](cam/README.md) | `cam`, the command line: `cam env list`, `cam agent list <env>`, `cam doctor`... |
 | [`cam-console/`](cam-console/README.md) | `cam-console`, the console, read only: a window with the overview of a namespace, its environments, its agents, the checks of `doctor` |
 | [`theme/`](theme/README.md) | The tokens of the art direction, the single source of the colours and measures of the interfaces |
@@ -36,9 +36,12 @@ builds their C++ host first.
 | `eframe`, `egui` | 0.36.2 | the window of `cam-console`: OpenGL (glow), AccessKit, the settings kept, X11 and Wayland | MIT or Apache-2.0 |
 | `winit` | 0.30.13 | under Linux only, its own features that eframe leaves out: the title bar drawn under Wayland, libwayland loaded at run time | Apache-2.0 |
 | `uds_windows` | 1.2.1 | under Windows only: the Unix domain sockets of the machine bus | MIT |
+| `zenoh` | 1.7.1 | a namespace reached through Zenoh, the version of the zenoh-c of the C++; TCP only | EPL-2.0 or Apache-2.0 |
+| `rumqttc` | 0.25.1 | a namespace reached through an MQTT 5 broker | Apache-2.0 |
+| `rustls`, `rustls-native-certs` | 0.23.47, 0.8.5 | the TLS of `mqtts://`: the ring provider, the certificates of the system | Apache-2.0 or ISC or MIT |
 | `egui_kittest` | 0.36.2 | the tests of the window and the example of the captures only (with wgpu): never in a binary | MIT or Apache-2.0 |
 
-The crates under eframe are many (in `cam-console`: about 130 under macOS, 210 under Linux, 120 under Windows), all
+The crates under eframe, zenoh and rumqttc are many (counted at each release in the list of licences), all
 under permissive licences: MIT, Apache-2.0, BSD, Zlib, ISC, BSL-1.0, Unicode-3.0; `self_cell` is taken under
 Apache-2.0 (its other choice is GPL-2.0). The fonts egui embeds as a fallback are under the SIL Open Font License 1.1 and
 the Ubuntu Font Licence 1.0, those of the console under the SIL Open Font License 1.1 and ISC

@@ -81,6 +81,25 @@ impl AddressKind {
             Self::NodePresence => format!("cam/v1/{namespace}/node/{target}/presence"),
         }
     }
+
+    /// The kind and the target of a key of a namespace (Address::parse of the C++), or nothing for another key.
+    pub fn parse_key(key: &str, namespace: &str) -> Option<(Self, String)> {
+        let rest = key.strip_prefix("cam/v1/")?.strip_prefix(namespace)?.strip_prefix('/')?;
+        if rest == "all/in" {
+            return Some((Self::AllIn, String::new()));
+        }
+        let (scope, rest) = rest.split_once('/')?;
+        let (target, leaf) = rest.split_once('/')?;
+        let kind = match (scope, leaf) {
+            ("env", "in") => Self::EnvIn,
+            ("env", "agent") => Self::EnvAgent,
+            ("env", "query") => Self::EnvQuery,
+            ("env", "presence") => Self::EnvPresence,
+            ("node", "presence") => Self::NodePresence,
+            _ => return None,
+        };
+        crate::envelope::is_valid_identifier(target).then(|| (kind, target.to_string()))
+    }
 }
 
 /// The kind of the first frame of a link.
@@ -246,6 +265,8 @@ pub enum BusEvent {
     Frame(Frame),
     /// Another process is gone: the node id it announced.
     NodeLost(String),
+    /// An environment of another process is gone, the process still there (a Zenoh liveliness token withdrawn).
+    EnvironmentLost(String),
 }
 
 struct Link {
@@ -503,6 +524,25 @@ fn lose_link(shared: &Shared, link: &Arc<Link>) {
     }
 }
 
+impl crate::network::Link for MachineBus {
+    fn publish(&self, kind: AddressKind, target: &str, payload: &[u8]) {
+        MachineBus::publish(self, kind, target, payload);
+    }
+
+    fn linked_nodes(&self) -> Vec<String> {
+        MachineBus::linked_nodes(self)
+    }
+
+    fn pending(&self) -> usize {
+        // The links without their hello yet
+        self.link_count().saturating_sub(MachineBus::linked_nodes(self).len())
+    }
+
+    fn close(&mut self) {
+        MachineBus::close(self);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -620,5 +660,16 @@ mod tests {
     fn the_keys_follow_the_fixed_level_scheme() {
         assert_eq!(AddressKind::EnvIn.key("demo", "e1"), "cam/v1/demo/env/e1/in");
         assert_eq!(AddressKind::AllIn.key("demo", ""), "cam/v1/demo/all/in");
+    }
+
+    #[test]
+    fn a_key_of_the_namespace_reads_back_as_its_kind_and_its_target() {
+        for kind in (0..=5).filter_map(AddressKind::from_byte) {
+            let target = if kind == AddressKind::AllIn { "" } else { "env-1" };
+            assert_eq!(AddressKind::parse_key(&kind.key("demo", target), "demo"), Some((kind, target.to_string())), "{kind:?}");
+        }
+        assert_eq!(AddressKind::parse_key("cam/v1/other/env/env-1/in", "demo"), None);
+        assert_eq!(AddressKind::parse_key("cam/v1/demo/env/env-1/state", "demo"), None);
+        assert_eq!(AddressKind::parse_key("cam/v1/demo/env/env 1/in", "demo"), None);
     }
 }

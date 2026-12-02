@@ -21,7 +21,8 @@
 use crate::model::{AgentRow, EnvironmentReading, Reading};
 use cam_protocol::admin::{AdminClient, ClientConfig};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use cam_protocol::Error;
+use cam_protocol::network::Network;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -47,8 +48,10 @@ pub enum Command {
 pub struct ReaderConfig {
     /// The namespace read first.
     pub namespace: String,
-    /// The folder of the rendezvous folders, in place of CAM_LOCAL_DIR.
-    pub local_dir: Option<PathBuf>,
+    /// The network: the loopback of the machine by default.
+    pub network: Network,
+    /// Why the text given was neither a namespace nor a URL that can be read: the reader says it instead of reading.
+    pub refused: Option<Error>,
     /// The time between two readings.
     pub period: Duration,
     /// How long each answer is awaited.
@@ -57,7 +60,18 @@ pub struct ReaderConfig {
 
 impl Default for ReaderConfig {
     fn default() -> Self {
-        Self { namespace: "default".into(), local_dir: None, period: Duration::from_secs(1), timeout: Duration::from_secs(2) }
+        Self { namespace: "default".into(), network: Network::default(), refused: None, period: Duration::from_secs(1), timeout: Duration::from_secs(2) }
+    }
+}
+
+impl ReaderConfig {
+    /// What a person wrote in the field of the namespace: a namespace of the machine (`site`) or a URL
+    /// (`zenoh://host:7447/site`).
+    pub fn of_text(text: &str) -> Self {
+        match Network::of_text(text, "default") {
+            Ok((network, namespace)) => Self { namespace, network, ..Self::default() },
+            Err(error) => Self { namespace: text.trim().to_string(), refused: Some(error), ..Self::default() },
+        }
     }
 }
 
@@ -126,6 +140,7 @@ fn read(client: &mut AdminClient, config: &ReaderConfig, namespace: &str, select
     Reading {
         at_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
         namespace: namespace.to_string(),
+        network: config.network.describe(),
         processes: client.linked_nodes().len(),
         environments,
         agent,
@@ -133,18 +148,21 @@ fn read(client: &mut AdminClient, config: &ReaderConfig, namespace: &str, select
     }
 }
 
-fn run(config: ReaderConfig, commands: &Receiver<Command>, readings: &Sender<Reading>) {
+fn run(mut config: ReaderConfig, commands: &Receiver<Command>, readings: &Sender<Reading>) {
     let start = Instant::now();
-    let mut namespace = config.namespace.clone();
     let mut selection: (Option<String>, Option<String>) = (None, None);
     let mut client: Option<AdminClient> = None;
     loop {
         if client.is_none() {
-            let joined = AdminClient::join(ClientConfig { namespace: namespace.clone(), name: "cam-console".into(), local_dir: config.local_dir.clone(), ..ClientConfig::default() });
+            let joined = match &config.refused {
+                Some(refused) => Err(refused.clone()),
+                None => AdminClient::join(ClientConfig { namespace: config.namespace.clone(), name: "cam-console".into(), network: config.network.clone(), ..ClientConfig::default() }),
+            };
             match joined {
                 Ok(joined) => client = Some(joined),
                 Err(error) => {
-                    let failed = Reading { at_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX), namespace: namespace.clone(), error: Some(error), ..Reading::default() };
+                    let at_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    let failed = Reading { at_ms, namespace: config.namespace.clone(), network: config.network.describe(), error: Some(error), ..Reading::default() };
                     if readings.send(failed).is_err() {
                         return;
                     }
@@ -152,16 +170,17 @@ fn run(config: ReaderConfig, commands: &Receiver<Command>, readings: &Sender<Rea
             }
         }
         if let Some(joined) = client.as_mut()
-            && readings.send(read(joined, &config, &namespace, &selection, start)).is_err()
+            && readings.send(read(joined, &config, &config.namespace, &selection, start)).is_err()
         {
             break;
         }
         // Wait for the next reading; a command that changes what is shown reads at once
         match commands.recv_timeout(config.period) {
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
-            Ok(Command::Namespace(other)) => {
-                if other != namespace {
-                    namespace = other;
+            Ok(Command::Namespace(text)) => {
+                let wanted = ReaderConfig { period: config.period, timeout: config.timeout, ..ReaderConfig::of_text(&text) };
+                if wanted != config {
+                    config = wanted;
                     selection = (None, None);
                     if let Some(joined) = client.take() {
                         joined.leave();
@@ -190,9 +209,19 @@ mod tests {
     }
 
     #[test]
+    fn a_text_is_read_as_a_namespace_or_as_a_url_and_a_url_badly_written_says_why() {
+        let config = ReaderConfig::of_text("zenoh://10.0.0.2/site");
+        assert_eq!((config.network.describe().as_deref(), config.namespace.as_str(), config.refused.is_none()), (Some("Zenoh · tcp/10.0.0.2:7447"), "site", true));
+        assert_eq!(ReaderConfig::of_text("site").network, Network::default());
+        let reader = Reader::spawn(ReaderConfig { period: Duration::from_millis(50), ..ReaderConfig::of_text("zenoh://?mode=router") });
+        let reading = reader.next(Duration::from_secs(5)).unwrap();
+        assert_eq!(reading.error.as_ref().map(|error| error.kind), Some(cam_protocol::ErrorKind::InvalidUrl));
+    }
+
+    #[test]
     fn an_empty_namespace_is_read_once_a_period_and_the_reader_ends_when_dropped() {
         let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-{}", std::process::id()));
-        let reader = Reader::spawn(ReaderConfig { namespace: "nobody".into(), local_dir: Some(base.clone()), period: Duration::from_millis(100), ..ReaderConfig::default() });
+        let reader = Reader::spawn(ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(100), ..ReaderConfig::default() });
         let first = reader.next(Duration::from_secs(5)).unwrap();
         let second = reader.next(Duration::from_secs(5)).unwrap();
         assert!(first.error.is_none() && first.environments.is_empty());

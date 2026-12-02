@@ -32,7 +32,12 @@ pub struct Host {
 impl Host {
     /// Starts the program in the namespace, its rendezvous folder under this folder, and waits until it runs.
     pub fn start(program: &Path, folder: &Path, namespace: &str) -> Self {
-        let mut child = Process::new(program).arg(namespace).env("CAM_LOCAL_DIR", folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        Self::start_with(program, folder, namespace, &[])
+    }
+
+    /// Started with more arguments: `zenoh <port>` to join Zenoh, listening on 127.0.0.1:<port>.
+    pub fn start_with(program: &Path, folder: &Path, namespace: &str, arguments: &[&str]) -> Self {
+        let mut child = Process::new(program).arg(namespace).args(arguments).env("CAM_LOCAL_DIR", folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let stdin = child.stdin.take();
         let mut stdout = BufReader::new(child.stdout.take().unwrap());
         let mut line = String::new();

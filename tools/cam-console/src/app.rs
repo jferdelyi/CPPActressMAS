@@ -24,6 +24,7 @@ use crate::model::{AgentRow, AgentState, Dashboard, EnvironmentCard, Lang, Readi
 use crate::reader::{Command, Reader, ReaderConfig};
 use crate::style::{self, Colors, measures};
 use cam_protocol::doctor::{self, Findings, Status, examine};
+use cam_protocol::network::Network;
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, StrokeKind, ThemePreference, Ui, WidgetInfo, WidgetType};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -188,9 +189,9 @@ impl ConsoleApp {
         app
     }
 
-    /// The console on the machine bus, reading the namespace of its settings.
-    pub fn on_machine(cc: &eframe::CreationContext<'_>, settings: Settings) -> Self {
-        let config = ReaderConfig { namespace: settings.namespace.clone(), ..ReaderConfig::default() };
+    /// The console reading what its settings name: a namespace of the machine, or a URL (Zenoh, MQTT).
+    pub fn from_settings(cc: &eframe::CreationContext<'_>, settings: Settings) -> Self {
+        let config = ReaderConfig::of_text(&settings.namespace);
         Self::with_reader(cc, settings, config)
     }
 
@@ -241,6 +242,18 @@ impl ConsoleApp {
         self.settings.lang
     }
 
+    /// The namespace read and its network in words, as the last reading says them (the field may hold a URL), or as
+    /// the field names them before the first reading.
+    fn place(&self) -> (String, Option<String>) {
+        match self.dashboard.reading() {
+            Some(reading) => (reading.namespace.clone(), reading.network.clone()),
+            None => {
+                let config = ReaderConfig::of_text(&self.settings.namespace);
+                (config.namespace, config.network.describe())
+            }
+        }
+    }
+
     fn header(&mut self, ui: &mut Ui, colors: &Colors, narrow: bool) {
         if narrow {
             // Too narrow for one row: the settings go up to a second row, on the right
@@ -269,7 +282,7 @@ impl ConsoleApp {
             Some(reading) if reading.error.is_some() => (colors.critical, lang.pick("Espace inaccessible", "Namespace not reachable").to_string()),
             Some(reading) => (
                 colors.good,
-                format!("{} · {} · {}", lang.pick("Boucle de la machine", "Loopback of the machine"), reading.namespace, processes(reading.processes, lang)),
+                format!("{} · {} · {}", reading.network.as_deref().unwrap_or(lang.pick("Boucle de la machine", "Loopback of the machine")), reading.namespace, processes(reading.processes, lang)),
             ),
         };
         Frame::new().fill(colors.surface_2).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(14)).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
@@ -292,7 +305,10 @@ impl ConsoleApp {
         ui.add_space((ui.available_width() - width).max(0.0));
         let label = ui.label(lang.pick("Espace", "Namespace"));
         let left = label.rect.left();
-        let field = ui.add(text_field(ui, &mut self.namespace_field, 170.0).font(egui::TextStyle::Monospace)).labelled_by(label.id);
+        let field = ui
+            .add(text_field(ui, &mut self.namespace_field, 240.0).font(egui::TextStyle::Monospace))
+            .labelled_by(label.id)
+            .on_hover_text(lang.pick("Un espace de la machine (site), ou une URL : zenoh://hôte:7447/site, mqtt://hôte/site", "A namespace of the machine (site), or a URL: zenoh://host:7447/site, mqtt://host/site"));
         if field.lost_focus() && self.namespace_field.trim() != self.settings.namespace {
             self.settings.namespace = self.namespace_field.trim().to_string();
             self.environment = None;
@@ -385,7 +401,7 @@ impl ConsoleApp {
                 RichText::new(format!(
                     "{} {} · {} · {} · {}",
                     lang.pick("Espace", "Namespace"),
-                    self.settings.namespace,
+                    self.place().0,
                     counted(tiles.environments, lang, ("environnement", "environnements"), ("environment", "environments")),
                     agents(tiles.agents, lang),
                     processes(tiles.processes, lang)
@@ -497,7 +513,9 @@ impl ConsoleApp {
                     ui.label(RichText::new(error).color(colors.text_muted));
                 }
                 None => {
-                    ui.label(format!("{} {} {}", lang.pick("Aucun environnement dans l'espace", "No environment in namespace"), quoted(&self.settings.namespace, lang), lang.pick("sur cette machine.", "on this machine.")));
+                    let (namespace, network) = self.place();
+                    let place = network.map_or_else(|| lang.pick("sur cette machine.", "on this machine.").to_string(), |network| format!("{} {network}.", lang.pick("sur", "on")));
+                    ui.label(format!("{} {} {place}", lang.pick("Aucun environnement dans l'espace", "No environment in namespace"), quoted(&namespace, lang)));
                     ui.label(RichText::new(lang.pick("Lancez un programme CAM dans cet espace, ou choisissez un autre espace en haut.", "Start a CAM program in this namespace, or choose another namespace at the top.")).color(colors.text_muted));
                 }
             }
@@ -609,7 +627,7 @@ impl ConsoleApp {
     fn diagnostic(&mut self, ui: &mut Ui, colors: &Colors) {
         let lang = self.lang();
         ui.heading(lang.pick("Diagnostic", "Diagnostic"));
-        ui.label(RichText::new(lang.pick("Les vérifications de cam doctor : dossier de rendez-vous, sockets, liens, versions, administration.", "The checks of cam doctor: rendezvous folder, sockets, links, versions, administration.")).color(colors.text_muted));
+        ui.label(RichText::new(lang.pick("Les vérifications de cam doctor, sur la machine ou sur le réseau de l'espace.", "The checks of cam doctor, on the machine or on the network of the namespace.")).color(colors.text_muted));
         ui.add_space(12.0);
         if let Some(handle) = self.doctor.take_if(|handle| handle.is_finished()) {
             self.findings = Some(handle.join().map_err(|_| None).and_then(|result| result.map_err(Some)));
@@ -617,18 +635,21 @@ impl ConsoleApp {
         let running = self.doctor.is_some();
         let button = egui::Button::new(RichText::new(if running { lang.pick("Vérification…", "Checking…") } else { lang.pick("Vérifier", "Check") }).color(colors.on_accent)).fill(colors.accent).min_size(egui::vec2(0.0, 32.0));
         if ui.add_enabled(!running, button).clicked() {
-            let namespace = self.settings.namespace.clone();
-            self.doctor = Some(std::thread::spawn(move || examine(&namespace, None, Duration::from_millis(150), Duration::from_secs(2))));
+            let text = self.settings.namespace.clone();
+            self.doctor = Some(std::thread::spawn(move || {
+                let (network, namespace) = Network::of_text(&text, "default")?;
+                examine(&network, &namespace, Duration::from_millis(150), Duration::from_secs(2))
+            }));
         }
         ui.add_space(12.0);
         match &self.findings {
             None => {}
             Some(Err(error)) => {
-                let error = error.as_ref().map_or_else(|| lang.pick("La vérification s'est arrêtée.", "The check stopped.").to_string(), |error| said(error, &self.settings.namespace, lang));
+                let error = error.as_ref().map_or_else(|| lang.pick("La vérification s'est arrêtée.", "The check stopped.").to_string(), |error| said(error, &ReaderConfig::of_text(&self.settings.namespace).namespace, lang));
                 ui.label(RichText::new(error).color(colors.critical));
             }
             Some(Ok(findings)) => {
-                let checks = doctor::checks(findings, lang, lang.pick("délai", "deadline"), &|error| said(error, &self.settings.namespace, lang));
+                let checks = doctor::checks(findings, lang, lang.pick("délai", "deadline"), &|error| said(error, &ReaderConfig::of_text(&self.settings.namespace).namespace, lang));
                 card_frame(ui, colors, false, "", |ui| {
                     for check in &checks {
                         ui.horizontal_wrapped(|ui| {

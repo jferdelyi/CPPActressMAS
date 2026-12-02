@@ -22,12 +22,13 @@
 #![forbid(unsafe_code)]
 
 use cam_console::model::Lang;
+use cam_protocol::network::Network;
 use std::process::ExitCode;
 
 /// What the command line asks.
 #[derive(Debug, PartialEq, Eq)]
 enum Asked {
-    /// The window, with the namespace and the language given, if any.
+    /// The window, with what it reads (a namespace, or a URL) and the language given, if any.
     Window { namespace: Option<String>, lang: Option<Lang> },
     /// The help, in a language.
     Help(Lang),
@@ -41,12 +42,13 @@ struct UsageError(String, String);
 
 /// Read a command line (without the program name).
 fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
-    let (mut namespace, mut lang, mut help, mut version) = (None, None, false, false);
+    let (mut namespace, mut lang, mut help, mut version, mut url) = (None, None, false, false, None);
     let mut iterator = arguments.iter();
     while let Some(argument) = iterator.next() {
         let mut value = || iterator.next().cloned().ok_or_else(|| UsageError(format!("{argument} attend une valeur"), format!("{argument} needs a value")));
         match argument.as_str() {
             "-n" | "--namespace" => namespace = Some(value()?),
+            "--url" => url = Some(value()?),
             "--lang" => {
                 lang = Some(match value()?.as_str() {
                     "fr" => Lang::Fr,
@@ -59,6 +61,17 @@ fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
             unknown if unknown.starts_with('-') => return Err(UsageError(format!("option inconnue : {unknown}"), format!("unknown option: {unknown}"))),
             word => return Err(UsageError(format!("argument inattendu : {word}"), format!("unexpected argument: {word}"))),
         }
+    }
+    if let Some(url) = url {
+        // The URL names the network; the namespace comes from -n, otherwise from the URL (as cam reads them)
+        let parsed = Network::parse(&url).map_err(|error| UsageError(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
+        namespace = Some(match (parsed.namespace, namespace) {
+            (Some(named), Some(given)) if named != given => {
+                return Err(UsageError(format!("l'espace est donné deux fois : -n {given} et l'URL {named}"), format!("the namespace is given twice: -n {given} and the URL {named}")));
+            }
+            (None, Some(given)) => format!("{url}{}ns={given}", if url.contains('?') { '&' } else { '?' }),
+            _ => url,
+        });
     }
     Ok(if help {
         Asked::Help(lang.unwrap_or_default())
@@ -75,6 +88,8 @@ Utilisation : cam-console [options]
 
 Options :
   -n, --namespace <espace>     l'espace lu (défaut : celui du dernier lancement, sinon default)
+      --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts:// ;
+                               sans URL, la boucle locale de la machine
       --lang fr|en             la langue de la fenêtre (défaut : celle du dernier lancement, sinon fr)
   -h, --help                   cette aide
       --version                la version de cam-console et du protocole
@@ -88,6 +103,8 @@ Usage: cam-console [options]
 
 Options:
   -n, --namespace <namespace>  the namespace read (default: the one of the last launch, otherwise default)
+      --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://;
+                               without a URL, the loopback of the machine
       --lang fr|en             the language of the window (default: the one of the last launch, otherwise fr)
   -h, --help                   this help
       --version                the version of cam-console and of the protocol
@@ -130,7 +147,7 @@ fn window(namespace: Option<String>, lang: Option<Lang>) -> ExitCode {
             let mut settings = Settings::load(cc.storage);
             settings.namespace = namespace.unwrap_or(settings.namespace);
             settings.lang = lang.unwrap_or(settings.lang);
-            Ok(Box::new(ConsoleApp::on_machine(cc, settings)))
+            Ok(Box::new(ConsoleApp::from_settings(cc, settings)))
         }),
     );
     match shown {
@@ -157,6 +174,15 @@ mod tests {
         assert_eq!(read("--namespace site-lyon"), Ok(Asked::Window { namespace: Some("site-lyon".into()), lang: None }));
         assert_eq!(read("--lang en -h"), Ok(Asked::Help(Lang::En)));
         assert_eq!(read("--version"), Ok(Asked::Version));
+    }
+
+    #[test]
+    fn a_url_names_the_network_read_with_the_namespace_of_n_or_its_own() {
+        assert_eq!(read("--url zenoh://10.0.0.2/site"), Ok(Asked::Window { namespace: Some("zenoh://10.0.0.2/site".into()), lang: None }));
+        assert_eq!(read("--url zenoh://10.0.0.2 -n site"), Ok(Asked::Window { namespace: Some("zenoh://10.0.0.2?ns=site".into()), lang: None }));
+        assert_eq!(read("--url mqtt://broker?mqtt=5 -n site"), Ok(Asked::Window { namespace: Some("mqtt://broker?mqtt=5&ns=site".into()), lang: None }));
+        assert_eq!(read("--url zenoh://h/site -n lyon"), Err(UsageError("l'espace est donné deux fois : -n lyon et l'URL site".into(), "the namespace is given twice: -n lyon and the URL site".into())));
+        assert!(read("--url zenoh://?mode=router").is_err());
     }
 
     #[test]
