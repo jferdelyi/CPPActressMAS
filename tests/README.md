@@ -72,6 +72,7 @@ neither a broker nor Zenoh, so the network tests skip):
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
 | Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included) and `iso` |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) |
+| Rust tools | Linux and macOS, Rust 1.100: clippy on `tools/`, then the `core` preset with the C++ admin host | `rust`: `cam`, `cam-console` (its window driven without a screen) and `cam-protocol` |
 
 `.github/workflows/bench.yml`, started by hand, measures the C# benchmarks on a Linux runner, then runs the `perf`
 tests of the C++ against them on the same runner (`bench/README.md`).

@@ -1,0 +1,33 @@
+[package]
+name = "cam-console"
+description = "The console of CPPActressMAS: a window that shows a running multi-agent system, read only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The protocol: the administration client, the checks of doctor.
+cam-protocol.workspace = true
+# The tokens of the art direction (tools/theme/tokens.json) and the answers of the administration channel.
+serde_json.workspace = true
+
+# The window: egui through eframe, drawn with OpenGL (glow); AccessKit for the screen readers; the settings kept from one
+# launch to the next; X11 and Wayland under Linux. Only these features: no wgpu, no web.
+eframe = { version = "=0.36.2", default-features = false, features = ["accesskit", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+
+# Without eframe's default features, winit loses its own: under Wayland, the title bar the window draws itself (GNOME
+# offers none), and libwayland loaded at run time rather than linked. Its default features, as rsc does.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+
+[dev-dependencies]
+# The window driven without a screen, its accessibility tree read (names, roles, clicks), and drawn to a picture by the
+# example captures (wgpu: in the tests and the example only, never in cam-console).
+egui_kittest = { version = "=0.36.2", features = ["wgpu", "snapshot", "eframe"] }
+
+[lints]
+workspace = true

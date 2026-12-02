@@ -1,6 +1,6 @@
-# The Rust tools of CPPActressMAS: the wire protocol for clients in Rust, and the `cam` command line.
+# The Rust tools of CPPActressMAS: the wire protocol for clients in Rust, the `cam` command line and the console.
 [workspace]
-members = ["cam-protocol", "cam"]
+members = ["cam-protocol", "cam", "cam-console"]
 resolver = "3"
 
 [workspace.package]

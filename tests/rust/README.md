@@ -13,4 +13,8 @@ By hand, from the root of the repository, after a build of the `debug` preset:
 ``` bash
 CAM_ADMIN_HOST=build/debug/tests/rust/cam_admin_host cargo test --manifest-path tools/Cargo.toml -- --include-ignored
 ```
-A plain `cargo test` runs the tests that need no host and ignores the others.
+A plain `cargo test` runs the tests that need no host and ignores the others. The tests of the console drive its window
+without a screen; its captures are drawn by hand, the host given to draw it too:
+``` bash
+cargo run --manifest-path tools/Cargo.toml -p cam-console --example captures -- <folder> build/debug/tests/rust/cam_admin_host
+```

@@ -6,21 +6,23 @@ administer the C++ library and, later, a core in Rust.
 
 | Folder | Role |
 |---|---|
-| [`cam-protocol/`](cam-protocol/README.md) | The library: the envelope and its protobuf codec, the machine bus, a client of the administration channel |
+| [`cam-protocol/`](cam-protocol/README.md) | The library: the envelope and its protobuf codec, the machine bus, a client of the administration channel, the checks of `doctor` |
 | [`cam/`](cam/README.md) | `cam`, the command line: `cam env list`, `cam agent list <env>`, `cam doctor`... |
+| [`cam-console/`](cam-console/README.md) | `cam-console`, the console, read only: a window with the overview of a namespace, its environments, its agents, the checks of `doctor` |
+| [`theme/`](theme/README.md) | The tokens of the art direction, the single source of the colours and measures of the interfaces |
 
 | File | Role |
 |---|---|
-| `Cargo.toml` | The workspace: its members, its one dependency (`serde_json`), its lints (warnings and clippy denied, no unsafe code) |
-| `Cargo.lock` | The exact versions; it also names crates that `serde_json` declares under a condition never true (`serde`, `syn`...), never built |
+| `Cargo.toml` | The workspace: its members, the dependency they share (`serde_json`), its lints (warnings and clippy denied, no unsafe code) |
+| `Cargo.lock` | The exact versions, for every platform: it also names crates that are built only on another platform, or declared under a condition never true (`serde`, `syn`...) |
 
 ## Build and test
 
 Rust 1.100 or later (edition 2024). The build goes to `tools/target/`, ignored by git.
 ``` bash
-cargo build --release --manifest-path tools/Cargo.toml     # tools/target/release/cam
+cargo build --release --manifest-path tools/Cargo.toml     # tools/target/release/cam and cam-console
 cargo clippy --manifest-path tools/Cargo.toml --all-targets
-cargo test --manifest-path tools/Cargo.toml                # the tests that need no C++ environment
+cargo test --manifest-path tools/Cargo.toml                # the tests that need no C++ environment nor screen
 ```
 The tests against a C++ environment run through CTest, label `rust` ([`tests/rust/`](../tests/rust/README.md)), which
 builds their C++ host first.
@@ -31,11 +33,22 @@ builds their C++ host first.
 |---|---|---|---|
 | `serde_json` | 1.0.151 | the JSON values of the administration channel; `std` only, no derive macros | MIT or Apache-2.0 |
 | `itoa`, `memchr`, `serde_core`, `zmij` | those of `Cargo.lock` | the dependencies of `serde_json` | MIT or Apache-2.0; `memchr`: MIT or Unlicense; `zmij`: MIT |
+| `eframe`, `egui` | 0.36.2 | the window of `cam-console`: OpenGL (glow), AccessKit, the settings kept, X11 and Wayland | MIT or Apache-2.0 |
+| `winit` | 0.30.13 | under Linux only, its own features that eframe leaves out: the title bar drawn under Wayland, libwayland loaded at run time | Apache-2.0 |
+| `egui_kittest` | 0.36.2 | the tests of the window and the example of the captures only (with wgpu): never in a binary | MIT or Apache-2.0 |
 
-The protobuf codec and the command line are written by hand, as the C++ writes its own protobuf: the same vectors test
+The crates under eframe are many (in `cam-console`: about 130 under macOS, 210 under Linux, 120 under Windows), all
+under permissive licences: MIT, Apache-2.0, BSD, Zlib, ISC, BSL-1.0, Unicode-3.0; `self_cell` is taken under
+Apache-2.0 (its other choice is GPL-2.0). The fonts egui embeds as a fallback are under the SIL Open Font License 1.1 and
+the Ubuntu Font Licence 1.0, those of the console under the SIL Open Font License 1.1 and ISC
+([`cam-console/assets/fonts/`](cam-console/assets/fonts/README.md)). `cargo tree -e normal --target <triple> --format
+"{p} {l}"` lists them.
+
+The protobuf codec and the command lines are written by hand, as the C++ writes its own protobuf: the same vectors test
 both.
 
 ## Platforms
 
-macOS and Linux. Under Windows the workspace builds, but `cam` says that the loopback of the machine is not supported
-there yet: the standard library of Rust has no Unix domain socket under Windows.
+macOS and Linux. Under Windows the workspace builds, but `cam` and `cam-console` say that the loopback of the machine is
+not supported there yet: the standard library of Rust has no Unix domain socket under Windows. Under Linux, the console
+needs X11 or Wayland and OpenGL at run time, nothing to build it: their libraries are loaded when it starts.

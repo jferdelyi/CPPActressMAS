@@ -90,6 +90,8 @@ It prints `[ping -> pong]: ping` and `[pong -> ping]: pong` three times each.
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.69.0 | fetched by CMake from a pinned archive (SHA-256), with `CAM_ADAPTER_REST`; one header, HTTP only | the REST adapter | MIT |
 | [zenoh-c](https://github.com/eclipse-zenoh/zenoh-c) and [zenoh-cpp](https://github.com/eclipse-zenoh/zenoh-cpp) | 1.7.1 exactly | the system, `find_package(zenohc)` and `find_package(zenohcxx)`, with `CAM_TRANSPORT_ZENOH` | the Zenoh transport | EPL-2.0 or Apache-2.0 |
 | [serde_json](https://github.com/serde-rs/json) and its dependencies (itoa, memchr, serde_core, zmij) | 1.0.151 | cargo, pinned in `tools/Cargo.lock` | the Rust tools only (`tools/`): the JSON of the administration channel | MIT or Apache-2.0 (memchr: MIT or Unlicense; zmij: MIT) |
+| [egui and eframe](https://github.com/emilk/egui) and their dependencies | 0.36.2 | cargo, pinned in `tools/Cargo.lock` | the console only (`tools/cam-console`): its window | MIT or Apache-2.0; their dependencies under permissive licences ([tools/README.md](tools/README.md#dependencies)) |
+| Inter, JetBrains Mono, Lucide | 4.1, 2.304, 1.74.0 | files in `tools/cam-console/assets/fonts/` | the console only: its text and its icons | SIL Open Font License 1.1; Lucide: ISC |
 
 The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, nothing else. The tests also use tools that are never linked: a Mosquitto 2 broker for the MQTT tests, and the .NET SDK, in containers, to produce the outputs of the C# originals the oracle tests compare with (`tests/tools/csharp-ref/`).
 
@@ -205,14 +207,19 @@ Every example project of ActressMAS v3.1 that runs agents (33 of them; the two s
 
 ## Tools
 
-`tools/` holds the tools, in Rust ([tools/README.md](tools/README.md)): `cam`, the command line, looks at a running system without writing code, through the administration channel ([docs/ADMIN.md](docs/ADMIN.md)). Its commands follow `ros2`: a noun then a verb. It joins a namespace on the loopback of the machine (macOS and Linux for now), as `cam::Client` does.
+`tools/` holds the tools, in Rust ([tools/README.md](tools/README.md)). They look at a running system without writing code, through the administration channel ([docs/ADMIN.md](docs/ADMIN.md)), read only for now, and join a namespace on the loopback of the machine (macOS and Linux for now), as `cam::Client` does.
+
+- `cam`, the command line; its commands follow `ros2`: a noun then a verb.
+- `cam-console`, the console: a window with the overview of the namespace (environments, agents, messages per second, losses), its environments, its agents, one agent in detail (observables, saved state), and the checks of `cam doctor`; light or dark, French or English, every control named for the screen readers ([tools/cam-console/README.md](tools/cam-console/README.md)).
+
 ``` bash
-cargo build --release --manifest-path tools/Cargo.toml     # Rust 1.100 or later; tools/target/release/cam
+cargo build --release --manifest-path tools/Cargo.toml     # Rust 1.100 or later; tools/target/release/cam and cam-console
 cam -n my-simulation env list                             # the environments of a namespace
 cam -n my-simulation agent list site                      # the agents of one, then one agent: agent info site sensor-1
 cam -n my-simulation doctor                               # the rendezvous folder, the sockets, the links, the versions, the administration
+cam-console -n my-simulation                              # the same, in a window
 ```
-Messages in French by default, in English with `--lang en`; `--json` gives the raw answer to a script. The wire it speaks, for a client in another language: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Messages in French by default, in English with `--lang en`; `--json` gives the raw answer to a script. The wire they speak, for a client in another language: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Benchmarks and performance
 
