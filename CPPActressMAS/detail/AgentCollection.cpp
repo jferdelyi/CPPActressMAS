@@ -190,7 +190,7 @@ std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
 		if (m_random_engine == RandomEngine::DotNet) {
 			m_dotnet_random.next(0);
 		} else {
-			m_mt19937();
+			(void) m_mt19937();
 		}
 		return {};
 	}
