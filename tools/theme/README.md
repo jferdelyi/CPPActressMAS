@@ -2,7 +2,7 @@
 
 `tokens.json` is the single source of the colours and measures of the interfaces of CPPActressMAS: the console now,
 the graphical examples and the demonstrations later. The art direction is "D, bleu et orange", after the logo: blue for
-what acts or is selected, orange for what signals (the current section, the current value), neutral blue greys for the
+what acts or is selected, orange for what signals (the current section, the current value, the focus of the keyboard), neutral blue greys for the
 rest; the states of the agents have the same colour everywhere (alive green, in transit blue, suspended magenta), always
 with an icon and a word.
 

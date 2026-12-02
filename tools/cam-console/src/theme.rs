@@ -222,6 +222,16 @@ mod tests {
     }
 
     #[test]
+    fn the_focus_is_the_orange_that_signals_never_the_blue_of_the_selection() {
+        // A chosen card and the card that has the focus of the keyboard must not look alike
+        for theme in [Theme::Light, Theme::Dark] {
+            let palette = Palette::of(theme).unwrap();
+            assert_ne!(palette.get("focus"), palette.get("select"), "{theme:?}");
+            assert_eq!(palette.get("focus"), palette.get("accent-2"), "{theme:?}");
+        }
+    }
+
+    #[test]
     fn the_measures_are_read() {
         let measures = Measures::of_tokens().unwrap();
         assert_eq!(measures.space, [4.0, 8.0, 12.0, 16.0, 24.0, 32.0]);
