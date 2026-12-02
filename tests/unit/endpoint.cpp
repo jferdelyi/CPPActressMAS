@@ -21,6 +21,7 @@
 #include <doctest/doctest.h>
 
 #include <atomic>
+#include <chrono>
 #include <string>
 #include <thread>
 #include <vector>
@@ -28,6 +29,8 @@
 #include <transport/codec/CompactCodec.h>
 #include <transport/codec/ProtobufCodec.h>
 #include <transport/loopback/LoopbackTransport.h>
+
+#include "wait_until.hpp"
 
 namespace {
 
@@ -440,18 +443,28 @@ TEST_SUITE("endpoint") {
 		Endpoint l_endpoint(ME, EndpointConfig{});
 		std::atomic<bool> l_stop{false};
 		std::atomic<int> l_reads{0};
+		std::atomic<int> l_ready{0};
 		std::vector<std::thread> l_readers;
 		for (int r = 0; r < 2; r++) {
-			l_readers.emplace_back([&l_endpoint, &l_stop, &l_reads] {
+			l_readers.emplace_back([&l_endpoint, &l_stop, &l_reads, &l_ready] {
+				bool l_first = true;
 				while (!l_stop.load()) {
 					(void) l_endpoint.locate_agent("agent-1");
 					(void) l_endpoint.knows_environment(PEER);
 					(void) l_endpoint.environments();
 					(void) l_endpoint.previous_host("agent-1");
 					l_reads.fetch_add(1);
+					if (l_first) {
+						l_first = false;
+						l_ready.fetch_add(1);
+					}
 				}
 			});
 		}
+		// Each reader reads once before the first write, however slow the machine: both read all along the writes
+		const bool l_readers_ready = cam::test::wait_until([&l_ready] {
+			return l_ready.load() == 2;
+		}, std::chrono::seconds(5));
 		for (int i = 0; i < 2000; i++) {
 			Presence l_presence;
 			l_presence.m_node_id = "node-peer";
@@ -471,6 +484,7 @@ TEST_SUITE("endpoint") {
 		for (auto& l_reader: l_readers) {
 			l_reader.join();
 		}
+		CHECK(l_readers_ready);
 		CHECK(l_reads.load() > 0);
 		CHECK(l_endpoint.locate_agent("agent-1") == PEER);
 	}
