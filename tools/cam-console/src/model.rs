@@ -104,6 +104,14 @@ pub struct EnvironmentReading {
     pub agents: Option<Vec<AgentRow>>,
 }
 
+impl EnvironmentReading {
+    /// Its agents: those of its answer `agents` when it answered, otherwise those its presence announced (a presence
+    /// can be older than the agents added since).
+    pub fn agent_count(&self) -> usize {
+        self.agents.as_ref().map_or(self.info.agents, Vec::len)
+    }
+}
+
 /// One reading of the namespace, as the reader thread makes it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Reading {
@@ -341,7 +349,7 @@ impl Dashboard {
         Some(Tiles {
             environments: current.environments.len(),
             processes: nodes.len(),
-            agents: current.environments.iter().map(|environment| environment.info.agents).sum(),
+            agents: current.environments.iter().map(EnvironmentReading::agent_count).sum(),
             in_transit: current.environments.iter().flat_map(|environment| environment.agents.iter().flatten()).filter(|agent| agent.state == AgentState::Transit).count(),
             messages_per_second: self.messages_per_second(),
             messages_history: self.history.iter().copied().collect(),
@@ -377,7 +385,7 @@ impl Dashboard {
                     id: environment.info.id.clone(),
                     name: environment.info.name.clone(),
                     mode: answer.filter(|_| !off).map_or_else(|| "·".to_string(), |answer| mode(answer, lang)),
-                    agents: environment.info.agents,
+                    agents: environment.agent_count(),
                     states,
                     turns_per_second,
                     lost: answer.map_or(0, |answer| counter(answer, "lost")),
@@ -485,6 +493,17 @@ mod tests {
         let tiles = dashboard.tiles().unwrap();
         assert_eq!((tiles.environments, tiles.processes, tiles.agents, tiles.in_transit), (2, 2, 4, 1));
         assert_eq!((tiles.lost, tiles.lost_in.clone()), (2, vec!["stockage".to_string()]));
+    }
+
+    #[test]
+    fn the_agents_are_counted_from_their_answer_when_the_presence_is_older() {
+        // A presence sent before the agents were added says 0; the answer `agents` lists 3: the tile and the card say 3
+        let mut dashboard = Dashboard::default();
+        let mut early = reading(0, 0, 0, 0);
+        early.environments[0].info.agents = 0;
+        dashboard.update(early);
+        assert_eq!(dashboard.tiles().unwrap().agents, 4);
+        assert_eq!(dashboard.cards(Lang::Fr)[0].agents, 3);
     }
 
     #[test]
