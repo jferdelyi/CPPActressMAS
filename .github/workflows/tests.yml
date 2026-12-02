@@ -125,6 +125,20 @@ jobs:
       - name: Configure, build, and run the unit, integration and oracle tests
         shell: pwsh
         run: tests/run.ps1 unit integration iso
+      # The transport bench, built as the speed measure under Windows builds it (Release, static library), then run once,
+      # short and untimed: its build by MSVC and its second process, started through cmd.exe, are checked here first
+      - name: Build the transport bench and run it once
+        shell: pwsh
+        run: |
+          cmake -S . -B build/bench-msvc -DBUILD_SHARED=OFF -DBUILD_BENCH=ON -DCAM_BUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/bench-msvc --config Release --target bench_Transport
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $l_bench = Get-ChildItem -Path build/bench-msvc -Recurse -Filter bench_Transport.exe | Select-Object -First 1
+          if ($null -eq $l_bench) { Write-Error "bench_Transport.exe not found"; exit 1 }
+          $env:CAM_LOCAL_DIR = Join-Path $env:RUNNER_TEMP "cam-bench"
+          & $l_bench.FullName --transport loopback --peer --pings 200 --trials 1
+          exit $LASTEXITCODE
 
   # MSVC has AddressSanitizer alone (no UBSan, no TSan): the unit and integration tests, where the code of Windows runs
   # (the local sockets of the machine bus, the processes started through cmd.exe); the oracle tests run under ASan on
