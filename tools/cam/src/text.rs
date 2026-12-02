@@ -17,25 +17,7 @@
 
 //! What `cam` prints, in French (the default) and in English (`--lang en`): every text has both, a test checks it.
 
-/// The language of the messages, the tables and the help.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Lang {
-    /// French, the default.
-    #[default]
-    Fr,
-    /// English.
-    En,
-}
-
-impl Lang {
-    /// The text in this language.
-    pub fn pick<'a>(self, french: &'a str, english: &'a str) -> &'a str {
-        match self {
-            Self::Fr => french,
-            Self::En => english,
-        }
-    }
-}
+pub use cam_protocol::lang::Lang;
 
 /// The fixed texts of `cam`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,23 +43,15 @@ pub enum Msg {
     SequentialRandom,
     NoEnvironment,
     NoAgent,
-    Ok,
-    Warning,
-    Error,
     AdminOff,
     UnknownAgent,
-    CheckFolder,
-    CheckSockets,
-    CheckLinks,
-    CheckVersions,
-    CheckAdmin,
     Help,
 }
 
 impl Msg {
     /// Every text, for the test of the two languages.
     #[cfg(test)]
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 24] = [
         Self::Name,
         Self::Id,
         Self::Node,
@@ -99,16 +73,8 @@ impl Msg {
         Self::SequentialRandom,
         Self::NoEnvironment,
         Self::NoAgent,
-        Self::Ok,
-        Self::Warning,
-        Self::Error,
         Self::AdminOff,
         Self::UnknownAgent,
-        Self::CheckFolder,
-        Self::CheckSockets,
-        Self::CheckLinks,
-        Self::CheckVersions,
-        Self::CheckAdmin,
         Self::Help,
     ];
 
@@ -136,16 +102,8 @@ impl Msg {
             Self::SequentialRandom => ("séquentiel aléatoire", "sequential random"),
             Self::NoEnvironment => ("Aucun environnement dans l'espace « {} » sur cette machine.", "No environment in namespace \"{}\" on this machine."),
             Self::NoAgent => ("Aucun agent dans « {} ».", "No agent in \"{}\"."),
-            Self::Ok => ("ok", "ok"),
-            Self::Warning => ("attention", "warning"),
-            Self::Error => ("erreur", "error"),
             Self::AdminOff => ("L'administration est coupée dans « {} ».", "Administration is off in \"{}\"."),
             Self::UnknownAgent => ("Aucun agent « {} » dans « {} ».", "No agent \"{}\" in \"{}\"."),
-            Self::CheckFolder => ("dossier de rendez-vous", "rendezvous folder"),
-            Self::CheckSockets => ("sockets", "sockets"),
-            Self::CheckLinks => ("liens", "links"),
-            Self::CheckVersions => ("versions d'enveloppe", "envelope versions"),
-            Self::CheckAdmin => ("administration", "administration"),
             Self::Help => (HELP_FR, HELP_EN),
         }
     }

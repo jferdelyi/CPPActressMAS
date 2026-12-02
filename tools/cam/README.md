@@ -29,7 +29,7 @@ sensor-3  ·     vivant  1AFpA5JZWef1gBO
 | `src/main.rs` | Reads the command line, runs the command, sets the exit code |
 | `src/cli.rs` | The commands and the options; a badly written line says what is wrong in both languages |
 | `src/commands.rs` | `env list`, `env info`, `agent list`, `agent info`: join, discover, ask, lay out; the errors said in the language asked |
-| `src/doctor.rs` | `cam doctor` and its report |
+| `src/doctor.rs` | `cam doctor`: the findings of `cam_protocol::doctor` said in the language asked, and its report |
 | `src/output.rs` | Tables, labelled lines, the words of the protocol translated (states, modes) |
 | `src/text.rs` | Every text in French and in English |
 | `tests/cli.rs` | The program as a user runs it: output and exit code, with and without the C++ admin host (`CAM_ADMIN_HOST`) |
