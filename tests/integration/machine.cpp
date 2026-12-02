@@ -578,6 +578,8 @@ TEST_SUITE("machine") {
 				l_reads.fetch_add(1, std::memory_order_relaxed);
 			}
 		});
+		// A first read before the newcomer comes, however slow the machine: the poller reads all along its hello
+		CHECK(cam::test::wait_until([&l_reads] { return l_reads.load(std::memory_order_relaxed) > 0; }, 5s));
 		l_hold = true;
 		std::thread l_opener([&l_comes] { (void) l_comes.open(); });
 		CHECK(cam::test::wait_until([&l_held, &l_accepted] { return l_held.load() && l_accepted.load(); }, 5s));

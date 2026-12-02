@@ -473,7 +473,10 @@ TEST_SUITE("delivery") {
 		cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Parallel});
 		l_env.add<Idle>("idle");
 		std::atomic<bool> l_done{false};
-		std::thread l_runner([&l_env, &l_done] {
+		std::atomic<bool> l_first{false};
+		std::thread l_runner([&l_env, &l_done, &l_first] {
+			// A first send before start(), however slow the machine: the sends go on while it joins the loopback
+			(void) cam::test::wait_until([&l_first] { return l_first.load(); }, std::chrono::seconds(5));
 			l_env.start();
 			l_done = true;
 		});
@@ -481,6 +484,7 @@ TEST_SUITE("delivery") {
 		while (!l_done.load()) {
 			(void) l_env.send_content("outside", cam::AgentId::generate(), cam::MessageContent(std::string("x")));
 			++l_sent;
+			l_first = true;
 		}
 		l_runner.join();
 		CHECK(l_sent > 0);
@@ -493,7 +497,10 @@ TEST_SUITE("delivery") {
 		cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Parallel});
 		l_env.add<Idle>("idle");
 		std::atomic<bool> l_done{false};
-		std::thread l_runner([&l_env, &l_done] {
+		std::atomic<bool> l_first{false};
+		std::thread l_runner([&l_env, &l_done, &l_first] {
+			// A first read before start(), however slow the machine: the reads go on while it joins the loopback
+			(void) cam::test::wait_until([&l_first] { return l_first.load(); }, std::chrono::seconds(5));
 			l_env.start();
 			l_done = true;
 		});
@@ -503,6 +510,7 @@ TEST_SUITE("delivery") {
 			(void) l_env.statistics();
 			(void) l_env.is_connected();
 			++l_reads;
+			l_first = true;
 		}
 		l_runner.join();
 		CHECK(l_reads > 0);
