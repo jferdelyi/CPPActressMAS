@@ -15,11 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-//! A client of the administration channel (docs/ADMIN.md), on the machine bus or Zenoh. It joins a namespace as an environment
-//! with no agent, as cam::Client does in C++: it announces its presence, learns the environments from theirs, sends a
-//! request to the id of an environment and waits for the answer of cam-admin, addressed to a reply id of its own.
+//! A client of the administration channel (docs/ADMIN.md), on the machine bus or Zenoh. It joins a namespace as a client, a
+//! member of the space that is not an environment (protocol 1.2), as cam::Client does in C++: it announces its presence,
+//! learns the environments from theirs, sends a request to the id of an environment and waits for the answer of
+//! cam-admin, addressed to a reply id of its own.
 
-use crate::envelope::{ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace};
+use crate::envelope::{
+    ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, PresenceKind, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace,
+};
 use crate::error::{Error, ErrorKind, Result};
 use crate::identity::{generate_agent_id, generate_epoch, generate_uuid};
 use crate::machine_bus::{AddressKind, BusEvent};
@@ -74,10 +77,12 @@ pub struct AdminClient {
     link: Box<dyn Link>,
     events: Receiver<BusEvent>,
     node_id: String,
-    environment_id: String,
+    id: String,
     epoch: u32,
     sequences: HashMap<String, u64>,
     presences: BTreeMap<String, EnvironmentInfo>,
+    /// The other clients of the namespace, by id, with their node: never environments, they still say a process was heard.
+    clients: BTreeMap<String, String>,
     replies: Vec<Envelope>,
     rejected: usize,
     joined: bool,
@@ -94,14 +99,14 @@ impl AdminClient {
             return Err(Error::new(ErrorKind::InvalidConfiguration, format!("invalid namespace {}", config.namespace)));
         }
         let node_id = generate_uuid();
-        let environment_id = generate_uuid();
+        let id = generate_uuid();
         let mut sequences = HashMap::new();
-        let parts = (node_id.clone(), environment_id.clone(), generate_epoch());
+        let parts = (node_id.clone(), id.clone(), generate_epoch());
         let presence = presence_envelope(&config, &parts, &mut sequences, true);
         let joining = Joining {
             namespace: config.namespace.clone(),
             node_id: node_id.clone(),
-            environment_id: environment_id.clone(),
+            environment_id: id.clone(),
             presence: protobuf::encode(&presence),
             max_envelope_bytes: config.max_envelope_bytes,
             connect_timeout: config.connect_timeout,
@@ -113,10 +118,11 @@ impl AdminClient {
             link,
             events,
             node_id,
-            environment_id,
+            id,
             epoch,
             sequences,
             presences: BTreeMap::new(),
+            clients: BTreeMap::new(),
             replies: Vec::new(),
             rejected: 0,
             joined: true,
@@ -128,9 +134,9 @@ impl AdminClient {
         &self.node_id
     }
 
-    /// The id of the client in the namespace (the environment it announces).
-    pub fn environment_id(&self) -> &str {
-        &self.environment_id
+    /// The id of the client in the namespace (the one its presence announces).
+    pub fn id(&self) -> &str {
+        &self.id
     }
 
     /// The node ids of the processes of the namespace the client knows now.
@@ -144,7 +150,7 @@ impl AdminClient {
     }
 
     /// Learn the environments: wait until the network waits for nothing more (a hello, a presence asked), every process
-    /// has announced an environment, and nothing more came for `quiet`; at most `timeout`. On the machine bus a process
+    /// has announced an environment or a client, and nothing more came for `quiet`; at most `timeout`. On the machine bus a process
     /// sends the presences it keeps right after its hello; on Zenoh each environment answers when its token appears.
     pub fn discover(&mut self, quiet: Duration, timeout: Duration) {
         let deadline = Instant::now() + timeout;
@@ -165,12 +171,15 @@ impl AdminClient {
         }
     }
 
-    /// True when the network waits for nothing more and every process has announced an environment.
+    /// True when the network waits for nothing more and every process has announced an environment or a client.
     fn discovered(&self) -> bool {
-        self.link.pending() == 0 && self.link.linked_nodes().iter().all(|node| self.presences.values().any(|environment| &environment.node_id == node))
+        self.link.pending() == 0
+            && self.link.linked_nodes().iter().all(|node| {
+                self.presences.values().any(|environment| &environment.node_id == node) || self.clients.values().any(|client| client == node)
+            })
     }
 
-    /// The environments of the namespace, online, by name then id (the client itself left out).
+    /// The environments of the namespace, online, by name then id (no client: neither this one nor another).
     pub fn environments(&self) -> Vec<EnvironmentInfo> {
         let mut environments: Vec<EnvironmentInfo> = self.presences.values().cloned().collect();
         environments.sort_by(|left, right| left.name.cmp(&right.name).then_with(|| left.id.cmp(&right.id)));
@@ -209,7 +218,7 @@ impl AdminClient {
         let envelope = Envelope {
             version_minor: VERSION_MINOR,
             kind: EnvelopeKind::Message,
-            sender_environment: self.environment_id.clone(),
+            sender_environment: self.id.clone(),
             epoch: self.epoch,
             stream_kind: StreamKind::In,
             stream_target: environment_id.to_string(),
@@ -250,9 +259,9 @@ impl AdminClient {
             return;
         }
         self.joined = false;
-        let parts = (self.node_id.clone(), self.environment_id.clone(), self.epoch);
+        let parts = (self.node_id.clone(), self.id.clone(), self.epoch);
         let offline = presence_envelope(&self.config, &parts, &mut self.sequences, false);
-        self.link.publish(AddressKind::EnvPresence, &self.environment_id, &protobuf::encode(&offline));
+        self.link.publish(AddressKind::EnvPresence, &self.id, &protobuf::encode(&offline));
         self.link.close();
     }
 
@@ -262,13 +271,17 @@ impl AdminClient {
 
     fn handle(&mut self, event: BusEvent) {
         match event {
-            BusEvent::NodeLost(node) => self.presences.retain(|_, environment| environment.node_id != node),
+            BusEvent::NodeLost(node) => {
+                self.presences.retain(|_, environment| environment.node_id != node);
+                self.clients.retain(|_, client| *client != node);
+            }
             BusEvent::EnvironmentLost(environment) => {
                 self.presences.remove(&environment);
+                self.clients.remove(&environment);
             }
             BusEvent::Frame(frame) => {
                 let kind = AddressKind::from_byte(frame.kind);
-                let to_me = kind == Some(AddressKind::EnvIn) && frame.target == self.environment_id;
+                let to_me = kind == Some(AddressKind::EnvIn) && frame.target == self.id;
                 // The presence of a node (MQTT: its last will) takes its environments with it when it goes offline
                 if !matches!(kind, Some(AddressKind::EnvPresence | AddressKind::NodePresence)) && !to_me {
                     return; // for another process
@@ -294,7 +307,7 @@ impl AdminClient {
     }
 
     fn on_presence(&mut self, presence: &Presence, version: (u8, u8)) {
-        if presence.environment_id == self.environment_id {
+        if presence.environment_id == self.id {
             return;
         }
         // The presence of a node (its environment id is its node id; MQTT retains it, and its last will says it
@@ -303,13 +316,23 @@ impl AdminClient {
             if !presence.online {
                 let node = presence.node_id.clone();
                 self.presences.retain(|_, environment| environment.node_id != node);
+                self.clients.retain(|_, client| *client != node);
             }
             return;
         }
+        // An offline presence made by a transport (end of a liveliness) has no kind: whatever the member was, it left
         if !presence.online {
             self.presences.remove(&presence.environment_id);
+            self.clients.remove(&presence.environment_id);
             return;
         }
+        // A client is a member of the space, not an environment: no list shows it, no request goes to it
+        if presence.kind == PresenceKind::Client {
+            self.presences.remove(&presence.environment_id);
+            self.clients.insert(presence.environment_id.clone(), presence.node_id.clone());
+            return;
+        }
+        self.clients.remove(&presence.environment_id);
         self.presences.insert(
             presence.environment_id.clone(),
             EnvironmentInfo {
@@ -337,26 +360,27 @@ fn next_sequence(sequences: &mut HashMap<String, u64>, namespace: &str, kind: Ad
     *sequence
 }
 
-/// The presence of the client: an environment with no agent (Environment::announce_presence of the C++).
+/// The presence of the client: a client, which names no agent (Member::announce_presence of the C++).
 fn presence_envelope(config: &ClientConfig, parts: &(String, String, u32), sequences: &mut HashMap<String, u64>, online: bool) -> Envelope {
-    let (node_id, environment_id, epoch) = parts;
+    let (node_id, id, epoch) = parts;
     Envelope {
         version_minor: VERSION_MINOR,
         kind: EnvelopeKind::Presence,
-        sender_environment: environment_id.clone(),
+        sender_environment: id.clone(),
         epoch: *epoch,
         stream_kind: StreamKind::Presence,
-        stream_target: environment_id.clone(),
-        sequence: next_sequence(sequences, &config.namespace, AddressKind::EnvPresence, environment_id),
+        stream_target: id.clone(),
+        sequence: next_sequence(sequences, &config.namespace, AddressKind::EnvPresence, id),
         payload: Payload::Presence(Presence {
             node_id: node_id.clone(),
-            environment_id: environment_id.clone(),
+            environment_id: id.clone(),
             environment_name: config.name.clone(),
             namespace: config.namespace.clone(),
             online,
             turn: None,
             timestamp_ms: now_ms(),
             agents: Vec::new(),
+            kind: PresenceKind::Client,
         }),
         ..Envelope::default()
     }
@@ -394,6 +418,8 @@ mod tests {
         let decoded = protobuf::decode(&protobuf::encode(&envelope), MAX_ENVELOPE_BYTES).unwrap();
         let Payload::Presence(presence) = decoded.payload else { panic!("no presence") };
         assert!(presence.online && presence.agents.is_empty());
+        assert_eq!(presence.kind, PresenceKind::Client);
+        assert_eq!(decoded.version_minor, 2);
         assert_eq!(presence.environment_name, "cam");
         assert_eq!(decoded.sequence, 1);
     }
@@ -444,6 +470,48 @@ mod tests {
         assert_eq!(names, ["late"]);
         client.leave();
         drop(announcer.join().unwrap());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_process_that_announced_only_a_client_is_heard_and_shows_no_environment() {
+        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-client", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let namespace_folder = folder.join("lone");
+        // A process with a client only, a console of the namespace for instance: it sends its presence after the hello
+        let presence = Envelope {
+            version_minor: VERSION_MINOR,
+            kind: EnvelopeKind::Presence,
+            sender_environment: "client-lone".into(),
+            epoch: 6,
+            stream_kind: StreamKind::Presence,
+            stream_target: "client-lone".into(),
+            sequence: 1,
+            payload: Payload::Presence(Presence {
+                node_id: "dddddddd-0000-4000-8000-000000000005".into(),
+                environment_id: "client-lone".into(),
+                environment_name: "console".into(),
+                namespace: "lone".into(),
+                online: true,
+                kind: PresenceKind::Client,
+                ..Presence::default()
+            }),
+            ..Envelope::default()
+        };
+        let snapshot = vec![(AddressKind::EnvPresence as u8, "client-lone".to_string(), protobuf::encode(&presence))];
+        let (peer, _peer_events) = MachineBus::open(&namespace_folder, "dddddddd-0000-4000-8000-000000000005", MAX_ENVELOPE_BYTES, snapshot).unwrap();
+        let config = ClientConfig { namespace: "lone".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, ..ClientConfig::default() };
+        let mut client = AdminClient::join(config).unwrap();
+        let started = Instant::now();
+        client.discover(Duration::from_millis(100), Duration::from_secs(5));
+        // Heard: the discovery did not wait for an environment of that process until its deadline
+        assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+        assert!(client.environments().is_empty());
+        assert_eq!(client.find("console").err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
+        let request = serde_json::json!({"cam-admin": 1, "op": "agents"});
+        assert_eq!(client.ask("client-lone", &request, Duration::from_secs(1)).err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
+        client.leave();
+        drop(peer);
         let _ = std::fs::remove_dir_all(&folder);
     }
 

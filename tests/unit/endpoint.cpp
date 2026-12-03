@@ -324,6 +324,44 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.previous_host("a") == OTHER);
 	}
 
+	TEST_CASE("the presence tables keep the kind a member announced online, a client as well as an environment") {
+		Endpoint l_endpoint(ME, EndpointConfig{});
+		CHECK(EnvironmentInfo{}.m_kind == PresenceKind::Environment);
+		auto l_client = std::get<Presence>(presence(PEER, true, 1).m_payload);
+		l_client.m_kind = PresenceKind::Client;
+		l_endpoint.update_environment(l_client);
+		// Routed to as any member: what it announced (the adapters of a client) is located there
+		CHECK(l_endpoint.knows_environment(PEER));
+		CHECK(l_endpoint.locate_agent("agent-x") == PEER);
+		REQUIRE(l_endpoint.environments().size() == 1);
+		CHECK(l_endpoint.environments()[0].m_kind == PresenceKind::Client);
+
+		// An offline presence made by a transport (end of a liveliness) has no kind: the one announced online stays
+		auto l_ended = std::get<Presence>(presence(PEER, false, 2).m_payload);
+		l_ended.m_environment_name.clear();
+		l_endpoint.update_environment(l_ended);
+		CHECK_FALSE(l_endpoint.knows_environment(PEER));
+		REQUIRE(l_endpoint.environments().size() == 1);
+		CHECK(l_endpoint.environments()[0].m_kind == PresenceKind::Client);
+
+		// Back online as an environment: the kind follows
+		l_endpoint.update_environment(std::get<Presence>(presence(PEER, true, 3).m_payload));
+		CHECK(l_endpoint.environments()[0].m_kind == PresenceKind::Environment);
+
+		// A member first seen offline takes the kind it says
+		auto l_first = std::get<Presence>(presence(OTHER, false, 1).m_payload);
+		l_first.m_kind = PresenceKind::Client;
+		l_endpoint.update_environment(l_first);
+		bool l_found = false;
+		for (const auto& l_info: l_endpoint.environments()) {
+			if (l_info.m_id == OTHER) {
+				l_found = true;
+				CHECK(l_info.m_kind == PresenceKind::Client);
+			}
+		}
+		CHECK(l_found);
+	}
+
 	TEST_CASE("loopback: namespace, capabilities, retained presence, injections") {
 		SUBCASE("invalid namespace refused at open") {
 			LoopbackTransport l_transport(TransportConfig{.m_namespace = "Bad Name"});

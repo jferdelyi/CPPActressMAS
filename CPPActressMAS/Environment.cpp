@@ -62,7 +62,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_agent_collection(p_config.m_mode, p_config.m_seed.value_or(std::random_device()()), p_config.m_random,
 						   p_config.m_run_setup_separately),
 		m_host(*this),
-		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint),
+		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint, transport::PresenceKind::Environment),
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
 		m_boundary(0),
 		m_stop_if_empty(p_config.m_stop_if_empty),
@@ -1195,7 +1195,8 @@ cam::transport::Result<void> cam::Environment::request_move(const Agent& p_agent
 	if (p_environment_id == m_member.m_id) {
 		return make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "the agent is already in this environment");
 	}
-	if (!m_member.knows_environment(p_environment_id)) {
+	// A client hosts no agent: moved to as to an unknown environment
+	if (!m_member.knows_environment(p_environment_id) || m_member.is_client(p_environment_id)) {
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown environment " + p_environment_id);
 	}
 	if (!AgentTypes::name_of(std::type_index(typeid(p_agent)))) {

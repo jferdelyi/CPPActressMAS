@@ -66,6 +66,12 @@ enum DirectoryEventKind {
   AGENT_MOVED = 2;
 }
 
+// What announces itself in a presence (cam::transport::PresenceKind), since 1.2.
+enum PresenceKind {
+  PRESENCE_ENVIRONMENT = 0;
+  PRESENCE_CLIENT = 1;
+}
+
 message AgentEntry {
   string id = 1;
   string name = 2;
@@ -92,7 +98,8 @@ message AgentControl {
   string reason = 4;
 }
 
-// Payload of a PRESENCE: an environment (or a node, whose environment_id is its node_id) announces itself.
+// Payload of a PRESENCE: a member of the space, an environment or a client (or a node, whose environment_id is its
+// node_id), announces itself.
 message Presence {
   string node_id = 1;
   string environment_id = 2;
@@ -103,6 +110,7 @@ message Presence {
   uint64 turn = 7;
   uint64 timestamp_ms = 8;
   repeated AgentEntry agents = 9;
+  PresenceKind kind = 10;  // since 1.2: absent (PRESENCE_ENVIRONMENT) before
 }
 
 // Payload of a DIRECTORY event.

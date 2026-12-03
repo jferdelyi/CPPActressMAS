@@ -37,7 +37,7 @@ namespace cam::transport {
 								   USES_OBSERVABLES = 8, OBSERVABLES = 9;
 			constexpr std::uint64_t CONTROL_TRANSFER_ID = 1, CONTROL_AGENT_ID = 2, ACCEPTED = 3, REASON = 4;
 			constexpr std::uint64_t NODE_ID = 1, ENVIRONMENT_ID = 2, ENVIRONMENT_NAME = 3, NAMESPACE = 4, ONLINE = 5, HAS_TURN = 6, TURN = 7,
-								   TIMESTAMP_MS = 8, AGENTS = 9;
+								   TIMESTAMP_MS = 8, AGENTS = 9, PRESENCE_KIND = 10;
 			constexpr std::uint64_t ENTRY_ID = 1, ENTRY_NAME = 2;
 			constexpr std::uint64_t EVENT = 1, EVENT_AGENT_ID = 2, EVENT_AGENT_NAME = 3, EVENT_ENVIRONMENT_ID = 4, PREVIOUS_ENVIRONMENT_ID = 5;
 		} // namespace field
@@ -316,6 +316,7 @@ namespace cam::transport {
 				l_entry_writer.text(field::ENTRY_NAME, l_name);
 				l_writer.message(field::AGENTS, l_entry);
 			}
+			l_writer.uint(field::PRESENCE_KIND, static_cast<std::uint8_t>(p_presence.m_kind));  // since 1.2, absent for an environment
 			return l_out;
 		}
 
@@ -444,6 +445,7 @@ namespace cam::transport {
 					case field::HAS_TURN: l_has_turn = l_reader.uint(l_wire) != 0; break;
 					case field::TURN: l_turn = l_reader.uint(l_wire); break;
 					case field::TIMESTAMP_MS: l_presence.m_timestamp_ms = l_reader.uint(l_wire); break;
+					case field::PRESENCE_KIND: l_presence.m_kind = static_cast<PresenceKind>(enum_byte(l_reader.uint(l_wire))); break;
 					case field::AGENTS: {
 						const auto l_entry = l_reader.message(l_wire);
 						if (l_reader.error()) {

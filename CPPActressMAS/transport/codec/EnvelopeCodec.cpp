@@ -159,7 +159,8 @@ namespace cam::transport {
 				return invalid("presence without presence payload");
 			}
 			if (!is_valid_identifier(l_presence->m_node_id) || !is_valid_identifier(l_presence->m_environment_id) ||
-				!is_valid_namespace(l_presence->m_namespace)) {
+				!is_valid_namespace(l_presence->m_namespace) ||
+				static_cast<std::uint8_t>(l_presence->m_kind) > static_cast<std::uint8_t>(PresenceKind::Client)) {
 				return invalid("invalid presence");
 			}
 			for (const auto& [l_id, l_name]: l_presence->m_agents) {

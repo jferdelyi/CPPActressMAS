@@ -776,7 +776,7 @@ TEST_SUITE("mqtt") {
 		REQUIRE(l_ready);
 		const std::string l_peer_a = l_ready->substr(0, l_ready->find(' '));
 		{
-			const cam::Client l_client(l_network, {.m_name = "parent"});  // the peer ends when "parent" leaves
+			const cam::Client l_client(l_network, {.m_name = "parent"});
 			std::optional<json> l_agents;
 			CHECK(cam::test::wait_until([&] {
 				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
@@ -796,8 +796,10 @@ TEST_SUITE("mqtt") {
 				l_echo = l_echo || l_agent["name"] == "echo";
 			}
 			CHECK(l_echo);
+			cam::test::peer::say_bye(l_client);
+			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an agent migrates to another process through the broker and back with its state") {

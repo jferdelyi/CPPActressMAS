@@ -159,7 +159,8 @@ namespace cam::transport {
 	};
 
 	/**
-	 * Payload of a Presence: an environment (or a node) announces itself, with its agents.
+	 * Payload of a Presence: a member of the space (an environment or a client), or a node, announces itself, with the
+	 * agents and the adapters it can be reached at.
 	 **/
 	struct Presence {
 		/**
@@ -201,6 +202,11 @@ namespace cam::transport {
 		 * Agents of the environment, as (id, name).
 		 **/
 		std::vector<std::pair<std::string, std::string>> m_agents;
+
+		/**
+		 * What announces itself, since 1.2: before, every presence is the one of an environment.
+		 **/
+		PresenceKind m_kind = PresenceKind::Environment;
 	};
 
 	/**
@@ -234,9 +240,10 @@ namespace cam::transport {
 	};
 
 	/**
-	 * Minor version of the envelopes this library creates: 1 adds the name of the sender of a message.
+	 * Minor version of the envelopes this library creates: 1 adds the name of the sender of a message, 2 the kind of a
+	 * presence.
 	 **/
-	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 1;
+	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 2;
 
 	/**
 	 * The envelope. Identifiers are the strings used by the core (canonical UUIDs for environments

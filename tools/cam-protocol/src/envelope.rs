@@ -22,8 +22,8 @@ use crate::error::{Error, Result};
 /// The major version of the envelope; another one is refused.
 pub const VERSION_MAJOR: u8 = 1;
 
-/// The minor version written by this library: 1.1 carries the name of the sender agent.
-pub const VERSION_MINOR: u8 = 1;
+/// The minor version written by this library: 1.1 carries the name of the sender agent, 1.2 the kind of a presence.
+pub const VERSION_MINOR: u8 = 2;
 
 /// The longest string of an envelope, in bytes.
 pub const MAX_STRING_BYTES: usize = 65535;
@@ -93,6 +93,12 @@ wire_enum!(
     DirectoryEventKind { AgentAdded = 0, AgentRemoved = 1, AgentMoved = 2 }
 );
 
+wire_enum!(
+    /// What announces a presence (since 1.2): an environment, or a client, a member of the space that hosts no agent and
+    /// that the lists of environments leave out. A presence without a kind is that of an environment.
+    PresenceKind { Environment = 0, Client = 1 }
+);
+
 /// An agent named in a presence.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgentEntry {
@@ -138,7 +144,8 @@ pub struct AgentControl {
     pub reason: String,
 }
 
-/// The payload of a presence: an environment announces itself and its agents.
+/// The payload of a presence: a member of the space (an environment, or a client since 1.2) announces itself and its
+/// agents.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Presence {
     /// The node (process) of the environment.
@@ -155,8 +162,10 @@ pub struct Presence {
     pub turn: Option<u64>,
     /// When the presence was written, in milliseconds since the epoch.
     pub timestamp_ms: u64,
-    /// Its agents.
+    /// Its agents (for a client, its adapters).
     pub agents: Vec<AgentEntry>,
+    /// An environment or a client (since 1.2).
+    pub kind: PresenceKind,
 }
 
 /// The payload of a directory event.

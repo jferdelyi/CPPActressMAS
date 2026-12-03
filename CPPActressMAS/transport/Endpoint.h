@@ -399,7 +399,8 @@ namespace cam::transport {
 
 		/**
 		 * Set what is called after each deposit (an envelope, bytes or an event), outside the lock of the inbox, on the
-		 * thread that deposits: an environment with no agent sleeps until something arrives. Set before attach().
+		 * thread that deposits: a member at rest (an environment with no agent, a client) sleeps until something
+		 * arrives. Set before attach().
 		 * @param p_wake The call; empty for none
 		 **/
 		void set_wake(std::function<void()> p_wake) { m_wake = std::move(p_wake); }

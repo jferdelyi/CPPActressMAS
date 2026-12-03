@@ -20,3 +20,9 @@ Minor versions of the envelope (`version_minor`, the same major version for ever
   or when it lives in another environment. Compact: a text right after `sender_agent`, present from 1.1 only; protobuf:
   field 24, absent when empty; JSON: key `sender_name`, absent when empty. A 1.1 decoder reads a 1.0 envelope (no
   name). A compact 1.0 decoder refuses a 1.1 envelope (trailing bytes); protobuf and JSON 1.0 decoders ignore the name.
+- 1.2: the kind of a presence (`kind`): an environment, or a client (a member of the space that hosts no agent, left
+  out of the lists of environments). Compact: one byte at the end of the presence, present from 1.2 only and for a
+  client only; protobuf: field 10 of the presence, absent for an environment; JSON: key `kind` (`"client"`), absent for
+  an environment. A presence without a kind is that of an environment, so a 1.2 decoder reads the presences written
+  before. A compact 1.1 decoder refuses the presence of a client (trailing bytes); protobuf and JSON 1.1 decoders ignore
+  the kind and read a client as an environment.

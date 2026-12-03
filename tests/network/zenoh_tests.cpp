@@ -42,6 +42,7 @@
 #include <transport/Facade.h>
 #include <util/Identifier.h>
 
+#include "MemoryAdapter.hpp"
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
 #include "Recorder.hpp"
@@ -839,7 +840,7 @@ TEST_SUITE("zenoh") {
 		REQUIRE(l_ready);
 		const std::string l_peer_a = l_ready->substr(0, l_ready->find(' '));
 		{
-			const cam::Client l_client(zenoh(17482, "cam-test-peer-admin"), {.m_name = "parent"});  // the peer ends when "parent" leaves
+			const cam::Client l_client(zenoh(17482, "cam-test-peer-admin"), {.m_name = "parent"});
 			std::optional<json> l_agents;
 			CHECK(cam::test::wait_until([&] {
 				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
@@ -859,8 +860,35 @@ TEST_SUITE("zenoh") {
 				l_echo = l_echo || l_agent["name"] == "echo";
 			}
 			CHECK(l_echo);
+			cam::test::peer::say_bye(l_client);
+			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
+	}
+
+	TEST_CASE("an agent of another process answers an adapter of a client through Zenoh") {
+		cam::test::PeerProcess l_peer(peer_command(17485, "cam-test-peer-adapter"));
+		REQUIRE(l_peer.started());
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
+		REQUIRE(l_echo_text);
+		const auto l_echo = cam::AgentId::parse(*l_echo_text);
+		REQUIRE(l_echo);
+		{
+			cam::Client l_client(zenoh(17485, "cam-test-peer-adapter"), {.m_name = "parent"});
+			const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
+			REQUIRE(l_client.attach(l_bus));
+			cam::AdapterContext* const l_context = l_bus->context();
+			REQUIRE(l_context);
+			// The echo of the peer answers the adapter by its id, which the peer learned from the presence of the client
+			CHECK(cam::test::wait_until([&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
+			CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 20s));
+			REQUIRE_FALSE(l_bus->received().empty());
+			CHECK(l_bus->received().front().m_text == "\"pong\"");
+			cam::test::peer::say_bye(l_client);
+			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
+		}
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an agent migrates to another process and back with its state") {

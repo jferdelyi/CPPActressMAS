@@ -20,7 +20,7 @@
 //! presence offline of the node is its last will; a presence that goes offline is published, then its retained copy is
 //! cleared. The subscriptions leave out what the client publishes itself (no local).
 
-use crate::envelope::{Envelope, EnvelopeKind, Payload, Presence, StreamKind, VERSION_MINOR};
+use crate::envelope::{Envelope, EnvelopeKind, Payload, Presence, PresenceKind, StreamKind, VERSION_MINOR};
 use crate::error::{Error, ErrorKind, Result};
 use crate::machine_bus::{AddressKind, BusEvent, Frame};
 use crate::network::{Joining, Link, MqttSettings};
@@ -94,6 +94,7 @@ fn node_presence(namespace: &str, node_id: &str, online: bool) -> Vec<u8> {
             turn: None,
             timestamp_ms: now_ms(),
             agents: Vec::new(),
+            kind: PresenceKind::Environment,
         }),
         ..Envelope::default()
     })

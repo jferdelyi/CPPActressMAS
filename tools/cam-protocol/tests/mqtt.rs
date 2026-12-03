@@ -63,18 +63,21 @@ fn two_clients_meet_then_one_sees_the_other_leave_over_mqtt() {
     let first = join(&url, "premier");
     let mut second = join(&url, "second");
 
-    // Its presence, retained by the broker
-    assert!(discover_until(&mut second, |client| !client.environments().is_empty()), "{:?}", second.environments());
-    let environments = second.environments();
-    assert_eq!((environments.len(), environments[0].name.as_str(), environments[0].id.as_str()), (1, "premier", first.environment_id()));
-    assert!(second.linked_nodes().contains(&first.node_id().to_string()), "{:?}", second.linked_nodes());
+    // Its presence, retained by the broker: the presence of a client, heard (the discovery ends well before its deadline)
+    // but listed nowhere as an environment
+    let first_node = first.node_id().to_string();
+    assert!(discover_until(&mut second, |client| client.linked_nodes().contains(&first_node)), "{:?}", second.linked_nodes());
+    let started = Instant::now();
+    second.discover(Duration::from_millis(100), Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+    assert!(second.environments().is_empty(), "{:?}", second.environments());
 
     // Offline, then its retained presence cleared: a newcomer does not see it either
     first.leave();
-    assert!(discover_until(&mut second, |client| client.environments().is_empty()), "{:?}", second.environments());
+    assert!(discover_until(&mut second, |client| !client.linked_nodes().contains(&first_node)), "{:?}", second.linked_nodes());
     let mut third = join(&url, "troisieme");
     third.discover(Duration::from_millis(300), Duration::from_secs(1));
-    assert!(third.environments().iter().all(|environment| environment.name != "premier"), "{:?}", third.environments());
+    assert!(!third.linked_nodes().contains(&first_node), "{:?}", third.linked_nodes());
     second.leave();
     third.leave();
 }
@@ -98,14 +101,14 @@ fn a_client_that_dies_is_seen_gone_through_its_last_will_over_mqtt() {
         .unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let ids = lines.by_ref().map_while(Result::ok).find_map(|line| line.strip_prefix("joined ").map(str::to_string)).unwrap();
-    let (environment, node) = ids.split_once(' ').unwrap();
-    assert!(discover_until(&mut watcher, |client| client.environments().iter().any(|seen| seen.id == environment)), "{:?}", watcher.environments());
+    let (id, node) = ids.split_once(' ').unwrap();
+    assert!(discover_until(&mut watcher, |client| client.linked_nodes().contains(&node.to_string())), "{:?}", watcher.linked_nodes());
+    assert!(watcher.environments().iter().all(|seen| seen.id != id), "{:?}", watcher.environments());
 
     // It dies without leaving: only the last will that the broker holds says that it is gone
     writeln!(child.stdin.take().unwrap()).unwrap();
     assert!(child.wait().is_ok());
-    assert!(discover_until(&mut watcher, |client| client.environments().iter().all(|seen| seen.id != environment)), "{:?}", watcher.environments());
-    assert!(!watcher.linked_nodes().contains(&node.to_string()), "{:?}", watcher.linked_nodes());
+    assert!(discover_until(&mut watcher, |client| !client.linked_nodes().contains(&node.to_string())), "{:?}", watcher.linked_nodes());
     watcher.leave();
 }
 
@@ -117,7 +120,7 @@ fn a_client_that_dies_without_leaving_over_mqtt() {
         return;
     };
     let client = join(&url, "mourant");
-    println!("joined {} {}", client.environment_id(), client.node_id());
+    println!("joined {} {}", client.id(), client.node_id());
     let mut line = String::new();
     let _ = std::io::stdin().read_line(&mut line);
     // Ends the process at once: no destructor runs, the client neither leaves nor disconnects

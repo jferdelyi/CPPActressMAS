@@ -131,8 +131,8 @@ namespace {
 		return {.m_protocol = cam::Protocol::Loopback, .m_namespace = p_namespace};
 	}
 
-	// The peer: "loopback" (a loopback network in the namespace), "none" (no configuration, the namespace default),
-	// "isolated" (a loopback network, in a rendezvous folder of its own)
+	// The peer: "loopback" (a loopback network in the namespace), "loopback-client" (the same, with a client),
+	// "none" (no configuration, the namespace default), "isolated" (a loopback network, in a rendezvous folder of its own)
 	std::string peer_command(const std::string& p_scenario, const std::string& p_namespace) {
 		return "\"" + g_self + "\" --peer " + p_scenario + " " + p_namespace;
 	}
@@ -143,11 +143,11 @@ namespace {
 		}
 		if (p_scenario == "isolated") {
 			cam::test::peer::leave_machine_bus();
-		} else if (p_scenario != "loopback") {
+		} else if (p_scenario != "loopback" && p_scenario != "loopback-client") {
 			std::cout << "unknown peer scenario: " << p_scenario << std::endl;
 			return 2;
 		}
-		return cam::test::peer::serve<Traveler>(loopback(p_namespace), g_recorder, g_stop_keepers);
+		return cam::test::peer::serve<Traveler>(loopback(p_namespace), g_recorder, g_stop_keepers, p_scenario == "loopback-client");
 	}
 
 	// Runs the environments in threads until the condition holds or the deadline passes.
@@ -302,7 +302,7 @@ TEST_SUITE("machine") {
 		REQUIRE(l_ready);
 		const std::string l_peer_a = l_ready->substr(0, l_ready->find(' '));
 		{
-			const cam::Client l_client(loopback("cam-test-machine-admin"), {.m_name = "parent"});  // the peer ends when "parent" leaves
+			const cam::Client l_client(loopback("cam-test-machine-admin"), {.m_name = "parent"});
 			// The agents of peer-a, once its directory reached the client
 			std::optional<json> l_agents;
 			CHECK(cam::test::wait_until([&] {
@@ -324,8 +324,10 @@ TEST_SUITE("machine") {
 			}
 			CHECK(std::find(l_names.begin(), l_names.end(), "echo") != l_names.end());
 			CHECK(std::find(l_names.begin(), l_names.end(), "listener-a") != l_names.end());
+			cam::test::peer::say_bye(l_client);
+			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);  // the peer ends once the client left
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an adapter of a client is reached by id from another process of the machine") {
@@ -337,7 +339,7 @@ TEST_SUITE("machine") {
 		const auto l_echo = cam::AgentId::parse(*l_echo_text);
 		REQUIRE(l_echo);
 		{
-			cam::Client l_client(loopback("cam-test-machine-adapter"), {.m_name = "parent"});  // the peer ends when "parent" leaves
+			cam::Client l_client(loopback("cam-test-machine-adapter"), {.m_name = "parent"});
 			const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
 			REQUIRE(l_client.attach(l_bus));
 			cam::AdapterContext* const l_context = l_bus->context();
@@ -347,8 +349,10 @@ TEST_SUITE("machine") {
 			CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 20s));
 			REQUIRE_FALSE(l_bus->received().empty());
 			CHECK(l_bus->received().front().m_text == "\"pong\"");
+			cam::test::peer::say_bye(l_client);
+			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);  // the peer ends once the client left
+		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an agent migrates to another process of the machine and back with its state") {
@@ -400,6 +404,36 @@ TEST_SUITE("machine") {
 		// A killed process cannot remove its socket (the next process of the folder would, after a while): the test does
 		std::error_code l_ignored;
 		std::filesystem::remove_all(MachineBus::rendezvous_folder("cam-test-machine-kill"), l_ignored);
+	}
+
+	TEST_CASE("the death of another process of the machine calls no hook for its client") {
+		g_recorder.clear();
+		TestEnvironment l_parent("parent");
+		REQUIRE(l_parent.set_network(loopback("cam-test-machine-kill-client")));
+		REQUIRE(l_parent.connect());
+		cam::test::PeerProcess l_peer(peer_command("loopback-client", "cam-test-machine-kill-client"));
+		REQUIRE(l_peer.started());
+		const auto l_pid = l_peer.wait_for_prefix("pid ", 20s);
+		REQUIRE(l_pid);
+		REQUIRE(l_peer.wait_for_prefix("client ", 20s));
+		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
+		l_parent.add<Keeper>("keeper");
+		bool l_killed = false;
+		// The client of the peer announced itself before its environments: once they joined, the parent knows it too
+		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
+			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
+				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+			}
+			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+		}, 30s);
+		CHECK(l_killed);
+		CHECK(l_left);
+		CHECK_FALSE(g_recorder.contains("parent:joined:peer-client"));
+		CHECK_FALSE(g_recorder.contains("parent:left:peer-client"));
+		CHECK(l_peer.finish() != 0);
+		REQUIRE(l_parent.disconnect());
+		std::error_code l_ignored;
+		std::filesystem::remove_all(MachineBus::rendezvous_folder("cam-test-machine-kill-client"), l_ignored);
 	}
 #endif
 

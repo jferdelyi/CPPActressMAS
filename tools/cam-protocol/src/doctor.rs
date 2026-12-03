@@ -58,8 +58,8 @@ pub struct Findings {
     pub linked: Vec<String>,
     /// The node id of the process that checked.
     pub client_node: String,
-    /// The environment id it announced.
-    pub client_environment: String,
+    /// The id it announced, that of a client.
+    pub client_id: String,
     /// The environments announced.
     pub environments: Vec<EnvironmentInfo>,
     /// The envelopes received that could not be read (another codec, another version).
@@ -109,7 +109,7 @@ pub fn examine(network: &Network, namespace: &str, quiet: Duration, timeout: Dur
         join_error: None,
         linked: Vec::new(),
         client_node: String::new(),
-        client_environment: String::new(),
+        client_id: String::new(),
         environments: Vec::new(),
         rejected: 0,
         administration: Vec::new(),
@@ -125,7 +125,7 @@ pub fn examine(network: &Network, namespace: &str, quiet: Duration, timeout: Dur
     client.discover(quiet, timeout);
     findings.linked = client.linked_nodes();
     findings.client_node = client.node_id().to_string();
-    findings.client_environment = client.environment_id().to_string();
+    findings.client_id = client.id().to_string();
     findings.environments = client.environments();
     for environment in findings.environments.clone() {
         let how = match client.ask(&environment.id, &json!({"cam-admin": 1, "op": "environment"}), timeout) {
@@ -365,7 +365,7 @@ pub fn report(findings: &Findings) -> Vec<(String, String)> {
         return report;
     }
     report.push(("client node".into(), findings.client_node.clone()));
-    report.push(("client environment".into(), findings.client_environment.clone()));
+    report.push(("client id".into(), findings.client_id.clone()));
     for environment in &findings.environments {
         report.push((
             format!("environment {}", environment.name),

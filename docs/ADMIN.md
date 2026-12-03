@@ -16,7 +16,7 @@ A request is an ordinary message of the protocol, addressed to an environment in
 | `target_kind` | `Environment` |
 | `target_id` | the id of the environment asked |
 | `sender_agent` | a reply address of the client: an agent id (at most 15 characters) that no agent has, new for each request |
-| `sender_environment` | the environment of the client |
+| `sender_environment` | the id of the sender: an environment, or a client (a member of the space that hosts no agent) |
 | `content_encoding`, `content` | the request, a JSON value (see Encodings) |
 
 The environment answers at its next turn boundary, while none of its agents runs, so reading never disturbs the
@@ -24,11 +24,17 @@ simulation and an action applies between two turns. The answer is a message by i
 environment the request came from. A client knows an environment from its presence (the list of the environments of
 the namespace); a request to an unknown environment is not sent.
 
+**Environments only.** A client ([`PROTOCOL.md`](PROTOCOL.md), A client) has no administration channel and is in no list
+of environments: a request aimed at one ends at once, `UnknownDestination` in C++ and `unknown environment` in the Rust
+tools, and a client that receives one anyway (a tool written before version 1.2 of the protocol) counts it as rejected,
+with no answer.
+
 **From inside the environment, by its name.** The service also answers a message sent to its name, `cam-admin`, from its
 own environment: an adapter reaches it with a route to that name and the payload alone ([`ADAPTERS.md`](ADAPTERS.md)), so
 any bus (MQTT, HTTP) exposes it without code of its own. The request is the same JSON value (or a JSON text, answered
 with a text), answered at the next turn boundary to its sender. The name is reserved: no agent nor adapter takes it (an
-agent of that name is refused when added or when it arrives by migration). A fragment of the name, a broadcast, or the
+agent of that name is refused when added or when it arrives by migration). An adapter carried by a client has no such
+service to ask: its request by name ends in `UnknownDestination`. A fragment of the name, a broadcast, or the
 name in a message that comes through the transport (whatever environment it names as its origin) never reaches the
 service: from elsewhere, a request is addressed to the id of the environment, and has the role of the way it came
 (see Who can read and act).

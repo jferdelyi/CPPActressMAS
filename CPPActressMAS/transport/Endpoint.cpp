@@ -401,10 +401,14 @@ namespace cam::transport {
 
 	void Endpoint::update_environment(const Presence& p_presence) {
 		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
-		EnvironmentInfo& l_info = m_environments[p_presence.m_environment_id];
+		const auto [l_entry, l_new] = m_environments.try_emplace(p_presence.m_environment_id);
+		EnvironmentInfo& l_info = l_entry->second;
 		l_info.m_id = p_presence.m_environment_id;
 		if (!p_presence.m_environment_name.empty()) {
 			l_info.m_name = p_presence.m_environment_name;  // a presence made by a transport (end of liveliness) has none
+		}
+		if (p_presence.m_online || l_new) {
+			l_info.m_kind = p_presence.m_kind;  // nor a kind: the one announced online stays
 		}
 		l_info.m_node = p_presence.m_node_id;
 		l_info.m_online = p_presence.m_online;

@@ -6,7 +6,7 @@ a `doctor`.
 
 | Command | What it shows |
 |---|---|
-| `cam env list` | the environments of the namespace: name, number of agents, id (`-v`: node, envelope version) |
+| `cam env list` | the environments of the namespace: name, number of agents, id (`-v`: node, envelope version); clients, this command among them, are not environments and are left out |
 | `cam env info <env>` | one environment: namespace, node, mode, turn boundaries, agents (`-v`: the counters of its transport) |
 | `cam agent list <env>` | its agents: name, type, state, id |
 | `cam agent info <env> <agent>` | one agent: its observables, its saved state |
@@ -32,7 +32,7 @@ sensor-3  ·     vivant  1AFpA5JZWef1gBO
 | `src/doctor.rs` | `cam doctor`: the findings of `cam_protocol::doctor` said in the language asked, and its report |
 | `src/output.rs` | Tables, labelled lines, the words of the protocol translated (states, modes) |
 | `src/text.rs` | Every text in French and in English |
-| `tests/cli.rs` | The program as a user runs it: output and exit code, with and without the C++ admin host (`CAM_ADMIN_HOST`) |
+| `tests/cli.rs` | The program as a user runs it: output and exit code, with and without the C++ admin host (`CAM_ADMIN_HOST`); no client listed, a console or a C++ client running beside the environment |
 
 Without a URL, on the loopback of the machine (macOS, Linux, Windows): it reaches the environments of the namespace on
 this machine, in its rendezvous folder (`CAM_LOCAL_DIR` to change it). With `--url` (or `CAM_URL`), through the network

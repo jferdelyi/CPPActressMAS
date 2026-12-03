@@ -20,7 +20,7 @@
 
 use crate::envelope::{
     AgentControl, AgentEntry, AgentTransfer, ContentEncoding, DirectoryEvent, DirectoryEventKind, Envelope, EnvelopeKind, MAX_LIST_ITEMS,
-    MAX_STRING_BYTES, Payload, Presence, Scope, StreamKind, TargetKind, validate,
+    MAX_STRING_BYTES, Payload, Presence, PresenceKind, Scope, StreamKind, TargetKind, validate,
 };
 use crate::error::{Error, ErrorKind, Result};
 
@@ -102,6 +102,7 @@ mod field {
     pub const TURN: u64 = 7;
     pub const TIMESTAMP_MS: u64 = 8;
     pub const AGENTS: u64 = 9;
+    pub const PRESENCE_KIND: u64 = 10;
 
     pub const ENTRY_ID: u64 = 1;
     pub const ENTRY_NAME: u64 = 2;
@@ -263,6 +264,8 @@ fn write_presence(writer: &mut Writer<'_>, presence: &Presence) {
         });
         writer.message(field::AGENTS, &entry);
     }
+    // Since 1.2, absent for an environment
+    writer.uint(field::PRESENCE_KIND, presence.kind.to_wire());
 }
 
 fn write_directory(writer: &mut Writer<'_>, event: &DirectoryEvent) {
@@ -484,6 +487,7 @@ fn read_presence(bytes: &[u8]) -> Result<Presence> {
             field::HAS_TURN => has_turn = reader.uint(wire_type)? != 0,
             field::TURN => turn = reader.uint(wire_type)?,
             field::TIMESTAMP_MS => presence.timestamp_ms = reader.uint(wire_type)?,
+            field::PRESENCE_KIND => presence.kind = wire(reader.uint(wire_type)?, PresenceKind::from_wire, "presence kind")?,
             field::AGENTS => {
                 let entry_bytes = reader.message(wire_type)?;
                 if presence.agents.len() >= MAX_LIST_ITEMS {

@@ -13,15 +13,15 @@ to join a namespace on the loopback of the machine and to read the administratio
 | `src/machine_bus.rs` | The machine bus (macOS, Linux, Windows): the rendezvous folder, one socket per process, the frames and the hello, the duplicate links, the sockets left by a dead process; `inspect` for `cam doctor` |
 | `src/zenoh_link.rs` | The Zenoh link: a session in peer or client mode, the keys of the addresses, the liveliness tokens, the presence served and asked |
 | `src/mqtt_link.rs` | The MQTT link: MQTT 5 through a broker, the presences retained, the last will of the node, TLS by rustls |
-| `src/admin.rs` | `AdminClient`: joins a namespace on its network as an environment with no agent, learns the environments from their presences, asks one by id and waits for the answer of `cam-admin` |
+| `src/admin.rs` | `AdminClient`: joins a namespace on its network as a client (a member of the space, not an environment: protocol 1.2), learns the environments from their presences, leaving the clients out, asks one by id and waits for the answer of `cam-admin` |
 | `src/doctor.rs` | `examine`: the facts that `cam doctor` and the console check in a namespace (on the machine, the folder and the sockets; on a network, the network joined; then the links, the versions, the administration); `checks`: said in French or English |
 | `src/lang.rs` | `Lang`, the language of the tools (French by default, English): a text in each, a noun agreed with its count |
 | `src/identity.rs` | Node ids, environment ids (UUID version 4), reply ids (15 characters), epochs |
 | `src/error.rs` | `Error` and its kinds |
-| `tests/vectors.rs` | The 12 protobuf vectors of `tests/unit/vectors/envelope/protobuf/v1/`: each one decodes to its JSON description and encodes back to the same bytes |
-| `tests/host.rs` | The client against the C++ admin host (`CAM_ADMIN_HOST`, ignored without it): the environment, its agents, one agent, a host that starts later, the errors; the same over Zenoh (`over_zenoh`) and over MQTT, with the last will of a host killed (`over_mqtt`); the host counts no rejected, lost nor duplicated envelope |
-| `tests/zenoh.rs` | Two clients on Zenoh, without C++: one finds the other, then sees it leave; a peer not reached; `doctor` on Zenoh |
-| `tests/mqtt.rs` | Two clients on MQTT, through the broker of CAM_MQTT_HOST and CAM_MQTT_PORT (SKIP without it); a client that dies, seen gone through its last will; a broker not reached |
+| `tests/vectors.rs` | The 13 protobuf vectors of `tests/unit/vectors/envelope/protobuf/v1/`: each one decodes to its JSON description and encodes back to the same bytes; the kind of a presence (a client, the environments written before 1.2), an unknown kind refused |
+| `tests/host.rs` | The client against the C++ admin host (`CAM_ADMIN_HOST`, ignored without it): the environment, its agents, one agent, a host that starts later, the errors, a C++ client alone in its process (heard, listed nowhere, and listing no environment either); the same over Zenoh (`over_zenoh`) and over MQTT, with the last will of a host killed (`over_mqtt`); the host counts no rejected, lost nor duplicated envelope |
+| `tests/zenoh.rs` | Two clients on Zenoh, without C++: one hears the other, which no list of environments shows, then sees it leave; a peer not reached; `doctor` on Zenoh |
+| `tests/mqtt.rs` | Two clients on MQTT, through the broker of CAM_MQTT_HOST and CAM_MQTT_PORT (SKIP without it), heard and listed nowhere; a client that dies, seen gone through its last will; a broker not reached |
 
 ```rust
 use cam_protocol::admin::{AdminClient, ClientConfig};

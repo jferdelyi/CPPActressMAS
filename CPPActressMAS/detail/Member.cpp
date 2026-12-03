@@ -88,9 +88,11 @@ namespace {
 	}
 } // namespace
 
-cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config) :
+cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config,
+					transport::PresenceKind p_kind) :
 					m_host(p_host),
 					m_id(generate_uuid()),
+					m_kind(p_kind),
 					m_guard(p_guard),
 					m_network(std::move(p_network)),
 					m_connect_on_start(m_network.m_protocol != Protocol::None),
@@ -335,18 +337,19 @@ std::vector<cam::transport::EnvironmentInfo> cam::Member::environments() const {
 	if (!m_endpoint) {
 		return {};
 	}
-	if (!m_loopback_endpoint) {
-		return m_endpoint->environments();
-	}
 	// The environments of the process first, then those of the network that are not among them
-	auto l_environments = m_loopback_endpoint->environments();
-	for (auto& l_remote: m_endpoint->environments()) {
-		const bool l_local = std::any_of(l_environments.begin(), l_environments.end(),
-										 [&l_remote](const transport::EnvironmentInfo& p_info) { return p_info.m_id == l_remote.m_id; });
-		if (!l_local) {
-			l_environments.push_back(std::move(l_remote));
+	auto l_environments = m_loopback_endpoint ? m_loopback_endpoint->environments() : m_endpoint->environments();
+	if (m_loopback_endpoint) {
+		for (auto& l_remote: m_endpoint->environments()) {
+			const bool l_local = std::any_of(l_environments.begin(), l_environments.end(),
+											 [&l_remote](const transport::EnvironmentInfo& p_info) { return p_info.m_id == l_remote.m_id; });
+			if (!l_local) {
+				l_environments.push_back(std::move(l_remote));
+			}
 		}
 	}
+	// A client is reached by the replies and its adapters, never listed: it has no agent, no turn, no channel
+	std::erase_if(l_environments, [](const transport::EnvironmentInfo& p_info) { return p_info.m_kind == transport::PresenceKind::Client; });
 	return l_environments;
 }
 
@@ -389,6 +392,20 @@ bool cam::Member::knows_environment(const std::string& p_environment_id) const {
 		   (m_endpoint && m_endpoint->knows_environment(p_environment_id));
 }
 
+bool cam::Member::is_client(const std::string& p_member_id) const {
+	for (const transport::Endpoint* l_endpoint: {m_loopback_endpoint.get(), m_endpoint.get()}) {
+		if (!l_endpoint) {
+			continue;
+		}
+		for (const auto& l_info: l_endpoint->environments()) {
+			if (l_info.m_id == p_member_id && l_info.m_online) {
+				return l_info.m_kind == transport::PresenceKind::Client;
+			}
+		}
+	}
+	return false;
+}
+
 void cam::Member::announce_presence(const bool p_online) {
 	if (m_loopback_endpoint) {
 		announce_presence(*m_loopback_endpoint, p_online);
@@ -404,6 +421,7 @@ void cam::Member::announce_presence(transport::Endpoint& p_endpoint, const bool 
 	l_presence.m_namespace = p_endpoint.ns();
 	l_presence.m_online = p_online;
 	l_presence.m_timestamp_ms = now_ms();
+	l_presence.m_kind = m_kind;
 	if (p_online) {
 		m_host.list_present_agents(l_presence.m_agents);
 		// The adapters, reachable as agents
@@ -488,7 +506,7 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 				// Presence of a node (a transport instance): its death takes every environment it hosted.
 				if (!l_presence->m_online) {
 					for (const auto& l_lost: p_from.purge_node(l_presence->m_node_id)) {
-						if (!knows_environment(l_lost.m_id)) {
+						if (!knows_environment(l_lost.m_id) && l_lost.m_kind == transport::PresenceKind::Environment) {
 							m_host.on_environment_left(l_lost);
 						}
 					}
@@ -503,7 +521,8 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 				// A newcomer on this path may hold a stale picture of this member: answer with a fresh presence.
 				announce_presence(p_from, true);
 			}
-			if (l_known_now && !l_known) {
+			// The hooks follow the environments only: a client joins and leaves without them
+			if (l_known_now && !l_known && l_presence->m_kind == transport::PresenceKind::Environment) {
 				transport::EnvironmentInfo l_info;
 				l_info.m_id = l_presence->m_environment_id;
 				l_info.m_name = l_presence->m_environment_name;
@@ -512,10 +531,12 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 				l_info.m_last_seen = std::chrono::steady_clock::now();
 				m_host.on_environment_joined(l_info);
 			} else if (l_known && !l_known_now) {
-				// What the endpoint knows of it: an offline presence made by a transport carries no name
+				// What the endpoint knows of it: an offline presence made by a transport carries no name nor kind
 				for (const auto& l_info: p_from.environments()) {
 					if (l_info.m_id == l_presence->m_environment_id) {
-						m_host.on_environment_left(l_info);
+						if (l_info.m_kind == transport::PresenceKind::Environment) {
+							m_host.on_environment_left(l_info);
+						}
 						break;
 					}
 				}
@@ -626,7 +647,8 @@ cam::Member::ask_environment(const std::string& p_environment_id, json p_request
 		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "this environment: read it through its own functions"));
 		return std::move(l_reply);
 	}
-	if (!m_endpoint || !knows_environment(p_environment_id)) {
+	// A client has no channel: asked as an unknown environment
+	if (!m_endpoint || !knows_environment(p_environment_id) || is_client(p_environment_id)) {
 		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown environment " + p_environment_id));
 		return std::move(l_reply);
 	}
@@ -776,7 +798,7 @@ cam::Member::enqueue_message(transport::Endpoint& p_endpoint, const transport::A
 	l_envelope.m_content_encoding = p_content_encoding;
 	l_envelope.m_content = std::move(p_content);
 	auto l_queued = p_endpoint.enqueue(p_address, std::move(l_envelope));
-	wake();  // an environment with no agent sends what is queued when it wakes, not at the end of a turn
+	wake();  // a member at rest (an environment with no agent, a client) sends what is queued when it wakes
 	return l_queued;
 }
 
@@ -914,7 +936,7 @@ bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::stri
 		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
 		l_slot->m_inbox.push_back(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
 	}
-	wake();  // an environment with no agent serves its adapters when it wakes
+	wake();  // a member at rest (an environment with no agent, a client) serves its adapters when it wakes
 	return true;
 }
 

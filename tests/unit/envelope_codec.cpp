@@ -21,9 +21,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <string>
+#include <vector>
 
 #include <transport/codec/CompactCodec.h>
 #include <transport/codec/EnvelopeCodec.h>
@@ -93,6 +96,10 @@ namespace {
 							 {"online", l_presence->m_online}, {"timestamp_ms", l_presence->m_timestamp_ms}, {"agents", l_agents}};
 			if (l_presence->m_turn) {
 				l_result["turn"] = *l_presence->m_turn;
+			}
+			// Since 1.2, and only for a client: the descriptions of the vectors written before have no such key
+			if (l_presence->m_kind != PresenceKind::Environment) {
+				l_result["kind"] = static_cast<int>(l_presence->m_kind);
 			}
 			return l_result;
 		}
@@ -179,6 +186,9 @@ namespace {
 			}
 			for (const auto& l_agent: l_payload.at("agents")) {
 				l_presence.m_agents.emplace_back(l_agent.at("id").get<std::string>(), l_agent.at("name").get<std::string>());
+			}
+			if (l_payload.contains("kind")) {
+				l_presence.m_kind = static_cast<PresenceKind>(l_payload.at("kind").get<int>());
 			}
 			l_envelope.m_payload = std::move(l_presence);
 		} else if (l_type == "directory") {
@@ -367,6 +377,21 @@ namespace {
 		return l_envelope;
 	}
 
+	// Version 1.2: the presence of a client, with the adapters it announces
+	Envelope presence_client() {
+		Envelope l_envelope = presence_online();
+		l_envelope.m_version_minor = 2;
+		l_envelope.m_sender_environment = ENV_B;
+		l_envelope.m_stream_target = ENV_B;
+		auto& l_presence = std::get<Presence>(l_envelope.m_payload);
+		l_presence.m_environment_id = ENV_B;
+		l_presence.m_environment_name = "probe";
+		l_presence.m_kind = PresenceKind::Client;
+		l_presence.m_turn.reset();
+		l_presence.m_agents = {{AGENT_2, "bus"}};
+		return l_envelope;
+	}
+
 	struct Sample {
 		const char* m_name;
 		Envelope (*m_make)();
@@ -385,6 +410,7 @@ namespace {
 			{"agent_offer_with_queue", agent_offer_with_queue},
 			{"message_with_sender_name", message_with_sender_name},
 			{"agent_offer_with_named_queue", agent_offer_with_named_queue},
+			{"presence_client", presence_client},
 	};
 
 	std::vector<std::uint8_t> read_file(const std::string& p_path) {
@@ -527,6 +553,69 @@ TEST_SUITE("envelope_codec") {
 			Envelope l_long = message_with_sender_name();
 			l_long.m_sender_name.assign(ENVELOPE_MAX_STRING_BYTES + 1, 'x');
 			CHECK_FALSE(l_codec->decode(encode(*l_codec, l_long), MAX_BYTES).has_value());
+		}
+	}
+
+	TEST_CASE("the kind of a presence travels from version 1.2 on, and a presence written before reads as an environment") {
+		for (const auto& l_name: codec_names()) {
+			CAPTURE(l_name);
+			const auto l_codec = make_codec(l_name);
+			const auto l_decoded = l_codec->decode(encode(*l_codec, presence_client()), MAX_BYTES);
+			REQUIRE(l_decoded.has_value());
+			CHECK(std::get<Presence>(l_decoded.value().m_payload).m_kind == PresenceKind::Client);
+			// The presences pinned before 1.2 are read as those of environments
+			for (const std::string l_vector: {"presence_online", "presence_offline"}) {
+				CAPTURE(l_vector);
+				const auto l_bin = read_file(std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/" + l_vector + ".bin");
+				REQUIRE_FALSE(l_bin.empty());
+				const auto l_pinned = l_codec->decode(l_bin, MAX_BYTES);
+				REQUIRE(l_pinned.has_value());
+				CHECK(std::get<Presence>(l_pinned.value().m_payload).m_kind == PresenceKind::Environment);
+			}
+			// A 1.1 presence has no kind: the compact codec does not even write one
+			Envelope l_old = presence_client();
+			l_old.m_version_minor = 1;
+			const auto l_old_decoded = l_codec->decode(encode(*l_codec, l_old), MAX_BYTES);
+			REQUIRE(l_old_decoded.has_value());
+			if (l_name == "compact") {
+				CHECK(std::get<Presence>(l_old_decoded.value().m_payload).m_kind == PresenceKind::Environment);
+			}
+		}
+	}
+
+	TEST_CASE("the kind of a client costs one byte in compact, a field in protobuf and a key in JSON; an environment writes none") {
+		Envelope l_environment = presence_client();
+		std::get<Presence>(l_environment.m_payload).m_kind = PresenceKind::Environment;
+		SUBCASE("compact: one byte at the end of the presence, a value it does not know refused") {
+			const CompactCodec l_codec;
+			const auto l_client = encode(l_codec, presence_client());
+			CHECK(l_client.size() == encode(l_codec, l_environment).size() + 1);
+			REQUIRE_FALSE(l_client.empty());
+			CHECK(l_client.back() == 1);
+			auto l_unknown = l_client;
+			l_unknown.back() = 2;
+			CHECK_FALSE(l_codec.decode(l_unknown, MAX_BYTES));
+		}
+		SUBCASE("protobuf: field 10 of the presence, varint") {
+			const ProtobufCodec l_codec;
+			const auto l_client = encode(l_codec, presence_client());
+			CHECK(l_client.size() == encode(l_codec, l_environment).size() + 2);
+			const std::vector<std::uint8_t> l_field{0x50, 0x01};
+			CHECK(std::search(l_client.begin(), l_client.end(), l_field.begin(), l_field.end()) != l_client.end());
+		}
+		SUBCASE("json: \"kind\": \"client\", a name it does not know refused") {
+			const JsonCodec l_codec;
+			const auto l_client = encode(l_codec, presence_client());
+			const std::string l_text(l_client.begin() + ENVELOPE_HEADER_SIZE, l_client.end());
+			CHECK(l_text.find("\"kind\":\"client\"") != std::string::npos);
+			const auto l_plain = encode(l_codec, l_environment);
+			const std::string l_plain_text(l_plain.begin() + ENVELOPE_HEADER_SIZE, l_plain.end());
+			CHECK(l_plain_text.find("\"kind\":\"environment\"") == std::string::npos);
+			std::string l_bad = l_text;
+			l_bad.replace(l_bad.find("\"kind\":\"client\""), 15, "\"kind\":\"robot\"");
+			std::vector<std::uint8_t> l_frame(l_client.begin(), l_client.begin() + ENVELOPE_HEADER_SIZE);
+			l_frame.insert(l_frame.end(), l_bad.begin(), l_bad.end());
+			CHECK_FALSE(l_codec.decode(l_frame, MAX_BYTES));
 		}
 	}
 
@@ -802,6 +891,11 @@ TEST_SUITE("envelope_codec") {
 		SUBCASE("control without payload") {
 			l_envelope.m_kind = EnvelopeKind::AgentCommit;
 			CHECK_FALSE(validate_envelope(l_envelope, MAX_BYTES));
+		}
+		SUBCASE("presence of a kind no version knows") {
+			Envelope l_presence = presence_client();
+			std::get<Presence>(l_presence.m_payload).m_kind = static_cast<PresenceKind>(2);
+			CHECK_FALSE(validate_envelope(l_presence, MAX_BYTES));
 		}
 		SUBCASE("presence with an invalid namespace") {
 			Envelope l_presence = presence_online();

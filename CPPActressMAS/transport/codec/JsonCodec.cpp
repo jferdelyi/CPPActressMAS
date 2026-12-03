@@ -42,6 +42,7 @@ namespace cam::transport {
 		constexpr std::array SCOPES = {"local", "network"};
 		constexpr std::array ENCODINGS = {"raw", "bjdata", "bson", "cbor", "messagepack", "ubjson", "text", "json"};
 		constexpr std::array EVENTS = {"agent_added", "agent_removed", "agent_moved"};
+		constexpr std::array PRESENCE_KINDS = {"environment", "client"};
 
 		template<std::size_t N>
 		std::string enum_name(const std::array<const char*, N>& p_names, const std::uint8_t p_value) {
@@ -96,6 +97,9 @@ namespace cam::transport {
 								 {"online", l_presence->m_online}, {"timestamp_ms", l_presence->m_timestamp_ms}, {"agents", l_agents}};
 				if (l_presence->m_turn) {
 					l_result["turn"] = *l_presence->m_turn;
+				}
+				if (l_presence->m_kind != PresenceKind::Environment) {
+					l_result["kind"] = enum_name(PRESENCE_KINDS, static_cast<std::uint8_t>(l_presence->m_kind));  // since 1.2
 				}
 				return l_result;
 			}
@@ -355,6 +359,9 @@ namespace cam::transport {
 					l_presence.m_turn = l_reader.uint(*l_presence_object, "turn");
 				}
 				l_presence.m_timestamp_ms = l_reader.uint(*l_presence_object, "timestamp_ms");
+				if (l_presence_object->contains("kind") && !l_presence_object->at("kind").is_null()) {
+					l_presence.m_kind = static_cast<PresenceKind>(l_reader.enumeration(*l_presence_object, "kind", PRESENCE_KINDS));
+				}
 				if (const auto l_agents = l_presence_object->find("agents"); l_agents != l_presence_object->end() && !l_agents->is_null()) {
 					if (!l_agents->is_array()) {
 						return invalid("agents is not an array");

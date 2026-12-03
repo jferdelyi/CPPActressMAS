@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -38,6 +39,7 @@
 #define CAM_PEER_GETPID getpid
 #endif
 
+#include <Client.h>
 #include <Environment.h>
 
 #include "Recorder.hpp"
@@ -185,22 +187,37 @@ namespace cam::test::peer {
 	}
 
 	/**
+	 * Tell the peer to end, from a client of the test: a client is never seen leaving, an environment is.
+	 * @param p_client The client, in the namespace of the peer
+	 **/
+	inline void say_bye(const cam::Client& p_client) {
+		(void) p_client.ask_by_name("listener-a", std::string("bye"), 1s, {.m_scope = cam::transport::Scope::Network});
+	}
+
+	/**
 	 * The peer mode of a test program ("--peer serve <port> <namespace>"). Two environments of this process on one
 	 * network, which share one transport: "peer-a" (agents "echo" and "listener-a") and "peer-b" ("listener-b"); both
 	 * accept the agent type "Traveler". Without a protocol in the network, they connect to nothing and join the loopback
 	 * of the machine at their start, as a program without configuration. It prints "pid <id>", "ready <id of peer-a>
 	 * <id of peer-b>", "agent echo <id>", then each record as "record <entry>", and ends with "bye" once peer-a saw the
-	 * environment "parent" leave, or at its deadline.
+	 * environment "parent" leave, once "listener-a" got "bye" (say_bye: a client is never seen leaving), or at its
+	 * deadline.
 	 * @tparam Traveler The agent type that migrates there and back
 	 * @param p_network The network of both environments
 	 * @param p_recorder The recorder of the program (its agents record into it)
 	 * @param p_stop The flag that stops the agents of the program
+	 * @param p_with_client Whether a client "peer-client" joins first, on the same network, its id printed as "client <id>"
 	 * @return The exit code of the program
 	 **/
 	template<typename Traveler>
-	int serve(const cam::NetworkConfig& p_network, Recorder& p_recorder, std::atomic<bool>& p_stop) {
+	int serve(const cam::NetworkConfig& p_network, Recorder& p_recorder, std::atomic<bool>& p_stop, const bool p_with_client = false) {
 		std::cout << "pid " << CAM_PEER_GETPID() << std::endl;
 		p_stop = false;
+		std::optional<cam::Client> l_client;
+		if (p_with_client) {
+			l_client.emplace(p_network, cam::transport::EndpointConfig{.m_name = "peer-client"});
+			std::cout << "client " << l_client->get_id() << std::endl;
+		}
 		PeerEnvironment l_a("peer-a", p_recorder);
 		PeerEnvironment l_b("peer-b", p_recorder);
 		for (PeerEnvironment* l_environment: {&l_a, &l_b}) {
@@ -231,7 +248,7 @@ namespace cam::test::peer {
 		};
 		(void) wait_until([&] {
 			l_print();
-			return p_recorder.contains("peer-a:left:parent");
+			return p_recorder.contains("peer-a:left:parent") || p_recorder.contains("listener-a:bye");
 		}, DEADLINE);
 		p_stop = true;
 		l_thread_a.join();

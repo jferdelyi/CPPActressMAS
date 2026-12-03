@@ -118,7 +118,7 @@ fn the_help_and_the_version_exit_with_0() {
     assert!(text.contains("cam env list") || text.contains("env list"), "{text}");
     let (text, code) = cam(&folder, "--version");
     assert_eq!(code, 0);
-    assert!(text.starts_with("cam 0.1.0 (cam-admin 1, envelope protobuf 1.1)"), "{text}");
+    assert!(text.starts_with("cam 0.1.0 (cam-admin 1, envelope protobuf 1.2)"), "{text}");
 }
 
 #[test]
@@ -177,6 +177,39 @@ fn cam_lists_the_environment_its_agents_and_shows_one_agent() {
 
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn cam_lists_no_client_while_others_run_beside_the_environment() {
+    let folder = private_dir();
+    let host = Host::start(&folder, "cli-clients");
+    // A console of the namespace (a Rust client) and a C++ client alone in its process, both running
+    let config = cam_protocol::admin::ClientConfig {
+        namespace: "cli-clients".into(),
+        name: "console".into(),
+        network: cam_protocol::network::Network::Machine { local_dir: Some(folder.to_path_buf()) },
+        ..cam_protocol::admin::ClientConfig::default()
+    };
+    let console = cam_protocol::admin::AdminClient::join(config).unwrap();
+    let desk = Host::start_with(&folder, "cli-clients", &["client"]);
+
+    let (text, code) = cam(&folder, "-n cli-clients env list");
+    assert_eq!(code, 0, "{text}");
+    assert!(text.starts_with("NOM   AGENTS  ID\nsite  3"), "{text}");
+    assert_eq!(text.lines().count(), 2, "{text}");
+    for name in ["console", "desk"] {
+        let (text, code) = cam(&folder, &format!("-n cli-clients env info {name}"));
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains(&format!("Aucun environnement « {name} »")), "{text}");
+    }
+
+    // Neither the environment nor the C++ client listed the console, the other client or a command of cam
+    console.leave();
+    let output = desk.stop();
+    assert!(output.contains("others 1 site\n"), "{output}");
+    let output = host.stop();
+    assert!(output.contains("others 0\n"), "{output}");
 }
 
 #[test]

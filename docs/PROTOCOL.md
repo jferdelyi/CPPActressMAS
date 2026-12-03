@@ -1,7 +1,7 @@
-# The wire protocol (version 1.1)
+# The wire protocol (version 1.2)
 
 What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
-and their sequences, the presence of an environment, the machine bus that links the processes of one machine, and how
+and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
 Zenoh and MQTT carry the same envelopes between machines. The administration channel rides on it
 ([`ADMIN.md`](ADMIN.md)). Two implementations: the C++ library
 (`CPPActressMAS/transport/`) and the Rust library of the tools ([`tools/cam-protocol`](../tools/cam-protocol/README.md)),
@@ -24,14 +24,14 @@ nested message is always written, unknown fields are skipped, the last occurrenc
 fields in their number order, except `sender_name` (24), written last; a decoder must not depend on the order.
 
 - **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
-  (`sender_name`). A 1.1 decoder reads a 1.0 envelope.
+  (`sender_name`), 2 since the kind of a presence (`kind`, below). A 1.2 decoder reads a 1.0 or 1.1 envelope.
 - **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
 - **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
   characters among `a` to `z`, `0` to `9` and `-`.
 - **Validation** after decoding: the sender environment and the stream target are identifiers (no stream target on the
   all stream); a message has a sender agent and no typed payload, and an id, a name or an environment id according to
-  its target kind; an offer carries a transfer, an accept, reject, commit or abort a control, a presence a presence, a
-  directory event an event, each with valid identifiers.
+  its target kind; an offer carries a transfer, an accept, reject, commit or abort a control, a presence a presence of a
+  known kind, a directory event an event, each with valid identifiers.
 - **Vectors**: `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each; the protobuf
   ones were checked against `protoc`. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
   bytes.
@@ -57,12 +57,21 @@ waits for a missing sequence a few turns or until its reorder buffer is full, th
 
 ## Presence
 
-An environment announces itself with a `PRESENCE` envelope to its EnvPresence address: its node, its id, its name, the
-namespace, online, its agents (id and name, the adapters included). It announces itself when it connects, again when a
-new environment appears (the newcomer learns it at once) or after a reconnection, and offline when it leaves; its agents
-that come and go are directory events (`DIRECTORY` envelopes) to the same address. A process keeps the last presence of each environment and gives them to a newcomer. When a
-process is gone, its peers make the presence of its node offline (`environment_id` = `node_id`): every environment it
-hosted is gone.
+A member of the space, an environment or a client (below), announces itself with a `PRESENCE` envelope to its
+EnvPresence address: its node, its id (`environment_id`), its name, the namespace, online, its agents (id and name, the
+adapters included) and, since 1.2, its kind. It announces itself when it connects, again when a new member appears (the
+newcomer learns it at once) or after a reconnection, and offline when it leaves; the agents of an environment that come
+and go are directory events (`DIRECTORY` envelopes) to the same address. A process keeps the last presence of each
+member and gives them to a newcomer. When a process is gone, its peers make the presence of its node offline
+(`environment_id` = `node_id`): every member it hosted is gone.
+
+| Codec | The kind of a client | A presence without it |
+|---|---|---|
+| compact | one byte, 1, at the end of the presence; written only in a 1.2 envelope | an environment; a compact 1.1 decoder refuses a client presence (bytes left over) |
+| protobuf | field 10 of `Presence`, 1; 0 (an environment) is omitted | an environment; a 1.1 decoder skips the field and reads a client as an environment |
+| json | key `"kind": "client"`; absent for an environment | an environment; a 1.1 decoder ignores the key and reads a client as an environment |
+
+A kind that no version knows is refused by the validation.
 
 ## The machine bus
 
@@ -80,10 +89,10 @@ the loopback of the machine, what an environment joins without a network configu
 - **Hello**: the first frame of a link, kind `0xFF`, the node id of its sender as target, no payload. Right after its
   hello, a process sends the presences it keeps (EnvPresence frames).
 - **Delivery**: a process sends every frame to every link; each one keeps what concerns it: EnvIn, EnvAgent and EnvQuery
-  to the environment of the target, EnvPresence and AllIn to all its environments.
+  to the member of the target, EnvPresence and AllIn to all its members.
 - **Two links between the same processes** (both connected at once): the one opened by the process of the smaller node
   id stays, the other is closed.
-- **End of a link**: the end of its process; its environments are offline.
+- **End of a link**: the end of its process; its members are offline.
 
 ## Zenoh
 
@@ -94,13 +103,13 @@ names peers waits for its first link, at most its connect timeout: a peer that n
 
 - **Keys**: the keys of the addresses above, as they are; an envelope is the payload of a `put` (congestion control
   block, priority data). A process hears only the other processes (allowed origin: remote).
-- **Subscriptions**: `cam/v1/<ns>/all/in` and `cam/v1/<ns>/env/*/presence`; and, for each of its environments, its
-  `in` and `agent` addresses.
+- **Subscriptions**: `cam/v1/<ns>/all/in` and `cam/v1/<ns>/env/*/presence`; and, for each of its members, its `in`
+  and `agent` addresses.
 - **Liveliness**: a token `cam/v1/<ns>/live/node/<node>` per process and `cam/v1/<ns>/live/node/<node>/env/<env>` per
-  environment; each process watches `cam/v1/<ns>/live/node/**` with the history, so a newcomer sees who is there.
-- **Presence**: each environment serves its presence on its `query` address, to a query with the parameters
-  `what=presence` (complete, remote origin only); the reply is on the key of the query. A process asks it when the token
-  of the environment appears. A token that goes away makes its environment offline; the token of a node, the whole node.
+  member; each process watches `cam/v1/<ns>/live/node/**` with the history, so a newcomer sees who is there.
+- **Presence**: each member serves its presence on its `query` address, to a query with the parameters `what=presence`
+  (complete, remote origin only); the reply is on the key of the query. A process asks it when the token of the member
+  appears. A token that goes away makes its member offline; the token of a node, the whole node.
 
 ## MQTT
 
@@ -110,16 +119,23 @@ URL options: `user`, `password`, `ca` (the certificate of the authority, otherwi
 
 - **Topics**: the keys of the addresses; QoS 1. The client id is `cam-<namespace>-<node>`.
 - **Subscriptions**, without the messages of the process itself (no local): `cam/v1/<ns>/all/in`,
-  `cam/v1/<ns>/env/+/presence`, `cam/v1/<ns>/node/+/presence`; and, for each of its environments, its own addresses.
+  `cam/v1/<ns>/env/+/presence`, `cam/v1/<ns>/node/+/presence`; and, for each of its members, its own addresses.
 - **Presence**: retained by the broker. A process publishes the presence of its node (a presence whose environment id is
-  the node id) when it connects, and sets the same presence offline as its last will; each environment publishes its
-  presence retained. An environment that leaves publishes its presence offline, not retained, then clears its retained
-  presence (an empty retained message). An empty message is a cleared presence: it is skipped. The retained presence of an
-  environment whose node is offline is skipped.
+  the node id) when it connects, and sets the same presence offline as its last will; each member publishes its presence
+  retained. A member that leaves publishes its presence offline, not retained, then clears its retained presence (an
+  empty retained message). An empty message is a cleared presence: it is skipped. The retained presence of a member whose
+  node is offline is skipped.
 
 ## A client
 
-A program that hosts no agent (`cam::Client` in C++, `cam` in Rust) joins as an environment with no agent, on the machine
-bus, Zenoh or MQTT alike: a node id and an environment id (UUID version 4), its presence announced online with no agent,
-a request sent to an environment by id ([`ADMIN.md`](ADMIN.md)) with a reply id of its own as sender agent, the answer
-awaited on its EnvIn address, then its presence offline when it leaves.
+A program that hosts no agent (`cam::Client` in C++, `cam` and the console in Rust) is a client: a member of the space,
+not an environment. It joins on the machine bus, Zenoh or MQTT alike, at the same addresses as an environment: a node id
+and an id (UUID version 4), its presence announced online with the kind client, then offline when it leaves. The
+presence of a C++ client lists its adapters, so that agents answer them; that of the Rust tools lists nothing. A client
+sends a request to an environment by id ([`ADMIN.md`](ADMIN.md)), or to an agent, with a reply id of its own as sender
+agent, and the answer comes back to its EnvIn address.
+
+No list of environments shows a client, and nothing goes to it as to an environment: the C++ library ends at once, with
+UnknownDestination, a request of the administration channel or a migration aimed at a client, and a client counts as
+rejected, with no answer, what reaches it anyway (an offer of an agent, a request of the channel). A program written
+before 1.2 reads a client as an environment with no agent: a request it sends there waits until its timeout.

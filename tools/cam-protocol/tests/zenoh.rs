@@ -58,16 +58,17 @@ fn two_clients_meet_on_zenoh_then_one_sees_the_other_leave() {
     let first = join("premier", zenoh(&["tcp/127.0.0.1:17470"], &[]));
     let mut second = join("second", zenoh(&[], &["tcp/127.0.0.1:17470"]));
 
-    // Its token, then its presence asked and served
-    assert!(discover_until(&mut second, |client| !client.environments().is_empty()), "{:?}", second.environments());
-    let environments = second.environments();
-    assert_eq!(environments.len(), 1, "{environments:?}");
-    assert_eq!((environments[0].name.as_str(), environments[0].id.as_str(), environments[0].node_id.as_str()), ("premier", first.environment_id(), first.node_id()));
-    assert_eq!(second.linked_nodes(), [first.node_id().to_string()]);
+    // Its token, then its presence asked and served: the presence of a client, heard (the discovery ends well before its
+    // deadline) but listed nowhere as an environment
+    assert!(discover_until(&mut second, |client| client.linked_nodes() == [first.node_id().to_string()]), "{:?}", second.linked_nodes());
+    let started = Instant::now();
+    second.discover(Duration::from_millis(100), Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+    assert!(second.environments().is_empty(), "{:?}", second.environments());
 
     // Its tokens withdrawn: gone
     first.leave();
-    assert!(discover_until(&mut second, |client| client.environments().is_empty()), "{:?}", second.environments());
+    assert!(discover_until(&mut second, |client| client.linked_nodes().is_empty()), "{:?}", second.linked_nodes());
     second.leave();
 }
 
@@ -102,7 +103,7 @@ fn doctor_checks_the_network_then_the_processes_seen_on_zenoh() {
 
 #[test]
 fn an_environment_that_leaves_while_its_process_stays_is_gone_on_zenoh() {
-    use cam_protocol::envelope::{Envelope, EnvelopeKind, Payload, Presence, StreamKind};
+    use cam_protocol::envelope::{Envelope, EnvelopeKind, Payload, Presence, PresenceKind, StreamKind};
     use zenoh::Wait;
     // A process as the C++ declares it on Zenoh: the token of its node, the token of its environment, its presence
     // served on the query address of the environment
@@ -118,7 +119,7 @@ fn an_environment_that_leaves_while_its_process_stays_is_gone_on_zenoh() {
         stream_kind: StreamKind::Presence,
         stream_target: environment.into(),
         sequence: 1,
-        payload: Payload::Presence(Presence { node_id: node.into(), environment_id: environment.into(), environment_name: "site".into(), namespace: "rs-zenoh-env".into(), online: true, turn: None, timestamp_ms: 1, agents: Vec::new() }),
+        payload: Payload::Presence(Presence { node_id: node.into(), environment_id: environment.into(), environment_name: "site".into(), namespace: "rs-zenoh-env".into(), online: true, turn: None, timestamp_ms: 1, agents: Vec::new(), kind: PresenceKind::Environment }),
         ..Envelope::default()
     });
     let _queryable = session

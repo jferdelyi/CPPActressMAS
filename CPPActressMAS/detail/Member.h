@@ -48,9 +48,11 @@
  **/
 namespace cam {
 
+	class Client;
+
 	/**
 	 * What only the host of a member of the space knows: its agents, its migrations, its hooks, and how its adapters
-	 * act. An environment is one.
+	 * act. An environment is one, a client another.
 	 **/
 	class MemberHost {
 	public:
@@ -153,6 +155,7 @@ namespace cam {
 	 **/
 	class Member final {
 		friend Environment;
+		friend Client;
 
 	public:
 		/**
@@ -254,6 +257,11 @@ namespace cam {
 		 * Unique id of the member (UUID), the same online and offline.
 		 **/
 		std::string m_id;
+
+		/**
+		 * What it announces itself as: an environment or a client.
+		 **/
+		transport::PresenceKind m_kind;
 
 		/**
 		 * Guards m_endpoint and m_loopback_endpoint: swapped under the exclusive lock, read by the sends of other threads
@@ -403,9 +411,11 @@ namespace cam {
 		 * @param p_guard The lock of the host that guards the endpoints
 		 * @param p_network Its network
 		 * @param p_endpoint_config The endpoint configuration of its connections
+		 * @param p_kind What it announces itself as
 		 * @throw std::invalid_argument for an invalid namespace ([a-z0-9-]{1,32})
 		 **/
-		Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config);
+		Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config,
+			   transport::PresenceKind p_kind);
 
 		/**
 		 * Build a message for a local queue.
@@ -461,7 +471,7 @@ namespace cam {
 
 		/**
 		 * The other environments known through the transport, or through the loopback joined without configuration
-		 * (snapshot of values).
+		 * (snapshot of values): the clients are left out.
 		 * @return The environments, empty offline
 		 **/
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
@@ -551,11 +561,18 @@ namespace cam {
 		[[nodiscard]] transport::Endpoint& endpoint_for(const std::string& p_environment_id) const;
 
 		/**
-		 * True if an endpoint of this member knows that environment.
+		 * True if an endpoint of this member knows that environment, or that client: the route to it.
 		 * @param p_environment_id The environment
 		 * @return True if known
 		 **/
 		[[nodiscard]] bool knows_environment(const std::string& p_environment_id) const;
+
+		/**
+		 * True if that member of the space is a client known online: reached by its replies and its adapters only.
+		 * @param p_member_id The member
+		 * @return True for a client
+		 **/
+		[[nodiscard]] bool is_client(const std::string& p_member_id) const;
 
 		//###############################################################
 		//	Presence and directory

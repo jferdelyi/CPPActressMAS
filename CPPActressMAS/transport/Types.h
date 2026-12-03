@@ -409,7 +409,16 @@ namespace cam::transport {
 	};
 
 	/**
-	 * What an environment knows about another one (snapshot value, never a pointer).
+	 * What a member of a space is: an environment, which hosts agents, or a client, which only asks them and carries
+	 * adapters (cam::Client). Values of the wire (envelope.proto).
+	 **/
+	enum class PresenceKind : std::uint8_t {
+		Environment = 0,
+		Client = 1
+	};
+
+	/**
+	 * What an environment knows about another member of its space (snapshot value, never a pointer).
 	 **/
 	struct EnvironmentInfo {
 		/**
@@ -436,6 +445,11 @@ namespace cam::transport {
 		 * When its last presence arrived.
 		 **/
 		std::chrono::steady_clock::time_point m_last_seen;
+
+		/**
+		 * An environment, or a client: the lists of environments leave the clients out.
+		 **/
+		PresenceKind m_kind = PresenceKind::Environment;
 	};
 
 	/**

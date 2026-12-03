@@ -221,6 +221,11 @@ namespace cam::transport {
 					p_writer.text(l_id);
 					p_writer.text(l_name);
 				}
+				// Since 1.2, the last byte of the envelope, and only for a client: a reader of 1.1 still reads the
+				// presence of an environment
+				if (p_envelope.m_version_minor >= 2 && l_presence->m_kind != PresenceKind::Environment) {
+					p_writer.u8(static_cast<std::uint8_t>(l_presence->m_kind));
+				}
 			} else if (const auto* l_event = std::get_if<DirectoryEvent>(&p_envelope.m_payload)) {
 				p_writer.u8(PAYLOAD_DIRECTORY);
 				p_writer.u8(static_cast<std::uint8_t>(l_event->m_event));
@@ -331,6 +336,9 @@ namespace cam::transport {
 						std::string l_id = p_reader.text();
 						std::string l_name = p_reader.text();
 						l_presence.m_agents.emplace_back(std::move(l_id), std::move(l_name));
+					}
+					if (p_envelope.m_version_minor >= 2 && !p_reader.error() && !p_reader.finished()) {
+						l_presence.m_kind = static_cast<PresenceKind>(p_reader.u8());  // since 1.2, validated after
 					}
 					p_envelope.m_payload = std::move(l_presence);
 					break;

@@ -1,0 +1,37 @@
+{
+  "content": "",
+  "content_encoding": 0,
+  "conversation_id": "",
+  "epoch": 9,
+  "first_only": false,
+  "kind": 6,
+  "origin_environment": "",
+  "payload": {
+    "agents": [
+      {
+        "id": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+        "name": "bus"
+      }
+    ],
+    "environment_id": "9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b",
+    "environment_name": "probe",
+    "kind": 1,
+    "namespace": "lab-1",
+    "node_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
+    "online": true,
+    "timestamp_ms": 1759564800000,
+    "type": "presence"
+  },
+  "priority": 0,
+  "scope": 0,
+  "sender_agent": "",
+  "sender_environment": "9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b",
+  "sequence": 1,
+  "stream_kind": 3,
+  "stream_target": "9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b",
+  "target_id": "",
+  "target_kind": 0,
+  "target_name": "",
+  "version_major": 1,
+  "version_minor": 2
+}

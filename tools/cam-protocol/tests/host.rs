@@ -167,6 +167,42 @@ fn an_unknown_environment_is_refused_without_a_request_and_an_unknown_operation_
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// Against a C++ client alone in its process ("client" given to the host): the discovery ends well before its deadline,
+/// no environment is listed nor found, and the C++ client lists none either, the Rust client included.
+fn a_cpp_client_alone_is_heard_and_listed_nowhere(host: Host, mut client: AdminClient) {
+    let started = Instant::now();
+    client.discover(Duration::from_millis(100), Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+    assert_eq!(client.linked_nodes().len(), 1, "{:?}", client.linked_nodes());
+    assert!(client.environments().is_empty(), "{:?}", client.environments());
+    assert_eq!(client.find("desk").unwrap_err().kind, ErrorKind::UnknownEnvironment);
+    assert_eq!(client.ask(&host.id, &request("agents"), Duration::from_secs(1)).unwrap_err().kind, ErrorKind::UnknownEnvironment);
+    client.leave();
+    let output = host.stop();
+    assert!(output.contains("others 0\n"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn a_cpp_client_alone_in_its_process_is_heard_and_listed_nowhere() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "rs-client", &["client"]);
+    let client = join(&folder, "rs-client");
+    a_cpp_client_alone_is_heard_and_listed_nowhere(host, client);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn a_cpp_client_alone_in_its_process_is_heard_and_listed_nowhere_over_zenoh() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "rs-zenoh-client", &["zenoh", "17488", "client"]);
+    let network = Network::parse("zenoh://127.0.0.1:17488/rs-zenoh-client").unwrap().network;
+    let client = AdminClient::join(ClientConfig { namespace: "rs-zenoh-client".into(), network, ..ClientConfig::default() }).unwrap();
+    a_cpp_client_alone_is_heard_and_listed_nowhere(host, client);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn the_client_reads_a_cpp_host_over_zenoh() {

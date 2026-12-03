@@ -18,7 +18,7 @@
 //! The binary vectors of the protobuf codec (tests/unit/vectors/envelope/protobuf/v1/, checked against protoc): each one
 //! decodes to the fields its JSON description gives, and encodes back to the same bytes.
 
-use cam_protocol::envelope::{Envelope, MAX_ENVELOPE_BYTES, Payload};
+use cam_protocol::envelope::{Envelope, MAX_ENVELOPE_BYTES, Payload, PresenceKind};
 use cam_protocol::protobuf;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -67,6 +67,10 @@ fn describe(envelope: &Envelope) -> Value {
             if let Some(turn) = presence.turn {
                 value["turn"] = json!(turn);
             }
+            // Since 1.2, and only for a client: the descriptions of the vectors written before have no such key
+            if presence.kind != PresenceKind::Environment {
+                value["kind"] = json!(presence.kind.to_wire());
+            }
             value
         }
         Payload::Directory(event) => json!({
@@ -93,10 +97,28 @@ fn describe(envelope: &Envelope) -> Value {
 }
 
 #[test]
-fn the_twelve_protobuf_vectors_are_read() {
+fn the_thirteen_protobuf_vectors_are_read() {
     let names: Vec<String> = vectors().into_iter().map(|(name, _, _)| name).collect();
-    assert_eq!(names.len(), 12, "{names:?}");
+    assert_eq!(names.len(), 13, "{names:?}");
     assert!(names.contains(&"presence_online".to_string()));
+    assert!(names.contains(&"presence_client".to_string()));
+}
+
+#[test]
+fn the_presence_of_a_client_carries_its_kind_and_the_presences_written_before_are_those_of_environments() {
+    for (name, bytes, _) in vectors() {
+        let envelope = protobuf::decode(&bytes, MAX_ENVELOPE_BYTES).unwrap();
+        if let Payload::Presence(presence) = envelope.payload {
+            let expected = if name == "presence_client" { PresenceKind::Client } else { PresenceKind::Environment };
+            assert_eq!(presence.kind, expected, "{name}");
+        }
+    }
+    // A kind no version knows is refused, as the C++ validation does
+    let (_, bytes, _) = vectors().into_iter().find(|(name, _, _)| name == "presence_client").unwrap();
+    let field = bytes.windows(2).rposition(|pair| pair == [0x50, 0x01]).expect("field 10 of the presence");
+    let mut unknown = bytes.clone();
+    unknown[field + 1] = 0x02;
+    assert!(protobuf::decode(&unknown, MAX_ENVELOPE_BYTES).is_err());
 }
 
 #[test]

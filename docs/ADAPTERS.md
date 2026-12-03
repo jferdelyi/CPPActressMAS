@@ -33,7 +33,10 @@ public:
 ```
 
 `Environment::attach(adapter)` gives it the id and the name of an agent and opens it; `Environment::detach(name)` closes
-it. `cam::Client::attach` and `detach` do the same for a gateway.
+it. `cam::Client::attach` and `detach` do the same for a gateway: the presence of the client lists its adapters, so that
+the agents of the namespace reach and answer them, though no list of environments shows the client itself
+([`PROTOCOL.md`](PROTOCOL.md), A client). A client has no agent nor administration service: an adapter it carries asks
+the agents and the environments of the namespace, not those of its client.
 
 - **Reached as an agent.** A message sent to the adapter by id, by name or by fragment of name reaches it, from this
   environment or from another one: the adapter is announced like an agent (presence, directory events). By name with
