@@ -1,0 +1,845 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+#pragma once
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <future>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <shared_mutex>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "../Adapter.h"
+#include "../AdminRights.h"
+#include "../Message.h"
+#include "../NetworkConfig.h"
+#include "../transport/Endpoint.h"
+
+/**
+ * CPPActressMAS
+ **/
+namespace cam {
+
+	/**
+	 * What only the host of a member of the space knows: its agents, its migrations, its hooks, and how its adapters
+	 * act. An environment is one.
+	 **/
+	class MemberHost {
+	public:
+		/**
+		 * Default destructor.
+		 **/
+		virtual ~MemberHost() = default;
+
+		/**
+		 * Apply an envelope the member does not handle itself: a message, a step of a migration (turn boundary).
+		 * @param p_envelope The envelope
+		 * @param p_from The endpoint it came through
+		 **/
+		virtual void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) = 0;
+
+		/**
+		 * The agents announced in an online presence of the member, before its adapters.
+		 * @param p_agents Filled with their ids and names
+		 **/
+		virtual void list_present_agents(std::vector<std::pair<std::string, std::string>>& p_agents) const = 0;
+
+		/**
+		 * Called before the member leaves its transports: what cannot survive them ends here.
+		 **/
+		virtual void before_detach() = 0;
+
+		/**
+		 * Send a content for an adapter of the member, by id (AdapterContext::send).
+		 * @param p_adapter_id Id of the adapter
+		 * @param p_adapter_name Name of the adapter
+		 * @param p_receiver_id Id of the receiver
+		 * @param p_content The content
+		 * @return Success, or the error of the send
+		 **/
+		virtual transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name, const AgentId& p_receiver_id,
+													 MessageContent p_content) = 0;
+
+		/**
+		 * Send a content for an adapter of the member to the first agent of a name (AdapterContext::send_by_name).
+		 * @param p_adapter_id Id of the adapter
+		 * @param p_adapter_name Name of the adapter
+		 * @param p_receiver_name Name of the receiver
+		 * @param p_content The content
+		 * @return Success, or the error of the send
+		 **/
+		virtual transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+															 const std::string& p_receiver_name, MessageContent p_content) = 0;
+
+		/**
+		 * Ask an agent for an adapter of the member (AdapterContext::ask).
+		 * @param p_receiver_id The agent asked
+		 * @param p_content The content of the request
+		 * @param p_timeout How long the reply is awaited
+		 * @return The reply, or an error
+		 **/
+		virtual std::future<transport::Result<MessagePointer>> adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
+																		   std::chrono::milliseconds p_timeout) = 0;
+
+		/**
+		 * Ask the first agent of a name for an adapter of the member (AdapterContext::ask_by_name).
+		 * @param p_role What the requests of the adapter to the administration channel may do
+		 * @param p_receiver_name The name asked
+		 * @param p_content The content of the request
+		 * @param p_timeout How long the reply is awaited
+		 * @return The reply, or an error
+		 **/
+		virtual std::future<transport::Result<MessagePointer>> adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name,
+																				   MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
+
+		/**
+		 * Handler called when the connection of the transport changes (connected, lost, recovered).
+		 * @param p_event The event
+		 **/
+		virtual void on_transport_event(transport::TransportEvent p_event) = 0;
+
+		/**
+		 * Handler called when another environment appears on the transport.
+		 * @param p_environment The environment
+		 **/
+		virtual void on_environment_joined(const transport::EnvironmentInfo& p_environment) = 0;
+
+		/**
+		 * Handler called when another environment leaves the transport, or when its node dies.
+		 * @param p_environment The environment
+		 **/
+		virtual void on_environment_left(const transport::EnvironmentInfo& p_environment) = 0;
+
+		/**
+		 * Handler called when an envelope could not be published.
+		 * @param p_error The error
+		 **/
+		virtual void on_delivery_failure(const transport::Error& p_error) = 0;
+	};
+
+	/**
+	 * A member of the space: it joins the namespace of its network through its endpoints (the loopback of the process
+	 * beside a network), announces its presence, asks, and carries adapters. What only its host knows, it asks it through
+	 * MemberHost. Its host ends it in its own destructor (close_adapters(), cancel_asks(), disconnect()), while the hooks
+	 * still reach it.
+	 **/
+	class Member final {
+		friend Environment;
+
+	public:
+		/**
+		 * Builds the transport of the network from its URL and its configuration (see Environment::TransportFactory).
+		 **/
+		using TransportFactory = std::function<transport::Result<std::shared_ptr<transport::Transport>>(const std::string& p_url, transport::TransportConfig p_config)>;
+
+	protected:
+		/**
+		 * A request from outside the agents (ask), waiting for its reply under its reply address.
+		 **/
+		struct PendingAsk {
+			/**
+			 * Resolved by the reply, the deadline or the end of the member.
+			 **/
+			std::promise<transport::Result<MessagePointer>> m_promise;
+
+			/**
+			 * When the request fails without a reply.
+			 **/
+			std::chrono::steady_clock::time_point m_deadline;
+		};
+
+		/**
+		 * An adapter attached to the member: its id and name, the messages sent to it until the turn boundary, and the
+		 * context it acts through (docs/ADAPTERS.md).
+		 **/
+		class AdapterSlot final : public AdapterContext {
+		public:
+			/**
+			 * A slot for an adapter.
+			 * @param p_member The member it is attached to
+			 * @param p_adapter The adapter
+			 * @param p_id Its id
+			 **/
+			AdapterSlot(Member& p_member, std::shared_ptr<Adapter> p_adapter, AgentId p_id);
+
+			[[nodiscard]] const AgentId& id() const override;
+			[[nodiscard]] const std::string& name() const override;
+			transport::Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) override;
+			transport::Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) override;
+			[[nodiscard]] std::future<transport::Result<MessagePointer>> ask(const AgentId& p_receiver_id, MessageContent p_content,
+																			 std::chrono::milliseconds p_timeout) override;
+			[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+																					 std::chrono::milliseconds p_timeout) override;
+
+			/**
+			 * The member it is attached to.
+			 **/
+			Member& m_member;
+
+			/**
+			 * The adapter.
+			 **/
+			std::shared_ptr<Adapter> m_adapter;
+
+			/**
+			 * Its id, announced as the id of an agent.
+			 **/
+			AgentId m_id;
+
+			/**
+			 * Its name.
+			 **/
+			std::string m_name;
+
+			/**
+			 * What its requests to the administration channel may do, given to attach().
+			 **/
+			AdminRole m_admin_role = AdminRole::Read;
+
+			/**
+			 * Guards m_inbox: filled by the sends of any thread, emptied at the turn boundary.
+			 **/
+			std::mutex m_inbox_mutex;
+
+			/**
+			 * The messages sent to the adapter since the last turn boundary, in their order.
+			 **/
+			std::vector<MessagePointer> m_inbox;
+
+			/**
+			 * Held while the adapter receives and while it closes: a detached adapter never closes during a receive.
+			 **/
+			std::mutex m_serve_mutex;
+
+			/**
+			 * True once the adapter is closed (under m_serve_mutex): it receives nothing more.
+			 **/
+			bool m_closed = false;
+		};
+
+		/**
+		 * Its host.
+		 **/
+		MemberHost& m_host;
+
+		/**
+		 * Unique id of the member (UUID), the same online and offline.
+		 **/
+		std::string m_id;
+
+		/**
+		 * Guards m_endpoint and m_loopback_endpoint: swapped under the exclusive lock, read by the sends of other threads
+		 * under the shared one. The lock of the host, taken by its sends anyway (the lock of the agents of an environment).
+		 **/
+		std::shared_mutex& m_guard;
+
+		/**
+		 * Side of this member on its transport; null while offline.
+		 **/
+		std::unique_ptr<transport::Endpoint> m_endpoint;
+
+		/**
+		 * Loopback of the process next to a network transport opened without a factory (same namespace): the environments
+		 * of the process are reached through it, the network serves the others; null otherwise.
+		 **/
+		std::unique_ptr<transport::Endpoint> m_loopback_endpoint;
+
+		/**
+		 * Network of this member: protocol, meeting point and namespace.
+		 **/
+		NetworkConfig m_network;
+
+		/**
+		 * Factory that opens the transport of the network (empty: the default one).
+		 **/
+		TransportFactory m_transport_factory;
+
+		/**
+		 * Connection asked by the network (a protocol), made at the first start of the host; dropped once connected or
+		 * after an explicit disconnect().
+		 **/
+		bool m_connect_on_start = false;
+
+		/**
+		 * True while the endpoint is the loopback joined without configuration: hidden from is_connected() and
+		 * statistics(), replaced by any explicit connection.
+		 **/
+		bool m_implicit_loopback = false;
+
+		/**
+		 * The loopback of the process is joined at the start of the host when nothing is configured; dropped after an
+		 * explicit disconnect().
+		 **/
+		bool m_join_loopback_on_start = true;
+
+		/**
+		 * Endpoint configuration of that connection.
+		 **/
+		transport::EndpointConfig m_endpoint_config;
+
+		/**
+		 * Guards m_asks: the requests come from any thread, their replies from the agents of the turn or the turn
+		 * boundary.
+		 **/
+		mutable std::mutex m_asks_mutex;
+
+		/**
+		 * Requests from outside the agents waiting for their reply, by reply address.
+		 **/
+		mutable std::unordered_map<AgentId, PendingAsk> m_asks;
+
+		/**
+		 * Number of requests waiting, read without the lock: a send to an agent that is not here looks for a request
+		 * only when there is one.
+		 **/
+		mutable std::atomic<std::size_t> m_ask_count{0};
+
+		/**
+		 * Most senders whose route is remembered (see m_reply_routes).
+		 **/
+		static constexpr std::size_t REPLY_ROUTES = 4096;
+
+		/**
+		 * Guards m_reply_routes and m_reply_route_order: learned at the turn boundary, read by the sends of the agents
+		 * and of the outside.
+		 **/
+		mutable std::mutex m_reply_routes_mutex;
+
+		/**
+		 * Where to reach a sender the directory does not know (the reply address of a request from outside the agents):
+		 * the environment its last message came from.
+		 **/
+		std::unordered_map<AgentId, std::string> m_reply_routes;
+
+		/**
+		 * The senders of m_reply_routes in the order they were learned: past REPLY_ROUTES, the oldest is forgotten.
+		 **/
+		std::deque<AgentId> m_reply_route_order;
+
+		/**
+		 * True while the host sleeps until something arrives (see wait()).
+		 **/
+		mutable std::atomic<bool> m_idle{false};
+
+		/**
+		 * Guards m_wake_pending.
+		 **/
+		mutable std::mutex m_idle_mutex;
+
+		/**
+		 * Wakes the idle host.
+		 **/
+		mutable std::condition_variable m_idle_condition;
+
+		/**
+		 * Something arrived since the idle host last looked.
+		 **/
+		mutable bool m_wake_pending = false;
+
+		/**
+		 * Pace of the drains of an idle host while an endpoint holds envelopes behind a missing sequence: they are given
+		 * out after EndpointConfig::m_reorder_turns drains, as between turns.
+		 **/
+		static constexpr std::chrono::milliseconds IDLE_DRAIN_PERIOD{10};
+
+		/**
+		 * Guards m_adapters and m_adapter_events: attached and detached from any thread, read by the sends of the agents
+		 * and of the outside, and at the turn boundary.
+		 **/
+		mutable std::shared_mutex m_adapters_mutex;
+
+		/**
+		 * The adapters attached, in their order of attachment.
+		 **/
+		std::vector<std::shared_ptr<AdapterSlot>> m_adapters;
+
+		/**
+		 * Number of adapters attached, read without the lock: a send looks for an adapter only when there is one.
+		 **/
+		std::atomic<std::size_t> m_adapter_count{0};
+
+		/**
+		 * Adapters attached or detached since the last turn boundary, announced there as agents added or removed.
+		 **/
+		std::vector<std::tuple<transport::DirectoryEventKind, AgentId, std::string>> m_adapter_events;
+
+		/**
+		 * True while m_adapter_events is not empty, read without the lock at each turn boundary.
+		 **/
+		std::atomic<bool> m_adapter_events_pending{false};
+
+	public:
+		/**
+		 * A member of the space, offline.
+		 * @param p_host Its host
+		 * @param p_guard The lock of the host that guards the endpoints
+		 * @param p_network Its network
+		 * @param p_endpoint_config The endpoint configuration of its connections
+		 * @throw std::invalid_argument for an invalid namespace ([a-z0-9-]{1,32})
+		 **/
+		Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config);
+
+		/**
+		 * Build a message for a local queue.
+		 * @param p_sender_id Id of the sending agent
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_receiver_id Id of the receiver
+		 * @param p_content The content, moved into the message (a reference: one move less per message)
+		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @return The message
+		 **/
+		static MessagePointer make_message(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
+										   MessageContent&& p_content, const std::string& p_sender_environment) {
+			// The message carries its counter, and its block is recycled by the thread that drops the last pointer
+			return MessagePointer(new Message(Message::Key(), p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+		}
+
+		//###############################################################
+		//	Joining the space
+		//###############################################################
+
+		/**
+		 * Connect through the network (see Environment::connect()).
+		 * @return Success, or an error
+		 **/
+		transport::Result<void> connect();
+
+		/**
+		 * Connect to a transport built elsewhere (see Environment::connect(transport, config)).
+		 * @param p_transport The transport, in the namespace of the network of this member
+		 * @param p_config The endpoint configuration
+		 * @return Success, or an error
+		 **/
+		transport::Result<void> connect(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config);
+
+		/**
+		 * Replace the network, used by the next connection (see Environment::set_network()).
+		 * @param p_network The network
+		 * @return Success, InvalidConfiguration or AlreadyConnected
+		 **/
+		transport::Result<void> set_network(NetworkConfig p_network);
+
+		/**
+		 * Leave the transport (see Environment::disconnect()).
+		 * @return Success, or NotConnected
+		 **/
+		transport::Result<void> disconnect();
+
+		/**
+		 * True if connected to a transport (not the loopback joined without configuration).
+		 * @return True if connected
+		 **/
+		[[nodiscard]] bool is_connected() const;
+
+		/**
+		 * The other environments known through the transport, or through the loopback joined without configuration
+		 * (snapshot of values).
+		 * @return The environments, empty offline
+		 **/
+		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
+
+		/**
+		 * Counters of the transport side of this member.
+		 * @return The statistics, zero offline and on the loopback joined without configuration
+		 **/
+		[[nodiscard]] transport::Statistics statistics() const;
+
+		/**
+		 * Connect through the network of this member: the URL of its protocol, its meeting point and its namespace,
+		 * then the loopback of that namespace beside a network transport.
+		 * @return Success, or an error
+		 **/
+		transport::Result<void> connect_network();
+
+		/**
+		 * Open a transport for a URL built from the network, through the factory of this member when it has one.
+		 * @param p_url The URL
+		 * @return The open transport, or an error
+		 **/
+		[[nodiscard]] transport::Result<std::shared_ptr<transport::Transport>> open_transport(const std::string& p_url) const;
+
+		/**
+		 * The configuration of a transport built from the network: namespace, codec, credentials and TLS.
+		 * @return The configuration
+		 **/
+		[[nodiscard]] transport::TransportConfig transport_config() const;
+
+		/**
+		 * Attach an endpoint to a transport, announce the presence of the member and learn the environments already
+		 * there; an explicit connection replaces the loopback joined without configuration, which comes back if it fails.
+		 * @param p_transport The transport
+		 * @param p_config The endpoint configuration
+		 * @param p_implicit True for the loopback joined without configuration (set with the endpoint, under the same lock)
+		 * @return Success, or an error (already connected, null or closed transport...)
+		 **/
+		transport::Result<void> attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config,
+												 bool p_implicit = false);
+
+		/**
+		 * Join the loopback of the process (namespace "default") without configuration, hidden; a member that cannot
+		 * join stays alone, as offline.
+		 **/
+		void join_loopback();
+
+		/**
+		 * Join, next to a network transport, the loopback of its namespace, hidden; without it, the member keeps its
+		 * network transport alone.
+		 * @param p_namespace The namespace of the network transport
+		 * @param p_config The endpoint configuration of that connection
+		 **/
+		void join_loopback_beside(const std::string& p_namespace, const transport::EndpointConfig& p_config);
+
+		/**
+		 * Leave the transport: what the host cannot keep ends (MemberHost::before_detach()), departure announced,
+		 * endpoints detached.
+		 * @return Success, or the error of the detach
+		 **/
+		transport::Result<void> detach_endpoint();
+
+		/**
+		 * True if the changes of the agents are announced: on a transport, or on the loopback joined without
+		 * configuration once another environment is there (a newcomer learns the agents from the presence answered to it).
+		 * @return True if announced
+		 **/
+		[[nodiscard]] bool announces_agents() const;
+
+		/**
+		 * True offline: no endpoint, or alone on the loopback joined without configuration, which then answers as
+		 * offline (NotConnected for the network scope and a move).
+		 * @return True if offline
+		 **/
+		[[nodiscard]] bool is_offline() const;
+
+		/**
+		 * Publish the queued envelopes and report the failures to MemberHost::on_delivery_failure().
+		 **/
+		void flush_outbox();
+
+		/**
+		 * The endpoint that reaches an environment: the loopback of the process when it knows it, the transport otherwise.
+		 * @param p_environment_id The environment
+		 * @return The endpoint
+		 **/
+		[[nodiscard]] transport::Endpoint& endpoint_for(const std::string& p_environment_id) const;
+
+		/**
+		 * True if an endpoint of this member knows that environment.
+		 * @param p_environment_id The environment
+		 * @return True if known
+		 **/
+		[[nodiscard]] bool knows_environment(const std::string& p_environment_id) const;
+
+		//###############################################################
+		//	Presence and directory
+		//###############################################################
+
+		/**
+		 * Queue the presence of this member (online or offline) for the end of the turn, on every endpoint.
+		 * @param p_online True if present
+		 **/
+		void announce_presence(bool p_online);
+
+		/**
+		 * Queue the presence of this member (online or offline) for the end of the turn, on one endpoint: the agents of
+		 * its host, then its adapters, reachable as agents.
+		 * @param p_endpoint The endpoint
+		 * @param p_online True if present
+		 **/
+		void announce_presence(transport::Endpoint& p_endpoint, bool p_online);
+
+		/**
+		 * Queue a directory event about a local agent for the end of the turn.
+		 * @param p_event What happened to the agent
+		 * @param p_agent_id The agent
+		 * @param p_agent_name Its name
+		 **/
+		void announce_agent(transport::DirectoryEventKind p_event, const AgentId& p_agent_id, const std::string& p_agent_name);
+
+		/**
+		 * Queue a directory event for the end of the turn, on every endpoint.
+		 * @param p_event The event
+		 **/
+		void publish_directory(const transport::DirectoryEvent& p_event);
+
+		/**
+		 * Turn boundary, connected: the events of the transport, then what the loopback and the network delivered, each
+		 * envelope applied once.
+		 **/
+		void apply_incoming();
+
+		/**
+		 * Apply one envelope received from the transport: a presence or a directory event here, the rest by the host.
+		 * @param p_envelope The envelope
+		 * @param p_from The endpoint it came through (its presences and directory events update that one)
+		 **/
+		void apply_incoming(transport::Envelope&& p_envelope, transport::Endpoint& p_from);
+
+		//###############################################################
+		//	Sends and requests
+		//###############################################################
+
+		/**
+		 * Send a content by id to a receiver the host does not have: an adapter of this member, the reply address of a
+		 * request made here, or an agent of another environment. Under the shared lock of m_guard.
+		 * @param p_sender_id Id of the sender
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_receiver_id Id of the receiver
+		 * @param p_content The content, moved only to an adapter or a request
+		 * @param p_options Send options (scope, encoding, priority)
+		 * @return Success, or UnknownDestination, or the error of the transport
+		 **/
+		transport::Result<void> send(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
+									 MessageContent& p_content, const transport::SendOptions& p_options) const;
+
+		/**
+		 * Send a message of network scope (by name, by fragment, broadcast) to the other environments: those of the
+		 * process through the loopback, the others through the network. Under the shared lock of m_guard.
+		 * @param p_target_kind Name, Fragment or Broadcast
+		 * @param p_receiver_name Name or fragment of the receivers; empty for a broadcast
+		 * @param p_first_only If true, the first matching agent only
+		 * @param p_sender_id Id of the sender
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_content The content
+		 * @param p_options Send options (scope, encoding, priority)
+		 * @return Success, NotConnected offline, or the error of the transport
+		 **/
+		transport::Result<void> send_to_network(transport::TargetKind p_target_kind, const std::string& p_receiver_name, bool p_first_only,
+												const AgentId& p_sender_id, const std::string& p_sender_name, const MessageContent& p_content,
+												const transport::SendOptions& p_options) const;
+
+		/**
+		 * Ask another environment through the administration channel (see Environment::ask_environment()).
+		 * @param p_environment_id The environment asked
+		 * @param p_request The request
+		 * @param p_timeout How long the answer is awaited
+		 * @param p_options Send options
+		 * @return The answer, or an error
+		 **/
+		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_environment(const std::string& p_environment_id, json p_request,
+																					 std::chrono::milliseconds p_timeout,
+																					 const transport::SendOptions& p_options) const;
+
+		/**
+		 * Register a request from outside the agents under a new reply address.
+		 * @param p_timeout How long its reply is awaited
+		 * @return The reply address and the future of the reply
+		 **/
+		std::pair<AgentId, std::future<transport::Result<MessagePointer>>> open_ask(std::chrono::milliseconds p_timeout) const;
+
+		/**
+		 * Give a reply to the request waiting at an address, if one waits there.
+		 * @param p_sender_id Id of the agent that replies
+		 * @param p_sender_name Its name; empty when unknown
+		 * @param p_address The reply address
+		 * @param p_content The content, moved only when a request waits there
+		 * @param p_sender_environment Environment of the agent that replies, when the reply came through the transport
+		 * @return True if a request waited there (otherwise a late reply, or an address that is not one)
+		 **/
+		bool reply_to_ask(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_address,
+						  MessageContent& p_content, const std::string& p_sender_environment) const;
+
+		/**
+		 * End the request waiting at an address with an error, if one waits there.
+		 * @param p_address The reply address
+		 * @param p_error The error
+		 **/
+		void fail_ask(const AgentId& p_address, transport::Error p_error) const;
+
+		/**
+		 * End the requests whose deadline has passed with Timeout (turn boundary).
+		 **/
+		void expire_asks() const;
+
+		/**
+		 * End every request still waiting with Cancelled (end of the host).
+		 **/
+		void cancel_asks() const;
+
+		/**
+		 * Remember where a sender the directory does not know is reached: the environment its message came from
+		 * (turn boundary).
+		 * @param p_sender The sender
+		 * @param p_environment_id Its environment
+		 **/
+		void learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id);
+
+		/**
+		 * The environment learned for a receiver the directory does not know.
+		 * @param p_receiver_id The receiver
+		 * @return Its environment, or nothing
+		 **/
+		[[nodiscard]] std::optional<std::string> reply_route(const AgentId& p_receiver_id) const;
+
+		/**
+		 * Queue a message envelope carrying already encoded bytes.
+		 * @param p_endpoint The endpoint that sends it
+		 * @param p_address The destination
+		 * @param p_target_kind Kind of target
+		 * @param p_target_id Id of the target agent (TargetKind::Id)
+		 * @param p_target_name Name or fragment of the targets (TargetKind::Name, Fragment)
+		 * @param p_first_only If true, the first matching agent only
+		 * @param p_sender_id Id of the sending agent
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_content The encoded content
+		 * @param p_content_encoding Its encoding
+		 * @param p_options Send options (scope, encoding, priority)
+		 * @param p_origin_environment Environment whose agent emitted the message, when this one forwards it
+		 * @return Success, OutboxFull or NotAttached
+		 **/
+		transport::Result<void> enqueue_message(transport::Endpoint& p_endpoint, const transport::Address& p_address, transport::TargetKind p_target_kind,
+												const std::string& p_target_id, const std::string& p_target_name, bool p_first_only,
+												const std::string& p_sender_id, const std::string& p_sender_name, std::vector<std::uint8_t> p_content,
+												ContentEncoding p_content_encoding, const transport::SendOptions& p_options,
+												const std::string& p_origin_environment = {}) const;
+
+		/**
+		 * Encode a content for the wire and queue its envelope.
+		 * @param p_endpoint The endpoint that sends it
+		 * @param p_address The destination
+		 * @param p_target_kind Kind of target
+		 * @param p_target_id Id of the target agent (TargetKind::Id)
+		 * @param p_target_name Name or fragment of the targets (TargetKind::Name, Fragment)
+		 * @param p_first_only If true, the first matching agent only
+		 * @param p_sender_id Id of the sending agent
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_content The content
+		 * @param p_options Send options (scope, encoding, priority)
+		 * @param p_origin_environment Environment whose agent emitted the message, when this one forwards it
+		 * @return Success, a validation error of the content, OutboxFull or NotAttached
+		 **/
+		transport::Result<void> enqueue_content(transport::Endpoint& p_endpoint, const transport::Address& p_address, transport::TargetKind p_target_kind,
+												const std::string& p_target_id, const std::string& p_target_name, bool p_first_only,
+												const std::string& p_sender_id, const std::string& p_sender_name, const MessageContent& p_content,
+												const transport::SendOptions& p_options, const std::string& p_origin_environment = {}) const;
+
+		//###############################################################
+		//	Adapters
+		//###############################################################
+
+		/**
+		 * Attach an adapter (see Environment::attach()).
+		 * @param p_adapter The adapter
+		 * @param p_role What its requests to the administration channel may do
+		 * @return Its id, or an error
+		 **/
+		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter, AdminRole p_role);
+
+		/**
+		 * Detach an adapter (see Environment::detach()).
+		 * @param p_name The name of the adapter
+		 * @return Success, or NotAttached when no adapter has that name
+		 **/
+		transport::Result<void> detach(const std::string& p_name);
+
+		/**
+		 * Queue a message for an adapter of this member, given to it at the turn boundary (any thread).
+		 * @param p_sender_id Id of the sender
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_receiver_id Id of the adapter
+		 * @param p_content The content, moved into the message
+		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @return True if an adapter has that id
+		 **/
+		bool deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
+								MessageContent& p_content, const std::string& p_sender_environment = {}) const;
+
+		/**
+		 * Queue a message for the adapters of a name, or whose name holds a fragment (any thread).
+		 * @param p_sender_id Id of the sender
+		 * @param p_sender_name Name of the sender; empty when unknown
+		 * @param p_receiver_name Name, or fragment of name, of the receivers
+		 * @param p_content The content, copied for each adapter
+		 * @param p_is_fragment If true, every adapter whose name contains p_receiver_name
+		 * @param p_first_only If true, the first adapter attached that matches only
+		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @return True if at least one adapter received it
+		 **/
+		bool deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name, const std::string& p_receiver_name,
+										 const MessageContent& p_content, bool p_is_fragment, bool p_first_only,
+										 const std::string& p_sender_environment = {}) const;
+
+		/**
+		 * True if an adapter of this member has that name.
+		 * @param p_name The name
+		 * @return True if attached
+		 **/
+		[[nodiscard]] bool has_named_adapter(const std::string& p_name) const;
+
+		/**
+		 * The role an adapter was attached with.
+		 * @param p_id Id of the adapter
+		 * @return Its role, or nothing when no adapter has that id
+		 **/
+		[[nodiscard]] std::optional<AdminRole> adapter_role(const AgentId& p_id) const;
+
+		/**
+		 * At the turn boundary: announce the adapters attached or detached since the last one, and give each adapter the
+		 * messages sent to it, in their order.
+		 **/
+		void serve_adapters();
+
+		/**
+		 * Close and forget every adapter (the end of the host).
+		 **/
+		void close_adapters();
+
+		//###############################################################
+		//	Waiting
+		//###############################################################
+
+		/**
+		 * Wake the host if it idles (any thread). Inline: an environment wakes at each agent added or removed.
+		 **/
+		void wake() const {
+			if (!m_idle.load()) {
+				return;
+			}
+			{
+				const std::lock_guard<std::mutex> l_lock(m_idle_mutex);
+				m_wake_pending = true;
+			}
+			m_idle_condition.notify_one();
+		}
+
+		/**
+		 * Sleep until a wake, the stop of the host or a deadline.
+		 * @param p_deadline The deadline, or nothing
+		 * @param p_stop True when the host stops
+		 **/
+		void wait(std::optional<std::chrono::steady_clock::time_point> p_deadline, const std::atomic<bool>& p_stop) const;
+
+		/**
+		 * The nearest deadline of the member: a request from outside, envelopes held behind a missing sequence.
+		 * @return The deadline, or nothing
+		 **/
+		[[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
+	};
+} // namespace cam

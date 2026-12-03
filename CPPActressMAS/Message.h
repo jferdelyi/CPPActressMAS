@@ -98,6 +98,7 @@ namespace cam {
 	 * transport encodes it once when it crosses the network.
 	 **/
 	class Environment;
+	class Member;
 	class MessagePointer;
 
 	class Message final {
@@ -140,20 +141,21 @@ namespace cam {
 
 	public:
 		/**
-		 * Key of the constructor kept for the environment: only the environment can make one.
+		 * Key of the constructor kept for the member of the space of the environment (detail/Member.h): only it can
+		 * make one.
 		 **/
 		class Key final {
-			friend Environment;
+			friend Member;
 
 			/**
-			 * Only the environment builds a key.
+			 * Only the member of the space builds a key.
 			 **/
 			Key() = default;
 		};
 
 		/**
 		 * Message built by the environment: identifiers copied once, content moved in.
-		 * @param p_key Key of the environment.
+		 * @param p_key Key of the member of the space.
 		 * @param p_sender Sender.
 		 * @param p_sender_name Name of the sender, copied; empty when unknown.
 		 * @param p_receiver Receiver.
@@ -335,7 +337,7 @@ namespace cam {
 	 * copies, keeps and drops them.
 	 **/
 	class MessagePointer final {
-		friend Environment;
+		friend Member;
 
 	private:
 		/**

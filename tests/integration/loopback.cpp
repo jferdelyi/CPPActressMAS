@@ -24,6 +24,7 @@
 
 #include <chrono>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Environment.h>
@@ -216,6 +217,15 @@ namespace {
 		void on_delivery_failure(const Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
 	private:
 		std::string m_label;
+	};
+
+	// Declares functions with the names of what the environment does for its member of the space: they are its own,
+	// and replace none of them.
+	struct HomonymEnvironment final : cam::Environment {
+		HomonymEnvironment() : Environment(1, Mode::Sequential) {}
+		void apply_envelope(Envelope&&, Endpoint&) { g_recorder.record("homonym:apply_envelope"); }
+		void list_present_agents(std::vector<std::pair<std::string, std::string>>&) const { g_recorder.record("homonym:list_present_agents"); }
+		void before_detach() { g_recorder.record("homonym:before_detach"); }
 	};
 
 	// Records at each action whether it may move to a target, to its own environment and to an unknown one.
@@ -730,6 +740,26 @@ TEST_SUITE("loopback") {
 		CHECK(g_recorder.contains("r:x"));
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("a derived environment that declares the names of the internal functions replaces none of them") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		HomonymEnvironment l_b;
+		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
+		l_b.start();  // r inserted offline
+		REQUIRE(l_b.connect(l_transport, named("B")));  // its presence lists r
+		REQUIRE(l_a.connect(l_transport, named("A")));  // retained presence: A knows r at once
+		REQUIRE(l_a.send("ext", l_receiver, raw("x"), 1));
+		l_a.start();
+		l_b.start();  // the message is applied at the boundary and handled in the turn
+		CHECK(g_recorder.contains("r:x"));
+		REQUIRE(l_b.disconnect());
+		REQUIRE(l_a.disconnect());
+		CHECK_FALSE(g_recorder.contains("homonym:apply_envelope"));
+		CHECK_FALSE(g_recorder.contains("homonym:list_present_agents"));
+		CHECK_FALSE(g_recorder.contains("homonym:before_detach"));
 	}
 
 	TEST_CASE("three environments on one transport") {
