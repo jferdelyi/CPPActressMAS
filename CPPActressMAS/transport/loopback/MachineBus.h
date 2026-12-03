@@ -100,7 +100,7 @@ namespace cam::transport {
 		Result<void> open();
 
 		/**
-		 * Stop the reader, close the links and remove the socket of this process.
+		 * Wake the reader and wait for it to stop, close the links and remove the socket of this process.
 		 **/
 		void close();
 

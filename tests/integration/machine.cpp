@@ -75,6 +75,27 @@ namespace {
 		}
 	};
 
+	// Ends its environment at its first turn.
+	struct OneTurn final : cam::Agent {
+		explicit OneTurn(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override { stop(); }
+	};
+
+	// The median of nine durations of a run, in milliseconds.
+	template<typename Run>
+	double median_ms(Run p_run) {
+		std::vector<double> l_durations;
+		for (int i = 0; i < 9; i++) {
+			l_durations.push_back(p_run());
+		}
+		std::sort(l_durations.begin(), l_durations.end());
+		return l_durations[l_durations.size() / 2];
+	}
+
+	double elapsed_ms(const std::chrono::steady_clock::time_point p_start) {
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p_start).count();
+	}
+
 	// Travels to the other environment and back, carrying a counter, then reports.
 	struct Traveler final : cam::Agent {
 		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
@@ -647,6 +668,33 @@ TEST_SUITE("machine") {
 		CHECK(l_b.environments()[0].m_name == "A");
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("the end of an environment or a client of the machine does not wait for the reader of the machine bus") {
+		// Without configuration, both join the loopback of the machine, whose reader sleeps in poll() (50 ms at most)
+		// while nothing comes; closing the bus wakes it, so their end takes far less than half of that sleep
+		SUBCASE("an environment, as the benches") {
+			const double l_median = median_ms([] {
+				std::optional<cam::Environment> l_environment;
+				l_environment.emplace(cam::EnvironmentConfig{.m_turns = 1});
+				l_environment->add<OneTurn>("one-turn");
+				l_environment->start();
+				const auto l_start = std::chrono::steady_clock::now();
+				l_environment.reset();
+				return elapsed_ms(l_start);
+			});
+			CHECK(l_median < 25.0);
+		}
+		SUBCASE("a client") {
+			const double l_median = median_ms([] {
+				std::optional<cam::Client> l_client;
+				l_client.emplace();
+				const auto l_start = std::chrono::steady_clock::now();
+				l_client.reset();
+				return elapsed_ms(l_start);
+			});
+			CHECK(l_median < 25.0);
+		}
 	}
 
 #if !defined(_WIN32)

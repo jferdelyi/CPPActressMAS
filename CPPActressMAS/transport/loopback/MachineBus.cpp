@@ -31,6 +31,7 @@
 #include <ws2tcpip.h>
 #include <afunix.h>
 #else
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -53,6 +54,10 @@ namespace cam::transport {
 		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
 			return ::WSAPoll(p_entries, static_cast<ULONG>(p_count), p_timeout_ms);
 		}
+		bool set_nonblocking_native(const native_socket p_socket) {
+			u_long l_one = 1;
+			return ::ioctlsocket(p_socket, FIONBIO, &l_one) == 0;
+		}
 #else
 		using native_socket = int;
 		const native_socket INVALID_NATIVE = -1;
@@ -63,6 +68,10 @@ namespace cam::transport {
 		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SHUT_RDWR); }
 		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
 			return ::poll(p_entries, static_cast<nfds_t>(p_count), p_timeout_ms);
+		}
+		bool set_nonblocking_native(const native_socket p_socket) {
+			const int l_flags = ::fcntl(p_socket, F_GETFL, 0);
+			return l_flags >= 0 && ::fcntl(p_socket, F_SETFL, l_flags | O_NONBLOCK) == 0;
 		}
 #endif
 
@@ -76,7 +85,8 @@ namespace cam::transport {
 		// A socket file that refuses connections is removed only once that old: a newcomer between bind and listen refuses
 		// for an instant
 		constexpr auto STALE_AFTER = std::chrono::seconds(2);
-		// The reader sleeps at most that long: the time close() waits for it
+		// The reader sleeps at most that long while nothing comes; close() wakes it at once (wake_reader), and waits that
+		// long only when it cannot connect to the listening socket
 		constexpr int SLEEP_MS = 50;
 		// While active, the reader looks at the listening socket once every that many turns: a newcomer is let in even
 		// during a steady exchange
@@ -120,6 +130,26 @@ namespace cam::transport {
 			}
 			std::memcpy(p_address.sun_path, l_path.data(), l_path.size());
 			return true;
+		}
+
+		// A connection to the listening socket of this process, which its reader watches in poll(): the reader wakes at
+		// once. Never blocks (a full queue of the listening socket refuses it); invalid when it cannot be made
+		native_socket wake_reader(const std::filesystem::path& p_socket_path) {
+			sockaddr_un l_address{};
+			if (!make_address(p_socket_path, l_address)) {
+				return INVALID_NATIVE;
+			}
+			const native_socket l_socket = ::socket(AF_UNIX, SOCK_STREAM, 0);
+			if (l_socket == INVALID_NATIVE) {
+				return INVALID_NATIVE;
+			}
+			if (!set_nonblocking_native(l_socket)) {
+				close_native(l_socket);
+				return INVALID_NATIVE;
+			}
+			// Under way (EINPROGRESS, WSAEWOULDBLOCK) is enough: the listening socket becomes readable
+			(void) ::connect(l_socket, reinterpret_cast<const sockaddr*>(&l_address), sizeof l_address);
+			return l_socket;
 		}
 
 		// length (4 bytes, little endian), address kind (1), target length (2), target, payload
@@ -270,8 +300,13 @@ namespace cam::transport {
 		if (!m_open.exchange(false)) {
 			return;
 		}
+		// The reader may sleep in poll() for SLEEP_MS: woken, it sees the bus closed at once
+		const native_socket l_waking = wake_reader(m_socket_path);
 		if (m_reader.joinable()) {
 			m_reader.join();
+		}
+		if (l_waking != INVALID_NATIVE) {
+			close_native(l_waking);
 		}
 		std::vector<std::shared_ptr<Link>> l_links;
 		{
@@ -528,6 +563,9 @@ namespace cam::transport {
 			}
 			if (poll_native(l_entries.data(), l_entries.size(), SLEEP_MS) <= 0) {
 				continue;
+			}
+			if (!m_open) {
+				break;  // woken by close(): its connection is not a process, never accepted
 			}
 			if (l_entries[0].revents & READABLE) {
 				accept_link();

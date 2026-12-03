@@ -25,7 +25,7 @@
 //! its sender as target, no payload. Right after its hello, a process sends the presences it keeps.
 
 use crate::error::{Error, Result};
-use std::io::{ErrorKind as IoErrorKind, Read, Write};
+use std::io::{Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 #[cfg(unix)]
@@ -35,7 +35,7 @@ use uds_windows::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
@@ -111,6 +111,9 @@ pub const SOCKET_NAME_LENGTH: usize = 12;
 /// A socket file that refuses connections is removed only once that old: a newcomer between bind and listen refuses
 /// for an instant.
 pub const STALE_AFTER: Duration = Duration::from_secs(2);
+
+/// The acceptor sleeps that long between two looks at the listening socket; closing wakes it at once.
+const ACCEPT_SLEEP: Duration = Duration::from_millis(20);
 
 /// A frame of the bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -290,6 +293,9 @@ struct Shared {
     events: Sender<BusEvent>,
     /// The frames a new link receives right after the hello (the presences this process keeps).
     snapshot: Mutex<Vec<(u8, String, Vec<u8>)>>,
+    /// The sleep of the acceptor, which `close` ends.
+    sleep: Mutex<()>,
+    wake: Condvar,
 }
 
 /// A lock that survives a thread that panicked while holding it.
@@ -329,6 +335,8 @@ impl MachineBus {
             readers: Mutex::new(Vec::new()),
             events,
             snapshot: Mutex::new(snapshot),
+            sleep: Mutex::new(()),
+            wake: Condvar::new(),
         });
         // The processes already there: connect to each; a socket that refuses for a while is left by a dead process
         if let Ok(entries) = std::fs::read_dir(&folder) {
@@ -397,6 +405,9 @@ impl MachineBus {
         if !self.shared.open.swap(false, Ordering::AcqRel) {
             return;
         }
+        // The acceptor may sleep: woken, it sees the bus closed at once (it reads that under the lock of its sleep)
+        drop(lock(&self.shared.sleep));
+        self.shared.wake.notify_all();
         if let Some(acceptor) = self.acceptor.take() {
             let _ = acceptor.join();
         }
@@ -453,8 +464,11 @@ fn accept_loop(shared: &Arc<Shared>, listener: &UnixListener) {
                     add_link(shared, stream, false);
                 }
             }
-            Err(error) if error.kind() == IoErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
-            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            // Nothing to accept, or an error: sleep until the next look, or until close() wakes the acceptor
+            Err(_) => {
+                let asleep = lock(&shared.sleep);
+                let _ = shared.wake.wait_timeout_while(asleep, ACCEPT_SLEEP, |_| shared.open.load(Ordering::Acquire));
+            }
         }
     }
 }
@@ -653,6 +667,25 @@ mod tests {
         let (mut bus, _) = MachineBus::open(&folder, "cccccccc-0000-4000-8000-000000000003", 1 << 20, Vec::new()).unwrap();
         assert!(!stale.exists());
         bus.close();
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn closing_a_bus_does_not_wait_for_the_sleep_of_its_acceptor() {
+        // The acceptor sleeps between two looks at the listening socket (20 ms); closing wakes it, so a close takes far
+        // less than that sleep
+        let folder = private_folder("close");
+        let mut closes = Vec::new();
+        for _ in 0..9 {
+            let (mut bus, _) = MachineBus::open(&folder, "dddddddd-0000-4000-8000-000000000004", 1 << 20, Vec::new()).unwrap();
+            std::thread::sleep(Duration::from_millis(2)); // the acceptor is asleep
+            let start = std::time::Instant::now();
+            bus.close();
+            closes.push(start.elapsed());
+        }
+        closes.sort();
+        let median = closes[closes.len() / 2];
+        assert!(median < Duration::from_millis(10), "median close {median:?}");
         let _ = std::fs::remove_dir_all(&folder);
     }
 
