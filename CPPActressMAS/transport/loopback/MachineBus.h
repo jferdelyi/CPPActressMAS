@@ -91,8 +91,11 @@ namespace cam::transport {
 		~MachineBus();
 
 		/**
-		 * Listen in the rendezvous folder, connect to the processes already there, start the reader.
-		 * @return Success, or InvalidConfiguration (folder or socket path unusable) or TransportFailure
+		 * Listen in the rendezvous folder, connect to the processes already there, start the reader. Under macOS and Linux,
+		 * the folder of the namespace is closed to the other users (mode 700) and its parent is one they cannot write in;
+		 * otherwise the bus does not open.
+		 * @return Success, or InvalidConfiguration (folder unusable or open to other users, socket path too long) or
+		 * TransportFailure
 		 **/
 		Result<void> open();
 

@@ -159,8 +159,8 @@ fn an_unknown_environment_is_refused_without_a_request_and_an_unknown_operation_
     discover_one(&mut client);
     assert_eq!(client.ask("no-such-environment", &request("agents"), Duration::from_secs(1)).unwrap_err().kind, ErrorKind::UnknownEnvironment);
     assert_eq!(client.find("nowhere").unwrap_err().kind, ErrorKind::UnknownEnvironment);
-    let answer = client.ask(&host.id, &request("pause"), Duration::from_secs(5)).unwrap();
-    assert_eq!(answer["error"], "unknown operation pause");
+    let answer = client.ask(&host.id, &request("freeze"), Duration::from_secs(5)).unwrap();
+    assert_eq!(answer["error"], "unknown operation freeze");
     client.leave();
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");

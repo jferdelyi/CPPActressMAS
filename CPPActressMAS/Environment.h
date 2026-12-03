@@ -39,6 +39,7 @@
 using json = nlohmann::json;
 
 #include "Adapter.h"
+#include "AdminRights.h"
 #include "Agent.h"
 #include "AggregateException.h"
 #include "AgentTypes.h"
@@ -141,9 +142,16 @@ namespace cam {
 
 		/**
 		 * True: the environment answers the requests of the administration channel (cam-admin: what it is, its agents,
-		 * the observables and saved state of an agent; read only, at its turn boundary). False: they get an error.
+		 * the observables and saved state of an agent; its pause and its turns; agents added, removed and moved; at its
+		 * turn boundary). False: they get an error.
 		 **/
 		bool m_admin = true;
+
+		/**
+		 * What the requests of the administration channel may do, by where they come from: by default this machine acts
+		 * and a network reads.
+		 **/
+		AdminRights m_admin_rights;
 	};
 
 	/**
@@ -298,6 +306,11 @@ namespace cam {
 			 * Its name.
 			 **/
 			std::string m_name;
+
+			/**
+			 * What its requests to the administration channel may do, given to Environment::attach().
+			 **/
+			AdminRole m_admin_role = AdminRole::Read;
 
 			/**
 			 * Guards m_inbox: filled by the sends of any thread, emptied at the turn boundary.
@@ -479,12 +492,33 @@ namespace cam {
 		bool m_admin;
 
 		/**
+		 * What the requests of the administration channel may do, by where they come from (EnvironmentConfig::m_admin_rights).
+		 **/
+		AdminRights m_admin_rights;
+
+		/**
 		 * Set by stop(), from any thread: the simulation ends at its next turn boundary.
 		 **/
 		std::atomic<bool> m_stop_requested{false};
 
 		/**
-		 * True while the environment, with no agent, sleeps until something arrives (see idle()).
+		 * Guards the changes of m_paused and m_steps.
+		 **/
+		mutable std::mutex m_pause_mutex;
+
+		/**
+		 * Set by pause() and step(), cleared by resume(): the simulation holds at its turn boundaries. Changed under
+		 * m_pause_mutex, read without it first, so that the turns of a simulation never paused take no lock.
+		 **/
+		std::atomic<bool> m_paused{false};
+
+		/**
+		 * The turns a paused simulation still runs, asked by step().
+		 **/
+		int m_steps = 0;
+
+		/**
+		 * True while the environment, with no agent or paused, sleeps until something arrives (see idle()).
 		 **/
 		mutable std::atomic<bool> m_idle{false};
 
@@ -548,6 +582,11 @@ namespace cam {
 			 * The request: a JSON value or a JSON text.
 			 **/
 			MessageContent m_content;
+
+			/**
+			 * What it may do: an agent of the environment acts, an adapter has the role it was attached with.
+			 **/
+			AdminRole m_role = AdminRole::Act;
 		};
 
 		/**
@@ -785,10 +824,12 @@ namespace cam {
 		 * boundary, but no broadcast, and does not count as an agent. Callable from any thread, before or during the
 		 * simulation.
 		 * @param p_adapter The adapter
+		 * @param p_role What its requests to the administration channel may do (read only by default: its bus decides who
+		 * reaches it)
 		 * @return Its id; or InvalidConfiguration for a null adapter, AlreadyExists when an adapter of that name is
 		 * attached, or the error of its open()
 		 **/
-		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter);
+		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter, AdminRole p_role = AdminRole::Read);
 
 		/**
 		 * Detaches an adapter: it is closed, announced as removed at the next turn boundary, and the messages that wait
@@ -811,6 +852,33 @@ namespace cam {
 		 * simulation runs ends the next one at its first boundary.
 		 **/
 		void stop();
+
+		/**
+		 * Holds the simulation at its next turn boundary, from any thread: no turn runs until resume() or step(), while the
+		 * environment still takes in messages, agents added or removed, the administration channel and its adapters;
+		 * stop() ends it, and an empty one ends or waits as EnvironmentConfig::m_stop_if_empty says. A pause asked while
+		 * no simulation runs holds the next one at its first boundary; it stays until resume(). Not in the C#.
+		 **/
+		void pause();
+
+		/**
+		 * Runs the turns of a paused simulation again, from any thread; the turns still asked by step() are dropped.
+		 **/
+		void resume();
+
+		/**
+		 * Runs a number of turns, then holds the simulation as pause() does, from any thread: on a paused simulation the
+		 * turns asked add to those not run yet; on a running one, it holds after that many more turns.
+		 * @param p_turns The number of turns, at least one
+		 * @throw std::invalid_argument for fewer than one turn
+		 **/
+		void step(int p_turns = 1);
+
+		/**
+		 * True from pause() or step() until resume(), whether the simulation holds already or still runs the turns asked.
+		 * @return True if paused
+		 **/
+		[[nodiscard]] bool is_paused() const;
 
 		/**
 		 * The number of agents in the environment, the stopped or removed ones excluded.
@@ -1051,10 +1119,23 @@ namespace cam {
 		void run_turns(int p_no_turns);
 
 		/**
-		 * With no agent (and m_stop_if_empty false): apply what arrives and send what is queued, sleeping in between,
-		 * until an agent is there or a stop is asked. No turn runs (simulation thread).
+		 * While no turn may run (held()): apply what arrives and send what is queued, sleeping in between, until a turn
+		 * may run or a stop is asked. No turn runs (simulation thread).
 		 **/
 		void idle();
+
+		/**
+		 * True when no turn may run now: no agent while the environment waits for them (m_stop_if_empty false), or a
+		 * pause with no turn asked by step().
+		 * @return True if the simulation holds
+		 **/
+		[[nodiscard]] bool held() const;
+
+		/**
+		 * Takes the right to run one turn: always without a pause; with one, a turn asked by step(), then counted.
+		 * @return True if a turn may run
+		 **/
+		bool take_turn();
 
 		/**
 		 * Wake the environment if it idles (any thread).
@@ -1223,8 +1304,9 @@ namespace cam {
 		 * request (detail/Admin.h).
 		 * @param p_reply_to Its sender, the reply address of the request
 		 * @param p_request The envelope of the request
+		 * @param p_role What it may do: the role of the machine or of the network, by the transport it came through
 		 **/
-		void answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request);
+		void answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request, AdminRole p_role);
 
 		/**
 		 * Remember where a sender the directory does not know is reached: the environment its message came from
@@ -1357,8 +1439,17 @@ namespace cam {
 		 * Queue a request for the administration service, sent to its name from this environment (any thread).
 		 * @param p_sender_id Id of the sender, where the answer goes
 		 * @param p_content The request, moved into the mailbox
+		 * @param p_role What the sender may do (admin_role_of())
 		 **/
-		void deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content) const;
+		void deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content, AdminRole p_role) const;
+
+		/**
+		 * The role of a sender of this environment in the administration channel: an adapter has the role it was attached
+		 * with; an agent, or the program through the functions of the environment, acts.
+		 * @param p_sender_id Id of the sender
+		 * @return Its role
+		 **/
+		[[nodiscard]] AdminRole admin_role_of(const AgentId& p_sender_id) const;
 
 		/**
 		 * At the turn boundary (simulation thread): answer each request of the mailbox of the administration service, in
@@ -1370,9 +1461,19 @@ namespace cam {
 		 * The answer of the administration service to a request (turn boundary): what the network and the name ask the
 		 * same way.
 		 * @param p_content The request: a JSON value, or a text holding one
+		 * @param p_role What it may do
 		 * @return The answer
 		 **/
-		json admin_answer(const MessageContent& p_content);
+		json admin_answer(const MessageContent& p_content, AdminRole p_role);
+
+		/**
+		 * Do an operation of the administration channel that the role of its asker allows (turn boundary).
+		 * @param p_operation The operation
+		 * @param p_request The request, checked
+		 * @param p_role What the asker may do
+		 * @return The answer
+		 **/
+		json admin_operation(const std::string& p_operation, const json& p_request, AdminRole p_role);
 
 		/**
 		 * True if an adapter of this environment has that name, or the administration service has it.

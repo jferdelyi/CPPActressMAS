@@ -24,6 +24,7 @@
 #include <type_traits>
 #include <typeindex>
 #include <typeinfo>
+#include <vector>
 
 #include "Agent.h"
 
@@ -83,6 +84,12 @@ namespace cam {
 		 * @return The factory, empty if the name is not in the catalogue
 		 **/
 		[[nodiscard]] static Factory factory_of(const std::string& p_name);
+
+		/**
+		 * The wire names of the catalogue.
+		 * @return The names, in alphabetical order
+		 **/
+		[[nodiscard]] static std::vector<std::string> names();
 
 		/**
 		 * Put T in the catalogue, under the name of CAM_AGENT_TYPE(T) or under its automatic name, if it can be

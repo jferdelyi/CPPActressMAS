@@ -67,7 +67,9 @@ By default the agent receives the payload wrapped with where it came from (`{"to
 
 **The administration service through any adapter.** A route to the name `cam-admin` with the payload alone reaches the
 administration service of the environment ([`ADMIN.md`](ADMIN.md)), which reads the request as its own protocol: the
-adapter knows nothing of administration.
+adapter knows nothing of administration. Through an adapter, the service reads only: an adapter attached with
+`Environment::attach(adapter, cam::AdminRole::Act)` may also act (pause, a turn, add, remove, move), so that its bus must
+let in only those who may.
 
 ``` cpp
 .m_ask = {{"site/admin", "cam-admin", true}}      // MQTT: a tool publishes {"cam-admin": 1, "op": "agents"}

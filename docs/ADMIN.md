@@ -1,9 +1,10 @@
 # The administration channel (cam-admin, version 1)
 
-The administration channel lets a tool look at a running multi-agent system without writing code: the environments of
-a namespace, their agents, and one agent with its observables and its saved state. Version 1 only reads. It is part of
-the protocol of CPPActressMAS, so a client in any language (the `cam` command line and the console, in Rust) speaks it
-with nothing but envelopes and JSON values.
+The administration channel lets a tool look at a running multi-agent system and drive it without writing code: the
+environments of a namespace, their agents, one agent with its observables and its saved state; and, for a client
+allowed to act, pause an environment, run it turn by turn, add, remove or move an agent. It is part of the protocol of
+CPPActressMAS, so a client in any language (the `cam` command line and the console, in Rust) speaks it with nothing but
+envelopes and JSON values.
 
 ## How a request travels
 
@@ -19,7 +20,7 @@ A request is an ordinary message of the protocol, addressed to an environment in
 | `content_encoding`, `content` | the request, a JSON value (see Encodings) |
 
 The environment answers at its next turn boundary, while none of its agents runs, so reading never disturbs the
-simulation. The answer is a message by id from the agent id `cam-admin` to the reply address, sent back to the
+simulation and an action applies between two turns. The answer is a message by id from the agent id `cam-admin` to the reply address, sent back to the
 environment the request came from. A client knows an environment from its presence (the list of the environments of
 the namespace); a request to an unknown environment is not sent.
 
@@ -28,8 +29,9 @@ own environment: an adapter reaches it with a route to that name and the payload
 any bus (MQTT, HTTP) exposes it without code of its own. The request is the same JSON value (or a JSON text, answered
 with a text), answered at the next turn boundary to its sender. The name is reserved: no agent nor adapter takes it (an
 agent of that name is refused when added or when it arrives by migration). A fragment of the name, a broadcast, or the
-name sent from another environment never reaches the service: from elsewhere, a request is addressed to the id of the
-environment.
+name in a message that comes through the transport (whatever environment it names as its origin) never reaches the
+service: from elsewhere, a request is addressed to the id of the environment, and has the role of the way it came
+(see Who can read and act).
 
 From a terminal, `cam` does all of this (`cam env info site`, `cam agent list site`, `cam agent info site sensor-1`:
 [`tools/cam`](../tools/cam/README.md)); the envelopes, the flows and the machine bus under a request are in
@@ -103,6 +105,83 @@ request failed; any other field of it may be missing then.
 `observables` are those the agent published; `saved_state` is what its `save_state()` returns (`null`, with an
 `"error"`, when it throws).
 
+### `types`
+
+```json
+{"cam-admin": 1, "op": "types"}
+```
+
+```json
+{"cam-admin": 1, "op": "types", "types": ["Keeper", "Sensor"]}
+```
+
+The wire names of the agent types this environment accepts (`add` builds them, a migration brings them), sorted: those
+of the catalogue of the process (`add<T>()`, `CAM_AGENT_TYPE(T)`, `Environment::register_agent_type`), within
+`EnvironmentConfig::m_accepted_agent_types` when the environment has that list.
+
+### `pause`, `resume`, `step`
+
+```json
+{"cam-admin": 1, "op": "pause"}
+{"cam-admin": 1, "op": "step", "turns": 3}
+{"cam-admin": 1, "op": "resume"}
+```
+
+```json
+{"cam-admin": 1, "op": "pause", "paused": true}
+{"cam-admin": 1, "op": "step", "paused": true, "turns": 3}
+{"cam-admin": 1, "op": "resume", "paused": false}
+```
+
+They call `Environment::pause()`, `step(turns)` and `resume()`, which a C++ program may call itself, from any thread.
+Paused, the environment runs no turn: at its turn boundary it still answers the channel, takes the messages that come in
+and serves its adapters. `step` runs `turns` turns (1 when absent), then holds again; the turns of several `step` add up,
+and `resume` drops those not run yet. `stop()` ends a paused simulation, and an environment that stops once it has no
+agent still does (`EnvironmentConfig::m_stop_if_empty`). `environment` tells `"paused"`.
+
+### `add`
+
+```json
+{"cam-admin": 1, "op": "add", "type": "Sensor", "name": "sensor-4", "saved_state": {"celsius": 19.0}}
+```
+
+```json
+{"cam-admin": 1, "op": "add", "id": "Qx3vKd8LmN2pRtY", "name": "sensor-4", "type": "Sensor", "state": "alive"}
+```
+
+The agent is built from its type, as one that arrives by migration: the factory of the catalogue gives it its name only.
+When `saved_state` is given (what its `save_state()` would return, as in the answer to `agent`), it then goes to its
+`load_state()`, which sets what its constructor does not. The agent is added
+as `add()` adds it: its `setup()` runs at the next turn. The answer gives its id.
+
+### `remove`
+
+```json
+{"cam-admin": 1, "op": "remove", "id": "MmNKy9XnjAp6KcS"}
+```
+
+```json
+{"cam-admin": 1, "op": "remove", "id": "MmNKy9XnjAp6KcS"}
+```
+
+As `Environment::remove(id)`, for a removal decided outside the agent: it stops at once and is destroyed at the turn
+boundary.
+
+### `move`
+
+```json
+{"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}
+```
+
+```json
+{"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}
+```
+
+The migration of the agent to the environment `to` (an id), as if the agent called `move()` itself, started at once, even
+while the environment is paused. The answer says it started: the agent then shows `"transit"` here, and once the
+destination accepts it, it shows in the `agents` of the destination, where its `setup()` runs again. If the destination
+refuses it, it stays here and resumes.
+
 ### Errors
 
 | Request | Answer |
@@ -110,13 +189,51 @@ request failed; any other field of it may be missing then.
 | not a JSON object | `{"cam-admin": 1, "error": "a request is a JSON object"}` |
 | no `cam-admin` | `{"cam-admin": 1, "error": "no \"cam-admin\" version"}` |
 | another version | `{"cam-admin": 1, "error": "version 2 unknown, this environment speaks version 1"}` |
-| no `op`, or an unknown one | `{"cam-admin": 1, "error": "no \"op\""}`, `{"cam-admin": 1, "op": "pause", "error": "unknown operation pause"}` |
-| `agent` without `id`, or an unknown one | `"no agent \"id\""`, `"unknown agent"` |
+| no `op`, or an unknown one | `{"cam-admin": 1, "error": "no \"op\""}`, `{"cam-admin": 1, "op": "freeze", "error": "unknown operation freeze"}` |
+| an operation the role of the client does not allow | `{"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"}` |
+| `agent`, `remove` or `move` without `id`, or an unknown one (or one already removed) | `"no agent \"id\""`, `"unknown agent"` |
+| `step` with a `turns` that is not a whole number from 1 to 2147483647 | `"\"turns\" is a whole number from 1 to 2147483647"` |
+| `add` without `type` or `name` | `"no agent \"type\""`, `"no agent \"name\""` |
+| `add` of a type this environment does not accept | `"unknown agent type"` |
+| `add` named `cam-admin` | `"the name cam-admin is reserved for the administration service"` |
+| `add` whose constructor or `load_state()` throws | `"the agent could not be built: …"`, `"load_state failed: …"` |
+| `move` without `to` | `"no environment \"to\""` |
+| `move` to an environment not known online, to this one, of an agent whose type cannot travel, or already leaving | `"unknown destination"`, `"already in this environment"`, `"unknown agent type"`, `"in transit"` |
+| `move` from an environment with no transport | `"not connected"` |
 | an environment with `EnvironmentConfig::m_admin = false` | `"administration off"` |
 | an answer larger than an envelope | `"too large"` |
 
-## Who can read
+A client that meets `"unknown operation"` for an action talks to an environment older than the actions: it can only
+read.
 
-Version 1 has no rights: any client of the namespace reads what an environment answers, as any client of the namespace
-can already send messages to its agents. `EnvironmentConfig::m_admin = false` turns the channel off for an environment;
-its saved states and observables are then never shown. Actions (pause, a turn, freeze, move) and rights come later.
+## Who can read and act
+
+A request has a role, given by the way it came; the role says what it may do:
+
+| Role | May |
+|---|---|
+| `read` | `environment`, `agents`, `agent`, `types` |
+| `act` | all the operations |
+| `none` | nothing: every request is refused |
+
+| A request that comes | Role by default | Set by |
+|---|---|---|
+| from the program: an agent of the environment, or its code through the functions of the environment, by the name `cam-admin` | `act` | (always) |
+| from the machine: the same process or another process of the same user, through the loopback | `act` | `EnvironmentConfig::m_admin_rights.m_machine` |
+| from the network (Zenoh, MQTT) | `read` | `EnvironmentConfig::m_admin_rights.m_network` |
+| from an adapter, by the name `cam-admin` | `read` | the role given to `Environment::attach(adapter, role)` |
+
+The machine acts by default because only its user reaches it: the processes of the machine meet in a folder of the
+namespace, under `/tmp/cam-<uid>` on macOS and Linux, in the temporary folder of the user under Windows, or under
+`CAM_LOCAL_DIR`. On macOS and Linux, that folder is closed to the other users (mode 700) and its parent is one they
+cannot write in (`/tmp/cam-<uid>` is closed too; a parent given by `CAM_LOCAL_DIR` is checked, not changed): otherwise
+the machine bus does not open, and the environment stays on the loopback of its process. Under Windows, the temporary
+folder of the user is closed to the other users by the system. The network reads by default because anyone who joins
+the namespace reaches it: acting from the network is opened on purpose, on a network where everyone who joins may act.
+An adapter brings what its bus lets in (an MQTT topic, an HTTP port), so it reads unless it is attached with the role
+`act`.
+
+`environment` tells the role of the client (`"role"`), so a tool shows what it may do before it asks. A role does not tell
+two people of the same network apart; that needs an identity the environment can check, not there yet.
+`EnvironmentConfig::m_admin = false` turns the channel off for an environment, whatever the role; its saved states and
+observables are then never shown.

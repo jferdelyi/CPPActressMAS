@@ -329,6 +329,7 @@ namespace cam::transport {
 		l_capabilities.m_ordered_per_sender = m_options.m_reorder_window == 0;
 		l_capabilities.m_at_least_once = m_options.m_drop_every_n == 0 && !m_options.m_drop_if;
 		l_capabilities.m_thread_safe_publish = true;
+		l_capabilities.m_machine_only = true;
 		return l_capabilities;
 	}
 

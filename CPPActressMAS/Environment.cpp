@@ -18,6 +18,7 @@
 #include "Environment.h"
 
 #include <algorithm>
+#include <limits>
 #include <random>
 #include <shared_mutex>
 #include <stdexcept>
@@ -119,7 +120,8 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
 		m_boundary(0),
 		m_stop_if_empty(p_config.m_stop_if_empty),
-		m_admin(p_config.m_admin) {
+		m_admin(p_config.m_admin),
+		m_admin_rights(p_config.m_admin_rights) {
 	if (!transport::is_valid_namespace(m_network.m_namespace)) {
 		throw std::invalid_argument("invalid namespace \"" + m_network.m_namespace + "\": [a-z0-9-]{1,32}");
 	}
@@ -189,6 +191,7 @@ void cam::Environment::retire(Agent& p_agent) {
 	if (const std::uint8_t l_old = p_agent.m_state.fetch_or(Agent::DEAD, std::memory_order_relaxed);
 		(l_old & Agent::DEAD) == 0 && (l_old & Agent::INSERTED) != 0) {
 		m_agent_collection.m_retired.fetch_add(1, std::memory_order_relaxed);
+		wake();  // a paused environment applies the removal at once, and ends if it was the last agent
 	}
 }
 
@@ -328,13 +331,14 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 									   const std::string& p_receiver_name, MessageContent p_content, const bool p_is_fragment,
 									   const bool p_first_only, const std::string& p_sender_environment) const {
-	// The administration service by its exact name, reserved: from this environment only, the network asks it by the id
-	// of the environment
+	// The administration service by its exact name, reserved: from this environment only (an agent or an adapter), the
+	// network asks it by the id of the environment; an envelope that names this environment as its origin is not one of
+	// its own, which never come back through the transport
 	if (!p_is_fragment && p_receiver_name == Admin::NAME) {
-		if (!p_sender_environment.empty() && p_sender_environment != m_id) {
+		if (!p_sender_environment.empty()) {
 			return false;
 		}
-		deliver_to_admin(p_sender_id, std::move(p_content));
+		deliver_to_admin(p_sender_id, std::move(p_content), admin_role_of(p_sender_id));
 		return true;
 	}
 	// The first agent is the one a search finds first, whatever the order of the name index
@@ -608,13 +612,13 @@ void cam::Environment::cancel_asks() const {
 	}
 }
 
-void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request) {
+void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request, const AdminRole p_role) {
 	// The request: a JSON value in any JSON encoding, or a JSON text
 	json l_answer;
 	if (auto l_content = transport::decode_content(p_request.m_content, p_request.m_content_encoding); !l_content) {
 		l_answer = Admin::error({}, "unreadable content: " + l_content.error().m_message);
 	} else {
-		l_answer = admin_answer(l_content.value());
+		l_answer = admin_answer(l_content.value(), p_role);
 	}
 	// The answer takes the encoding of the request: a text for a text, the same JSON encoding otherwise
 	static const AgentId s_admin(Admin::NAME);
@@ -639,7 +643,7 @@ void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::
 	}
 }
 
-json cam::Environment::admin_answer(const MessageContent& p_content) {
+json cam::Environment::admin_answer(const MessageContent& p_content, const AdminRole p_role) {
 	json l_answer;
 	std::optional<json> l_request;
 	if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&p_content); l_value && *l_value) {
@@ -658,36 +662,115 @@ json cam::Environment::admin_answer(const MessageContent& p_content) {
 			l_answer = *l_invalid;
 		} else if (!m_admin) {
 			l_answer = Admin::error(Admin::operation(*l_request), "administration off");
-		} else if (const std::string l_operation = Admin::operation(*l_request); l_operation == "environment") {
-			AdminEnvironment l_facts;
-			l_facts.m_id = m_id;
-			l_facts.m_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
-			l_facts.m_namespace = m_network.m_namespace;
-			l_facts.m_node = m_endpoint && m_endpoint->transport() ? m_endpoint->transport()->node_id() : std::string();
-			switch (m_agent_collection.m_environment_mas_mode) {
-				case EnvironmentMasMode::Parallel: l_facts.m_mode = "parallel"; break;
-				case EnvironmentMasMode::Sequential: l_facts.m_mode = "sequential"; break;
-				case EnvironmentMasMode::SequentialRandom: l_facts.m_mode = "sequential_random"; break;
-			}
-			l_facts.m_boundaries = m_boundary;
-			l_facts.m_agents = agents_count();
-			l_facts.m_statistics = statistics();
-			l_answer = Admin::environment(l_facts);
-		} else if (l_operation == "agents") {
-			std::vector<AgentPointer> l_agents;
-			for (const AgentId& l_id: all_agents()) {
-				if (AgentPointer l_agent = get(l_id)) {
-					l_agents.push_back(std::move(l_agent));
-				}
-			}
-			l_answer = Admin::agents(l_agents);
+		} else if (const std::string l_operation = Admin::operation(*l_request); !Admin::allows(p_role, l_operation)) {
+			l_answer = Admin::refused(l_operation, p_role);
 		} else {
-			const auto l_id = AgentId::parse((*l_request)["id"].get<std::string>());
-			const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
-			l_answer = l_agent ? Admin::agent(*l_agent) : Admin::error(l_operation, "unknown agent");
+			l_answer = admin_operation(l_operation, *l_request, p_role);
 		}
 	}
 	return l_answer;
+}
+
+json cam::Environment::admin_operation(const std::string& p_operation, const json& p_request, const AdminRole p_role) {
+	if (p_operation == "environment") {
+		AdminEnvironment l_facts;
+		l_facts.m_id = m_id;
+		l_facts.m_name = m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
+		l_facts.m_namespace = m_network.m_namespace;
+		l_facts.m_node = m_endpoint && m_endpoint->transport() ? m_endpoint->transport()->node_id() : std::string();
+		switch (m_agent_collection.m_environment_mas_mode) {
+			case EnvironmentMasMode::Parallel: l_facts.m_mode = "parallel"; break;
+			case EnvironmentMasMode::Sequential: l_facts.m_mode = "sequential"; break;
+			case EnvironmentMasMode::SequentialRandom: l_facts.m_mode = "sequential_random"; break;
+		}
+		l_facts.m_boundaries = m_boundary;
+		l_facts.m_agents = agents_count();
+		l_facts.m_statistics = statistics();
+		l_facts.m_paused = is_paused();
+		l_facts.m_role = p_role;
+		return Admin::environment(l_facts);
+	}
+	if (p_operation == "agents") {
+		std::vector<AgentPointer> l_agents;
+		for (const AgentId& l_id: all_agents()) {
+			if (AgentPointer l_agent = get(l_id)) {
+				l_agents.push_back(std::move(l_agent));
+			}
+		}
+		return Admin::agents(l_agents);
+	}
+	if (p_operation == "agent") {
+		const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
+		const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
+		return l_agent ? Admin::agent(*l_agent) : Admin::error(p_operation, "unknown agent");
+	}
+	if (p_operation == "types") {
+		std::vector<std::string> l_types = AgentTypes::names();
+		std::erase_if(l_types, [this](const std::string& p_type) { return !is_agent_type_registered(p_type); });
+		return Admin::types(l_types);
+	}
+	if (p_operation == "pause") {
+		pause();
+		return Admin::paused(p_operation, is_paused());
+	}
+	if (p_operation == "resume") {
+		resume();
+		return Admin::paused(p_operation, is_paused());
+	}
+	if (p_operation == "step") {
+		const int l_turns = Admin::turns(p_request);
+		step(l_turns);
+		return Admin::paused(p_operation, is_paused(), l_turns);
+	}
+	if (p_operation == "add") {
+		// A type of the catalogue accepted here, built from its name as an agent arriving by migration, then its state
+		const std::string l_type = p_request["type"].get<std::string>();
+		if (!is_agent_type_registered(l_type)) {
+			return Admin::error(p_operation, "unknown agent type");
+		}
+		AgentPointer l_agent;
+		try {
+			l_agent = AgentTypes::factory_of(l_type)(p_request["name"].get<std::string>());
+		} catch (const std::exception& p_exception) {
+			return Admin::error(p_operation, std::string("the agent could not be built: ") + p_exception.what());
+		}
+		if (p_request.contains("saved_state")) {
+			try {
+				l_agent->load_state(p_request["saved_state"]);
+			} catch (const std::exception& p_exception) {
+				return Admin::error(p_operation, std::string("load_state failed: ") + p_exception.what());
+			}
+		}
+		try {
+			add(l_agent);
+		} catch (const std::invalid_argument& p_exception) {
+			return Admin::error(p_operation, p_exception.what());
+		}
+		return Admin::added(*l_agent);
+	}
+	// "remove" and "move": an agent named by "id"; unknown, or already removed, it is not there
+	const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
+	const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
+	if (!l_agent || l_agent->is_dead()) {
+		return Admin::error(p_operation, "unknown agent");
+	}
+	if (p_operation == "remove") {
+		remove(l_agent->get_id());
+		return Admin::done(p_operation, p_request);
+	}
+	// "move": the migration of the agent, started now, even while the simulation holds
+	if (const auto l_started = l_agent->move(p_request["to"].get<std::string>()); !l_started) {
+		switch (l_started.error().m_code) {
+			case ErrorCode::NotConnected: return Admin::error(p_operation, "not connected");
+			case ErrorCode::InTransit: return Admin::error(p_operation, "in transit");
+			case ErrorCode::InvalidTarget: return Admin::error(p_operation, "already in this environment");
+			case ErrorCode::UnknownDestination: return Admin::error(p_operation, "unknown destination");
+			case ErrorCode::UnknownAgentType: return Admin::error(p_operation, "unknown agent type");
+			default: return Admin::error(p_operation, l_started.error().m_message);
+		}
+	}
+	process_move_requests();
+	return Admin::done(p_operation, p_request);
 }
 
 void cam::Environment::learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id) {
@@ -786,9 +869,16 @@ void cam::Environment::run_turns(const int p_no_turns) {
 		int l_turn = 0;
 		process_buffers();
 		while (!m_stop_requested.load()) {
-			// With no agent: no turn, the environment waits for what arrives (EnvironmentConfig::m_stop_if_empty)
-			if (!m_stop_if_empty && m_agent_collection.count() == 0) {
+			// With no agent (EnvironmentConfig::m_stop_if_empty) or paused: no turn, the environment waits for what arrives
+			if (held()) {
 				idle();
+				continue;
+			}
+			if (!take_turn()) {
+				// Paused since held() looked: it holds at the top of the loop; paused and empty, it ends as an empty one
+				if (m_agent_collection.count() == 0) {
+					break;
+				}
 				continue;
 			}
 			run_turn(l_turn++);
@@ -817,6 +907,65 @@ void cam::Environment::stop() {
 	wake();
 }
 
+void cam::Environment::pause() {
+	{
+		const std::lock_guard<std::mutex> l_lock(m_pause_mutex);
+		m_paused = true;
+	}
+	wake();
+}
+
+void cam::Environment::resume() {
+	{
+		const std::lock_guard<std::mutex> l_lock(m_pause_mutex);
+		m_paused = false;
+		m_steps = 0;
+	}
+	wake();
+}
+
+void cam::Environment::step(const int p_turns) {
+	if (p_turns < 1) {
+		throw std::invalid_argument("step() runs one turn at least, not " + std::to_string(p_turns));
+	}
+	{
+		const std::lock_guard<std::mutex> l_lock(m_pause_mutex);
+		m_paused = true;
+		m_steps = p_turns > std::numeric_limits<int>::max() - m_steps ? std::numeric_limits<int>::max() : m_steps + p_turns;
+	}
+	wake();
+}
+
+bool cam::Environment::is_paused() const {
+	return m_paused.load();
+}
+
+bool cam::Environment::held() const {
+	if (m_agent_collection.count() == 0) {
+		return !m_stop_if_empty;
+	}
+	if (!m_paused.load()) {
+		return false;
+	}
+	const std::lock_guard<std::mutex> l_lock(m_pause_mutex);
+	return m_paused && m_steps == 0;
+}
+
+bool cam::Environment::take_turn() {
+	if (!m_paused.load()) {
+		return true;  // a pause asked meanwhile holds at the next boundary
+	}
+	const std::lock_guard<std::mutex> l_lock(m_pause_mutex);
+	if (!m_paused) {
+		return true;
+	}
+	if (m_steps == 0) {
+		return false;
+	}
+	--m_steps;
+	return true;
+}
+
 void cam::Environment::idle() {
 	m_idle = true;
 	while (!m_stop_requested.load()) {
@@ -825,7 +974,7 @@ void cam::Environment::idle() {
 		if (m_endpoint) {
 			flush_outbox();
 		}
-		if (m_agent_collection.count() != 0) {
+		if (!held()) {
 			break;
 		}
 		std::unique_lock<std::mutex> l_lock(m_idle_mutex);
@@ -1482,7 +1631,9 @@ void cam::Environment::apply_incoming(transport::Envelope&& p_envelope, transpor
 				// target is the id of an environment, not of an agent
 				learn_reply_route(*l_sender, l_origin);
 				if (p_envelope.m_target_id == m_id) {
-					answer_admin(*l_sender, p_envelope);
+					// The machine or the network, by the transport it came through
+					const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
+					answer_admin(*l_sender, p_envelope, l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
 				} else {
 					m_endpoint->count_rejected();
 				}
@@ -1674,6 +1825,12 @@ cam::Environment::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent 
 
 std::future<cam::transport::Result<cam::MessagePointer>>
 cam::Environment::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content, const std::chrono::milliseconds p_timeout) {
+	// The reply address of an ask is not the id of the adapter: the administration service is given its role here
+	if (p_receiver_name == Admin::NAME) {
+		auto [l_address, l_reply] = m_environment.open_ask(p_timeout);
+		m_environment.deliver_to_admin(l_address, std::move(p_content), m_admin_role);
+		return std::move(l_reply);
+	}
 	transport::SendOptions l_options;
 	{
 		const std::shared_lock<std::shared_mutex> l_lock(m_environment.m_agent_collection.m_agents_mutex);
@@ -1682,11 +1839,12 @@ cam::Environment::AdapterSlot::ask_by_name(const std::string& p_receiver_name, M
 	return m_environment.ask_by_name(p_receiver_name, std::move(p_content), p_timeout, l_options);
 }
 
-cam::transport::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Adapter> p_adapter) {
+cam::transport::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {
 	if (!p_adapter) {
 		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "null adapter");
 	}
 	auto l_slot = std::make_shared<AdapterSlot>(*this, std::move(p_adapter), AgentId::generate());
+	l_slot->m_admin_role = p_role;
 	if (l_slot->m_name == Admin::NAME) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyExists, std::string("the name ") + Admin::NAME + " is the administration service");
 	}
@@ -1806,10 +1964,22 @@ bool cam::Environment::has_named_adapter(const std::string& p_name) const {
 	return std::any_of(m_adapters.begin(), m_adapters.end(), [&](const auto& p_slot) { return p_slot->m_name == p_name; });
 }
 
-void cam::Environment::deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content) const {
+cam::AdminRole cam::Environment::admin_role_of(const AgentId& p_sender_id) const {
+	if (m_adapter_count.load() != 0) {
+		const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
+		for (const auto& l_slot: m_adapters) {
+			if (l_slot->m_id == p_sender_id) {
+				return l_slot->m_admin_role;
+			}
+		}
+	}
+	return AdminRole::Act;
+}
+
+void cam::Environment::deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content, const AdminRole p_role) const {
 	{
 		const std::lock_guard<std::mutex> l_lock(m_admin_mutex);
-		m_admin_inbox.push_back({p_sender_id, std::move(p_content)});
+		m_admin_inbox.push_back({p_sender_id, std::move(p_content), p_role});
 		m_admin_pending = true;
 	}
 	wake();  // an idle environment answers when it wakes
@@ -1829,7 +1999,7 @@ void cam::Environment::serve_admin() {
 	std::vector<MessageContent> l_answers;
 	l_answers.reserve(l_requests.size());
 	for (const AdminRequest& l_request: l_requests) {
-		json l_answer = admin_answer(l_request.m_content);
+		json l_answer = admin_answer(l_request.m_content, l_request.m_role);
 		// A text for a text, a JSON value otherwise
 		l_answers.push_back(std::holds_alternative<std::string>(l_request.m_content) ? MessageContent(l_answer.dump())
 																					 : MessageContent(std::make_shared<const json>(std::move(l_answer))));

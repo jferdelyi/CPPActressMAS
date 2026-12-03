@@ -122,3 +122,17 @@ cam::AgentTypes::Factory cam::AgentTypes::factory_of(const std::string& p_name) 
 	const auto l_named = l_catalogue.m_by_name.find(p_name);
 	return l_named == l_catalogue.m_by_name.end() ? Factory() : l_catalogue.m_by_type.at(l_named->second).m_factory;
 }
+
+std::vector<std::string> cam::AgentTypes::names() {
+	Catalogue& l_catalogue = the_catalogue();
+	std::vector<std::string> l_names;
+	{
+		const std::shared_lock<std::shared_mutex> l_lock(l_catalogue.m_mutex);
+		l_names.reserve(l_catalogue.m_by_name.size());
+		for (const auto& [l_name, l_type]: l_catalogue.m_by_name) {
+			l_names.push_back(l_name);
+		}
+	}
+	std::sort(l_names.begin(), l_names.end());
+	return l_names;
+}

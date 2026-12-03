@@ -59,6 +59,10 @@ cam_add_doctest(ask cam_ask_tests ask.cpp)
 # turn and sleeps until an agent, a request or its reply arrives; stop() ends it.
 cam_add_doctest(idle cam_idle_tests idle.cpp)
 
+# A pause (Environment::pause, resume, step): asked from any thread, it holds the simulation at its next turn boundary;
+# step(n) runs n turns then holds again; stop() ends a paused simulation; an empty one ends or waits as without a pause.
+cam_add_doctest(pause cam_pause_tests pause.cpp)
+
 # The administration channel (cam-admin, read only): what an environment is, its agents, one agent with its observables
 # and saved state; the errors; the answer in the encoding of the request; reading changes nothing.
 cam_add_doctest(admin cam_admin_tests admin.cpp)

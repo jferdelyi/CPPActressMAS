@@ -17,7 +17,12 @@
 
 #include "Admin.h"
 
+#include <algorithm>
+#include <array>
+#include <cstdint>
 #include <exception>
+#include <limits>
+#include <string_view>
 #include <typeindex>
 
 #include "../AgentTypes.h"
@@ -34,17 +39,71 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 		return error(l_operation, "version " + std::to_string(p_request[KEY].get<int>()) + " unknown, this environment speaks version " +
 								  std::to_string(VERSION));
 	}
-	if (l_operation != "environment" && l_operation != "agents" && l_operation != "agent") {
+	static const std::array<std::string_view, 10> s_operations{"environment", "agents", "agent", "types", "pause",
+																"resume",      "step",   "add",   "remove", "move"};
+	if (std::find(s_operations.begin(), s_operations.end(), l_operation) == s_operations.end()) {
 		return error(l_operation, l_operation.empty() ? "no \"op\"" : "unknown operation " + l_operation);
 	}
-	if (l_operation == "agent" && (!p_request.contains("id") || !p_request["id"].is_string())) {
+	const auto l_lacks = [&p_request](const char* p_key) { return !p_request.contains(p_key) || !p_request[p_key].is_string(); };
+	if ((l_operation == "agent" || l_operation == "remove" || l_operation == "move") && l_lacks("id")) {
 		return error(l_operation, "no agent \"id\"");
+	}
+	if (l_operation == "move" && l_lacks("to")) {
+		return error(l_operation, "no environment \"to\"");
+	}
+	if (l_operation == "add" && l_lacks("type")) {
+		return error(l_operation, "no agent \"type\"");
+	}
+	if (l_operation == "add" && l_lacks("name")) {
+		return error(l_operation, "no agent \"name\"");
+	}
+	if (l_operation == "step" && p_request.contains("turns")) {
+		// A whole number from 1, within an int (a JSON number may be a fraction, or larger)
+		const json& l_turns = p_request["turns"];
+		const bool l_in_range = l_turns.is_number_unsigned()
+										? l_turns.get<std::uint64_t>() >= 1 && l_turns.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())
+										: l_turns.is_number_integer() && l_turns.get<std::int64_t>() >= 1 && l_turns.get<std::int64_t>() <= std::numeric_limits<int>::max();
+		if (!l_in_range) {
+			return error(l_operation, "\"turns\" is a whole number from 1 to " + std::to_string(std::numeric_limits<int>::max()));
+		}
 	}
 	return std::nullopt;
 }
 
 std::string cam::Admin::operation(const json& p_request) {
 	return p_request["op"].get<std::string>();
+}
+
+bool cam::Admin::allows(const AdminRole p_role, const std::string& p_operation) {
+	const bool l_reads = p_operation == "environment" || p_operation == "agents" || p_operation == "agent" || p_operation == "types";
+	return p_role == AdminRole::Act || (p_role == AdminRole::Read && l_reads);
+}
+
+const char* cam::Admin::role_name(const AdminRole p_role) {
+	switch (p_role) {
+		case AdminRole::Act: return "act";
+		case AdminRole::Read: return "read";
+		case AdminRole::None: break;
+	}
+	return "none";
+}
+
+json cam::Admin::refused(const std::string& p_operation, const AdminRole p_role) {
+	json l_answer = error(p_operation, "not allowed");
+	l_answer["role"] = role_name(p_role);
+	return l_answer;
+}
+
+int cam::Admin::turns(const json& p_request) {
+	return p_request.contains("turns") ? static_cast<int>(p_request["turns"].get<std::int64_t>()) : 1;
+}
+
+json cam::Admin::paused(const std::string& p_operation, const bool p_paused, const int p_turns) {
+	json l_answer = {{KEY, VERSION}, {"op", p_operation}, {"paused", p_paused}};
+	if (p_operation == "step") {
+		l_answer["turns"] = p_turns;
+	}
+	return l_answer;
 }
 
 json cam::Admin::environment(const AdminEnvironment& p_environment) {
@@ -58,6 +117,8 @@ json cam::Admin::environment(const AdminEnvironment& p_environment) {
 			{"mode", p_environment.m_mode},
 			{"boundaries", p_environment.m_boundaries},
 			{"agents", p_environment.m_agents},
+			{"paused", p_environment.m_paused},
+			{"role", role_name(p_environment.m_role)},
 			{"statistics",
 			 {{"sent", l_statistics.m_sent},
 			  {"received", l_statistics.m_received},
@@ -71,6 +132,25 @@ json cam::Admin::environment(const AdminEnvironment& p_environment) {
 			  {"forwarded", l_statistics.m_forwarded},
 			  {"unknown_destination", l_statistics.m_unknown_destination},
 			  {"migrations_completed", l_statistics.m_migrations_completed}}}};
+}
+
+json cam::Admin::types(const std::vector<std::string>& p_types) {
+	return {{KEY, VERSION}, {"op", "types"}, {"types", p_types}};
+}
+
+json cam::Admin::added(const Agent& p_agent) {
+	json l_answer = summary(p_agent);
+	l_answer[KEY] = VERSION;
+	l_answer["op"] = "add";
+	return l_answer;
+}
+
+json cam::Admin::done(const std::string& p_operation, const json& p_request) {
+	json l_answer = {{KEY, VERSION}, {"op", p_operation}, {"id", p_request["id"]}};
+	if (p_request.contains("to")) {
+		l_answer["to"] = p_request["to"];
+	}
+	return l_answer;
 }
 
 json cam::Admin::agents(const std::vector<AgentPointer>& p_agents) {

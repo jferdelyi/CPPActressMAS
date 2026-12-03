@@ -25,6 +25,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "../AdminRights.h"
 #include "../Agent.h"
 #include "../transport/Types.h"
 
@@ -76,13 +77,25 @@ namespace cam {
 		 * Statistics of its transport, as statistics() gives them.
 		 **/
 		transport::Statistics m_statistics;
+
+		/**
+		 * True if paused (Environment::is_paused()).
+		 **/
+		bool m_paused = false;
+
+		/**
+		 * What the asker may do.
+		 **/
+		AdminRole m_role = AdminRole::Read;
 	};
 
 	/**
-	 * The administration channel (cam-admin), version 1, read only: a request is a JSON value sent to an environment,
-	 * {"cam-admin": 1, "op": "environment" | "agents" | "agent", "id": ...}; the environment answers at its turn
-	 * boundary, while no agent runs. These functions build the answers from what the environment gathers; every answer
-	 * repeats "cam-admin" and "op", and an answer with "error" tells why the request failed (docs/ADMIN.md).
+	 * The administration channel (cam-admin), version 1: a request is a JSON value sent to an environment,
+	 * {"cam-admin": 1, "op": ..., ...}; the environment answers at its turn boundary, while no agent runs. Reading
+	 * ("environment", "agents", "agent", "types") needs the role read; acting ("pause", "resume", "step", "add",
+	 * "remove", "move") needs the role act. These functions check the requests and build the answers from what the
+	 * environment gathers or did; every answer repeats "cam-admin" and "op", and an answer with "error" tells why the
+	 * request failed (docs/ADMIN.md).
 	 **/
 	class Admin final {
 	public:
@@ -112,9 +125,70 @@ namespace cam {
 		/**
 		 * The operation of a request (check() said it is valid).
 		 * @param p_request The request
-		 * @return "environment", "agents" or "agent"
+		 * @return "environment", "agents", "agent", "types", "pause", "resume", "step", "add", "remove" or "move"
 		 **/
 		[[nodiscard]] static std::string operation(const json& p_request);
+
+		/**
+		 * True if a role may do an operation: read reads, act also acts.
+		 * @param p_role The role of the asker
+		 * @param p_operation The operation
+		 * @return True if allowed
+		 **/
+		[[nodiscard]] static bool allows(AdminRole p_role, const std::string& p_operation);
+
+		/**
+		 * The name of a role in the answers.
+		 * @param p_role The role
+		 * @return "none", "read" or "act"
+		 **/
+		[[nodiscard]] static const char* role_name(AdminRole p_role);
+
+		/**
+		 * The answer to a request the role of its asker does not allow.
+		 * @param p_operation The operation
+		 * @param p_role The role of the asker
+		 * @return The answer: "not allowed", with the role
+		 **/
+		[[nodiscard]] static json refused(const std::string& p_operation, AdminRole p_role);
+
+		/**
+		 * The turns a "step" asks (check() said it is valid).
+		 * @param p_request The request
+		 * @return Its "turns", 1 when absent
+		 **/
+		[[nodiscard]] static int turns(const json& p_request);
+
+		/**
+		 * The answer to "pause", "resume" or "step": whether the environment is paused now, and for "step" the turns asked.
+		 * @param p_operation The operation
+		 * @param p_paused True if paused
+		 * @param p_turns The turns asked by "step"; 0 for the others
+		 * @return The answer
+		 **/
+		[[nodiscard]] static json paused(const std::string& p_operation, bool p_paused, int p_turns = 0);
+
+		/**
+		 * The answer to "types".
+		 * @param p_types The wire names of the agent types the environment accepts
+		 * @return The answer
+		 **/
+		[[nodiscard]] static json types(const std::vector<std::string>& p_types);
+
+		/**
+		 * The answer to "add": the id, name, type and state of the agent added.
+		 * @param p_agent The agent
+		 * @return The answer
+		 **/
+		[[nodiscard]] static json added(const Agent& p_agent);
+
+		/**
+		 * The answer to "remove" or "move", once done or started.
+		 * @param p_operation The operation
+		 * @param p_request The request, whose "id" (and "to") the answer repeats
+		 * @return The answer
+		 **/
+		[[nodiscard]] static json done(const std::string& p_operation, const json& p_request);
 
 		/**
 		 * The answer to "environment".

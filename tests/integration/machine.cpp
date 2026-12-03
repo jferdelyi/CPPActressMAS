@@ -614,6 +614,74 @@ TEST_SUITE("machine") {
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 	}
+
+#if !defined(_WIN32)
+	TEST_CASE("a rendezvous folder that other users could change is refused; an open folder of the user is closed") {
+		using std::filesystem::perms;
+		const auto l_closed = [](const std::filesystem::path& p_folder) {
+			return (std::filesystem::status(p_folder).permissions() & (perms::group_all | perms::others_all)) == perms::none;
+		};
+		const auto l_machine_error = [](const std::string& p_namespace) {
+			const auto l_opened = open_unshared("loopback://" + p_namespace);
+			REQUIRE(l_opened);
+			const auto l_loopback = std::dynamic_pointer_cast<LoopbackTransport>(l_opened.value());
+			REQUIRE(l_loopback);
+			return l_loopback->machine_error();
+		};
+		const auto l_parent = std::filesystem::temp_directory_path() / ("cam-open-" + std::to_string(::getpid()));
+		const auto l_folder = l_parent / "cam-test-open";
+		std::filesystem::create_directories(l_parent);
+		{
+			// A parent where anyone writes: another user could put a folder of their own in place of the namespace
+			std::filesystem::permissions(l_parent, perms::all, std::filesystem::perm_options::replace);
+			const ScopedVariable l_local("CAM_LOCAL_DIR", l_parent.string());
+			const auto l_error = l_machine_error("cam-test-open");
+			REQUIRE(l_error);
+			CHECK(l_error->m_code == ErrorCode::InvalidConfiguration);
+			CHECK(l_error->m_message == "the rendezvous folder " + l_parent.string() + " is refused: other users may write in it");
+			CHECK(std::filesystem::status(l_parent).permissions() == perms::all);  // given by CAM_LOCAL_DIR: checked, not changed
+		}
+		{
+			// The parent closed to the writes of the others; the folder of the namespace, found open, is closed
+			std::filesystem::permissions(l_parent, perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec,
+										 std::filesystem::perm_options::replace);
+			std::filesystem::permissions(l_folder, perms::all, std::filesystem::perm_options::replace);
+			const ScopedVariable l_local("CAM_LOCAL_DIR", l_parent.string());
+			CHECK_FALSE(l_machine_error("cam-test-open"));
+			CHECK(l_closed(l_folder));
+			// The folder of the namespace as a link: another folder would be taken for it
+			std::filesystem::create_directories(l_parent / "elsewhere");
+			std::filesystem::create_directory_symlink(l_parent / "elsewhere", l_parent / "cam-test-link");
+			const auto l_error = l_machine_error("cam-test-link");
+			REQUIRE(l_error);
+			CHECK(l_error->m_message == "the rendezvous folder " + (l_parent / "cam-test-link").string() + " is refused: a symbolic link");
+		}
+		{
+			// Without CAM_LOCAL_DIR, the default parent is closed as well, even found open to reading
+			const ScopedVariable l_default("CAM_LOCAL_DIR", "");
+			const auto l_default_folder = MachineBus::rendezvous_folder("cam-test-default-parent");
+			std::error_code l_ignored;
+			std::filesystem::permissions(l_default_folder.parent_path(),
+										 perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec,
+										 std::filesystem::perm_options::replace, l_ignored);
+			CHECK_FALSE(l_machine_error("cam-test-default-parent"));
+			CHECK(l_closed(l_default_folder));
+			CHECK(l_closed(l_default_folder.parent_path()));
+			std::filesystem::remove_all(l_default_folder, l_ignored);
+		}
+		{
+			// A parent of root that anyone writes in but no one can empty of the folders of others (sticky, as /tmp)
+			const ScopedVariable l_tmp("CAM_LOCAL_DIR", "/tmp");
+			const std::string l_namespace = "cam-test-sticky-" + std::to_string(::getpid());
+			CHECK_FALSE(l_machine_error(l_namespace));
+			CHECK(l_closed(std::filesystem::path("/tmp") / l_namespace));
+			std::error_code l_ignored;
+			std::filesystem::remove_all(std::filesystem::path("/tmp") / l_namespace, l_ignored);
+		}
+		std::error_code l_ignored;
+		std::filesystem::remove_all(l_parent, l_ignored);
+	}
+#endif
 }
 
 int main(int argc, char** argv) {

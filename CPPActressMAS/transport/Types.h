@@ -178,6 +178,12 @@ namespace cam::transport {
 		 * publish() may be called from several threads at once.
 		 **/
 		bool m_thread_safe_publish = false;
+
+		/**
+		 * Never leaves this machine (the loopback): what arrives comes from this process or from a process of the same
+		 * user on this machine, which the administration channel trusts more than a network (AdminRights).
+		 **/
+		bool m_machine_only = false;
 	};
 
 	/**

@@ -33,6 +33,7 @@
 #else
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 #endif
@@ -84,6 +85,30 @@ namespace cam::transport {
 		Error invalid(const std::string& p_message) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, p_message);
 		}
+
+#if !defined(_WIN32)
+		// Why a folder of the rendezvous could be changed by another user; empty when it cannot. The folder of the
+		// namespace is a folder of the user, closed to the others; its parent is the user's, or root's and sticky (/tmp),
+		// and no one else writes in it
+		std::string unsafe_folder(const std::filesystem::path& p_folder, const bool p_parent) {
+			struct stat l_stat{};
+			// The parent may be reached through a link (/tmp under macOS), not the folder of the namespace
+			if ((p_parent ? ::stat(p_folder.c_str(), &l_stat) : ::lstat(p_folder.c_str(), &l_stat)) != 0) {
+				return std::strerror(errno);
+			}
+			if (!S_ISDIR(l_stat.st_mode)) {
+				return S_ISLNK(l_stat.st_mode) ? "a symbolic link" : "not a folder";
+			}
+			if (l_stat.st_uid != ::getuid() && !(p_parent && l_stat.st_uid == 0)) {
+				return "owned by another user";
+			}
+			if (p_parent) {
+				const bool l_others_write = (l_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0;
+				return l_others_write && (l_stat.st_mode & S_ISVTX) == 0 ? "other users may write in it" : "";
+			}
+			return (l_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0 ? "open to other users" : "";
+		}
+#endif
 
 		// The address of a socket file, if its path fits
 		bool make_address(const std::filesystem::path& p_path, sockaddr_un& p_address) {
@@ -170,8 +195,24 @@ namespace cam::transport {
 		if (l_error) {
 			return invalid("cannot create the rendezvous folder " + l_folder.string() + ": " + l_error.message());
 		}
-		// The folder is the user's alone (no effect under Windows, where the temporary folder already is)
+#if defined(_WIN32)
+		// No effect under Windows, where the temporary folder of the user is already closed to the others
 		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+#else
+		// The folder is the user's alone, and no one else can replace it: the machine acts in the administration channel
+		// because only its user reaches this folder. The default parent is closed too; one given by CAM_LOCAL_DIR is
+		// checked, not changed
+		const char* const l_given = std::getenv("CAM_LOCAL_DIR");
+		if (!l_given || !*l_given) {
+			std::filesystem::permissions(l_folder.parent_path(), std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+		}
+		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+		for (const auto& [l_path, l_parent]: {std::pair{l_folder.parent_path(), true}, std::pair{l_folder, false}}) {
+			if (const std::string l_why = unsafe_folder(l_path, l_parent); !l_why.empty()) {
+				return invalid("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
+			}
+		}
+#endif
 		m_socket_path = l_folder / (m_node_id.substr(0, SOCKET_NAME_LENGTH) + ".sock");
 		sockaddr_un l_address{};
 		if (!make_address(m_socket_path, l_address)) {
