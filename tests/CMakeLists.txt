@@ -75,19 +75,20 @@ endfunction()
 # ---------------------------------------------------------------- the machine bus of each test
 # Without configuration, the environments of the processes of one machine meet in their namespace (loopback, machine
 # scope). The tests run at once (ctest -j) and would meet in "default": each test gets its own rendezvous folder
-# (CAM_LOCAL_DIR), short enough for a socket path (104 characters under macOS). Each folder of tests calls it last.
-if (WIN32)
-	file(TO_CMAKE_PATH "$ENV{TEMP}" CAM_TEST_LOCAL_BASE)
-	set(CAM_TEST_LOCAL_BASE "${CAM_TEST_LOCAL_BASE}/cam-tests")
-else()
-	set(CAM_TEST_LOCAL_BASE "/tmp/cam-tests-$ENV{USER}")
-endif()
+# (CAM_LOCAL_DIR), short enough for a socket path (104 characters under macOS). Each folder of tests calls it last;
+# the base is computed in the function, for a folder added beside this one (tests/bench, from the root) as well.
 function(cam_isolate_machine_bus)
+	if (WIN32)
+		file(TO_CMAKE_PATH "$ENV{TEMP}" l_base)
+		set(l_base "${l_base}/cam-tests")
+	else()
+		set(l_base "/tmp/cam-tests-$ENV{USER}")
+	endif()
 	get_directory_property(l_tests TESTS)
 	foreach (l_test IN LISTS l_tests)
 		string(SHA1 l_hash "${CMAKE_BINARY_DIR}/${l_test}")
 		string(SUBSTRING "${l_hash}" 0 10 l_hash)
-		set_property(TEST ${l_test} APPEND PROPERTY ENVIRONMENT "CAM_LOCAL_DIR=${CAM_TEST_LOCAL_BASE}/${l_hash}")
+		set_property(TEST ${l_test} APPEND PROPERTY ENVIRONMENT "CAM_LOCAL_DIR=${l_base}/${l_hash}")
 	endforeach()
 endfunction()
 
