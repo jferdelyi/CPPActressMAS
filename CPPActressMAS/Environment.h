@@ -151,7 +151,7 @@ namespace cam {
 		 * What the requests of the administration channel may do, by where they come from: by default this machine acts
 		 * and a network reads.
 		 **/
-		AdminRights m_admin_rights;
+		AdminRights m_admin_rights{};
 	};
 
 	/**
