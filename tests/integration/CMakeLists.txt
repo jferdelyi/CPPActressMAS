@@ -14,9 +14,15 @@ cam_add_doctest(transparent_loopback cam_transparent_loopback_tests transparent_
 # test needs no service; the two processes meet in the rendezvous folder of the test.
 add_executable(cam_machine_tests machine.cpp)
 target_link_libraries(cam_machine_tests cam_test_support ${CAM_TEST_LIBRARY})
-add_test(NAME integration.machine COMMAND cam_machine_tests)
+# The end of an environment or a client runs alone: a busy machine delays the woken reader of the bus more than the
+# sleep it replaces
+set(CAM_MACHINE_CLOSE_CASE "the end of an environment or a client of the machine does not wait for the reader of the machine bus")
+add_test(NAME integration.machine COMMAND cam_machine_tests "--test-case-exclude=${CAM_MACHINE_CLOSE_CASE}")
 set_tests_properties(integration.machine PROPERTIES LABELS integration TIMEOUT 180)
 cam_apply_tsan_suppressions(integration.machine)
+add_test(NAME integration.machine.close COMMAND cam_machine_tests "--test-case=${CAM_MACHINE_CLOSE_CASE}")
+set_tests_properties(integration.machine.close PROPERTIES LABELS integration RUN_SERIAL ON TIMEOUT 180)
+cam_apply_tsan_suppressions(integration.machine.close)
 
 # The REST adapter on 127.0.0.1, a client of cpp-httplib playing the bus (label rest).
 if (CAM_ADAPTER_REST)
