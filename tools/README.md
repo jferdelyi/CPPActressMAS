@@ -6,8 +6,8 @@ administer the C++ library and, later, a core in Rust.
 
 | Folder | Role |
 |---|---|
-| [`cam-protocol/`](cam-protocol/README.md) | The library: the envelope and its protobuf codec, the networks (the machine bus, Zenoh, MQTT) read from a URL, a client of the administration channel, the checks of `doctor` |
-| [`cam/`](cam/README.md) | `cam`, the command line: `cam env list`, `cam agent list <env>`, `cam doctor`... |
+| [`cam-protocol/`](cam-protocol/README.md) | The library: the envelope and its protobuf codec, the networks (the machine bus, Zenoh, MQTT) read from a URL, the requests and a client of the administration channel, the checks of `doctor` |
+| [`cam/`](cam/README.md) | `cam`, the command line: `cam env list`, `cam agent list <env>`, `cam env pause <env>`, `cam agent move <env> <agent> <destination>`, `cam msg send <env> <agent> <content>`, `cam doctor`... |
 | [`cam-console/`](cam-console/README.md) | `cam-console`, the console, read only: a window with the overview of a namespace, its environments, its agents, the checks of `doctor` |
 | [`theme/`](theme/README.md) | The tokens of the art direction, the single source of the colours and measures of the interfaces |
 

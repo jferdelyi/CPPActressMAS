@@ -85,6 +85,24 @@ pub fn mode(mode: &str, lang: Lang) -> String {
     }
 }
 
+/// The role of a client in an environment (`read`, `act`), in the language asked.
+pub fn role(role: &str, lang: Lang) -> String {
+    match role {
+        "read" => Msg::RoleRead.text(lang).to_string(),
+        "act" => Msg::RoleAct.text(lang).to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// A yes or no of an answer, in the language asked; nothing (an environment that does not say it) as « · ».
+pub fn yes_no(value: &Value, lang: Lang) -> String {
+    match value.as_bool() {
+        Some(true) => Msg::Yes.text(lang).to_string(),
+        Some(false) => Msg::No.text(lang).to_string(),
+        None => "·".into(),
+    }
+}
+
 /// A value of an answer as a cell: a text as it is, nothing as « · », anything else as compact JSON.
 pub fn cell(value: &Value) -> String {
     match value {
@@ -130,6 +148,13 @@ mod tests {
         assert_eq!(label(Msg::State, Lang::Fr), "État");
         assert_eq!(cell(&json!(null)), "·");
         assert_eq!(cell(&json!("Sensor")), "Sensor");
+    }
+
+    #[test]
+    fn the_role_and_the_pause_are_translated() {
+        assert_eq!((role("read", Lang::Fr), role("act", Lang::Fr), role("act", Lang::En)), ("lecture".into(), "action".into(), "act".into()));
+        assert_eq!(role("none", Lang::Fr), "none");
+        assert_eq!((yes_no(&json!(true), Lang::Fr), yes_no(&json!(false), Lang::En), yes_no(&json!(null), Lang::Fr)), ("oui".into(), "no".into(), "·".into()));
     }
 
     #[test]

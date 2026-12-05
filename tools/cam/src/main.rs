@@ -15,8 +15,8 @@
  *                                                                        *
  **************************************************************************/
 
-//! `cam`: look at a running CPPActressMAS multi-agent system without writing code (docs/ADMIN.md). The commands follow
-//! `ros2`: a noun then a verb (`cam env list`, `cam agent info site sensor-1`), and `cam doctor`.
+//! `cam`: look at and drive a running CPPActressMAS multi-agent system without writing code (docs/ADMIN.md). The
+//! commands follow `ros2`: a noun then a verb (`cam env list`, `cam env pause site`), and `cam doctor`.
 
 #![forbid(unsafe_code)]
 

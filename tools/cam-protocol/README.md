@@ -1,8 +1,8 @@
 # cam-protocol
 
 The protocol of CPPActressMAS for clients in Rust ([`docs/PROTOCOL.md`](../../docs/PROTOCOL.md)): what a program needs
-to join a namespace on the loopback of the machine and to read the administration channel
-([`docs/ADMIN.md`](../../docs/ADMIN.md)).
+to join a namespace on the loopback of the machine or a network, to read and act through the administration channel
+([`docs/ADMIN.md`](../../docs/ADMIN.md)), and to send a message to an agent.
 
 | File | Role |
 |---|---|
@@ -13,7 +13,8 @@ to join a namespace on the loopback of the machine and to read the administratio
 | `src/machine_bus.rs` | The machine bus (macOS, Linux, Windows): the rendezvous folder, one socket per process, the frames and the hello, the duplicate links, the sockets left by a dead process; `inspect` for `cam doctor` |
 | `src/zenoh_link.rs` | The Zenoh link: a session in peer or client mode, the keys of the addresses, the liveliness tokens, the presence served and asked |
 | `src/mqtt_link.rs` | The MQTT link: MQTT 5 through a broker, the presences retained, the last will of the node, TLS by rustls |
-| `src/admin.rs` | `AdminClient`: joins a namespace on its network as a client (a member of the space, not an environment: protocol 1.2), learns the environments from their presences, leaving the clients out, asks one by id and waits for the answer of `cam-admin` |
+| `src/request.rs` | The requests of the administration channel, one function per operation (`environment`, `agents`, `agent`, `types`, `pause`, `resume`, `step`, `add`, `remove`, `move_agent`): the JSON that `AdminClient::ask` sends |
+| `src/admin.rs` | `AdminClient`: joins a namespace on its network as a client (a member of the space, not an environment: protocol 1.2), learns the environments from their presences, leaving the clients out, asks one by id and waits for the answer of `cam-admin`; `send`, a message to an agent, as a text or JSON (`MessageContent`), outside the channel |
 | `src/doctor.rs` | `examine`: the facts that `cam doctor` and the console check in a namespace (on the machine, the folder and the sockets; on a network, the network joined; then the links, the versions, the administration); `checks`: said in French or English |
 | `src/lang.rs` | `Lang`, the language of the tools (French by default, English): a text in each, a noun agreed with its count |
 | `src/identity.rs` | Node ids, environment ids (UUID version 4), reply ids (15 characters), epochs |
@@ -25,12 +26,13 @@ to join a namespace on the loopback of the machine and to read the administratio
 
 ```rust
 use cam_protocol::admin::{AdminClient, ClientConfig};
+use cam_protocol::request;
 use std::time::Duration;
 
 let mut client = AdminClient::join(ClientConfig { namespace: "site-lyon".into(), ..ClientConfig::default() })?;
 client.discover(Duration::from_millis(150), Duration::from_secs(2));
 for environment in client.environments() {
-    let agents = client.ask(&environment.id, &serde_json::json!({"cam-admin": 1, "op": "agents"}), Duration::from_secs(2))?;
+    let agents = client.ask(&environment.id, &request::agents(), Duration::from_secs(2))?;
     println!("{} {}", environment.name, agents["agents"]);
 }
 client.leave();

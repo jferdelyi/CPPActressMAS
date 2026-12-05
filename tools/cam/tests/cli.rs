@@ -19,6 +19,7 @@
 //! admin host of tests/rust/admin_host.cpp (CAM_ADMIN_HOST, set by ctest rust.cam) and are ignored by a plain
 //! `cargo test`; each test has a rendezvous folder of its own (CAM_LOCAL_DIR).
 
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 #[cfg(unix)]
 use std::os::unix::net::UnixListener;
@@ -27,6 +28,7 @@ use uds_windows::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 /// A rendezvous folder of the test alone, short enough for a socket path, removed at the end of the test.
 struct Folder(PathBuf);
@@ -55,13 +57,41 @@ fn private_dir() -> Folder {
 
 /// Run cam with its arguments: its output (standard output then error) and its exit code.
 fn cam(folder: &Path, arguments: &str) -> (String, i32) {
-    let output = Command::new(env!("CARGO_BIN_EXE_cam"))
-        .args(arguments.split_whitespace())
-        .env("CAM_LOCAL_DIR", folder)
-        .output()
-        .expect("cam runs");
+    cam_with(folder, &arguments.split_whitespace().collect::<Vec<_>>())
+}
+
+/// Run cam with its arguments as they are, one of them with spaces or quotes (a JSON) as a shell would pass it.
+fn cam_with(folder: &Path, arguments: &[&str]) -> (String, i32) {
+    let output = Command::new(env!("CARGO_BIN_EXE_cam")).args(arguments).env("CAM_LOCAL_DIR", folder).output().expect("cam runs");
     let text = String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr);
     (text, output.status.code().unwrap_or(-1))
+}
+
+/// The raw answer of a cam command run with --json, asked again until it shows what is awaited (at most 10 s): an action
+/// applies at a turn boundary, a message reaches its agent at its next turn.
+fn json_until(folder: &Path, arguments: &[&str], awaited: impl Fn(&Value) -> bool) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let (text, code) = cam_with(folder, &[&["--json"], arguments].concat());
+        let answer: Value = serde_json::from_str(text.trim()).unwrap_or(Value::Null);
+        if (code == 0 && awaited(&answer)) || Instant::now() >= deadline {
+            return answer;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The names of the agents in the answer to `agents`.
+fn names(answer: &Value) -> Vec<String> {
+    answer["agents"].as_array().map_or_else(Vec::new, |agents| agents.iter().filter_map(|agent| agent["name"].as_str().map(str::to_string)).collect())
+}
+
+/// The value of a labelled line of cam: « Rôle               : action » gives « action ».
+fn field<'a>(text: &'a str, label: &str) -> Option<&'a str> {
+    text.lines()
+        .filter_map(|line| line.split_once(" : "))
+        .find(|(name, _)| name.trim_end() == label)
+        .map(|(_, value)| value)
 }
 
 struct Host {
@@ -279,4 +309,190 @@ fn a_zenoh_peer_not_reached_exits_with_1_and_names_the_network_over_zenoh() {
     let (text, code) = cam(&folder, "--lang en --url zenoh://127.0.0.1:17483/cli-zenoh env list");
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("Network not reached: no zenoh peer reached at tcp/127.0.0.1:17483"), "{text}");
+}
+
+#[test]
+fn the_help_lists_the_actions_in_both_languages() {
+    let folder = private_dir();
+    for (lang, said) in [("fr", "n tours (défaut : 1)"), ("en", "n turns (default: 1)")] {
+        let (text, code) = cam(&folder, &format!("--lang {lang} --help"));
+        assert_eq!(code, 0, "{text}");
+        for command in ["env pause <env>", "env step <env> [n]", "type list <env>", "agent add <env> <type> <nom>", "agent move", "msg send"] {
+            let command = if lang == "en" { command.replace("<nom>", "<name>") } else { command.to_string() };
+            assert!(text.contains(&command), "{lang} {command}: {text}");
+        }
+        assert!(text.contains(said), "{lang}: {text}");
+    }
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn cam_pauses_an_environment_runs_it_turn_by_turn_and_resumes_it() {
+    let folder = private_dir();
+    let host = Host::start(&folder, "cli-pause");
+
+    let (text, code) = cam(&folder, "-n cli-pause env pause site");
+    assert_eq!((text.trim(), code), ("En pause : site.", 0));
+    let (text, code) = cam(&folder, "-n cli-pause env info site");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!((field(&text, "En pause"), field(&text, "Rôle")), (Some("oui"), Some("action")), "{text}");
+
+    // Some turns, then held again: the raw answer says how many
+    let (text, code) = cam(&folder, "-n cli-pause env step site 3");
+    assert_eq!((text.trim(), code), ("site : 3 tours, puis en pause.", 0));
+    let (text, code) = cam(&folder, "-n cli-pause --json env step site 2");
+    assert_eq!(code, 0, "{text}");
+    let answer: Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!((answer["op"].as_str(), answer["turns"].as_i64(), answer["paused"].as_bool()), (Some("step"), Some(2), Some(true)), "{answer}");
+    let (text, code) = cam(&folder, "-n cli-pause --lang en env step site");
+    assert_eq!((text.trim(), code), ("site: 1 turn, then paused.", 0));
+
+    let (text, code) = cam(&folder, "-n cli-pause env resume site");
+    assert_eq!((text.trim(), code), ("Repris : site.", 0));
+    let (text, code) = cam(&folder, "-n cli-pause --lang en env info site");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!((field(&text, "Paused"), field(&text, "Role")), (Some("no"), Some("act")), "{text}");
+
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn cam_lists_the_types_adds_an_agent_with_its_state_and_removes_it() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-agents", &["labo"]);
+
+    let (text, code) = cam(&folder, "-n cli-agents type list site");
+    assert_eq!(code, 0, "{text}");
+    assert!(text.lines().any(|line| line == "Display"), "{text}");
+
+    let (text, code) = cam_with(&folder, &["-n", "cli-agents", "agent", "add", "site", "Display", "display-2", "--state", r#"{"last":"hi"}"#]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.starts_with("Ajouté : display-2 (Display) dans « site », id "), "{text}");
+    let answer = json_until(&folder, &["-n", "cli-agents", "agent", "info", "site", "display-2"], |answer| answer["observables"]["last"] == "hi");
+    assert_eq!((&answer["saved_state"], &answer["observables"]["last"]), (&json!({"last": "hi"}), &json!("hi")), "{answer}");
+
+    let (text, code) = cam(&folder, "-n cli-agents agent remove site display-2");
+    assert_eq!((text.trim(), code), ("Retiré : display-2 de « site ».", 0));
+    let answer = json_until(&folder, &["-n", "cli-agents", "agent", "list", "site"], |answer| !names(answer).contains(&"display-2".to_string()));
+    assert!(!names(&answer).contains(&"display-2".to_string()) && names(&answer).contains(&"display-1".to_string()), "{answer}");
+
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn cam_moves_an_agent_to_another_environment() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-move", &["labo"]);
+
+    let (text, code) = cam(&folder, "-n cli-move agent move site display-1 labo");
+    assert_eq!((text.trim(), code), ("En route : display-1 de « site » vers « labo ».", 0));
+    let answer = json_until(&folder, &["-n", "cli-move", "agent", "list", "labo"], |answer| names(answer).contains(&"display-1".to_string()));
+    assert_eq!(names(&answer), vec!["display-1".to_string()], "{answer}");
+    let answer = json_until(&folder, &["-n", "cli-move", "agent", "list", "site"], |answer| !names(answer).contains(&"display-1".to_string()));
+    assert!(!names(&answer).contains(&"display-1".to_string()), "{answer}");
+
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn cam_sends_a_text_or_json_message_to_an_agent() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-msg", &["labo"]);
+    let info = ["-n", "cli-msg", "agent", "info", "site", "display-1"];
+
+    let (text, code) = cam(&folder, "-n cli-msg msg send site display-1 bonjour");
+    assert_eq!((text.trim(), code), ("Envoyé à display-1 dans « site ».", 0));
+    let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == "bonjour");
+    assert_eq!(answer["observables"]["last"], "bonjour", "{answer}");
+
+    // JSON goes as JSON with --as-json, as a text without: the agent sees an object, then a string
+    let (text, code) = cam_with(&folder, &["-n", "cli-msg", "msg", "send", "site", "display-1", r#"{"n":1}"#, "--as-json"]);
+    assert_eq!(code, 0, "{text}");
+    let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == json!({"n": 1}));
+    assert_eq!(answer["observables"]["last"], json!({"n": 1}), "{answer}");
+    let (text, code) = cam_with(&folder, &["-n", "cli-msg", "msg", "send", "site", "display-1", r#"{"n":2}"#]);
+    assert_eq!(code, 0, "{text}");
+    let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == r#"{"n":2}"#);
+    assert_eq!(answer["observables"]["last"], r#"{"n":2}"#, "{answer}");
+
+    // A content with spaces that starts with a dash, after --; the raw output says what was sent
+    let (text, code) = cam_with(&folder, &["-n", "cli-msg", "--json", "msg", "send", "site", "display-1", "--", "-5 degrés"]);
+    assert_eq!(code, 0, "{text}");
+    let sent: Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!((sent["sent"].as_bool(), sent["encoding"].as_str()), (Some(true), Some("text")), "{sent}");
+    let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == "-5 degrés");
+    assert_eq!(answer["observables"]["last"], "-5 degrés", "{answer}");
+
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn an_action_badly_aimed_exits_with_1_and_says_why() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-refused", &["labo"]);
+    for (line, said) in [
+        ("agent add site Nothing n-1", "« site » n'accepte pas le type « Nothing ». `cam type list site` les donne."),
+        ("agent add site Display cam-admin", "Le nom cam-admin est réservé au service d'administration."),
+        ("agent move site display-1 site", "display-1 est déjà dans « site »."),
+        ("agent move site sensor-1 labo", "sensor-1 ne peut pas voyager : son type n'est pas enregistré (register_agent_type)."),
+        ("agent move site display-1 nowhere", "Aucun environnement « nowhere » dans l'espace « cli-refused »."),
+        ("agent remove site ghost", "Aucun agent « ghost » dans « site »."),
+        ("msg send site ghost bonjour", "Aucun agent « ghost » dans « site »."),
+    ] {
+        let (text, code) = cam(&folder, &format!("-n cli-refused {line}"));
+        assert_eq!(code, 1, "{line}: {text}");
+        assert!(text.contains(said), "{line}: {text}");
+    }
+    let (text, code) = cam(&folder, "-n cli-refused env step site 0");
+    assert_eq!(code, 2, "{text}");
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+/// Over a network, which reads by default (docs/ADMIN.md): an action refused, a message (not an action) delivered.
+fn an_action_is_refused_and_a_message_delivered_over(folder: &Path, url: &str) {
+    let (text, code) = cam(folder, &format!("--url {url} env pause site"));
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("« site » refuse pause : ce client n'a que le rôle lecture."), "{text}");
+    let (text, code) = cam(folder, &format!("--url {url} env info site"));
+    assert_eq!(code, 0, "{text}");
+    assert_eq!((field(&text, "En pause"), field(&text, "Rôle")), (Some("non"), Some("lecture")), "{text}");
+    let (text, code) = cam(folder, &format!("--url {url} msg send site display-1 bonjour"));
+    assert_eq!((text.trim(), code), ("Envoyé à display-1 dans « site ».", 0));
+    let answer = json_until(folder, &["--url", url, "agent", "info", "site", "display-1"], |answer| answer["observables"]["last"] == "bonjour");
+    assert_eq!(answer["observables"]["last"], "bonjour", "{answer}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn an_action_is_refused_and_a_message_delivered_over_zenoh() {
+    // The host listens on 127.0.0.1:17489
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-zenoh-act", &["zenoh", "17489", "labo"]);
+    an_action_is_refused_and_a_message_delivered_over(&folder, "zenoh://127.0.0.1:17489/cli-zenoh-act");
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with MQTT and a broker: CAM_ADMIN_HOST, CAM_MQTT_HOST, CAM_MQTT_PORT (rust.cam.mqtt)"]
+fn an_action_is_refused_and_a_message_delivered_over_mqtt() {
+    let (Ok(broker), Ok(port)) = (std::env::var("CAM_MQTT_HOST"), std::env::var("CAM_MQTT_PORT")) else {
+        println!("SKIP: CAM_MQTT_HOST and CAM_MQTT_PORT are not set; the MQTT tests need a broker");
+        return;
+    };
+    let namespace = format!("cli-mqtt-act-{}", std::process::id());
+    let folder = private_dir();
+    let host = Host::start_with(&folder, &namespace, &["mqtt", &broker, &port, "labo"]);
+    an_action_is_refused_and_a_message_delivered_over(&folder, &format!("mqtt://{broker}:{port}/{namespace}"));
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
 }

@@ -20,9 +20,9 @@
 
 use crate::model::{AgentRow, EnvironmentReading, Reading};
 use cam_protocol::admin::{AdminClient, ClientConfig};
-use serde_json::{Value, json};
 use cam_protocol::Error;
 use cam_protocol::network::Network;
+use cam_protocol::request;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -116,24 +116,18 @@ impl Drop for Reader {
     }
 }
 
-fn request(operation: &str) -> Value {
-    json!({"cam-admin": 1, "op": operation})
-}
-
 /// One reading: the environments, their answer `environment`, their agents, and the agent selected.
 fn read(client: &mut AdminClient, config: &ReaderConfig, namespace: &str, selection: &(Option<String>, Option<String>), start: Instant) -> Reading {
     client.discover(Duration::from_millis(50), Duration::from_millis(500));
     let mut environments = Vec::new();
     for info in client.environments() {
-        let environment = client.ask(&info.id, &request("environment"), config.timeout).ok();
-        let agents = client.ask(&info.id, &request("agents"), config.timeout).ok().map(|answer| AgentRow::of_answer(&answer));
+        let environment = client.ask(&info.id, &request::environment(), config.timeout).ok();
+        let agents = client.ask(&info.id, &request::agents(), config.timeout).ok().map(|answer| AgentRow::of_answer(&answer));
         environments.push(EnvironmentReading { info, environment, agents });
     }
     let agent = match selection {
         (Some(environment), Some(agent)) => {
-            let mut one = request("agent");
-            one["id"] = Value::String(agent.clone());
-            client.ask(environment, &one, config.timeout).ok().map(|answer| (environment.clone(), answer))
+            client.ask(environment, &request::agent(agent), config.timeout).ok().map(|answer| (environment.clone(), answer))
         }
         _ => None,
     };

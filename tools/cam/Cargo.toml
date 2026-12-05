@@ -1,6 +1,6 @@
 [package]
 name = "cam"
-description = "The command line of CPPActressMAS: look at a running multi-agent system without writing code"
+description = "The command line of CPPActressMAS: look at and drive a running multi-agent system without writing code"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

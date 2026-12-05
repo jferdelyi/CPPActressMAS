@@ -18,7 +18,8 @@
 //! A client of the administration channel (docs/ADMIN.md), on the machine bus or Zenoh. It joins a namespace as a client, a
 //! member of the space that is not an environment (protocol 1.2), as cam::Client does in C++: it announces its presence,
 //! learns the environments from theirs, sends a request to the id of an environment and waits for the answer of
-//! cam-admin, addressed to a reply id of its own.
+//! cam-admin, addressed to a reply id of its own. It also sends a message to an agent, outside the channel, as any
+//! member of the space can.
 
 use crate::envelope::{
     ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, PresenceKind, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace,
@@ -69,6 +70,16 @@ pub struct EnvironmentInfo {
     pub timestamp_ms: u64,
     /// The version of the envelope of its presence: major, minor.
     pub version: (u8, u8),
+}
+
+/// The content of a message to an agent, as MessageContent of the C++: a text (`Message::as_text()` reads it) or JSON
+/// (`Message::as_json()`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageContent {
+    /// A text, encoded in UTF-8.
+    Text(String),
+    /// A JSON value.
+    Json(Value),
 }
 
 /// A client of the administration channel, joined to a namespace.
@@ -249,6 +260,20 @@ impl AdminClient {
         }
     }
 
+    /// Send a message to an agent of an environment, by their ids, as cam::Client::send does in C++: from a sender id of
+    /// its own and the name of the client. Nothing is awaited; a reply of the agent, if it makes one, is not read.
+    pub fn send(&mut self, environment_id: &str, agent_id: &str, content: &MessageContent) -> Result<()> {
+        // A message to an unknown environment is not sent, as a request is not
+        if !self.presences.contains_key(environment_id) {
+            return Err(Error::new(ErrorKind::UnknownEnvironment, format!("unknown environment {environment_id}")));
+        }
+        let sequence = self.next_sequence(AddressKind::EnvIn, environment_id);
+        let parts = (self.id.clone(), self.epoch, sequence);
+        let envelope = message_envelope(&parts, &self.config.name, environment_id, agent_id, content)?;
+        self.link.publish(AddressKind::EnvIn, environment_id, &protobuf::encode(&envelope));
+        Ok(())
+    }
+
     /// Leave the namespace: announce the client offline, then close the network.
     pub fn leave(mut self) {
         self.leave_now();
@@ -386,6 +411,32 @@ fn presence_envelope(config: &ClientConfig, parts: &(String, String, u32), seque
     }
 }
 
+/// A message by id to an agent of an environment, on the flow into that environment: `parts` are the id of the client,
+/// its epoch and the sequence of the flow (Environment::send of the C++, to an agent of another environment).
+fn message_envelope(parts: &(String, u32, u64), sender_name: &str, environment_id: &str, agent_id: &str, content: &MessageContent) -> Result<Envelope> {
+    let (id, epoch, sequence) = parts;
+    let (content_encoding, content) = match content {
+        MessageContent::Text(text) => (ContentEncoding::Text, text.as_bytes().to_vec()),
+        MessageContent::Json(value) => (ContentEncoding::Json, serde_json::to_vec(value).map_err(|error| Error::invalid(format!("content not encoded: {error}")))?),
+    };
+    Ok(Envelope {
+        version_minor: VERSION_MINOR,
+        kind: EnvelopeKind::Message,
+        sender_environment: id.clone(),
+        epoch: *epoch,
+        stream_kind: StreamKind::In,
+        stream_target: environment_id.to_string(),
+        sequence: *sequence,
+        sender_agent: generate_agent_id(),
+        sender_name: sender_name.to_string(),
+        target_kind: TargetKind::Id,
+        target_id: agent_id.to_string(),
+        content_encoding,
+        content,
+        ..Envelope::default()
+    })
+}
+
 /// The JSON value of an answer: the answer takes the encoding of the request (JSON), or a JSON text.
 fn answer(reply: &Envelope) -> Result<Value> {
     match reply.content_encoding {
@@ -422,6 +473,37 @@ mod tests {
         assert_eq!(decoded.version_minor, 2);
         assert_eq!(presence.environment_name, "cam");
         assert_eq!(decoded.sequence, 1);
+    }
+
+    #[test]
+    fn a_message_to_an_agent_goes_by_its_id_into_its_environment_as_text_or_json() {
+        let agent = generate_agent_id();
+        let parts = (generate_uuid(), 7, 4);
+        for (content, encoding, bytes) in [
+            (MessageContent::Text("bonjour".into()), ContentEncoding::Text, b"bonjour".to_vec()),
+            (MessageContent::Json(serde_json::json!({"n": 1})), ContentEncoding::Json, br#"{"n":1}"#.to_vec()),
+        ] {
+            let envelope = message_envelope(&parts, "cam", "env-site", &agent, &content).unwrap();
+            crate::envelope::validate(&envelope, MAX_ENVELOPE_BYTES).unwrap();
+            let decoded = protobuf::decode(&protobuf::encode(&envelope), MAX_ENVELOPE_BYTES).unwrap();
+            assert_eq!((decoded.kind, decoded.target_kind, decoded.target_id.as_str()), (EnvelopeKind::Message, TargetKind::Id, agent.as_str()));
+            assert_eq!((decoded.stream_kind, decoded.stream_target.as_str(), decoded.sequence), (StreamKind::In, "env-site", 4));
+            assert_eq!((decoded.sender_environment.as_str(), decoded.epoch, decoded.sender_name.as_str()), (parts.0.as_str(), 7, "cam"));
+            assert_eq!((decoded.content_encoding, decoded.content), (encoding, bytes));
+            assert!(!decoded.sender_agent.is_empty() && decoded.sender_agent != agent);
+        }
+    }
+
+    #[test]
+    fn a_message_to_an_unknown_environment_is_not_sent() {
+        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-send", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let config = ClientConfig { namespace: "send".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, ..ClientConfig::default() };
+        let mut client = AdminClient::join(config).unwrap();
+        let sent = client.send("nowhere", &generate_agent_id(), &MessageContent::Text("bonjour".into()));
+        assert_eq!(sent.err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
+        client.leave();
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -508,8 +590,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
         assert!(client.environments().is_empty());
         assert_eq!(client.find("console").err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
-        let request = serde_json::json!({"cam-admin": 1, "op": "agents"});
-        assert_eq!(client.ask("client-lone", &request, Duration::from_secs(1)).err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
+        assert_eq!(client.ask("client-lone", &crate::request::agents(), Duration::from_secs(1)).err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
         client.leave();
         drop(peer);
         let _ = std::fs::remove_dir_all(&folder);

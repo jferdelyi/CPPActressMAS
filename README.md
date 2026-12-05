@@ -208,9 +208,9 @@ Every example project of ActressMAS v3.1 that runs agents (33 of them; the two s
 
 ## Tools
 
-`tools/` holds the tools, in Rust ([tools/README.md](tools/README.md)). They look at a running system without writing code, through the administration channel ([docs/ADMIN.md](docs/ADMIN.md)), read only for now, and join a namespace on the loopback of the machine (macOS, Linux and Windows), as `cam::Client` does.
+`tools/` holds the tools, in Rust ([tools/README.md](tools/README.md)). They look at a running system without writing code, through the administration channel ([docs/ADMIN.md](docs/ADMIN.md)), the command line drives it too (the console only reads for now), and they join a namespace on the loopback of the machine (macOS, Linux and Windows), as `cam::Client` does.
 
-- `cam`, the command line; its commands follow `ros2`: a noun then a verb. On the machine by default, or through the network of a program with `--url` (Zenoh, MQTT): `cam --url zenoh://10.0.0.2:7447/site env list`.
+- `cam`, the command line; its commands follow `ros2`: a noun then a verb. On the machine by default, or through the network of a program with `--url` (Zenoh, MQTT): `cam --url zenoh://10.0.0.2:7447/site env list`. It acts from the machine: `cam env pause site`, `cam agent move site sensor-1 labo`, `cam msg send site sensor-1 bonjour`.
 - `cam-console`, the console: a window with the overview of the namespace (environments, agents, messages per second, losses), its environments, its agents, one agent in detail (observables, saved state), and the checks of `cam doctor`; light or dark, French or English, every control named for the screen readers ([tools/cam-console/README.md](tools/cam-console/README.md)).
 
 ``` bash

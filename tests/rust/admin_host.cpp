@@ -20,12 +20,15 @@
 // that runs until its standard input closes. It prints "ready <id>" once it runs, then, at the end, how many other
 // environments it lists and the counters of its endpoint, so that a test sees whether the Rust client sent anything
 // wrong or was taken for an environment. With "client" last, a client "desk" alone in its process takes the place of
-// the environment: it prints "ready <id>", then how many environments it lists.
-//   cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client]
+// the environment: it prints "ready <id>", then how many environments it lists. With "labo" last, for the actions of the
+// tools: the agent type "Display" is registered, "site" gets a display "display-1", and a second environment "labo"
+// runs in the same process, on the same network.
+//   cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]
 
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -49,6 +52,42 @@ namespace {
 
 		[[nodiscard]] json save_state() const override {
 			return {{"celsius", m_celsius}};
+		}
+	};
+
+	// Shows the last message it received, a text or JSON, as its observable "last"; its state is that message. Built
+	// from its name alone, it can be added by the tools and travel.
+	class Display final : public cam::Agent {
+	private:
+		json m_last;
+
+	public:
+		explicit Display(const std::string& p_name) : Agent(p_name, true) {}
+
+		void setup() override {
+			(*m_observables)["last"] = m_last;
+		}
+
+		void action(const cam::MessagePointer& p_message) override {
+			switch (p_message->kind()) {
+				case cam::ContentKind::Text:
+					m_last = p_message->as_text();
+					break;
+				case cam::ContentKind::Json:
+					m_last = p_message->as_json();
+					break;
+				default:
+					return;
+			}
+			(*m_observables)["last"] = m_last;
+		}
+
+		[[nodiscard]] json save_state() const override {
+			return {{"last", m_last}};
+		}
+
+		void load_state(const json& p_state) override {
+			m_last = p_state.value("last", json());
 		}
 	};
 
@@ -88,12 +127,14 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-	const bool l_client = argc > 2 && std::string(argv[argc - 1]) == "client";
-	const int l_count = l_client ? argc - 1 : argc;
+	const std::string l_last = argc > 2 ? argv[argc - 1] : "";
+	const bool l_client = l_last == "client";
+	const bool l_with_labo = l_last == "labo";
+	const int l_count = l_client || l_with_labo ? argc - 1 : argc;
 	const bool l_zenoh = l_count == 4 && std::string(argv[2]) == "zenoh";
 	const bool l_mqtt = l_count == 5 && std::string(argv[2]) == "mqtt";
 	if (l_count != 2 && !l_zenoh && !l_mqtt) {
-		std::cerr << "usage: cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client]" << std::endl;
+		std::cerr << "usage: cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]" << std::endl;
 		return 2;
 	}
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = argv[1]};
@@ -113,16 +154,39 @@ int main(int argc, char** argv) {
 	for (int i = 1; i <= 3; i++) {
 		l_site.add<Sensor>("sensor-" + std::to_string(i), 19.5 + i);
 	}
+	// For the actions: the type of the display in the catalogue of the process (both environments accept it), a display,
+	// and a second environment to move it to
+	std::optional<cam::Environment> l_labo;
+	if (l_with_labo) {
+		l_site.register_agent_type<Display>("Display");
+		l_site.add<Display>("display-1");
+		l_labo.emplace(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network,
+											  .m_endpoint = {.m_name = "labo"}, .m_stop_if_empty = false});
+	}
 	// Connected before "ready": its socket is in the rendezvous folder when a client looks there
-	if (const auto l_connected = l_site.connect(); !l_connected) {
-		std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
+	const auto l_connect = [](cam::Environment& p_environment) {
+		const auto l_connected = p_environment.connect();
+		if (!l_connected) {
+			std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
+		}
+		return l_connected.has_value();
+	};
+	if (!l_connect(l_site) || (l_labo && !l_connect(*l_labo))) {
 		return 1;
 	}
 	std::thread l_simulation(&cam::Environment::start, &l_site);
+	std::thread l_labo_simulation;
+	if (l_labo) {
+		l_labo_simulation = std::thread(&cam::Environment::start, &*l_labo);
+	}
 	std::cout << "ready " << l_site.get_id() << std::endl;
 	wait_for_the_end_of_input();
 	l_site.stop();
 	l_simulation.join();
+	if (l_labo) {
+		l_labo->stop();
+		l_labo_simulation.join();
+	}
 	print_others(l_site.environments(), l_site.get_id());
 	const auto l_statistics = l_site.statistics();
 	std::cout << "statistics received " << l_statistics.m_received << " rejected " << l_statistics.m_rejected << " lost "

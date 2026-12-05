@@ -25,7 +25,7 @@ use crate::error::{Error, Result};
 use crate::lang::Lang;
 use crate::machine_bus::{SocketReport, inspect, rendezvous_folder};
 use crate::network::Network;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -128,7 +128,7 @@ pub fn examine(network: &Network, namespace: &str, quiet: Duration, timeout: Dur
     findings.client_id = client.id().to_string();
     findings.environments = client.environments();
     for environment in findings.environments.clone() {
-        let how = match client.ask(&environment.id, &json!({"cam-admin": 1, "op": "environment"}), timeout) {
+        let how = match client.ask(&environment.id, &crate::request::environment(), timeout) {
             Ok(answer) if answer.get("error").and_then(Value::as_str) == Some("administration off") => Administration::Off,
             Ok(_) => Administration::Answers,
             Err(_) => Administration::Silent,

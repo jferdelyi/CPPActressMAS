@@ -39,7 +39,8 @@ name in a message that comes through the transport (whatever environment it name
 service: from elsewhere, a request is addressed to the id of the environment, and has the role of the way it came
 (see Who can read and act).
 
-From a terminal, `cam` does all of this (`cam env info site`, `cam agent list site`, `cam agent info site sensor-1`:
+From a terminal, `cam` does all of this (`cam env info site`, `cam agent info site sensor-1`, `cam env pause site`,
+`cam agent move site sensor-1 labo`:
 [`tools/cam`](../tools/cam/README.md)); the envelopes, the flows and the machine bus under a request are in
 [`PROTOCOL.md`](PROTOCOL.md). From C++, `Environment::ask_environment(id, request, timeout)` and
 `cam::Client::ask_environment` do all of this and give the answer as a `std::future`. A client that hosts no agent is a `cam::Client`:

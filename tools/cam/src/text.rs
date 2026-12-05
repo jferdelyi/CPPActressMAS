@@ -45,13 +45,36 @@ pub enum Msg {
     NoAgent,
     AdminOff,
     UnknownAgent,
+    Paused,
+    Role,
+    Yes,
+    No,
+    RoleRead,
+    RoleAct,
+    NowPaused,
+    Resumed,
+    Stepped,
+    NoType,
+    Added,
+    Removed,
+    Moving,
+    Sent,
+    NotAllowed,
+    UnknownOperation,
+    UnknownType,
+    CannotTravel,
+    UnknownDestination,
+    AlreadyThere,
+    InTransit,
+    NotConnected,
+    ReservedName,
     Help,
 }
 
 impl Msg {
     /// Every text, for the test of the two languages.
     #[cfg(test)]
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 47] = [
         Self::Name,
         Self::Id,
         Self::Node,
@@ -75,6 +98,29 @@ impl Msg {
         Self::NoAgent,
         Self::AdminOff,
         Self::UnknownAgent,
+        Self::Paused,
+        Self::Role,
+        Self::Yes,
+        Self::No,
+        Self::RoleRead,
+        Self::RoleAct,
+        Self::NowPaused,
+        Self::Resumed,
+        Self::Stepped,
+        Self::NoType,
+        Self::Added,
+        Self::Removed,
+        Self::Moving,
+        Self::Sent,
+        Self::NotAllowed,
+        Self::UnknownOperation,
+        Self::UnknownType,
+        Self::CannotTravel,
+        Self::UnknownDestination,
+        Self::AlreadyThere,
+        Self::InTransit,
+        Self::NotConnected,
+        Self::ReservedName,
         Self::Help,
     ];
 
@@ -104,6 +150,32 @@ impl Msg {
             Self::NoAgent => ("Aucun agent dans « {} ».", "No agent in \"{}\"."),
             Self::AdminOff => ("L'administration est coupée dans « {} ».", "Administration is off in \"{}\"."),
             Self::UnknownAgent => ("Aucun agent « {} » dans « {} ».", "No agent \"{}\" in \"{}\"."),
+            Self::Paused => ("En pause", "Paused"),
+            Self::Role => ("Rôle", "Role"),
+            Self::Yes => ("oui", "yes"),
+            Self::No => ("non", "no"),
+            Self::RoleRead => ("lecture", "read"),
+            Self::RoleAct => ("action", "act"),
+            Self::NowPaused => ("En pause : {}.", "Paused: {}."),
+            Self::Resumed => ("Repris : {}.", "Resumed: {}."),
+            Self::Stepped => ("{} : {} {}, puis en pause.", "{}: {} {}, then paused."),
+            Self::NoType => ("Aucun type d'agent accepté par « {} ».", "No agent type accepted by \"{}\"."),
+            Self::Added => ("Ajouté : {} ({}) dans « {} », id {}.", "Added: {} ({}) to \"{}\", id {}."),
+            Self::Removed => ("Retiré : {} de « {} ».", "Removed: {} from \"{}\"."),
+            Self::Moving => ("En route : {} de « {} » vers « {} ».", "On its way: {} from \"{}\" to \"{}\"."),
+            Self::Sent => ("Envoyé à {} dans « {} ».", "Sent to {} in \"{}\"."),
+            Self::NotAllowed => (
+                "« {} » refuse {} : ce client n'a que le rôle {}. Une action se fait depuis la machine, ou sur un réseau que l'environnement ouvre en action (docs/ADMIN.md).",
+                "\"{}\" refuses {}: this client only has the role {}. An action is made from the machine, or over a network that the environment opens to act (docs/ADMIN.md).",
+            ),
+            Self::UnknownOperation => ("« {} » ne connaît pas {} : un environnement d'avant les actions, qui ne fait que lire.", "\"{}\" does not know {}: an environment older than the actions, which can only be read."),
+            Self::UnknownType => ("« {} » n'accepte pas le type « {} ». `cam type list {}` les donne.", "\"{}\" does not accept the type \"{}\". `cam type list {}` lists them."),
+            Self::CannotTravel => ("{} ne peut pas voyager : son type n'est pas enregistré (register_agent_type).", "{} cannot travel: its type is not registered (register_agent_type)."),
+            Self::UnknownDestination => ("« {} » ne voit pas « {} » en ligne.", "\"{}\" does not see \"{}\" online."),
+            Self::AlreadyThere => ("{} est déjà dans « {} ».", "{} is already in \"{}\"."),
+            Self::InTransit => ("{} est déjà en route.", "{} is already on its way."),
+            Self::NotConnected => ("« {} » n'a pas de transport : il ne peut pas envoyer d'agent.", "\"{}\" has no transport: it cannot send an agent away."),
+            Self::ReservedName => ("Le nom cam-admin est réservé au service d'administration.", "The name cam-admin is reserved for the administration service."),
             Self::Help => (HELP_FR, HELP_EN),
         }
     }
@@ -134,18 +206,31 @@ pub fn fill(text: &str, values: &[&str]) -> String {
     result
 }
 
-const HELP_FR: &str = "cam : voir un système multi-agent CPPActressMAS en marche, sans écrire de code
+const HELP_FR: &str = "cam : voir et piloter un système multi-agent CPPActressMAS en marche, sans écrire de code
 
 Utilisation : cam [options] <commande>
 
 Commandes :
   env list                     les environnements de l'espace
-  env info <env>               un environnement : mode, frontières de tour, statistiques
+  env info <env>               un environnement : mode, frontières de tour, pause, rôle, statistiques
+  env pause <env>              plus aucun tour ; l'environnement répond toujours
+  env resume <env>             les tours reprennent
+  env step <env> [n]           n tours (défaut : 1), puis la pause
+  type list <env>              les types d'agent qu'un environnement accepte
   agent list <env>             les agents d'un environnement
   agent info <env> <agent>     un agent : ses observables, son état sauvegardé
+  agent add <env> <type> <nom>
+                               ajouter un agent de ce type ; --state <json> : l'état donné à son load_state()
+  agent remove <env> <agent>   retirer un agent
+  agent move <env> <agent> <destination>
+                               envoyer un agent dans un autre environnement
+  msg send <env> <agent> <contenu>
+                               envoyer un message à un agent, en texte ; --as-json : en JSON
   doctor                       vérifier le dossier, les sockets, les liens, les versions, l'administration
 
-<env> : un nom, un id ou le début d'un id ; <agent> : un nom ou un id.
+<env> et <destination> : un nom, un id ou le début d'un id ; <agent> : un nom ou un id.
+Une action (pause, reprise, tours, ajout, retrait, déplacement) demande le rôle action : depuis la machine, par défaut ;
+depuis un réseau, refusée tant que l'environnement ne l'ouvre pas. Un message n'est pas une action.
 
 Options :
   -n, --namespace <espace>     l'espace (défaut : default, ou celui de l'URL)
@@ -156,24 +241,41 @@ Options :
       --timeout <ms>           le délai de chaque réponse (défaut : 2000)
       --lang fr|en             la langue des messages (défaut : fr)
       --report                 avec doctor : un rapport complet à joindre à une demande d'aide
+      --state <json>           avec agent add : l'état sauvegardé de l'agent
+      --as-json                avec msg send : le contenu est du JSON
+      --                       la fin des options : un contenu qui commence par « - » vient après
   -h, --help                   cette aide
       --version                la version de cam et du protocole
 
 Sans URL, sur cette machine (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
-Codes de sortie : 0 réussi, 1 échec (environnement ou agent inconnu, délai, doctor en erreur), 2 commande mal écrite.";
+Codes de sortie : 0 réussi, 1 échec (environnement ou agent inconnu, action refusée, délai, doctor en erreur),
+2 commande mal écrite.";
 
-const HELP_EN: &str = "cam: look at a running CPPActressMAS multi-agent system, without writing code
+const HELP_EN: &str = "cam: look at and drive a running CPPActressMAS multi-agent system, without writing code
 
 Usage: cam [options] <command>
 
 Commands:
   env list                     the environments of the namespace
-  env info <env>               one environment: mode, turn boundaries, statistics
+  env info <env>               one environment: mode, turn boundaries, pause, role, statistics
+  env pause <env>              no more turns; the environment still answers
+  env resume <env>             the turns go on again
+  env step <env> [n]           n turns (default: 1), then paused
+  type list <env>              the agent types an environment accepts
   agent list <env>             the agents of an environment
   agent info <env> <agent>     one agent: its observables, its saved state
+  agent add <env> <type> <name>
+                               add an agent of that type; --state <json>: the state given to its load_state()
+  agent remove <env> <agent>   remove an agent
+  agent move <env> <agent> <destination>
+                               send an agent to another environment
+  msg send <env> <agent> <content>
+                               send a message to an agent, as a text; --as-json: as JSON
   doctor                       check the folder, the sockets, the links, the versions, the administration
 
-<env>: a name, an id or the start of an id; <agent>: a name or an id.
+<env> and <destination>: a name, an id or the start of an id; <agent>: a name or an id.
+An action (pause, resume, turns, add, remove, move) needs the role act: from the machine, by default; over a network,
+refused until the environment opens it. A message is not an action.
 
 Options:
   -n, --namespace <namespace>  the namespace (default: default, or the one of the URL)
@@ -184,11 +286,15 @@ Options:
       --timeout <ms>           how long each answer is awaited (default: 2000)
       --lang fr|en             the language of the messages (default: fr)
       --report                 with doctor: a full report to join to a request for help
+      --state <json>           with agent add: the saved state of the agent
+      --as-json                with msg send: the content is JSON
+      --                       the end of the options: a content that starts with \"-\" comes after
   -h, --help                   this help
       --version                the version of cam and of the protocol
 
 Without a URL, on this machine (the loopback of the machine); the rendezvous folder follows CAM_LOCAL_DIR.
-Exit codes: 0 success, 1 failure (unknown environment or agent, timeout, doctor in error), 2 command badly written.";
+Exit codes: 0 success, 1 failure (unknown environment or agent, action refused, timeout, doctor in error),
+2 command badly written.";
 
 #[cfg(test)]
 mod tests {
