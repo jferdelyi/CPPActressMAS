@@ -86,13 +86,7 @@ pub fn mode(mode: &str, lang: Lang) -> String {
 }
 
 /// The role of a client in an environment (`read`, `act`), in the language asked.
-pub fn role(role: &str, lang: Lang) -> String {
-    match role {
-        "read" => Msg::RoleRead.text(lang).to_string(),
-        "act" => Msg::RoleAct.text(lang).to_string(),
-        other => other.to_string(),
-    }
-}
+pub use cam_protocol::action::role;
 
 /// A yes or no of an answer, in the language asked; nothing (an environment that does not say it) as « · ».
 pub fn yes_no(value: &Value, lang: Lang) -> String {

@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! `cam-console`: the window that shows a running multi-agent system, read only. `cam-console [-n <namespace>]
+//! `cam-console`: the window that shows and drives a running multi-agent system. `cam-console [-n <namespace>]
 //! [--lang fr|en]`; without them, the namespace and the language of the last launch. Its command line reads as the one of
 //! `cam`: a line badly written says what is wrong, in both languages, and ends with the code 2.
 
@@ -82,7 +82,7 @@ fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
     })
 }
 
-const HELP_FR: &str = "cam-console : la console de CPPActressMAS, une fenêtre qui montre un système multi-agent en marche, en lecture seule
+const HELP_FR: &str = "cam-console : la console de CPPActressMAS, une fenêtre qui montre et pilote un système multi-agent en marche
 
 Utilisation : cam-console [options]
 
@@ -94,10 +94,12 @@ Options :
   -h, --help                   cette aide
       --version                la version de cam-console et du protocole
 
-Sur cette machine seulement (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
+Une action (pause, reprise, un tour, ajout, retrait, déplacement) demande le rôle action : depuis la machine, par
+défaut ; depuis un réseau, grisée tant que l'environnement ne l'ouvre pas. Un message n'est pas une action.
+Sans URL, sur cette machine (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
 Codes de sortie : 0 fenêtre fermée, 1 échec, 2 commande mal écrite.";
 
-const HELP_EN: &str = "cam-console: the console of CPPActressMAS, a window that shows a running multi-agent system, read only
+const HELP_EN: &str = "cam-console: the console of CPPActressMAS, a window that shows and drives a running multi-agent system
 
 Usage: cam-console [options]
 
@@ -109,7 +111,9 @@ Options:
   -h, --help                   this help
       --version                the version of cam-console and of the protocol
 
-On this machine only (the loopback of the machine); the rendezvous folder follows CAM_LOCAL_DIR.
+An action (pause, resume, one turn, add, remove, move) needs the role act: from the machine, by default; over a
+network, grey until the environment opens it. A message is not an action.
+Without a URL, on this machine (the loopback of the machine); the rendezvous folder follows CAM_LOCAL_DIR.
 Exit codes: 0 window closed, 1 failure, 2 command badly written.";
 
 fn main() -> ExitCode {

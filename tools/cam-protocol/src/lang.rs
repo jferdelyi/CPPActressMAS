@@ -47,6 +47,20 @@ impl Lang {
     }
 }
 
+/// A text with its `{}` replaced by the values, in order.
+pub fn fill(text: &str, values: &[&str]) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut values = values.iter();
+    let mut rest = text;
+    while let Some(position) = rest.find("{}") {
+        result.push_str(&rest[..position]);
+        result.push_str(values.next().copied().unwrap_or("{}"));
+        rest = &rest[position + 2..];
+    }
+    result.push_str(rest);
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

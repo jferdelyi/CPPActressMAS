@@ -17,10 +17,12 @@
 
 //! The wire protocol of CPPActressMAS for clients in Rust (docs/PROTOCOL.md): the envelope and its protobuf codec,
 //! the presence of an environment, the machine bus between the processes of one machine, the requests and a client of
-//! the administration channel (docs/ADMIN.md), and the checks of a namespace (doctor).
+//! the administration channel (docs/ADMIN.md), its actions said in French or English, and the checks of a namespace
+//! (doctor).
 
 #![forbid(unsafe_code)]
 
+pub mod action;
 #[cfg(any(unix, windows))]
 pub mod admin;
 #[cfg(any(unix, windows))]

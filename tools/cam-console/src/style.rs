@@ -50,6 +50,7 @@ pub struct Colors {
     pub warning: Color32,
     pub critical: Color32,
     pub st_active: Color32,
+    pub st_suspended: Color32,
     pub st_transit: Color32,
     pub st_dead: Color32,
 }
@@ -88,6 +89,7 @@ impl Colors {
             warning: color("warning"),
             critical: color("critical"),
             st_active: color("st-active"),
+            st_suspended: color("st-suspended"),
             st_transit: color("st-transit"),
             st_dead: color("st-dead"),
         }

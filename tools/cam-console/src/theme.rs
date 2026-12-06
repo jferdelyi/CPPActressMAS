@@ -160,6 +160,8 @@ pub const PAIRS: &[(&str, &str, f64, &str)] = &[
     ("link", "surface", 4.5, "1.4.3, link"),
     ("warning", "surface", 4.5, "1.4.3, lost messages"),
     ("warning", "bg", 4.5, "1.4.3, lost messages"),
+    ("critical", "surface", 4.5, "1.4.3, an error said under its field"),
+    ("on-accent", "critical", 4.5, "1.4.3, the button that removes an agent"),
     ("accent", "surface", 3.0, "1.4.11, mark"),
     ("select", "surface", 3.0, "1.4.11, selected card"),
     ("accent", "accent-soft", 3.0, "1.4.11"),

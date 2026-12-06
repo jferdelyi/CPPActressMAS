@@ -35,7 +35,8 @@ impl Host {
         Self::start_with(program, folder, namespace, &[])
     }
 
-    /// Started with more arguments: `zenoh <port>` to join Zenoh, listening on 127.0.0.1:<port>.
+    /// Started with more arguments: `zenoh <port>` to join Zenoh, listening on 127.0.0.1:<port>; `labo` last for the
+    /// actions, a display in "site" and a second environment "labo".
     pub fn start_with(program: &Path, folder: &Path, namespace: &str, arguments: &[&str]) -> Self {
         let mut child = Process::new(program).arg(namespace).args(arguments).env("CAM_LOCAL_DIR", folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let stdin = child.stdin.take();

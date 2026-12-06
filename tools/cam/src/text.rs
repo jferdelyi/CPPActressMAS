@@ -17,6 +17,7 @@
 
 //! What `cam` prints, in French (the default) and in English (`--lang en`): every text has both, a test checks it.
 
+use cam_protocol::lang::fill;
 pub use cam_protocol::lang::Lang;
 
 /// The fixed texts of `cam`.
@@ -43,38 +44,20 @@ pub enum Msg {
     SequentialRandom,
     NoEnvironment,
     NoAgent,
-    AdminOff,
     UnknownAgent,
     Paused,
     Role,
     Yes,
     No,
-    RoleRead,
-    RoleAct,
-    NowPaused,
-    Resumed,
-    Stepped,
     NoType,
-    Added,
-    Removed,
-    Moving,
-    Sent,
-    NotAllowed,
-    UnknownOperation,
-    UnknownType,
-    CannotTravel,
-    UnknownDestination,
-    AlreadyThere,
-    InTransit,
-    NotConnected,
-    ReservedName,
+    TypeListHint,
     Help,
 }
 
 impl Msg {
     /// Every text, for the test of the two languages.
     #[cfg(test)]
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 29] = [
         Self::Name,
         Self::Id,
         Self::Node,
@@ -96,31 +79,13 @@ impl Msg {
         Self::SequentialRandom,
         Self::NoEnvironment,
         Self::NoAgent,
-        Self::AdminOff,
         Self::UnknownAgent,
         Self::Paused,
         Self::Role,
         Self::Yes,
         Self::No,
-        Self::RoleRead,
-        Self::RoleAct,
-        Self::NowPaused,
-        Self::Resumed,
-        Self::Stepped,
         Self::NoType,
-        Self::Added,
-        Self::Removed,
-        Self::Moving,
-        Self::Sent,
-        Self::NotAllowed,
-        Self::UnknownOperation,
-        Self::UnknownType,
-        Self::CannotTravel,
-        Self::UnknownDestination,
-        Self::AlreadyThere,
-        Self::InTransit,
-        Self::NotConnected,
-        Self::ReservedName,
+        Self::TypeListHint,
         Self::Help,
     ];
 
@@ -148,34 +113,13 @@ impl Msg {
             Self::SequentialRandom => ("séquentiel aléatoire", "sequential random"),
             Self::NoEnvironment => ("Aucun environnement dans l'espace « {} » sur cette machine.", "No environment in namespace \"{}\" on this machine."),
             Self::NoAgent => ("Aucun agent dans « {} ».", "No agent in \"{}\"."),
-            Self::AdminOff => ("L'administration est coupée dans « {} ».", "Administration is off in \"{}\"."),
-            Self::UnknownAgent => ("Aucun agent « {} » dans « {} ».", "No agent \"{}\" in \"{}\"."),
+            Self::UnknownAgent => cam_protocol::action::UNKNOWN_AGENT,
             Self::Paused => ("En pause", "Paused"),
             Self::Role => ("Rôle", "Role"),
             Self::Yes => ("oui", "yes"),
             Self::No => ("non", "no"),
-            Self::RoleRead => ("lecture", "read"),
-            Self::RoleAct => ("action", "act"),
-            Self::NowPaused => ("En pause : {}.", "Paused: {}."),
-            Self::Resumed => ("Repris : {}.", "Resumed: {}."),
-            Self::Stepped => ("{} : {} {}, puis en pause.", "{}: {} {}, then paused."),
             Self::NoType => ("Aucun type d'agent accepté par « {} ».", "No agent type accepted by \"{}\"."),
-            Self::Added => ("Ajouté : {} ({}) dans « {} », id {}.", "Added: {} ({}) to \"{}\", id {}."),
-            Self::Removed => ("Retiré : {} de « {} ».", "Removed: {} from \"{}\"."),
-            Self::Moving => ("En route : {} de « {} » vers « {} ».", "On its way: {} from \"{}\" to \"{}\"."),
-            Self::Sent => ("Envoyé à {} dans « {} ».", "Sent to {} in \"{}\"."),
-            Self::NotAllowed => (
-                "« {} » refuse {} : ce client n'a que le rôle {}. Une action se fait depuis la machine, ou sur un réseau que l'environnement ouvre en action (docs/ADMIN.md).",
-                "\"{}\" refuses {}: this client only has the role {}. An action is made from the machine, or over a network that the environment opens to act (docs/ADMIN.md).",
-            ),
-            Self::UnknownOperation => ("« {} » ne connaît pas {} : un environnement d'avant les actions, qui ne fait que lire.", "\"{}\" does not know {}: an environment older than the actions, which can only be read."),
-            Self::UnknownType => ("« {} » n'accepte pas le type « {} ». `cam type list {}` les donne.", "\"{}\" does not accept the type \"{}\". `cam type list {}` lists them."),
-            Self::CannotTravel => ("{} ne peut pas voyager : son type n'est pas enregistré (register_agent_type).", "{} cannot travel: its type is not registered (register_agent_type)."),
-            Self::UnknownDestination => ("« {} » ne voit pas « {} » en ligne.", "\"{}\" does not see \"{}\" online."),
-            Self::AlreadyThere => ("{} est déjà dans « {} ».", "{} is already in \"{}\"."),
-            Self::InTransit => ("{} est déjà en route.", "{} is already on its way."),
-            Self::NotConnected => ("« {} » n'a pas de transport : il ne peut pas envoyer d'agent.", "\"{}\" has no transport: it cannot send an agent away."),
-            Self::ReservedName => ("Le nom cam-admin est réservé au service d'administration.", "The name cam-admin is reserved for the administration service."),
+            Self::TypeListHint => ("`cam type list {}` les donne.", "`cam type list {}` lists them."),
             Self::Help => (HELP_FR, HELP_EN),
         }
     }
@@ -190,20 +134,6 @@ impl Msg {
     pub fn format(self, lang: Lang, values: &[&str]) -> String {
         fill(self.text(lang), values)
     }
-}
-
-/// A text with its `{}` replaced by the values, in order.
-pub fn fill(text: &str, values: &[&str]) -> String {
-    let mut result = String::with_capacity(text.len());
-    let mut values = values.iter();
-    let mut rest = text;
-    while let Some(position) = rest.find("{}") {
-        result.push_str(&rest[..position]);
-        result.push_str(values.next().copied().unwrap_or("{}"));
-        rest = &rest[position + 2..];
-    }
-    result.push_str(rest);
-    result
 }
 
 const HELP_FR: &str = "cam : voir et piloter un système multi-agent CPPActressMAS en marche, sans écrire de code

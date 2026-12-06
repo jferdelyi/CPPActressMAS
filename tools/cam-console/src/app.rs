@@ -17,14 +17,17 @@
 
 //! The window: the dashboard of the art direction (P1). A header (the namespace read, the theme, the language), the
 //! sections on the left, the page in the middle, the agent chosen on the right; below a width, the agent goes under the
-//! page. Every control has a name in the accessibility tree; the colours are the tokens of `tools/theme`.
+//! page. The bar of the environment chosen and the actions on the agent drive the system; removing asks first, adding
+//! reads its fields first, and the outcome of each action is said at the top of the page. Every control has a name in
+//! the accessibility tree; the colours are the tokens of `tools/theme`.
 
 use crate::icons;
-use crate::model::{AgentRow, AgentState, Dashboard, EnvironmentCard, Lang, Reading, counted, number, said};
-use crate::reader::{Command, Reader, ReaderConfig};
+use crate::model::{AddErrors, AgentPanel, AgentRow, AgentState, Controls, Dashboard, EnvironmentCard, Lang, Reading, Role, check_add, check_message, counted, number, said};
+use crate::reader::{Act, Action, Command, Names, Outcome, Reader, ReaderConfig};
 use crate::style::{self, Colors, measures};
 use cam_protocol::doctor::{self, Findings, Status, examine};
 use cam_protocol::network::Network;
+use eframe::egui::accesskit::Live;
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, StrokeKind, ThemePreference, Ui, WidgetInfo, WidgetType};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -136,6 +139,36 @@ pub enum Page {
     Diagnostic,
 }
 
+/// A dialog open over the window.
+enum Dialog {
+    /// Remove an agent, once confirmed.
+    Remove {
+        /// The action, ready to be sent.
+        act: Act,
+        /// The focus given to Cancel, at its first frame.
+        focused: bool,
+    },
+    /// Add an agent to an environment: its fields, and what is wrong in them.
+    Add {
+        /// The id of the environment.
+        environment: String,
+        /// Its name.
+        environment_name: String,
+        /// The agent types it accepts.
+        types: Vec<String>,
+        /// The type chosen.
+        agent_type: String,
+        /// The name written.
+        name: String,
+        /// The saved state written, JSON or nothing.
+        saved_state: String,
+        /// What is wrong in them, said under each.
+        errors: AddErrors,
+        /// The focus given to the name, at its first frame.
+        focused: bool,
+    },
+}
+
 /// Below this width of the page, the agent goes under it instead of on the right.
 const WIDE: f32 = 1100.0;
 
@@ -159,6 +192,18 @@ pub struct ConsoleApp {
     doctor: Option<JoinHandle<cam_protocol::Result<Findings>>>,
     /// The last findings of the diagnostic, or why it failed (no error: its thread stopped).
     findings: Option<Result<Findings, Option<cam_protocol::error::Error>>>,
+    /// The environment of the action asked whose outcome has not come yet.
+    pending: Option<String>,
+    /// The outcome of the last action, said at the top of the page.
+    banner: Option<Outcome>,
+    /// The dialog open.
+    dialog: Option<Dialog>,
+    /// The destination chosen for the agent shown.
+    destination: Option<String>,
+    /// The message written to the agent shown, read as JSON when asked, and what is wrong in it.
+    message: String,
+    message_json: bool,
+    message_error: Option<String>,
 }
 
 impl ConsoleApp {
@@ -184,6 +229,13 @@ impl ConsoleApp {
             namespace_field,
             doctor: None,
             findings: None,
+            pending: None,
+            banner: None,
+            dialog: None,
+            destination: None,
+            message: String::new(),
+            message_json: false,
+            message_error: None,
         };
         app.keep_selection();
         app
@@ -211,6 +263,35 @@ impl ConsoleApp {
     /// The page shown.
     pub fn page(&self) -> Page {
         self.page
+    }
+
+    /// Take the outcome of an action (the reader gives it, or a test): the window says it at the top of the page, the
+    /// actions of its environment can be made again; an agent moved stays chosen in its destination (it keeps its id),
+    /// an agent removed is chosen no more.
+    pub fn take_outcome(&mut self, outcome: Outcome) {
+        if self.pending.as_deref() == Some(outcome.act.environment.as_str()) {
+            self.pending = None;
+        }
+        if outcome.succeeded() {
+            match &outcome.act.action {
+                Action::Move { agent, to } => self.select(Some(to.clone()), Some(agent.clone())),
+                Action::Remove { agent } if self.agent.as_deref() == Some(agent.as_str()) => self.select(Some(outcome.act.environment.clone()), None),
+                _ => {}
+            }
+        }
+        self.banner = Some(outcome);
+    }
+
+    /// Ask an action of an environment; its other actions wait for its outcome.
+    fn act(&mut self, environment: String, action: Action, names: Names) {
+        self.pending = Some(environment.clone());
+        self.send(Command::Act(Act { environment, action, names }));
+    }
+
+    /// The card of the environment chosen.
+    fn chosen_card(&self) -> Option<EnvironmentCard> {
+        let id = self.environment.as_deref()?;
+        self.dashboard.cards(self.lang()).into_iter().find(|card| card.id == id)
     }
 
     fn send(&mut self, command: Command) {
@@ -291,9 +372,10 @@ impl ConsoleApp {
                 ui.label(said);
             });
         });
+        // What may be done depends on the environment: its bar says it
         let ago = self.read_at.map_or(0, |at| at.elapsed().as_secs());
         icon(ui, icons::EYE, 15.0, colors.text_muted);
-        ui.label(RichText::new(format!("{} · {} {ago} s", lang.pick("Lecture seule", "Read only"), lang.pick("lu il y a", "read"))).color(colors.text_muted));
+        ui.label(RichText::new(lang.pick(&format!("Lu il y a {ago} s"), &format!("Read {ago} s ago"))).color(colors.text_muted));
     }
 
     /// The namespace, the theme and the language at the right end of the header, laid out from left to right: Tab reaches
@@ -314,6 +396,13 @@ impl ConsoleApp {
             self.environment = None;
             self.agent = None;
             self.findings = None;
+            // The outcomes and the fields of another namespace are not said in this one
+            self.pending = None;
+            self.banner = None;
+            self.dialog = None;
+            self.destination = None;
+            self.message.clear();
+            self.message_error = None;
             self.send(Command::Namespace(self.settings.namespace.clone()));
         }
         let mut theme = self.settings.theme;
@@ -441,8 +530,52 @@ impl ConsoleApp {
             ui.add_space(20.0);
         }
         self.environment_cards(ui, colors, &cards, true);
+        self.environment_bar(ui, colors);
         ui.add_space(20.0);
         self.agents_of_environment(ui, colors);
+    }
+
+    /// The bar of the environment chosen: its state in words, Pause or Resume, One turn, Add an agent; grey, and why,
+    /// when they cannot be made.
+    fn environment_bar(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        let Some(card) = self.chosen_card() else {
+            return;
+        };
+        let controls = card.controls(self.pending.as_deref() == Some(card.id.as_str()), lang);
+        let enabled = controls.act.is_ok();
+        let mut asked = None;
+        let mut add = false;
+        card_frame(ui, colors, false, "", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                // Its state in words beside its icon, never the colour alone (WCAG 1.4.1); none when it is not known
+                if !card.silent && !card.admin_off && card.role != Role::None {
+                    let (glyph, color, word) = if controls.paused { (icons::PAUSE, colors.st_suspended, lang.pick("En pause", "Paused")) } else { (icons::PLAY, colors.good, lang.pick("En marche", "Running")) };
+                    icon(ui, glyph, 16.0, color);
+                    ui.label(RichText::new(word).strong());
+                    ui.add_space(12.0);
+                }
+                let (glyph, words, action) = if controls.paused { (icons::PLAY, lang.pick("Reprendre", "Resume"), Action::Resume) } else { (icons::PAUSE, "Pause", Action::Pause) };
+                if action_button(ui, glyph, words, enabled).clicked() {
+                    asked = Some(action);
+                }
+                if action_button(ui, icons::STEP, lang.pick("Un tour", "One turn"), enabled).on_hover_text(lang.pick("Joue un tour, puis met en pause", "Plays one turn, then pauses")).clicked() {
+                    asked = Some(Action::Step);
+                }
+                add = action_button(ui, icons::PLUS, lang.pick("Ajouter un agent…", "Add an agent…"), enabled).clicked();
+            });
+            if let Err(why) = &controls.act {
+                ui.label(RichText::new(why).color(colors.text_muted));
+            }
+        });
+        if let Some(action) = asked {
+            self.act(card.id.clone(), action, Names { environment: card.name.clone(), ..Names::default() });
+        }
+        if add {
+            let types = card.types.clone().unwrap_or_default();
+            let agent_type = types.first().cloned().unwrap_or_default();
+            self.dialog = Some(Dialog::Add { environment: card.id, environment_name: card.name, types, agent_type, name: String::new(), saved_state: String::new(), errors: AddErrors::default(), focused: false });
+        }
     }
 
     /// The cards of the environments, under their section title when the page has another title.
@@ -482,7 +615,11 @@ impl ConsoleApp {
                     facts.push((lang.pick("administration coupée", "administration off").into(), colors.warning));
                 } else {
                     facts.push((card.mode.clone(), colors.text_muted));
-                    facts.push((card.turns_per_second.map_or_else(|| lang.pick("tours/s à la prochaine lecture", "turns/s at the next reading").to_string(), |rate| format!("{} {}", number(rate, 0, lang), lang.pick("tours/s", "turns/s"))), colors.text_muted));
+                    if card.paused {
+                        facts.push((lang.pick("en pause", "paused").into(), colors.text_muted));
+                    } else {
+                        facts.push((card.turns_per_second.map_or_else(|| lang.pick("tours/s à la prochaine lecture", "turns/s at the next reading").to_string(), |rate| format!("{} {}", number(rate, 0, lang), lang.pick("tours/s", "turns/s"))), colors.text_muted));
+                    }
                     facts.push((counted(usize::try_from(card.lost).unwrap_or(usize::MAX), lang, ("perdu", "perdus"), ("lost", "lost")), if card.lost > 0 { colors.warning } else { colors.text_muted }));
                 }
                 facts.push((format!("{} {}", lang.pick("processus", "process"), card.node), colors.text_muted));
@@ -579,6 +716,7 @@ impl ConsoleApp {
         ui.add_space(12.0);
         let cards = self.dashboard.cards(lang);
         self.environment_cards(ui, colors, &cards, false);
+        self.environment_bar(ui, colors);
         let Some(environment) = self.environment.clone() else {
             return;
         };
@@ -732,12 +870,216 @@ impl ConsoleApp {
                 ui.label(RichText::new(lang.pick("Aucun état sauvegardé.", "No saved state.")).color(colors.text_muted));
             }
         }
+        ui.add_space(8.0);
+        ui.label(RichText::new(lang.pick("Ce que l'agent publie et sauvegarde, tel qu'il l'écrit.", "What the agent publishes and saves, as it writes it.")).size(12.0).color(colors.text_muted));
         ui.add_space(16.0);
-        ui.label(RichText::new(lang.pick("Ce que l'agent publie et sauvegarde, tel qu'il l'écrit. Les actions viendront avec les droits.", "What the agent publishes and saves, as it writes it. The actions will come with the rights.")).size(12.0).color(colors.text_muted));
+        self.agent_actions(ui, colors, &panel);
+    }
+
+    /// The actions on the agent shown: move it where its type is accepted, remove it once confirmed, send it a message;
+    /// grey, and why, when they cannot be made.
+    fn agent_actions(&mut self, ui: &mut Ui, colors: &Colors, panel: &AgentPanel) {
+        let lang = self.lang();
+        let Some(card) = self.dashboard.cards(lang).into_iter().find(|card| card.id == panel.environment_id) else {
+            return;
+        };
+        let controls = card.controls(self.pending.as_deref() == Some(card.id.as_str()), lang);
+        ui.label(RichText::new("Actions").font(FontId::new(14.0, egui::FontFamily::Name(icons::TITLES.into()))));
+        if let Err(why) = &controls.act {
+            ui.label(RichText::new(why).color(colors.text_muted));
+        }
+        // The ids of the controls do not depend on the reason above them: a control keeps its focus when it comes or goes
+        ui.scope_builder(egui::UiBuilder::new().id(egui::Id::new("cam-console.agent-actions")), |ui| self.agent_controls(ui, colors, panel, &card, &controls));
+    }
+
+    /// The controls of the actions on the agent shown.
+    fn agent_controls(&mut self, ui: &mut Ui, colors: &Colors, panel: &AgentPanel, card: &EnvironmentCard, controls: &Controls) {
+        let lang = self.lang();
+        let enabled = controls.act.is_ok();
+        let names = Names { environment: card.name.clone(), agent: panel.name.clone(), ..Names::default() };
+        let agent_type = (panel.type_name != "·").then_some(panel.type_name.as_str());
+        match self.dashboard.destinations(&card.id, agent_type, lang) {
+            Ok(destinations) => {
+                if !destinations.iter().any(|(id, _)| Some(id) == self.destination.as_ref()) {
+                    self.destination = destinations.first().map(|(id, _)| id.clone());
+                }
+                let mut chosen = self.destination.clone();
+                let mut moved = false;
+                ui.horizontal_wrapped(|ui| {
+                    let label = ui.label(lang.pick("Déplacer vers", "Move to"));
+                    let shown = destinations.iter().find(|(id, _)| Some(id) == chosen.as_ref()).map(|(_, name)| name.clone()).unwrap_or_default();
+                    ui.add_enabled_ui(enabled, |ui| {
+                        egui::ComboBox::from_id_salt("destination")
+                            .selected_text(shown)
+                            .show_ui(ui, |ui| {
+                                for (id, name) in &destinations {
+                                    ui.selectable_value(&mut chosen, Some(id.clone()), name);
+                                }
+                            })
+                            .response
+                            .labelled_by(label.id);
+                    });
+                    moved = action_button(ui, icons::MOVE, lang.pick("Déplacer", "Move"), enabled).clicked();
+                });
+                self.destination = chosen;
+                if moved && let Some((to, name)) = destinations.iter().find(|(id, _)| Some(id) == self.destination.as_ref()).cloned() {
+                    self.act(card.id.clone(), Action::Move { agent: panel.id.clone(), to }, Names { destination: name, ..names.clone() });
+                }
+            }
+            Err(why) => {
+                ui.label(RichText::new(why).color(colors.text_muted));
+            }
+        }
+        if action_button(ui, icons::TRASH, lang.pick("Retirer…", "Remove…"), enabled).clicked() {
+            self.dialog = Some(Dialog::Remove { act: Act { environment: card.id.clone(), action: Action::Remove { agent: panel.id.clone() }, names: names.clone() }, focused: false });
+        }
+        // A message is not an action of the channel: a client that only reads sends one too
+        ui.add_space(12.0);
+        let sendable = controls.send.is_ok();
+        let label = ui.label("Message");
+        let field = text_field(ui, &mut self.message, ui.available_width()).id_salt("message");
+        ui.add_enabled(sendable, field).labelled_by(label.id);
+        let mut sent = false;
+        ui.horizontal(|ui| {
+            ui.add_enabled(sendable, egui::Checkbox::new(&mut self.message_json, "JSON")).on_hover_text(lang.pick("Le message est du JSON, lu avant l'envoi", "The message is JSON, read before it is sent"));
+            sent = action_button(ui, icons::SEND, lang.pick("Envoyer", "Send"), sendable).clicked();
+        });
+        // Under the controls: the error does not move them
+        field_error(ui, colors, self.message_error.as_deref());
+        if let (Err(why), false) = (&controls.send, enabled) {
+            // Said once above when the actions are grey for the same reason
+            if controls.act.as_ref().err() != Some(why) {
+                ui.label(RichText::new(why).color(colors.text_muted));
+            }
+        }
+        if sent {
+            match check_message(&panel.id, &self.message, self.message_json, lang) {
+                Ok(action) => {
+                    self.message_error = None;
+                    self.message.clear();
+                    self.act(card.id.clone(), action, names);
+                }
+                Err(why) => self.message_error = Some(why),
+            }
+        }
+    }
+
+    /// The outcome of the last action, at the top of the page: its icon and its words, said to a screen reader without
+    /// moving the focus (a polite live region, WCAG 4.1.3).
+    fn banner(&self, ui: &mut Ui, colors: &Colors) {
+        let Some(outcome) = &self.banner else {
+            return;
+        };
+        let lang = self.lang();
+        let (glyph, color) = if outcome.succeeded() { (icons::OK, colors.good) } else { (icons::ERROR, colors.critical) };
+        Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                icon(ui, glyph, 16.0, color);
+                let said = ui.add(egui::Label::new(outcome.said(&self.place().0, lang)).wrap());
+                ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(Live::Polite));
+            });
+        });
+        ui.add_space(12.0);
+    }
+
+    /// The dialog open, over the window: the window under it waits, Tab stays in it, Escape or a click beside it
+    /// cancels.
+    fn dialog(&mut self, ctx: &egui::Context, colors: &Colors) {
+        let lang = self.lang();
+        let Some(dialog) = self.dialog.as_mut() else {
+            return;
+        };
+        let mut close = false;
+        let mut send: Option<Act> = None;
+        let frame = Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(24));
+        let modal = egui::Modal::new(egui::Id::new("cam-console.dialog")).frame(frame).show(ctx, |ui| {
+            ui.set_max_width(440.0);
+            match dialog {
+                Dialog::Remove { act, focused } => {
+                    let (agent, environment) = (act.names.agent.clone(), quoted(&act.names.environment, lang));
+                    ui.heading(lang.pick(&format!("Retirer {agent} ?"), &format!("Remove {agent}?")));
+                    ui.add_space(8.0);
+                    ui.label(lang.pick(
+                        &format!("{agent} s'arrête et quitte {environment} à la frontière de tour. Cela ne se défait pas."),
+                        &format!("{agent} stops and leaves {environment} at the turn boundary. This cannot be undone."),
+                    ));
+                    ui.add_space(16.0);
+                    ui.horizontal(|ui| {
+                        // Cancel first, with the focus: Enter at once does not remove
+                        let cancel = ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(egui::vec2(0.0, 32.0)));
+                        give_focus(&cancel, focused);
+                        close |= cancel.clicked();
+                        let remove = egui::Button::new(RichText::new(lang.pick("Retirer", "Remove")).color(colors.on_accent)).fill(colors.critical).min_size(egui::vec2(0.0, 32.0));
+                        if ui.add(remove).clicked() {
+                            send = Some(act.clone());
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::Add { environment, environment_name, types, agent_type, name, saved_state, errors, focused } => {
+                    ui.heading(format!("{} {}", lang.pick("Ajouter un agent dans", "Add an agent to"), quoted(environment_name, lang)));
+                    ui.add_space(8.0);
+                    if types.is_empty() {
+                        ui.label(RichText::new(lang.pick(&format!("{} n'accepte aucun type d'agent.", quoted(environment_name, lang)), &format!("{} accepts no agent type.", quoted(environment_name, lang)))).color(colors.text_muted));
+                    }
+                    let label = ui.label("Type");
+                    ui.add_enabled_ui(!types.is_empty(), |ui| {
+                        egui::ComboBox::from_id_salt("agent-type")
+                            .selected_text(agent_type.as_str())
+                            .width(392.0)
+                            .show_ui(ui, |ui| {
+                                for accepted in types.iter() {
+                                    ui.selectable_value(agent_type, accepted.clone(), accepted);
+                                }
+                            })
+                            .response
+                            .labelled_by(label.id);
+                    });
+                    field_error(ui, colors, errors.agent_type.as_deref());
+                    let label = ui.label(lang.pick("Nom", "Name"));
+                    let field = ui.add(text_field(ui, name, 392.0).id_salt("agent-name")).labelled_by(label.id);
+                    give_focus(&field, focused);
+                    field_error(ui, colors, errors.name.as_deref());
+                    let label = ui.label(lang.pick("État sauvegardé (JSON, facultatif)", "Saved state (JSON, optional)"));
+                    ui.add(egui::TextEdit::multiline(saved_state).id_salt("agent-state").font(egui::TextStyle::Monospace).desired_rows(4).desired_width(392.0).margin(Margin::symmetric(8, 6))).labelled_by(label.id);
+                    field_error(ui, colors, errors.saved_state.as_deref());
+                    ui.add_space(16.0);
+                    // The ids of the buttons do not depend on the errors above them
+                    ui.scope_builder(egui::UiBuilder::new().id(egui::Id::new("cam-console.add-buttons")).layout(Layout::left_to_right(Align::Center)), |ui| {
+                        close |= ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(egui::vec2(0.0, 32.0))).clicked();
+                        let add = egui::Button::new(RichText::new(lang.pick("Ajouter", "Add")).color(colors.on_accent)).fill(colors.accent).min_size(egui::vec2(0.0, 32.0));
+                        if ui.add_enabled(!types.is_empty(), add).clicked() {
+                            match check_add(agent_type, name, saved_state, lang) {
+                                Ok(action) => {
+                                    let names = Names { environment: environment_name.clone(), agent: name.trim().to_string(), agent_type: agent_type.clone(), ..Names::default() };
+                                    send = Some(Act { environment: environment.clone(), action, names });
+                                    close = true;
+                                }
+                                Err(found) => *errors = found,
+                            }
+                        }
+                    });
+                }
+            }
+        });
+        if close || modal.should_close() {
+            self.dialog = None;
+        }
+        if let Some(act) = send {
+            self.act(act.environment, act.action, act.names);
+        }
     }
 
     /// One frame: take the last reading, then draw.
     pub fn draw(&mut self, ui: &mut Ui) {
+        let outcomes = match &self.source {
+            Source::Reader(reader) => reader.outcomes(),
+            Source::Given(_) => Vec::new(),
+        };
+        for outcome in outcomes {
+            self.take_outcome(outcome);
+        }
         if let Source::Reader(reader) = &self.source
             && let Some(reading) = reader.latest()
         {
@@ -765,17 +1107,21 @@ impl ConsoleApp {
             let page = egui::Rect::from_min_max(whole.min, egui::pos2(split, whole.bottom()));
             ui.scope_builder(egui::UiBuilder::new().max_rect(page), |ui| {
                 Frame::new().inner_margin(Margin::symmetric(28, 24)).show(ui, |ui| {
-                    egui::ScrollArea::vertical().id_salt("page-scroll").auto_shrink([false, false]).show(ui, |ui| {
-                        match self.page {
-                            Page::Overview => self.overview(ui, &colors),
-                            Page::Environments => self.environments_page(ui, &colors),
-                            Page::Agents => self.agents_page(ui, &colors),
-                            Page::Diagnostic => self.diagnostic(ui, &colors),
-                        }
-                        if !wide && matches!(self.page, Page::Overview | Page::Agents) {
-                            ui.add_space(20.0);
-                            card_frame(ui, &colors, false, "", |ui| self.inspector(ui, &colors));
-                        }
+                    self.banner(ui, &colors);
+                    // The ids of the page do not depend on the banner above it: a control keeps its focus when it comes
+                    ui.scope_builder(egui::UiBuilder::new().id(egui::Id::new("cam-console.page")), |ui| {
+                        egui::ScrollArea::vertical().id_salt("page-scroll").auto_shrink([false, false]).show(ui, |ui| {
+                            match self.page {
+                                Page::Overview => self.overview(ui, &colors),
+                                Page::Environments => self.environments_page(ui, &colors),
+                                Page::Agents => self.agents_page(ui, &colors),
+                                Page::Diagnostic => self.diagnostic(ui, &colors),
+                            }
+                            if !wide && matches!(self.page, Page::Overview | Page::Agents) {
+                                ui.add_space(20.0);
+                                card_frame(ui, &colors, false, "", |ui| self.inspector(ui, &colors));
+                            }
+                        });
                     });
                 });
             });
@@ -789,6 +1135,7 @@ impl ConsoleApp {
                 });
             }
         });
+        self.dialog(ui.ctx(), &colors);
         style::focus_ring(ui.ctx());
     }
 }
@@ -833,6 +1180,34 @@ fn counter_labels(lang: Lang) -> [(&'static str, &'static str); 8] {
         ("rejected", lang.pick("Refusés (illisibles)", "Rejected (unreadable)")),
         ("unknown_destination", lang.pick("Destinataire inconnu", "Unknown destination")),
     ]
+}
+
+/// A button of an action: its icon and its words, named by its words alone (the icon is drawn, not read); grey when the
+/// action cannot be made, the reason written beside it.
+fn action_button(ui: &mut Ui, glyph: icons::Icon, words: &str, enabled: bool) -> egui::Response {
+    let response = ui.add_enabled(enabled, egui::Button::new((glyph.text(15.0), words)).min_size(egui::vec2(0.0, 32.0)));
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, words));
+    response
+}
+
+/// The focus given to a control when a dialog opens, asked again until it holds (the click that opened the dialog takes
+/// it away in its frame).
+fn give_focus(response: &egui::Response, given: &mut bool) {
+    if *given {
+        return;
+    }
+    if response.has_focus() {
+        *given = true;
+    } else {
+        response.request_focus();
+    }
+}
+
+/// What is wrong in a field, said in words under it (WCAG 3.3.1), in the colour of an error.
+fn field_error(ui: &mut Ui, colors: &Colors, error: Option<&str>) {
+    if let Some(error) = error {
+        ui.label(RichText::new(error).color(colors.critical));
+    }
 }
 
 /// A decorative icon, drawn: hidden from the screen readers, the word beside it says the same.

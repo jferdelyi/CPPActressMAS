@@ -55,7 +55,7 @@ pub const DIAGNOSTIC: Icon = Icon { name: "activity", glyph: '\u{e038}' };
 pub const COPY: Icon = Icon { name: "copy", glyph: '\u{e09e}' };
 /// Search.
 pub const SEARCH: Icon = Icon { name: "search", glyph: '\u{e151}' };
-/// Read only.
+/// The last reading.
 pub const EYE: Icon = Icon { name: "eye", glyph: '\u{e0ba}' };
 /// An agent in transit.
 pub const TRANSIT: Icon = Icon { name: "arrow-right", glyph: '\u{e049}' };
@@ -70,8 +70,23 @@ pub const WARNING: Icon = Icon { name: "triangle-alert", glyph: '\u{e193}' };
 /// An error.
 pub const ERROR: Icon = Icon { name: "circle-x", glyph: '\u{e084}' };
 
+/// Pause, and an environment paused.
+pub const PAUSE: Icon = Icon { name: "pause", glyph: '\u{e12e}' };
+/// Resume, and an environment running.
+pub const PLAY: Icon = Icon { name: "play", glyph: '\u{e13c}' };
+/// One turn.
+pub const STEP: Icon = Icon { name: "step-forward", glyph: '\u{e3ea}' };
+/// Add an agent.
+pub const PLUS: Icon = Icon { name: "plus", glyph: '\u{e13d}' };
+/// Remove an agent.
+pub const TRASH: Icon = Icon { name: "trash-2", glyph: '\u{e18d}' };
+/// Move an agent.
+pub const MOVE: Icon = Icon { name: "arrow-right-left", glyph: '\u{e417}' };
+/// Send a message.
+pub const SEND: Icon = Icon { name: "send", glyph: '\u{e152}' };
+
 /// Every icon used.
-pub const ALL: [Icon; 13] = [OVERVIEW, ENVIRONMENT, AGENT, DIAGNOSTIC, COPY, SEARCH, EYE, TRANSIT, DEAD, PROCESS, OK, WARNING, ERROR];
+pub const ALL: [Icon; 20] = [OVERVIEW, ENVIRONMENT, AGENT, DIAGNOSTIC, COPY, SEARCH, EYE, TRANSIT, DEAD, PROCESS, OK, WARNING, ERROR, PAUSE, PLAY, STEP, PLUS, TRASH, MOVE, SEND];
 
 /// The fonts of the window: Inter first for the text, JetBrains Mono first for the monospace, egui's own behind them for
 /// any character they lack, Inter semi-bold for the titles, Lucide for the icons.

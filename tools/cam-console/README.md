@@ -1,8 +1,9 @@
 # cam-console
 
-The console of CPPActressMAS: a window that shows a running multi-agent system, read only, through the administration
-channel ([`docs/ADMIN.md`](../../docs/ADMIN.md)). Its layout is the dashboard of the art direction: the sections on the
-left, tiles, the environments as cards, the agents of the environment chosen, the agent chosen on the right.
+The console of CPPActressMAS: a window that shows a running multi-agent system and drives it, through the
+administration channel ([`docs/ADMIN.md`](../../docs/ADMIN.md)), as `cam` does. Its layout is the dashboard of the art
+direction: the sections on the left, tiles, the environments as cards, the bar of the environment chosen, its agents,
+the agent chosen on the right.
 
 ``` bash
 cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n my-simulation
@@ -10,8 +11,8 @@ cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n my-sim
 
 | Section | What it shows |
 |---|---|
-| Overview | tiles (environments online and their processes, agents by state, messages received per second over the last minute, messages counted lost and where), the environments (agents by state, mode, turns per second, losses, process), the agents of the environment chosen, searched by name |
-| Environments | the environments, the counters of the transport of the one chosen |
+| Overview | tiles (environments online and their processes, agents by state, messages received per second over the last minute, messages counted lost and where), the environments (agents by state, mode, turns per second or paused, losses, process), the bar of the environment chosen, its agents, searched by name |
+| Environments | the environments, the bar and the counters of the transport of the one chosen |
 | Agents | every agent of the namespace, searched by name |
 | Diagnostic | the five checks of `cam doctor`, run on demand |
 
@@ -20,7 +21,33 @@ saved state. The namespace is read once a second by a thread of its own, so the 
 in the header is read at once. The field takes a namespace of the machine (`site`) or a URL, as `cam --url`
 (`zenoh://host:7447/site`, `mqtt://broker/site`, `mqtts://`): the header then names the network read
 (« Zenoh · tcp/10.0.0.2:7447 · site · 3 processus »). The rates (turns, messages per second) come from two readings,
-never from one; a namespace that cannot be read shows why, and no figure.
+never from one; a namespace that cannot be read shows why, and no figure. An environment held, paused or with no agent,
+plays no turn: 0 turns per second, and « en pause » on its card when paused.
+
+## Actions
+
+Each action is a button, and each one is a command of `cam`:
+
+| Button | Where | What it does to the system | `cam` |
+|---|---|---|---|
+| Pause | the bar of the environment | no more turns; the environment still answers, takes its messages, serves its adapters | `cam env pause site` |
+| Resume | the bar | the turns go on again | `cam env resume site` |
+| One turn | the bar | plays one turn, then holds again | `cam env step site` |
+| Add an agent… | the bar | a dialog: a type the program registered, a name, a saved state in JSON if wanted | `cam agent add site Display display-2` |
+| Move to, Move | the agent panel | sends the agent to another environment of the namespace that accepts its type, as if it called `move()` | `cam agent move site display-1 labo` |
+| Remove… | the agent panel | a dialog first; the agent stops and leaves at the turn boundary | `cam agent remove site display-1` |
+| Message, JSON, Send | the agent panel | a message to the agent, a text or JSON, read in its `action()` | `cam msg send site display-1 hello` |
+
+- A click goes to the reader thread, which asks the environment and reads the namespace again at once: the window never
+  waits. The environment applies the action at its turn boundary, never during a turn.
+- Until the outcome, the actions of that environment are grey, « Action en cours… » written beside them. The outcome
+  is said at the top of the page, as `cam` says it, and announced to a screen reader without moving the focus.
+- An agent moved stays chosen in its destination: it keeps its id. An agent removed is chosen no more.
+- Removing asks first: Cancel has the focus, Escape or a click outside cancels. Adding reads the name and the JSON
+  before anything is sent; what is wrong is said under its field. A message in JSON is read first too.
+- From the machine, the console acts. Over a network (Zenoh, MQTT) the client only reads unless the environment opens
+  the actions to it ([`docs/ADMIN.md`](../../docs/ADMIN.md)): the buttons are grey and the reason is written. A message
+  is not an action: it goes all the same.
 
 The theme (system, light, dark), the language (French, English) and what is read are kept from one launch to the next;
 `-n <namespace>`, `--url <url>` and `--lang fr|en` override them for one launch (`CAM_URL` is for `cam`: the window keeps
@@ -29,22 +56,24 @@ its own setting). The command line reads as the one of `cam`: `--help`,
 
 Accessibility (WCAG 2.2, level AA): every control has a name and a role in the AccessKit tree, for the screen readers;
 the section shown is the one selected; icons are drawn, never read; every pair of colours drawn passes its contrast
-(4.5:1 for a text, 3:1 for a component), in both themes; the keyboard reaches every control, its focus outlined; the
-window holds at 960 × 540 points, so a Full HD screen at 200 % shows it whole.
+(4.5:1 for a text, 3:1 for a component), in both themes; the keyboard reaches every control in the order of reading, its
+focus outlined, and stays in a dialog while it is open; every field has its label shown; an error is said in words under
+its field; the outcome of an action is a polite live region; the window and its dialogs hold at 960 × 540 points, so a
+Full HD screen at 200 % shows them whole.
 
 | File | Role |
 |---|---|
 | `src/lib.rs` | The modules; no unsafe code |
 | `src/main.rs` | The command line, then the window (eframe, OpenGL) |
-| `src/app.rs` | The window: the header, the sections, the pages, the agent panel; the settings kept; a choice sent to the reader thread |
-| `src/model.rs` | The view model, without a window: from the successive readings, the tiles, the cards, the agents filtered and sorted, the agent panel; numbers, counts and errors said in French or English |
-| `src/reader.rs` | The reader thread: it owns the administration client, reads the namespace once a period, hands each reading to the window; a namespace or a selection changed is read at once |
+| `src/app.rs` | The window: the header, the sections, the pages, the bar of the environment, the agent panel and its actions, the dialogs, the outcome at the top; the settings kept; a choice or an action sent to the reader thread |
+| `src/model.rs` | The view model, without a window: from the successive readings, the tiles, the cards, the agents filtered and sorted, the agent panel; what each button can do or why not, the destinations of an agent, a name or a JSON read before it is sent; numbers, counts and errors said in French or English |
+| `src/reader.rs` | The reader thread: it owns the administration client, reads the namespace once a period, hands each reading to the window; a namespace or a selection changed is read at once; an action is asked, its outcome handed back, the namespace read again at once |
 | `src/theme.rs` | The tokens of [`tools/theme/tokens.json`](../theme/README.md), the contrast of two colours, the pairs drawn |
 | `src/style.rs` | The tokens turned into the style of egui: colours of both themes, spacing, text sizes, fonts, the focus outline |
 | `src/icons.rs` | The icons of the Lucide font, by name and code point |
 | `assets/fonts/` | Inter, JetBrains Mono and Lucide, embedded, with their licences ([its README](assets/fonts/README.md)) |
-| `tests/window.rs` | The window driven without a screen, its accessibility tree read: the parts and their names, the sizes, the header, the tiles, the cards, the choices sent to the reader, the settings kept, the errors and the counts said in each language, the window in English without a French word |
-| `tests/host.rs` | The reader, the view model and the window against the C++ admin host (`CAM_ADMIN_HOST`, ignored without it) |
+| `tests/window.rs` | The window driven without a screen, its accessibility tree read: the parts and their names, the sizes, the header, the tiles, the cards, the choices and the actions sent to the reader, the confirmations, the errors under their fields, the grey buttons and why, the outcome announced, Tab in the order of reading, the settings kept, the errors and the counts said in each language, the window in English without a French word |
+| `tests/host.rs` | The reader, the view model and the window against the C++ admin host (`CAM_ADMIN_HOST`, ignored without it): read, then driven (paused, turns, an agent moved, removed, added), and over Zenoh, read only but for a message |
 | `tests/fixtures/` | A site in two readings, and the C++ admin host started in a private rendezvous folder |
 | `examples/captures.rs` | The captures of every page, drawn by wgpu, in light and dark, in French and English, at 1440 × 900 and 960 × 540; given the C++ admin host, the window that reads it |
 

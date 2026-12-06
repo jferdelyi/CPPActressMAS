@@ -17,19 +17,21 @@
 
 //! The window driven without a screen, its accessibility tree read: the parts of the dashboard and their names, no
 //! control without a name nor with an icon glyph in it, nothing out of the window sideways at the comfortable and at
-//! the smallest size, a choice sent to the reader, the window in English without a French word. The captures are
-//! drawn by the example `captures`.
+//! the smallest size, a choice sent to the reader, the window in English without a French word; the actions sent to the
+//! reader, grey with why when they cannot be made, confirmed or read before they are sent, their outcome announced. The
+//! captures are drawn by the example `captures`.
 
 use cam_console::app::{ConsoleApp, Page, Settings, Source, ThemeChoice};
 #[path = "fixtures/site.rs"]
 mod fixture;
 
 use cam_console::model::{AgentRow, EnvironmentReading, Lang, Reading};
-use cam_console::reader::Command;
+use cam_console::reader::{self, Act, Command, Names, Outcome};
+use cam_protocol::admin::MessageContent;
 use cam_protocol::error::{Error, ErrorKind};
-use fixture::{AGENT_IDS, answer, info, site};
+use fixture::{AGENT_IDS, answer, info, site, types};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
-use egui::accesskit::{Action, Role, Toggled};
+use egui::accesskit::{Action, Live, Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -414,7 +416,7 @@ fn every_count_agrees_with_its_noun() {
         namespace: "site-lyon-nord".into(),
         network: None,
         processes: 1,
-        environments: vec![EnvironmentReading { info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1), environment: Some(answer("sequential", 100 + 24 * step, 1_000 + 46 * step, 1)), agents: Some(one.clone()) }],
+        environments: vec![EnvironmentReading { info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1), environment: Some(answer("sequential", 100 + 24 * step, 1_000 + 46 * step, 1)), agents: Some(one.clone()), types: types(&["Superviseur"]) }],
         agent: None,
         error: None,
     };
@@ -466,6 +468,240 @@ fn the_window_in_english_has_no_french_word() {
             let said = format!("{} {}", element.name, element.value).to_lowercase();
             assert!(!said.contains(french), "{page}: « {said} »");
             assert!(!words.iter().any(|word| said.contains(word)), "{page}: « {said} »");
+        }
+    }
+}
+
+/// The site where every answer `environment` is changed.
+fn site_where(change: impl Fn(&mut serde_json::Value)) -> Vec<Reading> {
+    let mut readings = site();
+    for environment in readings.iter_mut().flat_map(|reading| reading.environments.iter_mut()) {
+        if let Some(answer) = environment.environment.as_mut() {
+            change(answer);
+        }
+    }
+    readings
+}
+
+fn harness_of(settings: Settings, size: egui::Vec2, readings: Vec<Reading>) -> Harness<'static, ConsoleApp> {
+    let mut harness = Harness::builder().with_size(size).build_eframe(move |cc| ConsoleApp::new(cc, settings, Source::Given(Vec::new()), readings));
+    harness.run_steps(4);
+    harness
+}
+
+/// What the window says, name and value of each element.
+fn texts(harness: &Harness<'_, ConsoleApp>) -> Vec<String> {
+    elements(harness).into_iter().map(|element| format!("{} {}", element.name, element.value)).collect()
+}
+
+fn says(harness: &Harness<'_, ConsoleApp>, wanted: &str) -> bool {
+    texts(harness).iter().any(|text| text.contains(wanted))
+}
+
+/// The actions sent to the reader, in order.
+fn acts(harness: &Harness<'_, ConsoleApp>) -> Vec<Act> {
+    harness.state().commands().iter().filter_map(|command| if let Command::Act(act) = command { Some(act.clone()) } else { None }).collect()
+}
+
+/// The name of the control that has the focus.
+fn focused(harness: &Harness<'_, ConsoleApp>) -> String {
+    harness.root().children_recursive().find(|node| node.accesskit_node().is_focused()).map(|node| node.accesskit_node().label().unwrap_or_default()).unwrap_or_default()
+}
+
+fn disabled(harness: &Harness<'_, ConsoleApp>, button: &str) -> bool {
+    harness.get_by_role_and_label(Role::Button, button).accesskit_node().is_disabled()
+}
+
+/// A click on a button, brought into view first: the click is made where the button is drawn.
+fn click(harness: &mut Harness<'_, ConsoleApp>, button: &str) {
+    harness.get_by_role_and_label(Role::Button, button).scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::Button, button).click();
+    harness.run_steps(3);
+}
+
+/// The names the actions on the station 07 are said with.
+fn station_07() -> Names {
+    Names { environment: "bornes-recharge".into(), agent: "borne-07".into(), ..Names::default() }
+}
+
+#[test]
+fn the_bar_of_an_environment_pauses_it_and_plays_one_turn() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    assert!(says(&harness, "En marche"));
+    click(&mut harness, "Pause");
+    let paused = Act { environment: "e1".into(), action: reader::Action::Pause, names: Names { environment: "bornes-recharge".into(), ..Names::default() } };
+    assert_eq!(acts(&harness), std::slice::from_ref(&paused));
+    // Until its outcome, the actions of that environment are grey, and the window says why
+    assert!(disabled(&harness, "Un tour") && disabled(&harness, "Retirer…"));
+    assert!(says(&harness, "Action en cours…"));
+    harness.state_mut().take_outcome(Outcome { act: paused, result: Ok(json!({"cam-admin": 1, "op": "pause", "paused": true})) });
+    harness.run_steps(3);
+    assert!(says(&harness, "En pause : bornes-recharge."));
+    assert!(!disabled(&harness, "Un tour"));
+    click(&mut harness, "Un tour");
+    assert_eq!(acts(&harness).last().map(|act| act.action.clone()), Some(reader::Action::Step));
+}
+
+#[test]
+fn a_paused_environment_offers_to_resume() {
+    let mut harness = harness_of(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0), site_where(|answer| answer["paused"] = json!(true)));
+    assert!(says(&harness, "En pause") && !says(&harness, "En marche"));
+    // Its card says it in place of its turns per second
+    assert!(says(&harness, "en pause ·") && !says(&harness, "tours/s"));
+    assert!(harness.query_by_role_and_label(Role::Button, "Pause").is_none());
+    click(&mut harness, "Reprendre");
+    assert_eq!(acts(&harness).last().map(|act| (act.environment.clone(), act.action.clone())), Some(("e1".into(), reader::Action::Resume)));
+}
+
+#[test]
+fn removing_an_agent_asks_first_and_nothing_is_sent_until_it_is_confirmed() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    click(&mut harness, "Retirer…");
+    harness.get_by_role_and_label(Role::Label, "Retirer borne-07 ?");
+    assert!(says(&harness, "borne-07 s'arrête et quitte « bornes-recharge » à la frontière de tour. Cela ne se défait pas."));
+    // Cancel has the focus first; Tab stays in the dialog
+    assert_eq!(focused(&harness), "Annuler");
+    for _ in 0..4 {
+        harness.key_press(Key::Tab);
+        harness.run_steps(1);
+        assert!(["Annuler", "Retirer"].contains(&focused(&harness).as_str()), "{}", focused(&harness));
+    }
+    click(&mut harness, "Annuler");
+    assert!(harness.query_by_role_and_label(Role::Button, "Annuler").is_none());
+    click(&mut harness, "Retirer…");
+    harness.key_press(Key::Escape);
+    harness.run_steps(3);
+    assert!(harness.query_by_role_and_label(Role::Button, "Annuler").is_none());
+    assert!(acts(&harness).is_empty());
+    click(&mut harness, "Retirer…");
+    click(&mut harness, "Retirer");
+    assert_eq!(acts(&harness), [Act { environment: "e1".into(), action: reader::Action::Remove { agent: AGENT_IDS[6].into() }, names: station_07() }]);
+    assert!(harness.query_by_role_and_label(Role::Button, "Annuler").is_none());
+}
+
+#[test]
+fn adding_an_agent_says_what_is_wrong_under_its_field_before_anything_is_sent() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    click(&mut harness, "Ajouter un agent…");
+    harness.get_by_role_and_label(Role::Label, "Ajouter un agent dans « bornes-recharge »");
+    harness.get_by_role_and_label(Role::ComboBox, "Type");
+    click(&mut harness, "Ajouter");
+    assert!(says(&harness, "Donne un nom à l'agent."));
+    harness.get_by_role_and_label(Role::TextInput, "Nom").focus();
+    harness.run_steps(1);
+    harness.get_by_role_and_label(Role::TextInput, "Nom").type_text("borne-13");
+    harness.get_by_role_and_label(Role::MultilineTextInput, "État sauvegardé (JSON, facultatif)").focus();
+    harness.run_steps(1);
+    harness.get_by_role_and_label(Role::MultilineTextInput, "État sauvegardé (JSON, facultatif)").type_text("{bad");
+    harness.run_steps(1);
+    click(&mut harness, "Ajouter");
+    assert!(says(&harness, "JSON illisible : ") && !says(&harness, "Donne un nom à l'agent."));
+    assert!(acts(&harness).is_empty());
+    harness.get_by_role_and_label(Role::MultilineTextInput, "État sauvegardé (JSON, facultatif)").focus();
+    harness.run_steps(1);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_role_and_label(Role::MultilineTextInput, "État sauvegardé (JSON, facultatif)").type_text(r#"{"last": "hi"}"#);
+    harness.run_steps(1);
+    click(&mut harness, "Ajouter");
+    let added = reader::Action::Add { agent_type: "BorneRecharge".into(), name: "borne-13".into(), saved_state: Some(json!({"last": "hi"})) };
+    assert_eq!(acts(&harness), [Act { environment: "e1".into(), action: added, names: Names { environment: "bornes-recharge".into(), agent: "borne-13".into(), agent_type: "BorneRecharge".into(), ..Names::default() } }]);
+    assert!(harness.query_by_role_and_label(Role::Button, "Annuler").is_none());
+}
+
+#[test]
+fn an_agent_is_moved_where_its_type_is_accepted_and_the_selection_follows_it() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    // The storage accepts the stations, the supervisor does not: the storage only
+    assert_eq!(harness.get_by_role_and_label(Role::ComboBox, "Déplacer vers").accesskit_node().value().as_deref(), Some("stockage"));
+    click(&mut harness, "Déplacer");
+    let moved = Act { environment: "e1".into(), action: reader::Action::Move { agent: AGENT_IDS[6].into(), to: "e3".into() }, names: Names { destination: "stockage".into(), ..station_07() } };
+    assert_eq!(acts(&harness), std::slice::from_ref(&moved));
+    harness.state_mut().take_outcome(Outcome { act: moved, result: Ok(json!({"cam-admin": 1, "op": "move"})) });
+    harness.run_steps(3);
+    assert_eq!(harness.state().commands().last(), Some(&Command::Select { environment: Some("e3".into()), agent: Some(AGENT_IDS[6].into()) }));
+    assert!(says(&harness, "En route : borne-07 de « bornes-recharge » vers « stockage »."));
+}
+
+#[test]
+fn a_client_that_only_reads_sees_the_actions_grey_and_why() {
+    let harness = harness_of(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0), site_where(|answer| answer["role"] = json!("read")));
+    for button in ["Pause", "Un tour", "Ajouter un agent…", "Déplacer", "Retirer…"] {
+        assert!(disabled(&harness, button), "{button}");
+    }
+    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
+    // A message is not an action of the channel
+    assert!(!disabled(&harness, "Envoyer"));
+}
+
+#[test]
+fn a_message_is_sent_as_a_text_or_as_json_read_first() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    harness.get_by_role_and_label(Role::TextInput, "Message").focus();
+    harness.run_steps(1);
+    harness.get_by_role_and_label(Role::TextInput, "Message").type_text("bonjour");
+    harness.run_steps(1);
+    click(&mut harness, "Envoyer");
+    let sent = Act { environment: "e1".into(), action: reader::Action::Send { agent: AGENT_IDS[6].into(), content: MessageContent::Text("bonjour".into()) }, names: station_07() };
+    assert_eq!(acts(&harness), std::slice::from_ref(&sent));
+    harness.state_mut().take_outcome(Outcome { act: sent, result: Ok(serde_json::Value::Null) });
+    harness.run_steps(3);
+    assert!(says(&harness, "Envoyé à borne-07 dans « bornes-recharge »."));
+    harness.get_by_role_and_label(Role::CheckBox, "JSON").click();
+    harness.get_by_role_and_label(Role::TextInput, "Message").focus();
+    harness.run_steps(1);
+    harness.get_by_role_and_label(Role::TextInput, "Message").type_text("{");
+    harness.run_steps(1);
+    click(&mut harness, "Envoyer");
+    assert!(says(&harness, "JSON illisible : "));
+    assert_eq!(acts(&harness).len(), 1);
+}
+
+#[test]
+fn the_outcome_of_an_action_is_announced_without_moving_the_focus() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    harness.get_by_role_and_label(Role::TextInput, "Chercher").focus();
+    harness.run_steps(2);
+    let act = Act { environment: "e1".into(), action: reader::Action::Pause, names: Names { environment: "bornes-recharge".into(), ..Names::default() } };
+    harness.state_mut().take_outcome(Outcome { act, result: Ok(json!({"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"})) });
+    harness.run_steps(3);
+    let refused = "« bornes-recharge » refuse pause : ce client n'a que le rôle lecture.";
+    let banner = harness
+        .root()
+        .children_recursive()
+        .find(|node| format!("{}{}", node.accesskit_node().label().unwrap_or_default(), node.accesskit_node().value().unwrap_or_default()).contains(refused))
+        .expect("the banner");
+    assert_eq!(banner.accesskit_node().live(), Live::Polite);
+    assert_eq!(focused(&harness), "Chercher");
+}
+
+#[test]
+fn tab_reaches_the_actions_in_the_order_of_reading() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    let order = tab_order(&mut harness);
+    let wanted = ["superviseur", "Pause", "Un tour", "Ajouter un agent…", "Chercher", "borne-12", "Copier l'id", "Déplacer vers", "Déplacer", "Retirer…", "Message", "JSON", "Envoyer"];
+    let positions: Vec<Option<usize>> = wanted.iter().map(|name| order.iter().position(|reached| reached == name)).collect();
+    assert!(positions.iter().all(Option::is_some), "not reached: {:?} in {order:?}", wanted.iter().zip(&positions).filter(|(_, position)| position.is_none()).map(|(name, _)| name).collect::<Vec<_>>());
+    assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+}
+
+#[test]
+fn the_dialogs_fit_in_the_smallest_window_and_speak_the_language_of_the_window() {
+    let french = ['é', 'è', 'ê', 'à', 'ù', 'ç', 'ô', 'û', 'î', '«', '»'];
+    let size = egui::vec2(960.0, 540.0);
+    for lang in [Lang::Fr, Lang::En] {
+        for (opener, cancel) in [(lang.pick("Retirer…", "Remove…"), lang.pick("Annuler", "Cancel")), (lang.pick("Ajouter un agent…", "Add an agent…"), lang.pick("Annuler", "Cancel"))] {
+            let mut harness = harness(settings(lang, ThemeChoice::Light), size);
+            click(&mut harness, opener);
+            let cancel = harness.get_by_role_and_label(Role::Button, cancel).accesskit_node().bounding_box().expect("its place");
+            let scale = harness.ctx.pixels_per_point();
+            assert!(cancel.x0 as f32 / scale >= 0.0 && cancel.x1 as f32 / scale <= size.x && cancel.y1 as f32 / scale <= size.y, "{lang:?} {opener}: {cancel:?}");
+            for element in elements(&harness) {
+                let shown = element.rect.max.y > 0.0 && element.rect.min.y < size.y;
+                assert!(!shown || (element.rect.min.x >= -0.5 && element.rect.max.x <= size.x + 0.5), "{lang:?} {opener}: {:?} « {} » at {:?}", element.role, element.name, element.rect);
+                let said = format!("{} {}", element.name, element.value).to_lowercase();
+                assert!(lang == Lang::Fr || !said.contains(french), "{opener}: « {said} »");
+            }
         }
     }
 }

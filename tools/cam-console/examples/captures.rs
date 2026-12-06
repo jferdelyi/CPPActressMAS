@@ -16,8 +16,10 @@
  **************************************************************************/
 
 //! The captures of the console, drawn by wgpu: each page in light and dark, in French and English, at the comfortable
-//! and at the smallest size, from the site of the window tests; the focus of the keyboard on a card; given the C++
-//! admin host of tests/rust/, the window that reads it, a sensor chosen; with `zenoh`, the same host read over Zenoh.
+//! and at the smallest size, from the site of the window tests, then its actions (the dialogs that remove and add an
+//! agent, a client that only reads, the outcome of an action, done and refused); the focus of the keyboard on a card;
+//! given the C++ admin host of tests/rust/, the window that reads it, a sensor chosen, then the window that drives it
+//! ("site" paused, its display moved to "labo"); with `zenoh`, the same host read over Zenoh.
 //!   cargo run -p cam-console --example captures -- <folder> [<cam_admin_host> [zenoh]]
 
 #[path = "../tests/fixtures/host.rs"]
@@ -28,7 +30,7 @@ mod site;
 fn main() {
     use cam_console::app::{ConsoleApp, Settings, Source, ThemeChoice};
     use cam_console::model::Lang;
-    use cam_console::reader::ReaderConfig;
+    use cam_console::reader::{Act, Action, Names, Outcome, ReaderConfig};
     use eframe::egui;
     use egui::Key;
     use egui::accesskit::Role;
@@ -71,6 +73,54 @@ fn main() {
                     harness.render().unwrap().save(&path).unwrap();
                     println!("{}", path.display());
                 }
+            }
+        }
+    }
+
+    // The actions, on the site of the window tests: the dialogs, a client that only reads, the outcome at the top
+    let read_only = || {
+        let mut readings = site::site();
+        for environment in readings.iter_mut().flat_map(|reading| reading.environments.iter_mut()) {
+            if let Some(answer) = environment.environment.as_mut() {
+                answer["role"] = serde_json::json!("read");
+            }
+        }
+        readings
+    };
+    let station_07 = || Names { environment: "bornes-recharge".into(), agent: "borne-07".into(), ..Names::default() };
+    for (size_name, size) in sizes {
+        for (theme_name, theme) in themes {
+            for (lang_name, lang) in langs {
+                let open = |readings| {
+                    let settings = Settings { lang, theme, namespace: "site-lyon-nord".into() };
+                    let mut harness = Harness::builder().wgpu().with_size(size).build_eframe(move |cc| ConsoleApp::new(cc, settings, Source::Given(Vec::new()), readings));
+                    harness.run_steps(4);
+                    harness
+                };
+                let save = |harness: &mut Harness<'_, ConsoleApp>, name: &str| {
+                    harness.run_steps(6);
+                    let path = folder.join(format!("console-{name}-{theme_name}-{lang_name}-{size_name}.png"));
+                    harness.render().unwrap().save(&path).unwrap();
+                    println!("{}", path.display());
+                };
+                let mut harness = open(site::site());
+                harness.get_by_role_and_label(Role::Button, lang.pick("Retirer…", "Remove…")).click_accesskit();
+                save(&mut harness, "retrait");
+                // Added without a name: what is wrong, under its field
+                let mut harness = open(site::site());
+                harness.get_by_role_and_label(Role::Button, lang.pick("Ajouter un agent…", "Add an agent…")).click_accesskit();
+                harness.run_steps(3);
+                harness.get_by_role_and_label(Role::Button, lang.pick("Ajouter", "Add")).click_accesskit();
+                save(&mut harness, "ajout");
+                save(&mut open(read_only()), "lecture");
+                let mut harness = open(site::site());
+                let sent = Act { environment: "e1".into(), action: Action::Send { agent: site::AGENT_IDS[6].into(), content: cam_protocol::admin::MessageContent::Text("bonjour".into()) }, names: station_07() };
+                harness.state_mut().take_outcome(Outcome { act: sent, result: Ok(serde_json::Value::Null) });
+                save(&mut harness, "resultat");
+                let mut harness = open(site::site());
+                let removed = Act { environment: "e1".into(), action: Action::Remove { agent: site::AGENT_IDS[6].into() }, names: station_07() };
+                harness.state_mut().take_outcome(Outcome { act: removed, result: Ok(serde_json::json!({"cam-admin": 1, "op": "remove", "error": "unknown agent"})) });
+                save(&mut harness, "refus");
             }
         }
     }
@@ -128,6 +178,46 @@ fn main() {
             capture(settings, config, size, folder.join(format!("console-reel-{theme_name}-{lang_name}-{size_name}.png")));
         }
     }
+    // The host with "labo", driven by the window: "site" paused, then its display moved to "labo", its panel following it
+    let wait = |harness: &mut Harness<'_, ConsoleApp>, done: &dyn Fn(&Harness<'_, ConsoleApp>) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && !done(harness) {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        harness.run_steps(4);
+    };
+    for ((theme_name, theme), (lang_name, lang)) in themes.into_iter().zip(langs) {
+        let namespace = format!("site-labo-{lang_name}");
+        let labo = host::Host::start_with(&program, &rendezvous, &namespace, &["labo"]);
+        let settings = Settings { lang, theme, namespace: namespace.clone() };
+        let config = ReaderConfig { namespace, network: cam_protocol::network::Network::Machine { local_dir: Some(rendezvous.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
+        let mut harness = Harness::builder().wgpu().with_size(sizes[0].1).build_eframe(move |cc| ConsoleApp::with_reader(cc, settings, config));
+        let said = |wanted: String| move |harness: &Harness<'_, ConsoleApp>| harness.root().children_recursive().any(|node| node.accesskit_node().value().is_some_and(|value| value.contains(&wanted)));
+        let button = |name: &'static str| move |harness: &Harness<'_, ConsoleApp>| harness.query_by_role_and_label(Role::Button, name).is_some();
+        wait(&mut harness, &button("site"));
+        harness.get_by_role_and_label(Role::Button, "site").click_accesskit();
+        wait(&mut harness, &button("display-1"));
+        harness.get_by_role_and_label(Role::Button, "display-1").click_accesskit();
+        wait(&mut harness, &said("last".into()));
+        harness.get_by_role_and_label(Role::Button, "Pause").click_accesskit();
+        wait(&mut harness, &said(lang.pick("En pause : site.", "Paused: site.").into()));
+        let path = folder.join(format!("console-labo-pause-{theme_name}-{lang_name}-1440x900.png"));
+        harness.render().unwrap().save(&path).unwrap();
+        println!("{}", path.display());
+        harness.get_by_role_and_label(Role::Button, lang.pick("Déplacer", "Move")).click_accesskit();
+        wait(&mut harness, &said(lang.pick("En route : display-1", "On its way: display-1").into()));
+        // Once "labo" lists it and its panel is read there: the readings that follow the answer
+        wait(&mut harness, &button("display-1"));
+        let chosen = said(lang.pick("Choisissez un agent", "Choose an agent").into());
+        wait(&mut harness, &|harness: &Harness<'_, ConsoleApp>| !chosen(harness));
+        let path = folder.join(format!("console-labo-deplace-{theme_name}-{lang_name}-1440x900.png"));
+        harness.render().unwrap().save(&path).unwrap();
+        println!("{}", path.display());
+        drop(harness);
+        println!("{}", labo.stop().trim_end());
+    }
+
     // The same host, its namespace read over Zenoh (it listens on 127.0.0.1:17486)
     if over_zenoh {
         let zenoh_host = host::Host::start_with(&program, &rendezvous, "site-zenoh", &["zenoh", "17486"]);

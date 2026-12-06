@@ -1,6 +1,6 @@
 [package]
 name = "cam-console"
-description = "The console of CPPActressMAS: a window that shows a running multi-agent system, read only"
+description = "The console of CPPActressMAS: a window that shows and drives a running multi-agent system"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -18,7 +18,9 @@
 //! The view model of the console (the dashboard, P1): from the successive readings of the administration channel, what
 //! each part shows. Pure functions, tested without a window: the rates come from two readings, never from a guess.
 
-use cam_protocol::admin::EnvironmentInfo;
+use crate::reader::Action;
+use cam_protocol::action::{self, Aim};
+use cam_protocol::admin::{EnvironmentInfo, MessageContent};
 use cam_protocol::error::{Error, ErrorKind};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -102,6 +104,8 @@ pub struct EnvironmentReading {
     pub environment: Option<Value>,
     /// Its agents, when it answered `agents`.
     pub agents: Option<Vec<AgentRow>>,
+    /// The agent types it accepts, when it answered `types`: none from an environment older than the actions.
+    pub types: Option<Vec<String>>,
 }
 
 impl EnvironmentReading {
@@ -216,6 +220,42 @@ pub fn value(value: &Value, lang: Lang) -> String {
     }
 }
 
+/// The role of the console in an environment, from its answer `environment` (docs/ADMIN.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// `act`: every action.
+    Act,
+    /// `read`: it reads only.
+    Read,
+    /// `none`: every request is refused.
+    None,
+    /// No role said: an environment older than the actions, or one that did not answer.
+    Unknown,
+}
+
+impl Role {
+    /// The role an answer `environment` says.
+    fn of(answer: Option<&Value>) -> Self {
+        match answer.and_then(|answer| answer["role"].as_str()) {
+            Some("act") => Self::Act,
+            Some("read") => Self::Read,
+            Some("none") => Self::None,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// What the bar of an environment and the actions on its agents may do, or why not, in words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Controls {
+    /// Paused: the bar offers Resume rather than Pause.
+    pub paused: bool,
+    /// The actions of the channel (pause, resume, a turn, add, move, remove), or why they cannot be made.
+    pub act: Result<(), String>,
+    /// A message to an agent, or why not: not an action of the channel, any role sends one.
+    pub send: Result<(), String>,
+}
+
 /// A card of an environment, on the dashboard.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnvironmentCard {
@@ -229,7 +269,7 @@ pub struct EnvironmentCard {
     pub agents: usize,
     /// Its agents by state, when it answered `agents`: alive, in transit, dead.
     pub states: Option<(usize, usize, usize)>,
-    /// Its turn boundaries per second, from two readings.
+    /// Its turns per second, from the turn boundaries of two readings; 0 when it is held (paused, or with no agent).
     pub turns_per_second: Option<f64>,
     /// The messages its transport counted lost.
     pub lost: u64,
@@ -239,6 +279,78 @@ pub struct EnvironmentCard {
     pub silent: bool,
     /// True when its administration is off.
     pub admin_off: bool,
+    /// True when it is paused.
+    pub paused: bool,
+    /// The role of the console in it.
+    pub role: Role,
+    /// The agent types it accepts, when it answered `types`.
+    pub types: Option<Vec<String>>,
+}
+
+impl EnvironmentCard {
+    /// What can be done in this environment, or why not; `busy` while an action asked of it has no outcome yet.
+    pub fn controls(&self, busy: bool, lang: Lang) -> Controls {
+        if busy {
+            let busy = Err(lang.pick("Action en cours…", "Action in progress…").to_string());
+            return Controls { paused: self.paused, act: busy.clone(), send: busy };
+        }
+        let name = self.name.as_str();
+        let act = if self.silent {
+            Err(lang.pick(&format!("« {name} » ne répond pas : aucune action possible."), &format!("\"{name}\" does not answer: no action can be made.")).to_string())
+        } else if self.admin_off {
+            Err(action::refusal(&serde_json::json!({"error": "administration off"}), &Aim { environment: name, ..Aim::default() }, lang))
+        } else {
+            match self.role {
+                Role::Act => Ok(()),
+                Role::Read => Err(lang.pick("Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).", "Read only: this network does not open the actions (docs/ADMIN.md).").to_string()),
+                Role::None => Err(lang.pick(&format!("Aucun droit dans « {name} » depuis ce réseau (docs/ADMIN.md)."), &format!("No rights in \"{name}\" from this network (docs/ADMIN.md).")).to_string()),
+                Role::Unknown => Err(lang.pick("Actions non prises en charge par cet environnement.", "Actions not supported by this environment.").to_string()),
+            }
+        };
+        Controls { paused: self.paused, act, send: Ok(()) }
+    }
+}
+
+/// What is wrong in the fields of the dialog that adds an agent, each said under its field.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AddErrors {
+    /// The type.
+    pub agent_type: Option<String>,
+    /// The name.
+    pub name: Option<String>,
+    /// The saved state.
+    pub saved_state: Option<String>,
+}
+
+/// JSON that cannot be read, the detail of serde in English.
+fn unreadable(error: &serde_json::Error, lang: Lang) -> String {
+    lang.pick(&format!("JSON illisible : {error}"), &format!("Unreadable JSON: {error}")).to_string()
+}
+
+/// The action that adds an agent, from the fields of its dialog, or what is wrong in them: a type chosen, a name, a saved
+/// state that is JSON when one is written.
+pub fn check_add(agent_type: &str, name: &str, saved_state: &str, lang: Lang) -> Result<Action, AddErrors> {
+    let name = name.trim();
+    let state = saved_state.trim();
+    let read = (!state.is_empty()).then(|| serde_json::from_str::<Value>(state)).transpose();
+    let errors = AddErrors {
+        agent_type: agent_type.is_empty().then(|| lang.pick("Choisis un type.", "Choose a type.").to_string()),
+        name: name.is_empty().then(|| lang.pick("Donne un nom à l'agent.", "Give the agent a name.").to_string()),
+        saved_state: read.as_ref().err().map(|error| unreadable(error, lang)),
+    };
+    match read {
+        Ok(saved_state) if errors == AddErrors::default() => Ok(Action::Add { agent_type: agent_type.to_string(), name: name.to_string(), saved_state }),
+        _ => Err(errors),
+    }
+}
+
+/// The action that sends a message to an agent, as a text or as JSON, or what is wrong in it.
+pub fn check_message(agent: &str, text: &str, as_json: bool, lang: Lang) -> Result<Action, String> {
+    if text.trim().is_empty() {
+        return Err(lang.pick("Écris un message.", "Write a message.").to_string());
+    }
+    let content = if as_json { MessageContent::Json(serde_json::from_str(text).map_err(|error| unreadable(&error, lang))?) } else { MessageContent::Text(text.to_string()) };
+    Ok(Action::Send { agent: agent.to_string(), content })
 }
 
 /// The tiles of the dashboard.
@@ -275,6 +387,8 @@ pub struct AgentPanel {
     pub state: AgentState,
     /// Its environment.
     pub environment: String,
+    /// The id of its environment.
+    pub environment_id: String,
     /// Its process, short.
     pub node: String,
     /// Its observables, by name, in words.
@@ -375,8 +489,14 @@ impl Dashboard {
             .map(|environment| {
                 let answer = environment.environment.as_ref();
                 let off = answer.and_then(|answer| answer["error"].as_str()) == Some("administration off");
+                // A refusal (administration off, the role none) has no mode and no boundaries
+                let refused = answer.is_some_and(|answer| answer.get("error").is_some());
+                let paused = answer.is_some_and(|answer| answer["paused"] == true);
+                // Held, paused or with no agent, it plays no turn: its boundaries count the times it woke to answer
+                let held = paused || environment.agent_count() == 0;
                 let turns_per_second = match (answer, self.previous_answer(&environment.info.id), elapsed) {
-                    (Some(now), Some(before), Some(elapsed)) if !off => {
+                    (Some(_), Some(_), Some(_)) if held && !refused => Some(0.0),
+                    (Some(now), Some(before), Some(elapsed)) if !refused => {
                         let boundaries = |answer: &Value| answer["boundaries"].as_u64().unwrap_or(0);
                         Some(boundaries(now).saturating_sub(boundaries(before)) as f64 / elapsed)
                     }
@@ -389,7 +509,7 @@ impl Dashboard {
                 EnvironmentCard {
                     id: environment.info.id.clone(),
                     name: environment.info.name.clone(),
-                    mode: answer.filter(|_| !off).map_or_else(|| "·".to_string(), |answer| mode(answer, lang)),
+                    mode: answer.filter(|_| !refused).map_or_else(|| "·".to_string(), |answer| mode(answer, lang)),
                     agents: environment.agent_count(),
                     states,
                     turns_per_second,
@@ -397,6 +517,9 @@ impl Dashboard {
                     node: short_node(&environment.info.node_id),
                     silent: answer.is_none(),
                     admin_off: off,
+                    paused,
+                    role: Role::of(answer),
+                    types: environment.types.clone(),
                 }
             })
             .collect()
@@ -417,6 +540,26 @@ impl Dashboard {
         agents
     }
 
+    /// The environments an agent of a type can move to, by id and name, in the order of their names: the others of the
+    /// namespace that accept its type; or why it cannot travel.
+    pub fn destinations(&self, environment_id: &str, agent_type: Option<&str>, lang: Lang) -> Result<Vec<(String, String)>, String> {
+        let Some(agent_type) = agent_type else {
+            return Err(lang.pick("Son type n'est pas enregistré : il ne peut pas voyager.", "Its type is not registered: it cannot travel.").to_string());
+        };
+        let mut found: Vec<(String, String)> = self
+            .current
+            .iter()
+            .flat_map(|reading| reading.environments.iter())
+            .filter(|environment| environment.info.id != environment_id && environment.types.as_ref().is_some_and(|types| types.iter().any(|accepted| accepted == agent_type)))
+            .map(|environment| (environment.info.id.clone(), environment.info.name.clone()))
+            .collect();
+        found.sort_by(|left, right| left.1.to_lowercase().cmp(&right.1.to_lowercase()).then_with(|| left.0.cmp(&right.0)));
+        if found.is_empty() {
+            return Err(lang.pick(&format!("Aucun autre environnement n'accepte le type {agent_type}."), &format!("No other environment accepts the type {agent_type}.")).to_string());
+        }
+        Ok(found)
+    }
+
     /// The agent selected, from the last answer `agent`.
     pub fn agent(&self, lang: Lang) -> Option<AgentPanel> {
         let current = self.current.as_ref()?;
@@ -435,6 +578,7 @@ impl Dashboard {
             type_name: answer["type"].as_str().unwrap_or("·").to_string(),
             state: AgentState::of(&answer["state"]),
             environment: environment.info.name.clone(),
+            environment_id: environment.info.id.clone(),
             node: short_node(&environment.info.node_id),
             observables,
             saved_state: (!answer["saved_state"].is_null()).then(|| serde_json::to_string_pretty(&answer["saved_state"]).unwrap_or_default()),
@@ -469,8 +613,8 @@ mod tests {
             network: None,
             processes: 2,
             environments: vec![
-                EnvironmentReading { info: info("e1", "bornes", "4c6a4504-aaaa", 3), environment: Some(answer(boundaries, received, 0)), agents: Some(agents()) },
-                EnvironmentReading { info: info("e2", "stockage", "9e1b77d2-bbbb", 1), environment: Some(answer(boundaries / 2, received, lost)), agents: None },
+                EnvironmentReading { info: info("e1", "bornes", "4c6a4504-aaaa", 3), environment: Some(answer(boundaries, received, 0)), agents: Some(agents()), types: None },
+                EnvironmentReading { info: info("e2", "stockage", "9e1b77d2-bbbb", 1), environment: Some(answer(boundaries / 2, received, lost)), agents: None, types: None },
             ],
             agent: None,
             error: None,
@@ -490,6 +634,23 @@ mod tests {
         assert_eq!(tiles.messages_history, [400.0]);
         assert_eq!(dashboard.cards(Lang::Fr)[0].turns_per_second, Some(24.0));
         assert_eq!(dashboard.cards(Lang::Fr)[1].turns_per_second, Some(12.0));
+    }
+
+    #[test]
+    fn a_held_environment_plays_no_turn_whatever_its_boundaries_say() {
+        // Paused, or with no agent, it still wakes to answer and counts a boundary each time: no turn is played
+        let held = |at_ms, boundaries| {
+            let mut reading = reading(at_ms, boundaries, 0, 0);
+            reading.environments[0].environment.as_mut().unwrap()["paused"] = json!(true);
+            reading.environments[1].info.agents = 0;
+            reading
+        };
+        let mut dashboard = Dashboard::default();
+        dashboard.update(held(0, 100));
+        dashboard.update(held(2000, 148));
+        let cards = dashboard.cards(Lang::Fr);
+        assert_eq!((cards[0].paused, cards[0].turns_per_second), (true, Some(0.0)));
+        assert_eq!((cards[1].agents, cards[1].turns_per_second), (0, Some(0.0)));
     }
 
     #[test]
@@ -584,6 +745,80 @@ mod tests {
         assert_eq!(number(-0.25, 2, Lang::Fr), "-0,25");
         assert_eq!(value(&json!(null), Lang::Fr), "·");
         assert_eq!(value(&json!([1, 2]), Lang::Fr), "[1,2]");
+    }
+
+    /// A card of the first environment, its answer `environment` given.
+    fn card_of(answer: Option<Value>) -> EnvironmentCard {
+        let mut current = reading(0, 0, 0, 0);
+        current.environments[0].environment = answer;
+        let mut dashboard = Dashboard::default();
+        dashboard.update(current);
+        dashboard.cards(Lang::Fr).remove(0)
+    }
+
+    #[test]
+    fn the_role_and_the_pause_of_a_card_come_from_its_answer() {
+        let card = card_of(Some(json!({"cam-admin": 1, "op": "environment", "mode": "parallel", "paused": true, "role": "act"})));
+        assert_eq!((card.paused, card.role), (true, Role::Act));
+        assert_eq!(card_of(Some(json!({"cam-admin": 1, "op": "environment", "paused": false, "role": "read"}))).role, Role::Read);
+        // An environment older than the actions says no role
+        assert_eq!(card_of(Some(answer(0, 0, 0))).role, Role::Unknown);
+        // The role none refuses even `environment`: no mode, no rate from a refusal
+        let refused = card_of(Some(json!({"cam-admin": 1, "op": "environment", "error": "not allowed", "role": "none"})));
+        assert_eq!((refused.role, refused.mode.as_str(), refused.turns_per_second), (Role::None, "·", None));
+        assert_eq!(card_of(None).role, Role::Unknown);
+    }
+
+    #[test]
+    fn the_controls_say_what_can_be_done_or_why_not() {
+        let with = |answer: Option<Value>, busy: bool, lang: Lang| card_of(answer).controls(busy, lang);
+        let acting = json!({"cam-admin": 1, "op": "environment", "paused": true, "role": "act"});
+        assert_eq!(with(Some(acting.clone()), false, Lang::Fr), Controls { paused: true, act: Ok(()), send: Ok(()) });
+        let busy = Err("Action en cours…".to_string());
+        assert_eq!(with(Some(acting), true, Lang::Fr), Controls { paused: true, act: busy.clone(), send: busy });
+        let reason = |answer: Option<Value>, lang: Lang| with(answer, false, lang).act.unwrap_err();
+        assert_eq!(reason(Some(json!({"cam-admin": 1, "op": "environment", "role": "read"})), Lang::Fr), "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).");
+        assert_eq!(reason(Some(json!({"cam-admin": 1, "op": "environment", "role": "read"})), Lang::En), "Read only: this network does not open the actions (docs/ADMIN.md).");
+        assert_eq!(reason(Some(answer(0, 0, 0)), Lang::Fr), "Actions non prises en charge par cet environnement.");
+        assert_eq!(reason(Some(json!({"cam-admin": 1, "error": "administration off"})), Lang::Fr), "L'administration est coupée dans « bornes ».");
+        assert_eq!(reason(Some(json!({"cam-admin": 1, "op": "environment", "error": "not allowed", "role": "none"})), Lang::Fr), "Aucun droit dans « bornes » depuis ce réseau (docs/ADMIN.md).");
+        assert_eq!(reason(None, Lang::En), "\"bornes\" does not answer: no action can be made.");
+        // A message is not an action of the channel: a reader sends one
+        assert_eq!(with(Some(json!({"cam-admin": 1, "op": "environment", "role": "read"})), false, Lang::Fr).send, Ok(()));
+    }
+
+    #[test]
+    fn an_agent_goes_only_to_another_environment_that_accepts_its_type() {
+        let mut current = reading(0, 0, 0, 0);
+        current.environments[0].types = Some(vec!["BorneRecharge".into(), "Pompe".into()]);
+        current.environments[1].types = Some(vec!["Batterie".into(), "BorneRecharge".into()]);
+        current.environments.push(EnvironmentReading { info: info("e3", "atelier", "9e1b77d2-bbbb", 0), environment: None, agents: None, types: Some(vec!["BorneRecharge".into()]) });
+        current.environments.push(EnvironmentReading { info: info("e4", "ancien", "9e1b77d2-bbbb", 0), environment: None, agents: None, types: None });
+        let mut dashboard = Dashboard::default();
+        dashboard.update(current);
+        let found = dashboard.destinations("e1", Some("BorneRecharge"), Lang::Fr).unwrap();
+        assert_eq!(found, [("e3".to_string(), "atelier".to_string()), ("e2".into(), "stockage".into())]);
+        assert_eq!(dashboard.destinations("e1", Some("Pompe"), Lang::Fr).unwrap_err(), "Aucun autre environnement n'accepte le type Pompe.");
+        assert_eq!(dashboard.destinations("e1", Some("Pompe"), Lang::En).unwrap_err(), "No other environment accepts the type Pompe.");
+        assert_eq!(dashboard.destinations("e1", None, Lang::Fr).unwrap_err(), "Son type n'est pas enregistré : il ne peut pas voyager.");
+    }
+
+    #[test]
+    fn the_fields_of_an_action_are_read_before_anything_is_sent() {
+        let errors = check_add("", " ", "", Lang::Fr).unwrap_err();
+        assert_eq!((errors.agent_type.as_deref(), errors.name.as_deref(), errors.saved_state), (Some("Choisis un type."), Some("Donne un nom à l'agent."), None));
+        let errors = check_add("Display", "display-2", "{\"last\":", Lang::Fr).unwrap_err();
+        assert!(errors.saved_state.as_deref().is_some_and(|said| said.starts_with("JSON illisible : ")), "{errors:?}");
+        assert!(errors.agent_type.is_none() && errors.name.is_none());
+        assert_eq!(
+            check_add("Display", " display-2 ", r#"{"last": "hi"}"#, Lang::Fr),
+            Ok(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: Some(json!({"last": "hi"})) })
+        );
+        assert_eq!(check_add("Display", "display-2", "  ", Lang::En), Ok(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: None }));
+        assert_eq!(check_message("A1", "bonjour", false, Lang::Fr), Ok(Action::Send { agent: "A1".into(), content: MessageContent::Text("bonjour".into()) }));
+        assert_eq!(check_message("A1", r#"{"n": 1}"#, true, Lang::Fr), Ok(Action::Send { agent: "A1".into(), content: MessageContent::Json(json!({"n": 1})) }));
+        assert!(check_message("A1", "{", true, Lang::En).unwrap_err().starts_with("Unreadable JSON: "));
+        assert_eq!(check_message("A1", "", false, Lang::Fr).unwrap_err(), "Écris un message.");
     }
 
     #[test]

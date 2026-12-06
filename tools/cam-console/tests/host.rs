@@ -15,9 +15,9 @@
  *                                                                        *
  **************************************************************************/
 
-//! The reader, the view model and the window against a real C++ environment on the machine bus: the admin host of
-//! tests/rust/admin_host.cpp, three sensors in an environment "site". Run by ctest (rust.cam), which names the host in
-//! CAM_ADMIN_HOST; ignored by a plain `cargo test`.
+//! The reader, the view model and the window against a real C++ environment: the admin host of tests/rust/admin_host.cpp,
+//! three sensors in an environment "site", with "labo" a display and a second environment "labo" for the actions. Run by
+//! ctest (rust.cam, rust.cam.zenoh), which names the host in CAM_ADMIN_HOST; ignored by a plain `cargo test`.
 
 #[path = "fixtures/host.rs"]
 mod fixture;
@@ -161,6 +161,144 @@ fn the_window_shows_a_cpp_host_read_over_zenoh() {
     assert!(read, "{:?}", texts(&harness));
     harness.get_by_role_and_label(Role::Button, "sensor-2").click();
     assert!(draw_until(&mut harness, |texts| texts.iter().any(|text| text.contains("celsius"))), "{:?}", texts(&harness));
+    drop(harness);
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+fn says(texts: &[String], wanted: &str) -> bool {
+    texts.iter().any(|text| text.contains(wanted))
+}
+
+/// Whether an element says exactly this, an agent button or the heading of its panel.
+fn shows(texts: &[String], name: &str) -> bool {
+    texts.iter().any(|text| text.trim() == name)
+}
+
+/// What is said right after a label, the label said once or twice: the value of a row of a grid.
+fn beside(texts: &[String], label: &str) -> Option<String> {
+    let position = texts.iter().position(|text| text.trim() == label)?;
+    texts[position..].iter().map(|text| text.trim()).find(|text| *text != label).map(str::to_string)
+}
+
+/// Draw the window for a while, whatever it says.
+fn draw_for(harness: &mut Harness<'_, ConsoleApp>, duration: Duration) {
+    let deadline = Instant::now() + duration;
+    while Instant::now() < deadline {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A click on a button, brought into view first: the click is made where the button is drawn.
+fn click(harness: &mut Harness<'_, ConsoleApp>, button: &str) {
+    harness.get_by_role_and_label(Role::Button, button).scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::Button, button).click();
+    harness.run_steps(3);
+}
+
+/// Text typed in a field, focused first.
+fn type_in(harness: &mut Harness<'_, ConsoleApp>, role: Role, field: &str, text: &str) {
+    harness.get_by_role_and_label(role, field).focus();
+    harness.run_steps(1);
+    harness.get_by_role_and_label(role, field).type_text(text);
+    harness.run_steps(1);
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn the_window_pauses_a_cpp_host_plays_its_turns_moves_removes_and_adds_an_agent() {
+    // The host with "labo": a display in "site", a second environment "labo" that accepts it
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-act-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let host = Host::start_with(&admin_host(), &folder, "console-act", &["labo"]);
+    let config = ReaderConfig { namespace: "console-act".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "console-act".into() };
+    let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::with_reader(cc, settings, config));
+    assert!(draw_until(&mut harness, |texts| shows(texts, "labo") && shows(texts, "site")), "{:?}", texts(&harness));
+
+    // "site" paused: a message to its display waits, unread, since an agent reads its messages when it plays a turn
+    click(&mut harness, "site");
+    assert!(draw_until(&mut harness, |texts| shows(texts, "display-1")), "{:?}", texts(&harness));
+    click(&mut harness, "display-1");
+    assert!(draw_until(&mut harness, |texts| beside(texts, "Environnement").as_deref() == Some("site") && says(texts, "En marche")), "{:?}", texts(&harness));
+    click(&mut harness, "Pause");
+    assert!(draw_until(&mut harness, |texts| says(texts, "En pause : site.") && shows(texts, "Reprendre") && says(texts, "en pause ·")), "{:?}", texts(&harness));
+    type_in(&mut harness, Role::TextInput, "Message", "bonjour");
+    click(&mut harness, "Envoyer");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Envoyé à display-1 dans « site ».")), "{:?}", texts(&harness));
+    draw_for(&mut harness, Duration::from_secs(1));
+    assert_eq!(beside(&texts(&harness), "last").as_deref(), Some("·"));
+
+    // One turn: the display reads it; three in all, then paused again: the next message waits
+    for _ in 0..3 {
+        click(&mut harness, "Un tour");
+        assert!(draw_until(&mut harness, |texts| !says(texts, "Action en cours…")), "{:?}", texts(&harness));
+        assert!(says(&texts(&harness), "site : 1 tour, puis en pause."), "{:?}", texts(&harness));
+        assert!(draw_until(&mut harness, |texts| beside(texts, "last").as_deref() == Some("bonjour")), "{:?}", texts(&harness));
+    }
+    draw_for(&mut harness, Duration::from_secs(1));
+    type_in(&mut harness, Role::TextInput, "Message", "encore");
+    click(&mut harness, "Envoyer");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Envoyé à display-1 dans « site ».")), "{:?}", texts(&harness));
+    draw_for(&mut harness, Duration::from_secs(1));
+    assert_eq!(beside(&texts(&harness), "last").as_deref(), Some("bonjour"));
+
+    // The display moved to "labo", the only other environment that accepts its type, even paused: its panel follows it
+    assert_eq!(harness.get_by_role_and_label(Role::ComboBox, "Déplacer vers").accesskit_node().value().as_deref(), Some("labo"));
+    click(&mut harness, "Déplacer");
+    let moved = draw_until(&mut harness, |texts| says(texts, "En route : display-1 de « site » vers « labo ».") && beside(texts, "Environnement").as_deref() == Some("labo"));
+    assert!(moved, "{:?}", texts(&harness));
+
+    // Removed once confirmed: gone from "labo"
+    click(&mut harness, "Retirer…");
+    click(&mut harness, "Retirer");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Retiré : display-1 de « labo ».") && !shows(texts, "display-1")), "{:?}", texts(&harness));
+
+    // "site" resumed, then a display added with its saved state: its observable says it
+    click(&mut harness, "site");
+    click(&mut harness, "Reprendre");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Repris : site.") && says(texts, "En marche")), "{:?}", texts(&harness));
+    click(&mut harness, "Ajouter un agent…");
+    type_in(&mut harness, Role::TextInput, "Nom", "display-2");
+    type_in(&mut harness, Role::MultilineTextInput, "État sauvegardé (JSON, facultatif)", r#"{"last":"hi"}"#);
+    click(&mut harness, "Ajouter");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Ajouté : display-2 (Display) dans « site », id ") && shows(texts, "display-2")), "{:?}", texts(&harness));
+    click(&mut harness, "display-2");
+    assert!(draw_until(&mut harness, |texts| beside(texts, "last").as_deref() == Some("hi")), "{:?}", texts(&harness));
+
+    drop(harness);
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_zenoh() {
+    // The host listens on 127.0.0.1:17491; a network reads by default (docs/ADMIN.md)
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-act-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let host = Host::start_with(&admin_host(), &folder, "console-zenoh-act", &["zenoh", "17491", "labo"]);
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17491/console-zenoh-act".into() };
+    let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::from_settings(cc, settings));
+    assert!(draw_until(&mut harness, |texts| shows(texts, "labo") && shows(texts, "site")), "{:?}", texts(&harness));
+    click(&mut harness, "site");
+    assert!(draw_until(&mut harness, |texts| shows(texts, "display-1")), "{:?}", texts(&harness));
+    click(&mut harness, "display-1");
+    let read = draw_until(&mut harness, |texts| says(texts, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).") && beside(texts, "Environnement").as_deref() == Some("site"));
+    assert!(read, "{:?}", texts(&harness));
+    for button in ["Pause", "Un tour", "Ajouter un agent…", "Déplacer", "Retirer…"] {
+        assert!(harness.get_by_role_and_label(Role::Button, button).accesskit_node().is_disabled(), "{button}");
+    }
+
+    // A message is not an action: it goes, and the display shows it
+    type_in(&mut harness, Role::TextInput, "Message", "bonjour");
+    click(&mut harness, "Envoyer");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Envoyé à display-1 dans « site ».") && beside(texts, "last").as_deref() == Some("bonjour")), "{:?}", texts(&harness));
+
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");

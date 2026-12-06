@@ -15,8 +15,9 @@
  *                                                                        *
  **************************************************************************/
 
-//! The console of CPPActressMAS, read only: what it shows, computed from the readings of the administration channel
-//! without a window (the theme, the view model, the reader thread), and the window that draws it (egui).
+//! The console of CPPActressMAS, which shows and drives a running system: what it shows and what it may do, computed from
+//! the readings of the administration channel without a window (the theme, the view model, the reader thread that also
+//! asks the actions), and the window that draws it (egui).
 
 #![forbid(unsafe_code)]
 

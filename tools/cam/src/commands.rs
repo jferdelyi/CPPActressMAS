@@ -21,6 +21,7 @@
 use crate::cli::{Command, Options};
 use crate::output::{agent_state, cell, fields, label, mode, pretty, role, table, yes_no};
 use crate::text::{Lang, Msg};
+use cam_protocol::action::{self, Aim};
 use cam_protocol::admin::{AdminClient, ClientConfig, EnvironmentInfo, MessageContent};
 use cam_protocol::request;
 use cam_protocol::{Error, ErrorKind};
@@ -94,41 +95,19 @@ pub fn describe(error: &Error, options: &Options) -> String {
     }
 }
 
-/// What a request aims at, to say its errors with names: the environment and, for an action on an agent, the agent, its
-/// type and the environment it goes to.
-#[derive(Debug, Default, Clone, Copy)]
-struct Aim<'a> {
-    environment: &'a str,
-    agent: &'a str,
-    agent_type: &'a str,
-    destination: &'a str,
+/// What a request aims at in an environment, before the agent, its type or its destination are known.
+fn aim_at(environment: &EnvironmentInfo) -> Aim<'_> {
+    Aim { environment: &environment.name, ..Aim::default() }
 }
 
-impl<'a> Aim<'a> {
-    fn at(environment: &'a EnvironmentInfo) -> Self {
-        Self { environment: &environment.name, ..Self::default() }
-    }
-}
-
-/// The error of an answer said in the language asked: the errors of docs/ADMIN.md that a command meets, with what to
-/// do; any other as the channel wrote it.
+/// The error of an answer said in the language asked (`cam_protocol::action::refusal`), with the command that lists the
+/// types an environment accepts when it refuses one.
 fn refusal(answer: &Value, aim: &Aim, lang: Lang) -> String {
-    let error = answer["error"].as_str().unwrap_or("·");
-    let operation = answer["op"].as_str().unwrap_or("·");
-    match error {
-        "administration off" => Msg::AdminOff.format(lang, &[aim.environment]),
-        "not allowed" => Msg::NotAllowed.format(lang, &[aim.environment, operation, &role(answer["role"].as_str().unwrap_or("·"), lang)]),
-        "unknown agent" => Msg::UnknownAgent.format(lang, &[aim.agent, aim.environment]),
-        "unknown agent type" if operation == "move" => Msg::CannotTravel.format(lang, &[aim.agent]),
-        "unknown agent type" => Msg::UnknownType.format(lang, &[aim.environment, aim.agent_type, aim.environment]),
-        "unknown destination" => Msg::UnknownDestination.format(lang, &[aim.environment, aim.destination]),
-        "already in this environment" => Msg::AlreadyThere.format(lang, &[aim.agent, aim.environment]),
-        "in transit" => Msg::InTransit.format(lang, &[aim.agent]),
-        "not connected" => Msg::NotConnected.format(lang, &[aim.environment]),
-        "the name cam-admin is reserved for the administration service" => Msg::ReservedName.text(lang).to_string(),
-        other if other.starts_with("unknown operation") => Msg::UnknownOperation.format(lang, &[aim.environment, operation]),
-        other => lang.pick(&format!("Erreur de « {} » : {other}", aim.environment), &format!("Error from \"{}\": {other}", aim.environment)).to_string(),
+    let said = action::refusal(answer, aim, lang);
+    if answer["error"] == "unknown agent type" && answer["op"] != "move" {
+        return format!("{said} {}", Msg::TypeListHint.format(lang, &[aim.environment]));
     }
+    said
 }
 
 /// The answer of an environment, or the message of its error field.
@@ -214,7 +193,7 @@ fn env_list(client: &AdminClient, options: &Options) -> String {
 
 fn env_info(client: &mut AdminClient, options: &Options, query: &str) -> Outcome {
     let environment = find(client, options, query)?;
-    let answer = ask(client, options, &environment, &request::environment(), &Aim::at(&environment))?;
+    let answer = ask(client, options, &environment, &request::environment(), &aim_at(&environment))?;
     if options.json {
         return Ok(answer.to_string());
     }
@@ -242,7 +221,7 @@ fn env_info(client: &mut AdminClient, options: &Options, query: &str) -> Outcome
 
 fn agent_list(client: &mut AdminClient, options: &Options, query: &str) -> Outcome {
     let environment = find(client, options, query)?;
-    let answer = ask(client, options, &environment, &request::agents(), &Aim::at(&environment))?;
+    let answer = ask(client, options, &environment, &request::agents(), &aim_at(&environment))?;
     if options.json {
         return Ok(answer.to_string());
     }
@@ -279,7 +258,7 @@ fn agent_id(agents: &[Value], query: &str, environment: &str, lang: Lang) -> Res
 fn agent_info(client: &mut AdminClient, options: &Options, query: &str, agent: &str) -> Outcome {
     let environment = find(client, options, query)?;
     let id = find_agent(client, options, &environment, agent)?;
-    let answer = ask(client, options, &environment, &request::agent(&id), &Aim { agent, ..Aim::at(&environment) })?;
+    let answer = ask(client, options, &environment, &request::agent(&id), &Aim { agent, ..aim_at(&environment) })?;
     if options.json {
         return Ok(answer.to_string());
     }
@@ -297,37 +276,36 @@ fn agent_info(client: &mut AdminClient, options: &Options, query: &str, agent: &
 
 /// The id of an agent of an environment, named by its id or its name, from the agents the environment lists.
 fn find_agent(client: &mut AdminClient, options: &Options, environment: &EnvironmentInfo, agent: &str) -> Result<String, String> {
-    let agents = ask(client, options, environment, &request::agents(), &Aim::at(environment))?;
+    let agents = ask(client, options, environment, &request::agents(), &aim_at(environment))?;
     agent_id(agents["agents"].as_array().map_or(&[][..], Vec::as_slice), agent, &environment.name, options.lang)
 }
 
 /// `env pause` and `env resume`.
 fn env_pause_or_resume(client: &mut AdminClient, options: &Options, query: &str, pause: bool) -> Outcome {
     let environment = find(client, options, query)?;
-    let (asked, said) = if pause { (request::pause(), Msg::NowPaused) } else { (request::resume(), Msg::Resumed) };
-    let answer = ask(client, options, &environment, &asked, &Aim::at(&environment))?;
+    let asked = if pause { request::pause() } else { request::resume() };
+    let aim = aim_at(&environment);
+    let answer = ask(client, options, &environment, &asked, &aim)?;
     if options.json {
         return Ok(answer.to_string());
     }
-    Ok(said.format(options.lang, &[&environment.name]))
+    Ok(action::done(&asked, &answer, &aim, options.lang))
 }
 
 fn env_step(client: &mut AdminClient, options: &Options, query: &str, turns: u32) -> Outcome {
     let environment = find(client, options, query)?;
-    let answer = ask(client, options, &environment, &request::step(turns), &Aim::at(&environment))?;
+    let asked = request::step(turns);
+    let aim = aim_at(&environment);
+    let answer = ask(client, options, &environment, &asked, &aim)?;
     if options.json {
         return Ok(answer.to_string());
     }
-    // The turns the environment says it runs
-    let run = answer["turns"].as_u64().unwrap_or_else(|| u64::from(turns));
-    let lang = options.lang;
-    let noun = lang.agree(usize::try_from(run).unwrap_or(usize::MAX), ("tour", "tours"), ("turn", "turns"));
-    Ok(Msg::Stepped.format(lang, &[&environment.name, &run.to_string(), noun]))
+    Ok(action::done(&asked, &answer, &aim, options.lang))
 }
 
 fn type_list(client: &mut AdminClient, options: &Options, query: &str) -> Outcome {
     let environment = find(client, options, query)?;
-    let answer = ask(client, options, &environment, &request::types(), &Aim::at(&environment))?;
+    let answer = ask(client, options, &environment, &request::types(), &aim_at(&environment))?;
     if options.json {
         return Ok(answer.to_string());
     }
@@ -340,34 +318,38 @@ fn type_list(client: &mut AdminClient, options: &Options, query: &str) -> Outcom
 
 fn agent_add(client: &mut AdminClient, options: &Options, query: &str, (agent_type, name): (&str, &str), saved_state: Option<&Value>) -> Outcome {
     let environment = find(client, options, query)?;
-    let aim = Aim { agent: name, agent_type, ..Aim::at(&environment) };
-    let answer = ask(client, options, &environment, &request::add(agent_type, name, saved_state), &aim)?;
+    let aim = Aim { agent: name, agent_type, ..aim_at(&environment) };
+    let asked = request::add(agent_type, name, saved_state);
+    let answer = ask(client, options, &environment, &asked, &aim)?;
     if options.json {
         return Ok(answer.to_string());
     }
-    Ok(Msg::Added.format(options.lang, &[name, agent_type, &environment.name, &cell(&answer["id"])]))
+    Ok(action::done(&asked, &answer, &aim, options.lang))
 }
 
 fn agent_remove(client: &mut AdminClient, options: &Options, query: &str, agent: &str) -> Outcome {
     let environment = find(client, options, query)?;
     let id = find_agent(client, options, &environment, agent)?;
-    let answer = ask(client, options, &environment, &request::remove(&id), &Aim { agent, ..Aim::at(&environment) })?;
+    let asked = request::remove(&id);
+    let aim = Aim { agent, ..aim_at(&environment) };
+    let answer = ask(client, options, &environment, &asked, &aim)?;
     if options.json {
         return Ok(answer.to_string());
     }
-    Ok(Msg::Removed.format(options.lang, &[agent, &environment.name]))
+    Ok(action::done(&asked, &answer, &aim, options.lang))
 }
 
 fn agent_move(client: &mut AdminClient, options: &Options, query: &str, agent: &str, destination: &str) -> Outcome {
     let environment = find(client, options, query)?;
     let destination = find(client, options, destination)?;
     let id = find_agent(client, options, &environment, agent)?;
-    let aim = Aim { agent, destination: &destination.name, ..Aim::at(&environment) };
-    let answer = ask(client, options, &environment, &request::move_agent(&id, &destination.id), &aim)?;
+    let aim = Aim { agent, destination: &destination.name, ..aim_at(&environment) };
+    let asked = request::move_agent(&id, &destination.id);
+    let answer = ask(client, options, &environment, &asked, &aim)?;
     if options.json {
         return Ok(answer.to_string());
     }
-    Ok(Msg::Moving.format(options.lang, &[agent, &environment.name, &destination.name]))
+    Ok(action::done(&asked, &answer, &aim, options.lang))
 }
 
 fn msg_send(client: &mut AdminClient, options: &Options, query: &str, agent: &str, content: &MessageContent) -> Outcome {
@@ -381,7 +363,7 @@ fn msg_send(client: &mut AdminClient, options: &Options, query: &str, agent: &st
         };
         return Ok(json!({"sent": true, "environment": environment.id, "agent": id, "encoding": encoding}).to_string());
     }
-    Ok(Msg::Sent.format(options.lang, &[agent, &environment.name]))
+    Ok(action::sent(&Aim { agent, ..aim_at(&environment) }, options.lang))
 }
 
 #[cfg(test)]
