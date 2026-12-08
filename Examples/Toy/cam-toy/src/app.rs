@@ -16,13 +16,15 @@
  **************************************************************************/
 
 //! The window of the toy: the environments of a namespace as zones, their agents as dots at the place they publish,
-//! moving at each reading. An agent dragged to another zone moves there (the action move of the administration
-//! channel), and a wanderer lands at the point where it is dropped (its place sent to it once it came); the panel on the
-//! right moves an agent from the keyboard (it keeps its place), lists the agents of a zone in buttons, adds a wanderer
-//! and removes an agent. The actions, their outcomes and their words are those of the console.
+//! moving at each reading. A wanderer under the pointer, or carried, stands still where it is drawn (held again at each
+//! reading). An agent dragged to another zone moves there (the action move of the administration channel), and a
+//! wanderer lands at the point where it is dropped (its place sent to it once it came); the panel on the right opens or
+//! closes the walls of the wanderers, moves an agent from the keyboard (it keeps its place), lists the agents of a zone
+//! in buttons, adds a wanderer and removes an agent. The actions, their outcomes and their words are those of the
+//! console.
 
-use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, Landed, Landing, Positions, Scene, ToyReading, ToySurvey, Zone, tag_above};
-use cam_console::app::{Settings, action_button, field_error, give_focus, icon, quoted, text_field};
+use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, LANDING_READINGS, Landed, Landing, Positions, Scene, ToyReading, ToySurvey, Walls, Zone, hold_message, row_in, tag_above, walls_message, walls_of};
+use cam_console::app::{Settings, action_button, check_box, field_error, give_focus, icon, quoted, text_field};
 use cam_console::icons;
 use cam_console::model::{AgentState, Dashboard, Lang, check_add, counted, number, said};
 use cam_console::reader::{Act, Action, Command, Names, Outcome, Reader, ReaderConfig};
@@ -74,8 +76,12 @@ pub struct ToyApp {
     /// True when the map no longer moves: the readings are let go, the system runs on (WCAG 2.2.2).
     frozen: bool,
     /// The agent under the pointer or dragged, by its zone and its id, and the place where it is held: drawn there
-    /// until the pointer leaves it, so that a hand catches it; the agent walks on.
+    /// until the pointer leaves it, so that a hand catches it; a wanderer is held there at each reading.
     held: Option<((String, String), (f64, f64))>,
+    /// What the wanderers say of their walls.
+    walls: Walls,
+    /// The walls asked of them, open or not, shown until a reading says it, and the readings left to wait for it.
+    walls_asked: Option<(bool, u32)>,
     /// The wanderers dropped, drawn where they were dropped until a reading shows them there.
     landings: Vec<Landing>,
     /// The zone chosen, by id.
@@ -108,6 +114,8 @@ impl ToyApp {
             scene: Scene::default(),
             frozen: false,
             held: None,
+            walls: Walls::new(),
+            walls_asked: None,
             landings: Vec::new(),
             zone: None,
             agent: None,
@@ -145,7 +153,8 @@ impl ToyApp {
     }
 
     /// Take a reading (the reader gives it, or a test): the wanderers dropped get their place once they came, frozen or
-    /// not; the map moves, unless it is frozen.
+    /// not; the walls asked are shown until it says them; the map moves, and the wanderer under the pointer is held where
+    /// it is drawn, unless the map is frozen.
     pub fn take_reading(&mut self, reading: ToyReading) {
         let frozen = self.frozen;
         let mut places = Vec::new();
@@ -161,17 +170,63 @@ impl ToyApp {
         for place in places {
             self.send(Command::Act(place));
         }
+        if let Some((open, left)) = self.walls_asked {
+            let (opened, of) = walls_of(&reading.walls);
+            let said = of > 0 && opened == if open { of } else { 0 };
+            self.walls_asked = (!said && left > 1).then_some((open, left - 1));
+        }
+        // On a frozen map the place drawn is an old one: a wanderer held there would jump to it
         if self.frozen {
             return;
         }
+        self.hold(&reading);
         self.dashboard.update(reading.reading);
         self.positions = reading.positions;
+        self.walls = reading.walls;
+    }
+
+    /// The wanderer under the pointer, or carried, alive in its zone: held where it is drawn, until half a second after
+    /// the last reading that holds it.
+    fn hold(&mut self, reading: &ToyReading) {
+        let Some(((environment, agent), place)) = self.held.clone() else {
+            return;
+        };
+        let Some((zone, row)) = row_in(&reading.reading, &environment, &agent) else {
+            return;
+        };
+        if row.state != AgentState::Alive || row.type_name.as_deref() != Some(WANDERER) {
+            return;
+        }
+        let names = Names { environment: zone.to_string(), agent: row.name.clone(), ..Names::default() };
+        self.send(Command::Act(Act { environment, action: Action::Send { agent, content: hold_message(place) }, names }));
+    }
+
+    /// Open the walls of every wanderer alive that tells them, or close them: a message to each, not an action of the
+    /// channel, sent where the network only reads too. The box shows what was asked until a reading says it.
+    fn ask_walls(&mut self, open: bool) {
+        let Some(reading) = self.dashboard.reading() else {
+            return;
+        };
+        let mut acts: Vec<Act> = self
+            .walls
+            .keys()
+            .filter_map(|(environment, agent)| {
+                let (zone, row) = row_in(reading, environment, agent).filter(|(_, row)| row.state == AgentState::Alive)?;
+                let names = Names { environment: zone.to_string(), agent: row.name.clone(), ..Names::default() };
+                Some(Act { environment: environment.clone(), action: Action::Send { agent: agent.clone(), content: walls_message(open) }, names })
+            })
+            .collect();
+        acts.sort_by(|left, right| (&left.environment, &left.names.agent).cmp(&(&right.environment, &right.names.agent)));
+        for act in acts {
+            self.send(Command::Act(act));
+        }
+        self.walls_asked = Some((open, LANDING_READINGS));
     }
 
     /// Take the outcome of an action (the reader gives it, or a test): the banner says it, the actions of its zone can
     /// be made again; an agent moved stays chosen in its destination, an agent removed is chosen no more.
     pub fn take_outcome(&mut self, outcome: Outcome) {
-        // The place sent to a wanderer dropped, the only message of the toy: said when it could not be sent
+        // A message of the toy (the place of a wanderer dropped, a hold, the walls): said when it could not be sent
         if let Action::Send { agent, .. } = &outcome.act.action {
             if !outcome.succeeded() {
                 self.landings.retain(|landing| &landing.agent != agent);
@@ -305,9 +360,11 @@ impl ToyApp {
         let lang = self.lang();
         let area = ui.available_rect_before_wrap();
         ui.allocate_rect(area, Sense::hover());
-        // The agent held stays where the pointer found it, as long as it is in the same zone
+        // The agent held stays where the pointer found it, as long as it is in the same zone: drawn there in this frame
+        // already, so that the pointer stays on it though a reading moved it
+        let held = self.touched(ui.ctx());
         let mut positions = self.positions.clone();
-        if let Some((key, place)) = &self.held
+        if let Some((key, place)) = &held
             && let Some(position) = positions.get_mut(key)
         {
             *position = *place;
@@ -331,7 +388,6 @@ impl ToyApp {
         let carried = egui::DragAndDrop::payload::<Carried>(ui.ctx());
         let mut chosen: Option<(String, Option<String>)> = None;
         let mut dropped: Option<Dropped> = None;
-        let mut held = None;
         let mut landing = None;
         for zone in &scene.zones {
             // The zone: a button that chooses it, the place where an agent is dropped
@@ -365,13 +421,13 @@ impl ToyApp {
             let lit = carried.as_deref().is_some_and(|carried| scene.accepts(carried, &zone.card.id, self.pending.contains(&carried.environment), lang));
             let chose = carried.is_none() && self.zone.as_deref() == Some(zone.card.id.as_str());
             self.paint_zone(&painter, colors, zone, &said[1..].join(", "), lit, chose);
-            for dot in &zone.dots {
-                let (clicked, touched) = self.dot(ui, &painter, colors, zone, dot);
-                if clicked {
+            // The agent held is drawn last, over the others: one walking under the pointer goes under it, and the
+            // pointer keeps the one it caught
+            let mut dots: Vec<&Dot> = zone.dots.iter().collect();
+            dots.sort_by_key(|dot| held.as_ref().is_some_and(|((environment, agent), _)| environment == &zone.card.id && agent == &dot.id));
+            for dot in dots {
+                if self.dot(ui, &painter, colors, zone, dot) {
                     chosen = Some((zone.card.id.clone(), Some(dot.id.clone())));
-                }
-                if touched && let Some(place) = dot.position {
-                    held = Some(((zone.card.id.clone(), dot.id.clone()), place));
                 }
             }
         }
@@ -387,6 +443,16 @@ impl ToyApp {
         if let Some(dropped) = dropped {
             self.drop_agent(dropped);
         }
+    }
+
+    /// The agent dragged, or else under the pointer, as egui found it from the frame before, at the start of this one:
+    /// by its zone and its id, and the place where it was drawn there, where the pointer found it.
+    fn touched(&self, ctx: &egui::Context) -> Option<((String, String), (f64, f64))> {
+        let dots = || self.scene.zones.iter().flat_map(|zone| zone.dots.iter().map(move |dot| (zone, dot)));
+        ctx.interaction_snapshot(|snapshot| {
+            let (zone, dot) = dots().find(|(_, dot)| snapshot.dragged == Some(dot_id(&dot.id))).or_else(|| dots().find(|(_, dot)| snapshot.hovered.contains(&dot_id(&dot.id))))?;
+            Some(((zone.card.id.clone(), dot.id.clone()), dot.position?))
+        })
     }
 
     /// A zone drawn: its name, its agents counted, « Déposer ici » when the agent dragged can go there, the words of the
@@ -414,10 +480,10 @@ impl ToyApp {
     }
 
     /// An agent: a disk at its place, a button for the keyboard and the screen readers, what the pointer drags. Whether
-    /// it was clicked, and whether the pointer is over it or drags it.
-    fn dot(&self, ui: &Ui, painter: &Painter, colors: &Colors, zone: &Zone, dot: &Dot) -> (bool, bool) {
+    /// it was clicked.
+    fn dot(&self, ui: &Ui, painter: &Painter, colors: &Colors, zone: &Zone, dot: &Dot) -> bool {
         let lang = self.lang();
-        let id = Id::new(("cam-toy.agent", dot.id.as_str()));
+        let id = dot_id(&dot.id);
         let response = ui.interact(Rect::from_center_size(dot.centre, egui::Vec2::splat(2.0 * CATCH_RADIUS)), id, Sense::click_and_drag());
         // Its name, its zone, and what the disk shows besides: its state when it is not alive, no place
         let mut said = format!("{}, {}", dot.name, zone.card.name);
@@ -460,12 +526,15 @@ impl ToyApp {
                 tag(painter, colors, &dot.name, |size| zone.tag_at(dot.centre, size));
             }
         }
-        (response.clicked(), response.hovered() || response.dragged())
+        response.clicked()
     }
 
-    /// The panel: the agent chosen and what can be done with it, then its zone, its agents in buttons, a wanderer to add.
+    /// The panel: the walls of the wanderers, then the agent chosen and what can be done with it, then its zone, its
+    /// agents in buttons, a wanderer to add.
     fn panel(&mut self, ui: &mut Ui, colors: &Colors) {
         let lang = self.lang();
+        self.walls_part(ui, colors);
+        ui.add_space(16.0);
         let Some(zone) = self.zone.as_ref().and_then(|zone| self.scene.zone(zone)).cloned() else {
             ui.label(RichText::new(lang.pick("Choisis une zone ou un agent sur la carte, ou glisse un agent vers une autre zone.", "Choose a zone or an agent on the map, or drag an agent to another zone.")).color(colors.text_muted));
             return;
@@ -477,6 +546,37 @@ impl ToyApp {
             ui.add_space(8.0);
         }
         self.zone_part(ui, colors, &zone);
+    }
+
+    /// The box that opens the walls of the wanderers: ticked when they all say open, half ticked when some do, grey when
+    /// none tells its walls. What it does is its description, under the pointer and for the screen readers: a line under
+    /// it would push the panel past the window once an agent is chosen; how many are open, or why it is grey, is a line.
+    fn walls_part(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        let (opened, of) = walls_of(&self.walls);
+        let shown = match self.walls_asked {
+            Some((true, _)) => of,
+            Some((false, _)) => 0,
+            None => opened,
+        };
+        let mut ticked = of > 0 && shown == of;
+        let mixed = shown > 0 && shown < of;
+        let does = lang.pick("Murs levés : un errant qui touche un bord intérieur passe dans la zone voisine.", "Walls open: a wanderer that touches an inner side goes on into the next zone.");
+        let response = check_box(ui, egui::Checkbox::new(&mut ticked, lang.pick("Lever les murs", "Open the walls")).indeterminate(mixed), of > 0).on_hover_text(does);
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(does));
+        // Ticked from half ticked or not: open; unticked: closed
+        if response.clicked() {
+            self.ask_walls(ticked);
+        }
+        let said = if of == 0 {
+            lang.pick("Aucun agent ne dit ses murs (l'observable walls de l'exemple Wanderers).", "No agent tells its walls (the observable walls of the example Wanderers).").to_string()
+        } else if mixed {
+            let wanderers = counted(shown, lang, ("errant", "errants"), ("wanderer", "wanderers"));
+            lang.pick(&format!("Levés pour {wanderers} sur {of}."), &format!("Open for {wanderers} out of {of}.")).to_string()
+        } else {
+            return;
+        };
+        ui.add(egui::Label::new(RichText::new(said).color(colors.text_muted)).wrap());
     }
 
     /// The agent chosen: what it is, where it is, where it can go, and its removal.
@@ -691,6 +791,11 @@ impl eframe::App for ToyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
     }
+}
+
+/// The id of the disk of an agent, the same from frame to frame.
+fn dot_id(agent: &str) -> Id {
+    Id::new(("cam-toy.agent", agent))
 }
 
 /// The name of an agent on a tag of the surface, where `at` puts a tag of its size.

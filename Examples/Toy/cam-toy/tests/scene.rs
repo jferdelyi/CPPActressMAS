@@ -179,6 +179,44 @@ fn the_positions_are_the_observables_x_and_y_of_an_answer_agents() {
 }
 
 #[test]
+fn the_walls_are_the_observable_walls_of_an_answer_agents_and_are_counted() {
+    let answer = json!({"cam-admin": 1, "op": "agents", "agents": [
+        {"id": "a", "name": "wanderer-1", "type": "Wanderer", "state": "alive", "observables": {"x": 0.25, "y": 0.5, "walls": "open"}},
+        {"id": "b", "name": "wanderer-2", "type": "Wanderer", "state": "alive", "observables": {"walls": "closed"}},
+        {"id": "c", "name": "ajar", "state": "alive", "observables": {"walls": "ajar"}},
+        {"id": "d", "name": "boolean", "state": "alive", "observables": {"walls": true}},
+        {"id": "e", "name": "without", "state": "alive"}
+    ]});
+    assert_eq!(scene::walls_in(&answer), [("a".to_string(), true), ("b".to_string(), false)]);
+    assert!(scene::walls_in(&json!({"cam-admin": 1, "op": "agents", "error": "not allowed"})).is_empty());
+    // Open, of how many that tell them
+    let mut reading = zones("act");
+    assert_eq!(scene::walls_of(&reading.walls), (0, 12));
+    reading.walls.insert((zone_id(1), agent_id(2)), true);
+    assert_eq!(scene::walls_of(&reading.walls), (1, 12));
+    assert_eq!(scene::walls_of(&scene::Walls::new()), (0, 0));
+}
+
+#[test]
+fn the_messages_of_the_toy_hold_a_wanderer_at_a_place_and_open_or_close_its_walls() {
+    assert_eq!(scene::hold_message((0.42, 0.6)), MessageContent::Json(json!({"hold": {"x": 0.42, "y": 0.6}})));
+    assert_eq!(scene::walls_message(true), MessageContent::Json(json!({"walls": "open"})));
+    assert_eq!(scene::walls_message(false), MessageContent::Json(json!({"walls": "closed"})));
+}
+
+#[test]
+fn an_agent_is_alive_in_a_zone_when_the_reading_shows_it_there_alive() {
+    let mut reading = zones("act");
+    assert!(scene::alive_in(&reading, &zone_id(1), &agent_id(2)));
+    assert!(!scene::alive_in(&reading, &zone_id(2), &agent_id(2)));
+    assert!(!scene::alive_in(&reading, "nowhere", &agent_id(2)));
+    wanderer(&mut reading, 2).state = AgentState::Transit;
+    assert!(!scene::alive_in(&reading, &zone_id(1), &agent_id(2)));
+    moved(&mut reading, 3, 4, (0.5, 0.5));
+    assert!(scene::alive_in(&reading, &zone_id(4), &agent_id(3)) && !scene::alive_in(&reading, &zone_id(1), &agent_id(3)));
+}
+
+#[test]
 fn a_point_of_a_zone_is_the_place_drawn_there() {
     let scene = scene_of(&zones("act"), Lang::Fr);
     let zone = &scene.zones[3];

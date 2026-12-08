@@ -942,7 +942,7 @@ impl ConsoleApp {
         ui.add_enabled(sendable, field).labelled_by(label.id);
         let mut sent = false;
         ui.horizontal(|ui| {
-            ui.add_enabled(sendable, egui::Checkbox::new(&mut self.message_json, "JSON")).on_hover_text(lang.pick("Le message est du JSON, lu avant l'envoi", "The message is JSON, read before it is sent"));
+            check_box(ui, egui::Checkbox::new(&mut self.message_json, "JSON"), sendable).on_hover_text(lang.pick("Le message est du JSON, lu avant l'envoi", "The message is JSON, read before it is sent"));
             sent = action_button(ui, icons::SEND, lang.pick("Envoyer", "Send"), sendable).clicked();
         });
         // Under the controls: the error does not move them
@@ -1197,6 +1197,19 @@ pub fn action_button(ui: &mut Ui, glyph: icons::Icon, words: &str, enabled: bool
     let response = ui.add_enabled(enabled, egui::Button::new((glyph.text(15.0), words)).min_size(egui::vec2(0.0, 32.0)));
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, words));
     response
+}
+
+/// A check box drawn square: with the round corners of the other controls, its box would be a circle, read as a radio
+/// button.
+pub fn check_box(ui: &mut Ui, check_box: egui::Checkbox<'_>, enabled: bool) -> egui::Response {
+    ui.scope(|ui| {
+        let widgets = &mut ui.visuals_mut().widgets;
+        for widget in [&mut widgets.noninteractive, &mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
+            widget.corner_radius = CornerRadius::same(3);
+        }
+        ui.add_enabled(enabled, check_box)
+    })
+    .inner
 }
 
 /// The focus given to a control when a dialog opens, asked again until it holds (the click that opened the dialog takes

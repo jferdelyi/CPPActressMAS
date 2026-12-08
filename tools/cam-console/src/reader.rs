@@ -346,7 +346,7 @@ fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<C
     let mut client: Option<AdminClient> = None;
     // Why the namespace could not be joined, for an action asked meanwhile
     let mut failure: Option<Error> = None;
-    loop {
+    'reading: loop {
         let started = Instant::now();
         if client.is_none() {
             let joined = match &config.refused {
@@ -371,29 +371,40 @@ fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<C
             survey.handed();
         }
         // Wait for the next reading, a period after this one started; a command that changes what is shown reads at once
-        match commands.recv_timeout(config.period.saturating_sub(started.elapsed())) {
-            Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
-            Ok(Command::Namespace(text)) => {
-                let wanted = ReaderConfig { period: config.period, timeout: config.timeout, ..ReaderConfig::of_text(&text) };
-                if wanted != config {
-                    config = wanted;
-                    selection = (None, None);
-                    if let Some(joined) = client.take() {
-                        joined.leave();
+        let mut next = match commands.recv_timeout(config.period.saturating_sub(started.elapsed())) {
+            Ok(command) => Some(command),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        // The commands already waiting behind it are made too, before a single reading: the messages sent to every
+        // agent of a namespace at once do not wait a reading each
+        while let Some(command) = next {
+            match command {
+                Command::Stop => break 'reading,
+                Command::Namespace(text) => {
+                    let wanted = ReaderConfig { period: config.period, timeout: config.timeout, ..ReaderConfig::of_text(&text) };
+                    if wanted != config {
+                        config = wanted;
+                        selection = (None, None);
+                        if let Some(joined) = client.take() {
+                            joined.leave();
+                        }
+                        // The new namespace is joined and read before the commands that follow
+                        continue 'reading;
+                    }
+                }
+                Command::Select { environment, agent } => selection = (environment, agent),
+                Command::Act(act) => {
+                    let result = match client.as_mut() {
+                        Some(joined) => perform(joined, &act, config.timeout),
+                        None => Err(failure.clone().unwrap_or_else(|| Error::new(ErrorKind::Unreachable, "namespace not joined"))),
+                    };
+                    if outcomes.send(Outcome { act, result }).is_err() {
+                        break 'reading;
                     }
                 }
             }
-            Ok(Command::Select { environment, agent }) => selection = (environment, agent),
-            Ok(Command::Act(act)) => {
-                let result = match client.as_mut() {
-                    Some(joined) => perform(joined, &act, config.timeout),
-                    None => Err(failure.clone().unwrap_or_else(|| Error::new(ErrorKind::Unreachable, "namespace not joined"))),
-                };
-                if outcomes.send(Outcome { act, result }).is_err() {
-                    break;
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
+            next = commands.try_recv().ok();
         }
     }
     if let Some(joined) = client.take() {
@@ -577,6 +588,26 @@ mod tests {
         assert_eq!(outcome.result.unwrap_err().kind, cam_protocol::ErrorKind::UnknownEnvironment);
         assert!(reader.next(Duration::from_secs(5)).is_some());
         assert!(reader.outcomes().is_empty());
+        drop(reader);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_commands_waiting_are_all_made_before_the_next_reading() {
+        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-waiting-{}", std::process::id()));
+        // A period far longer than the test, and readings of 300 ms: the actions are asked while one is made
+        let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_secs(60), ..ReaderConfig::default() };
+        let reader = Reader::spawn_with(config, Slow { lasts: Duration::from_millis(300), handed: std::sync::Arc::default() });
+        assert!(reader.next(Duration::from_secs(5)).is_some());
+        reader.send(Command::Select { environment: None, agent: None });
+        std::thread::sleep(Duration::from_millis(100));
+        for _ in 0..3 {
+            reader.send(Command::Act(act(Action::Pause)));
+        }
+        assert!(reader.next(Duration::from_secs(5)).is_some());
+        // The three, then a single reading
+        assert!(reader.next(Duration::from_secs(5)).is_some());
+        assert_eq!(reader.outcomes().len(), 3);
         drop(reader);
         let _ = std::fs::remove_dir_all(&base);
     }

@@ -17,9 +17,11 @@
 
 //! The captures of the toy, drawn by wgpu: the map, the states of the agents and a zone chosen, an agent chosen with its
 //! panel, a drag under way (the zones that take the agent lit), the banner after the drop, a wanderer landed where it
-//! was dropped, a drop refused; in light and dark, in French and English, at the comfortable and at the smallest size,
-//! from the zones of the window tests. Given the example Wanderers, the same map, drag and landing on the real program.
-//!   cargo run -p cam-toy --example captures -- <folder> [<Wanderers>]
+//! was dropped, a drop refused, a wanderer held under the pointer, the box of the walls open, mixed and with its help;
+//! in light and dark, in French and English, at the comfortable and at the smallest size, from the zones of the window
+//! tests. Given the example Wanderers, the same map, drag and landing on the real program, then a wanderer held and the
+//! walls lifted.
+//!   cargo run -p cam-toy --example toy-captures -- <folder> [<Wanderers>]
 
 #[path = "../tests/fixtures/zones.rs"]
 mod fixture;
@@ -139,6 +141,31 @@ fn main() {
                 carry(&mut harness, from, to);
                 harness.drop_at(to);
                 save(&mut harness, &folder, &name("lecture"));
+
+                // A wanderer under the pointer: drawn where the pointer found it, with its name, while the reading says
+                // it walked on
+                let mut harness = open(fixture::zones("act"));
+                harness.hover_at(from);
+                harness.run_steps(2);
+                let mut walked = fixture::zones("act");
+                walked.positions.insert((fixture::zone_id(1), fixture::agent_id(2)), (0.9, 0.9));
+                harness.state_mut().take_reading(walked);
+                save(&mut harness, &folder, &name("tenu"));
+
+                // The walls: open for every wanderer, then for seven out of twelve, then the help of the box
+                let mut open_walls = fixture::zones("act");
+                open_walls.walls.values_mut().for_each(|open| *open = true);
+                save(&mut open(open_walls), &folder, &name("murs-leves"));
+                let mut some = fixture::zones("act");
+                for wanderer in 1..=7 {
+                    some.walls.insert((fixture::zone_id((wanderer - 1) / 3 + 1), fixture::agent_id(wanderer)), true);
+                }
+                save(&mut open(some), &folder, &name("murs-partiels"));
+                let mut harness = open(fixture::zones("act"));
+                let tick = centre(&harness, lang.pick("Lever les murs", "Open the walls")).unwrap();
+                harness.hover_at(tick);
+                harness.run_steps(60);
+                save(&mut harness, &folder, &name("murs-aide"));
             }
         }
     }
@@ -187,6 +214,36 @@ fn main() {
             std::thread::sleep(Duration::from_millis(20));
         }
         save(&mut harness, &folder, &format!("toy-wanderers-pose-{theme_name}-fr-1440x900"));
+        // A wanderer under the pointer for a second: it stands there, its name shown
+        let held = centre(&harness, "wanderer-3, zone-1").unwrap();
+        harness.hover_at(held);
+        let stood = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < stood {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        save(&mut harness, &folder, &format!("toy-wanderers-tenu-{theme_name}-fr-1440x900"));
+        drop(harness);
+    }
+    // The walls lifted from the first window, still open in the second: three seconds of wandering, then the map
+    for (index, (theme_name, theme)) in themes.into_iter().enumerate() {
+        let config = ReaderConfig { namespace: "toy-captures".into(), network: Network::Machine { local_dir: Some(rendezvous.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+        let settings = Settings { lang: Lang::Fr, theme, namespace: "toy-captures".into() };
+        let mut harness = Harness::builder().wgpu().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ToyApp::with_reader(cc, settings, config));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && centre(&harness, "Lever les murs").is_none() {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if index == 0 {
+            harness.get_by_label("Lever les murs").click_accesskit();
+        }
+        let wandered = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < wandered {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        save(&mut harness, &folder, &format!("toy-wanderers-murs-{theme_name}-fr-1440x900"));
         drop(harness);
     }
     drop(child.stdin.take());

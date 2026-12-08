@@ -204,7 +204,7 @@ tests/run.sh asan unit iso             # types under a sanitizer preset
 
 `Examples/` holds C++ versions of the examples of ActressMAS v3.1, built with `-DBUILD_EXAMPLES=ON` ([Examples/README.md](Examples/README.md)): first steps, observables, reactive agents, mobile agents, BDI, the game of life, mechanism design, the prisoner's dilemma, serialization, benchmarks. They run offline; `Mobile` and `MobilePingPong` also go through the network.
 
-`Examples/Toy` is a live demo of the tools, without a C# original: wandering agents in four environments of a C++ host, drawn in a window (`cam-toy`, in Rust) and moved from one environment to another by drag and drop, or from the keyboard ([Examples/Toy/README.md](Examples/Toy/README.md)).
+`Examples/Toy` is a live demo of the tools, without a C# original: wandering agents in four environments of a C++ host, drawn in a window (`cam-toy`, in Rust) and moved from one environment to another by drag and drop, or from the keyboard, or crossing by themselves once their walls are open ([Examples/Toy/README.md](Examples/Toy/README.md)).
 
 Every example project of ActressMAS v3.1 that runs agents (33 of them; the two servers of its remote example have no environment) is also ported line by line, its bugs included, in `tests/iso/ports/`: the `iso` tests run the ports and compare their output with the output of the C# originals ([tests/iso/README.md](tests/iso/README.md)).
 
@@ -214,7 +214,7 @@ Every example project of ActressMAS v3.1 that runs agents (33 of them; the two s
 
 - `cam`, the command line; its commands follow `ros2`: a noun then a verb. On the machine by default, or through the network of a program with `--url` (Zenoh, MQTT): `cam --url zenoh://10.0.0.2:7447/site env list`. It acts from the machine: `cam env pause site`, `cam agent move site sensor-1 labo`, `cam msg send site sensor-1 bonjour`.
 - `cam-console`, the console: a window with the overview of the namespace (environments, agents, messages per second, losses), its environments, its agents, one agent in detail (observables, saved state), and the checks of `cam doctor`; it pauses an environment, plays it turn by turn, adds, moves and removes an agent (once confirmed), sends it a message; light or dark, French or English, every control named for the screen readers ([tools/cam-console/README.md](tools/cam-console/README.md)).
-- `cam-toy`, the window of the toy example: the environments as zones, the agents as dots at their positions; an agent dragged to another zone moves there ([Examples/Toy/README.md](Examples/Toy/README.md)).
+- `cam-toy`, the window of the toy example: the environments as zones, the agents as dots at their positions; an agent dragged to another zone moves there; a wanderer under the pointer stops; a box opens the walls between the zones ([Examples/Toy/README.md](Examples/Toy/README.md)).
 
 ``` bash
 cargo build --release --manifest-path tools/Cargo.toml     # Rust 1.100 or later; tools/target/release/cam, cam-console and cam-toy

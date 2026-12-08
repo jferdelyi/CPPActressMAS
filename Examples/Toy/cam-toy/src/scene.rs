@@ -33,14 +33,19 @@ use std::collections::HashMap;
 /// The place of each agent that publishes one, x and y from 0 to 1, by the ids of its environment and its own.
 pub type Positions = HashMap<(String, String), (f64, f64)>;
 
+/// The walls of each agent that tells them, true when they are open, by the ids of its environment and its own.
+pub type Walls = HashMap<(String, String), bool>;
+
 /// One reading of the toy: that of the console (the environments, their answers, their agents and the types they
-/// accept), and the place of the agents.
+/// accept), the place of the agents, and their walls.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ToyReading {
     /// The environments as the console reads them.
     pub reading: Reading,
     /// The place of the agents that publish one.
     pub positions: Positions,
+    /// The walls of the agents that tell them: the observable `walls` of the wanderers, "open" or "closed".
+    pub walls: Walls,
 }
 
 /// How often the answers `environment` and `types` are read again, in milliseconds: the role, the pause and the types
@@ -98,10 +103,12 @@ impl Survey for ToySurvey {
             self.kept_at = Some(at_ms);
         }
         let mut positions = Positions::new();
+        let mut walls = Walls::new();
         let mut environments = Vec::new();
         for (info, answer) in infos.into_iter().zip(agents) {
             if let Some(answer) = &answer {
                 positions.extend(positions_of(answer).into_iter().map(|(agent, place)| ((info.id.clone(), agent), place)));
+                walls.extend(walls_in(answer).into_iter().map(|(agent, open)| ((info.id.clone(), agent), open)));
             }
             let (environment, types) = self.kept.get(&info.id).cloned().unwrap_or_default();
             environments.push(EnvironmentReading { agents: answer.as_ref().map(AgentRow::of_answer), info, environment, types });
@@ -115,11 +122,11 @@ impl Survey for ToySurvey {
             agent: None,
             error: None,
         };
-        ToyReading { reading, positions }
+        ToyReading { reading, positions, walls }
     }
 
     fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> ToyReading {
-        ToyReading { reading: NamespaceSurvey.failed(config, error, at_ms), positions: Positions::new() }
+        ToyReading { reading: NamespaceSurvey.failed(config, error, at_ms), ..ToyReading::default() }
     }
 
     fn handed(&mut self) {
@@ -147,6 +154,52 @@ pub fn positions_of(answer: &Value) -> Vec<(String, (f64, f64))> {
             Some((agent["id"].as_str()?.to_string(), (observables["x"].as_f64()?, observables["y"].as_f64()?)))
         })
         .collect()
+}
+
+/// The walls of the agents of an answer `agents` asked with their observables: those that publish `walls`, "open" or
+/// "closed", by id; true when they are open.
+pub fn walls_in(answer: &Value) -> Vec<(String, bool)> {
+    let Some(agents) = answer["agents"].as_array() else {
+        return Vec::new();
+    };
+    agents
+        .iter()
+        .filter_map(|agent| {
+            let open = match agent["observables"]["walls"].as_str()? {
+                "open" => true,
+                "closed" => false,
+                _ => return None,
+            };
+            Some((agent["id"].as_str()?.to_string(), open))
+        })
+        .collect()
+}
+
+/// What the agents say of their walls: how many are open, of how many that tell them.
+pub fn walls_of(walls: &Walls) -> (usize, usize) {
+    (walls.values().filter(|open| **open).count(), walls.len())
+}
+
+/// The message that holds a wanderer at a place of its zone, x and y from 0 to 1: it stands there, still, until half a
+/// second after the last one.
+pub fn hold_message((x, y): (f64, f64)) -> MessageContent {
+    MessageContent::Json(json!({"hold": {"x": x, "y": y}}))
+}
+
+/// The message that opens the walls of a wanderer, or closes them.
+pub fn walls_message(open: bool) -> MessageContent {
+    MessageContent::Json(json!({"walls": if open { "open" } else { "closed" }}))
+}
+
+/// True when a reading shows the agent alive in that environment: there, not on its way.
+pub fn alive_in(reading: &ToyReading, environment: &str, agent: &str) -> bool {
+    row_in(&reading.reading, environment, agent).is_some_and(|(_, row)| row.state == AgentState::Alive)
+}
+
+/// The row of an agent in an environment of a reading, with the name of the environment.
+pub(crate) fn row_in<'a>(reading: &'a Reading, environment: &str, agent: &str) -> Option<(&'a str, &'a AgentRow)> {
+    let shown = reading.environments.iter().find(|shown| shown.info.id == environment)?;
+    Some((shown.info.name.as_str(), shown.agents.as_ref()?.iter().find(|row| row.id == agent)?))
 }
 
 /// The radius of the disk of an agent, in points: a disk of 16 points.
@@ -436,13 +489,7 @@ impl Landing {
         if self.done {
             return Landed::Done;
         }
-        let alive = reading
-            .reading
-            .environments
-            .iter()
-            .find(|environment| environment.info.id == self.onto)
-            .and_then(|environment| environment.agents.as_ref()?.iter().find(|row| row.id == self.agent))
-            .is_some_and(|row| row.state == AgentState::Alive);
+        let alive = alive_in(reading, &self.onto, &self.agent);
         if alive && !self.sent {
             self.sent = true;
             return Landed::Sends(self.send.clone());

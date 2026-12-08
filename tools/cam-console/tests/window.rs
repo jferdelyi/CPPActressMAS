@@ -730,3 +730,27 @@ fn the_dialogs_fit_in_the_smallest_window_and_speak_the_language_of_the_window()
         }
     }
 }
+
+/// The corners of the box drawn in the check box named so: the radius of each square shape within its bounds.
+fn box_corners(harness: &Harness<'_, ConsoleApp>, label: &str) -> Vec<u8> {
+    let scale = harness.ctx.pixels_per_point();
+    let bounds = harness.get_by_role_and_label(Role::CheckBox, label).accesskit_node().bounding_box().unwrap();
+    let within = Rect::from_min_max(Pos2::new(bounds.x0 as f32 / scale, bounds.y0 as f32 / scale), Pos2::new(bounds.x1 as f32 / scale, bounds.y1 as f32 / scale));
+    harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(shape) if within.contains_rect(shape.rect) && (shape.rect.width() - shape.rect.height()).abs() < 0.5 => Some(shape.corner_radius.nw),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_box_json_is_drawn_square_not_round_as_a_radio_button() {
+    // Tall enough for the box, under the agent, to be drawn without scrolling
+    let harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 1200.0));
+    let corners = box_corners(&harness, "JSON");
+    assert!(!corners.is_empty() && corners.iter().all(|corner| *corner <= 3), "{corners:?}");
+}

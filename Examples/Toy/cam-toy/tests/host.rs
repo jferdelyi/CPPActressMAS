@@ -17,20 +17,26 @@
 
 //! The toy against the example Wanderers, a real C++ program: four zones of three wanderers; a wanderer moved from the
 //! keyboard to another zone arrives there with its id and goes on from its place, a wanderer dropped at a point of
-//! another zone or of its own lands there and walks on from there, a wanderer added appears; over Zenoh, where a
-//! network only reads, a drop on another zone is refused and why, a drop in its own zone sends its place still. Run by
-//! ctest (rust.cam, rust.cam.zenoh), which names the program in CAM_TOY_HOST; ignored by a plain `cargo test`.
+//! another zone or of its own lands there and walks on from there, a wanderer added appears; a wanderer under the
+//! pointer stands still and walks on once the pointer left, a single hold keeps a wanderer still half a second; with
+//! the walls open a wanderer crosses an inner side and an outer side stays a wall, the box lifts the walls of every
+//! wanderer; over Zenoh, where a network only reads, a drop on another zone is refused and why, a drop in its own zone
+//! sends its place still, the box lifts the walls still. Run by ctest (rust.cam, rust.cam.zenoh), which names the
+//! program in CAM_TOY_HOST; ignored by a plain `cargo test`.
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
 use cam_console::reader::{Reader, ReaderConfig};
+use cam_protocol::admin::{AdminClient, ClientConfig};
 use cam_protocol::network::Network;
+use cam_protocol::request;
 use cam_toy::app::{PERIOD, ToyApp};
-use cam_toy::scene::{HEADER, INSET, ToyReading, ToySurvey, UNPLACED};
+use cam_toy::scene::{HEADER, INSET, ToyReading, ToySurvey, UNPLACED, hold_message};
 use eframe::egui::{self, Pos2, Rect};
 use egui_kittest::Harness;
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
+use serde_json::json;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
@@ -443,5 +449,213 @@ fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_sent_its
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Draw the window for a while, the pointer where it is, and keep each place of an agent named so that the watcher
+/// reads, with when it was read.
+fn watch_for(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToySurvey>, name: &str, lasting: Duration) -> Vec<(Instant, (f64, f64))> {
+    let mut seen = Vec::new();
+    let until = Instant::now() + lasting;
+    while Instant::now() < until {
+        harness.run_steps(1);
+        seen.extend(std::iter::from_fn(|| watcher.next(Duration::ZERO)).filter_map(|reading| Some((Instant::now(), found(&reading, name)?.2))));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    seen
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn a_wanderer_under_the_pointer_stands_still_and_walks_on_half_a_second_after_the_pointer_left() {
+    let folder = folder("cam-toy-hold");
+    let host = Host::start(&folder, &["toy-hold"]);
+    let config = ReaderConfig { namespace: "toy-hold".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config.clone(), ToySurvey::default());
+    let mut harness = window("toy-hold", Some(config));
+    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+
+    // The pointer on it for a second and a half: past the first readings, it stands where the pointer found it
+    harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
+    let hovered = Instant::now();
+    let seen = watch_for(&mut harness, &watcher, "wanderer-2", Duration::from_millis(1500));
+    let still: Vec<(f64, f64)> = seen.iter().filter(|(at, _)| at.duration_since(hovered) >= Duration::from_millis(400)).map(|(_, place)| *place).collect();
+    assert!(still.len() >= 5 && still.iter().all(|place| place == &still[0]), "{still:?}");
+
+    // The pointer gone, out of the map: it walks on, not before a few turns, before two seconds
+    harness.hover_at(Pos2::new(5.0, 5.0));
+    let left = Instant::now();
+    let seen = watch_for(&mut harness, &watcher, "wanderer-2", Duration::from_secs(2));
+    let walked = seen.iter().find(|(_, place)| place != &still[0]).map(|(at, _)| at.duration_since(left)).expect("wanderer-2 never walked on");
+    assert!(walked >= Duration::from_millis(250), "{walked:?}");
+
+    drop(harness);
+    drop(watcher);
+    let output = host.stop();
+    for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
+        assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn a_wanderer_told_once_to_hold_stands_at_the_place_half_a_second_then_walks_on() {
+    let folder = folder("cam-toy-lease");
+    let host = Host::start(&folder, &["toy-lease"]);
+    let config = ReaderConfig { namespace: "toy-lease".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config, ToySurvey::default());
+    let mut client = client(&folder, "toy-lease");
+    let zone_1 = zone_id(&client, "zone-1");
+    let id = std::iter::from_fn(|| watcher.next(Duration::from_secs(1))).take(20).find_map(|reading| Some(found(&reading, "wanderer-2")?.1)).expect("wanderer-2 never read");
+
+    // A single message: the readings made after it show it at the place for half a second, less a reading or two, each
+    // dated when it was made, then elsewhere
+    while watcher.next(Duration::ZERO).is_some() {}
+    let place = (0.25, 0.75);
+    client.send(&zone_1, &id, &hold_message(place)).unwrap();
+    let mut seen = Vec::new();
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        seen.extend(watcher.next(Duration::from_millis(100)).and_then(|reading| Some((reading.reading.at_ms, found(&reading, "wanderer-2")?.2))));
+    }
+    let there: Vec<u64> = seen.iter().filter(|(_, at)| *at == place).map(|(made, _)| *made).collect();
+    assert!(there.len() >= 2 && there[there.len() - 1] - there[0] >= 250, "{seen:?}");
+    assert!(seen.last().is_some_and(|(_, at)| *at != place), "{seen:?}");
+
+    drop(client);
+    drop(watcher);
+    let output = host.stop();
+    for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
+        assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A client of the test in the namespace of a host, every environment found.
+fn client(folder: &Path, namespace: &str) -> AdminClient {
+    let network = Network::Machine { local_dir: Some(folder.to_path_buf()) };
+    let mut client = AdminClient::join(ClientConfig { namespace: namespace.into(), name: "test".into(), network, ..ClientConfig::default() }).unwrap();
+    client.discover(Duration::from_millis(50), Duration::from_secs(2));
+    client
+}
+
+/// The id of the environment named so.
+fn zone_id(client: &AdminClient, name: &str) -> String {
+    client.environments().into_iter().find(|info| info.name == name).unwrap_or_else(|| panic!("no « {name} »")).id
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn with_the_walls_open_a_wanderer_crosses_an_inner_side_and_an_outer_side_stays_a_wall() {
+    let folder = folder("cam-toy-walls");
+    let host = Host::start(&folder, &["toy-walls"]);
+    let config = ReaderConfig { namespace: "toy-walls".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config, ToySurvey::default());
+    let mut client = client(&folder, "toy-walls");
+    let zone_1 = zone_id(&client, "zone-1");
+    // Each a step from a side, heading to it: right and down give onto zone-2 and zone-3, left onto nothing; the last
+    // one has its walls closed
+    let added = [
+        ("crosser", json!({"x": 0.995, "y": 0.5, "heading": 0.0, "walls": "open"})),
+        ("faller", json!({"x": 0.5, "y": 0.995, "heading": std::f64::consts::FRAC_PI_2, "walls": "open"})),
+        ("outer", json!({"x": 0.005, "y": 0.5, "heading": std::f64::consts::PI, "walls": "open"})),
+        ("closed", json!({"x": 0.995, "y": 0.3, "heading": 0.0})),
+    ];
+    let mut ids = Vec::new();
+    for (name, state) in &added {
+        let answer = client.ask(&zone_1, &request::add("Wanderer", name, Some(state)), Duration::from_secs(2)).unwrap();
+        ids.push(answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_string());
+    }
+    let mut readings: Vec<ToyReading> = Vec::new();
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        readings.extend(watcher.next(Duration::from_millis(100)));
+    }
+    let sightings = |name: &str| readings.iter().filter_map(|reading| found(reading, name)).collect::<Vec<Place>>();
+    // Gone on into the next zone, on the facing side, the same id, its walls with it
+    for (name, zone, id) in [("crosser", "zone-2", &ids[0]), ("faller", "zone-3", &ids[1])] {
+        let (_, came_id, (x, y)) = sightings(name).into_iter().find(|(seen_in, _, _)| seen_in == zone).unwrap_or_else(|| panic!("{name} never in {zone}: {:?}", sightings(name)));
+        assert_eq!(&came_id, id);
+        let (along, across) = if name == "crosser" { (x, y) } else { (y, x) };
+        assert!(along < 0.1 && (across - 0.5).abs() < 0.05, "{name} came in {zone} at ({x}, {y})");
+        let open = readings.iter().rev().find_map(|reading| {
+            let environment = reading.reading.environments.iter().find(|environment| environment.info.name == zone)?;
+            reading.walls.get(&(environment.info.id.clone(), id.clone())).copied()
+        });
+        assert_eq!(open, Some(true), "{name}");
+    }
+    // An outer side, and an inner one with the walls closed, send it back
+    for name in ["outer", "closed"] {
+        let seen = sightings(name);
+        assert!(seen.len() >= 5 && seen.iter().all(|(zone, _, _)| zone == "zone-1"), "{name}: {seen:?}");
+    }
+
+    drop(client);
+    drop(watcher);
+    let output = host.stop();
+    for zone in ["zone-1: 5 wanderers", "zone-2: 4 wanderers", "zone-3: 4 wanderers", "zone-4: 3 wanderers"] {
+        assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Tick the box that lifts the walls, then follow the readings of the watcher until every wanderer says its walls are
+/// open, at most five seconds.
+fn lift_the_walls(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToySurvey>) {
+    click(harness, "Lever les murs");
+    let all_open = |reading: &ToyReading| reading.walls.len() == 12 && reading.walls.values().all(|open| *open);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut last = None;
+    while Instant::now() < deadline && !last.as_ref().is_some_and(all_open) {
+        harness.run_steps(1);
+        last = watcher.next(Duration::from_millis(100)).or(last);
+    }
+    assert!(last.as_ref().is_some_and(all_open), "{:?}", last.map(|reading| reading.walls));
+}
+
+/// What the host said at the end: four zones, twelve wanderers between them, none refused, none lost.
+fn none_refused_none_lost(output: &str) {
+    let zones: Vec<&str> = output.lines().filter(|line| line.starts_with("zone-")).collect();
+    assert_eq!(zones.len(), 4, "{output}");
+    assert!(zones.iter().all(|line| line.ends_with("rejected 0 lost 0")), "{output}");
+    let wanderers: usize = zones.iter().filter_map(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok()).sum();
+    assert_eq!(wanderers, 12, "{output}");
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn the_box_lifts_the_walls_of_every_wanderer() {
+    let folder = folder("cam-toy-lift");
+    let host = Host::start(&folder, &["toy-lift"]);
+    let config = ReaderConfig { namespace: "toy-lift".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config.clone(), ToySurvey::default());
+    let mut harness = window("toy-lift", Some(config));
+    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-12, zone-4") && says(harness, "Lever les murs")), "{:?}", elements(&harness));
+    lift_the_walls(&mut harness, &watcher);
+
+    drop(harness);
+    drop(watcher);
+    none_refused_none_lost(&host.stop());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam.zenoh)"]
+fn from_a_network_that_only_reads_the_box_lifts_the_walls_still_over_zenoh() {
+    // The program listens on 127.0.0.1:17495; the walls are messages, not actions of the channel
+    let folder = folder("cam-toy-zenoh-lift");
+    let host = Host::start(&folder, &["toy-zenoh-lift", "zenoh", "17495"]);
+    let url = "zenoh://127.0.0.1:17495/toy-zenoh-lift";
+    let watcher = Reader::spawn_with(ReaderConfig { period: PERIOD, timeout: Duration::from_secs(2), ..ReaderConfig::of_text(url) }, ToySurvey::default());
+    let mut harness = window(url, None);
+    assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17495") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    click(&mut harness, "zone-1, 3 agents");
+    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."), "{:?}", elements(&harness));
+    lift_the_walls(&mut harness, &watcher);
+
+    drop(harness);
+    drop(watcher);
+    none_refused_none_lost(&host.stop());
     let _ = std::fs::remove_dir_all(&folder);
 }

@@ -18,9 +18,10 @@
 //! The window of the toy driven without a screen, its accessibility tree read: each zone and each agent by its name, a
 //! drag that asks a move, a wanderer drawn where it was dropped and sent its place, in another zone or in its own, the
 //! same move from the keyboard, a drop refused and why, the map frozen, the outcome announced, a wanderer added, an
-//! agent removed once confirmed; no control without a name, nothing out of the window sideways, no French word in
-//! English; the window woken by a reading.
-//! The captures are drawn by the example `captures`.
+//! agent removed once confirmed; a wanderer under the pointer or carried held at each reading where the pointer found
+//! it; the box of the walls, what it shows and the messages it sends, drawn square; no control without a name, nothing
+//! out of the window sideways, no French word in English; the window woken by a reading.
+//! The captures are drawn by the example `toy-captures`.
 
 #[path = "fixtures/zones.rs"]
 mod fixture;
@@ -598,4 +599,241 @@ fn the_window_is_drawn_again_when_a_reading_comes_without_any_input() {
     assert!(harness.ctx.has_requested_repaint());
     drop(harness);
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// The holds sent to the wanderers: the zone, the wanderer, the place where it stands.
+fn holds(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, (f64, f64))> {
+    acts(harness)
+        .into_iter()
+        .filter_map(|act| match act.action {
+            Action::Send { agent, content: MessageContent::Json(content) } => Some((act.environment, agent, (content["hold"]["x"].as_f64()?, content["hold"]["y"].as_f64()?))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A reading where wanderer-2 walked on, far from where the fixture puts it.
+fn wanderer_2_walked() -> ToyReading {
+    let mut walked = zones("act");
+    walked.positions.insert((zone_id(1), agent_id(2)), (0.9, 0.9));
+    walked
+}
+
+#[test]
+fn a_wanderer_under_the_pointer_is_held_at_each_reading_where_it_is_drawn() {
+    let mut harness = harness(Lang::Fr);
+    harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
+    harness.run_steps(2);
+    // Two readings where it walked on: held each time where the pointer found it, its place in the fixture
+    for _ in 0..2 {
+        harness.state_mut().take_reading(wanderer_2_walked());
+        harness.run_steps(2);
+    }
+    assert_eq!(holds(&harness), vec![(zone_id(1), agent_id(2), (0.5, 0.5)); 2]);
+    // The pointer gone: none more
+    pointer_away(&mut harness);
+    harness.state_mut().take_reading(wanderer_2_walked());
+    harness.run_steps(2);
+    assert_eq!(holds(&harness).len(), 2);
+}
+
+#[test]
+fn a_wanderer_is_held_where_the_pointer_found_it_though_a_reading_moved_it_before_the_frame() {
+    let mut harness = harness(Lang::Fr);
+    harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
+    // A reading that moves it two dot widths away comes before the frame that finds the pointer on it
+    let mut jumped = zones("act");
+    jumped.positions.insert((zone_id(1), agent_id(2)), (0.56, 0.5));
+    harness.state_mut().take_reading(jumped.clone());
+    harness.run_steps(2);
+    for _ in 0..2 {
+        harness.state_mut().take_reading(jumped.clone());
+        harness.run_steps(2);
+    }
+    assert_eq!(holds(&harness), vec![(zone_id(1), agent_id(2), (0.5, 0.5)); 2]);
+}
+
+#[test]
+fn a_wanderer_walking_under_the_pointer_does_not_take_the_hand_from_the_one_held() {
+    let mut harness = harness(Lang::Fr);
+    harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
+    harness.run_steps(2);
+    // Wanderer-3, drawn after wanderer-2, walks to where wanderer-2 is held, under the pointer: wanderer-2 stays held
+    let mut passing = wanderer_2_walked();
+    passing.positions.insert((zone_id(1), agent_id(3)), (0.5, 0.5));
+    for _ in 0..3 {
+        harness.state_mut().take_reading(passing.clone());
+        harness.run_steps(2);
+    }
+    assert_eq!(holds(&harness), vec![(zone_id(1), agent_id(2), (0.5, 0.5)); 3]);
+}
+
+#[test]
+fn a_wanderer_on_its_way_an_agent_of_another_type_and_a_frozen_map_are_held_by_none() {
+    let mut harness = harness(Lang::Fr);
+    let at = centre(&harness, "wanderer-2, zone-1");
+    harness.hover_at(at);
+    harness.run_steps(2);
+    let mut on_its_way = wanderer_2_walked();
+    wanderer(&mut on_its_way, 2).state = cam_console::model::AgentState::Transit;
+    harness.state_mut().take_reading(on_its_way);
+    harness.run_steps(2);
+    let mut thermometer = wanderer_2_walked();
+    wanderer(&mut thermometer, 2).type_name = Some("Thermometer".into());
+    harness.state_mut().take_reading(thermometer);
+    harness.run_steps(2);
+    assert!(holds(&harness).is_empty(), "{:?}", acts(&harness));
+    // The map frozen: the place drawn is an old one, the wanderer would jump there
+    click(&mut harness, "Figer l'affichage");
+    harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
+    harness.run_steps(2);
+    harness.state_mut().take_reading(wanderer_2_walked());
+    harness.run_steps(2);
+    assert!(holds(&harness).is_empty(), "{:?}", acts(&harness));
+}
+
+#[test]
+fn a_wanderer_dragged_is_held_where_it_was_caught_then_where_it_was_dropped() {
+    let mut harness = harness(Lang::Fr);
+    let from = centre(&harness, "wanderer-2, zone-1");
+    let to = point_in(&harness, "zone-4, 3 agents", (0.8, 0.25));
+    harness.hover_at(from);
+    harness.run_steps(1);
+    harness.drag_at(from);
+    harness.run_steps(1);
+    harness.hover_at(from + (to - from) / 2.0);
+    harness.run_steps(1);
+    // Carried halfway: held in zone-1 where it was caught
+    harness.state_mut().take_reading(wanderer_2_walked());
+    harness.run_steps(1);
+    assert_eq!(holds(&harness), [(zone_id(1), agent_id(2), (0.5, 0.5))]);
+    harness.hover_at(to);
+    harness.run_steps(1);
+    harness.drop_at(to);
+    // The harness takes the pointer away on a drop; a real one stays on the dot it let go
+    harness.hover_at(to);
+    harness.run_steps(2);
+    harness.state_mut().take_outcome(on_its_way());
+    // Come to zone-4, the pointer on it still: its place, then held there, exactly
+    let mut came = zones("act");
+    moved(&mut came, 2, 4, (0.5, 0.5));
+    harness.state_mut().take_reading(came.clone());
+    harness.run_steps(2);
+    harness.state_mut().take_reading(came);
+    harness.run_steps(2);
+    let (dropped, held) = (places(&harness), holds(&harness));
+    assert_eq!(dropped.len(), 1, "{:?}", acts(&harness));
+    let (environment, agent, place) = dropped[0].clone();
+    assert!(environment == zone_id(4) && agent == agent_id(2), "{dropped:?}");
+    assert!(held.len() >= 2 && held[1..].iter().all(|hold| hold == &(zone_id(4), agent_id(2), place)), "{held:?}");
+}
+
+/// The box that lifts the walls: whether it is ticked, as a screen reader hears it.
+fn walls_box(harness: &Harness<'_, ToyApp>) -> (Option<Toggled>, bool) {
+    let node = harness.get_by_label("Lever les murs");
+    let node = node.accesskit_node();
+    (node.toggled(), node.is_disabled())
+}
+
+#[test]
+fn the_box_says_what_the_wanderers_say_of_their_walls() {
+    let mut harness = harness(Lang::Fr);
+    assert_eq!(walls_box(&harness), (Some(Toggled::False), false));
+    // What it does: its description, under the pointer and for a screen reader
+    let description = harness.get_by_label("Lever les murs").accesskit_node().description();
+    assert_eq!(description.as_deref(), Some("Murs levés : un errant qui touche un bord intérieur passe dans la zone voisine."));
+    let mut all = zones("act");
+    all.walls.values_mut().for_each(|open| *open = true);
+    harness.state_mut().take_reading(all);
+    harness.run_steps(2);
+    assert_eq!(walls_box(&harness), (Some(Toggled::True), false));
+    let mut some = zones("act");
+    for wanderer in 1..=7 {
+        some.walls.insert((zone_id((wanderer - 1) / 3 + 1), agent_id(wanderer)), true);
+    }
+    harness.state_mut().take_reading(some);
+    harness.run_steps(2);
+    assert_eq!(walls_box(&harness), (Some(Toggled::Mixed), false));
+    assert!(says(&harness, "Levés pour 7 errants sur 12."), "{:?}", elements(&harness));
+    let mut none = zones("act");
+    none.walls.clear();
+    harness.state_mut().take_reading(none);
+    harness.run_steps(2);
+    assert!(walls_box(&harness).1);
+    assert!(says(&harness, "Aucun agent ne dit ses murs (l'observable walls de l'exemple Wanderers)."), "{:?}", elements(&harness));
+}
+
+/// The walls asked of the wanderers: the zone, the wanderer, open or not.
+fn walls_asked(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, bool)> {
+    acts(harness)
+        .into_iter()
+        .filter_map(|act| match act.action {
+            Action::Send { agent, content: MessageContent::Json(content) } => Some((act.environment, agent, content["walls"].as_str()? == "open")),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_box_opens_the_walls_of_every_wanderer_alive_where_the_network_only_reads_too() {
+    let mut reading = zones("read");
+    wanderer(&mut reading, 5).state = cam_console::model::AgentState::Transit;
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, reading.clone());
+    click(&mut harness, "Lever les murs");
+    let asked = walls_asked(&harness);
+    assert_eq!(asked.len(), 11, "{asked:?}");
+    assert!(asked.iter().all(|(_, agent, open)| *open && agent != &agent_id(5)), "{asked:?}");
+    assert!(asked.contains(&(zone_id(4), agent_id(12), true)));
+    // Ticked at once, and while the readings do not say it yet
+    assert_eq!(walls_box(&harness).0, Some(Toggled::True));
+    harness.state_mut().take_reading(reading.clone());
+    harness.run_steps(2);
+    assert_eq!(walls_box(&harness).0, Some(Toggled::True));
+    // A reading that says it, then one that says otherwise: the box says what they say
+    let mut open = reading.clone();
+    open.walls.values_mut().for_each(|open| *open = true);
+    harness.state_mut().take_reading(open.clone());
+    harness.run_steps(2);
+    harness.state_mut().take_reading(reading.clone());
+    harness.run_steps(2);
+    assert_eq!(walls_box(&harness).0, Some(Toggled::False));
+
+    // Asked again, never said: held thirty readings, then the box says what they say
+    harness.state_mut().take_reading(open);
+    harness.run_steps(2);
+    click(&mut harness, "Lever les murs");
+    assert!(walls_asked(&harness)[11..].iter().all(|(_, _, open)| !*open), "{:?}", walls_asked(&harness));
+    let mut still_open = reading;
+    still_open.walls.values_mut().for_each(|open| *open = true);
+    for _ in 0..29 {
+        harness.state_mut().take_reading(still_open.clone());
+    }
+    harness.run_steps(2);
+    assert_eq!(walls_box(&harness).0, Some(Toggled::False));
+    harness.state_mut().take_reading(still_open);
+    harness.run_steps(2);
+    assert_eq!(walls_box(&harness).0, Some(Toggled::True));
+}
+
+/// The corners of the box drawn in the check box named so: the radius of each square shape within its bounds.
+fn box_corners(harness: &Harness<'_, ToyApp>, label: &str) -> Vec<u8> {
+    let scale = harness.ctx.pixels_per_point();
+    let bounds = harness.get_by_label(label).accesskit_node().bounding_box().unwrap();
+    let within = Rect::from_min_max(Pos2::new(bounds.x0 as f32 / scale, bounds.y0 as f32 / scale), Pos2::new(bounds.x1 as f32 / scale, bounds.y1 as f32 / scale));
+    harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(shape) if within.contains_rect(shape.rect) && (shape.rect.width() - shape.rect.height()).abs() < 0.5 => Some(shape.corner_radius.nw),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_box_of_the_walls_is_drawn_square_not_round_as_a_radio_button() {
+    let harness = harness(Lang::Fr);
+    let corners = box_corners(&harness, "Lever les murs");
+    assert!(!corners.is_empty() && corners.iter().all(|corner| *corner <= 3), "{corners:?}");
 }

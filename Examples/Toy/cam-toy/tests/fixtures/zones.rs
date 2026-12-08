@@ -20,7 +20,7 @@
 
 use cam_console::model::{AgentRow, EnvironmentReading, Reading};
 use cam_protocol::admin::EnvironmentInfo;
-use cam_toy::scene::{Positions, ToyReading};
+use cam_toy::scene::{Positions, ToyReading, Walls};
 use serde_json::{Value, json};
 
 /// The id of a zone, zone-1 to zone-4.
@@ -44,15 +44,17 @@ fn place(wanderer: usize) -> (f64, f64) {
     (0.2 + 0.3 * place, 0.3 + 0.2 * place)
 }
 
-/// Four zones, zone-1 to zone-4, of three wanderers each, wanderer-1 to wanderer-12, each at its place; every zone
-/// accepts the type Wanderer, the client has the role given.
+/// Four zones, zone-1 to zone-4, of three wanderers each, wanderer-1 to wanderer-12, each at its place, its walls
+/// closed; every zone accepts the type Wanderer, the client has the role given.
 pub fn zones(role: &str) -> ToyReading {
     let mut positions = Positions::new();
+    let mut walls = Walls::new();
     let mut environments = Vec::new();
     for zone in 1..=4 {
         let mut rows = Vec::new();
         for wanderer in 3 * zone - 2..=3 * zone {
             positions.insert((zone_id(zone), agent_id(wanderer)), place(wanderer));
+            walls.insert((zone_id(zone), agent_id(wanderer)), false);
             rows.push(json!({"id": agent_id(wanderer), "name": format!("wanderer-{wanderer}"), "type": "Wanderer", "state": "alive"}));
         }
         environments.push(EnvironmentReading {
@@ -62,7 +64,7 @@ pub fn zones(role: &str) -> ToyReading {
             types: Some(vec!["Wanderer".into()]),
         });
     }
-    ToyReading { reading: Reading { at_ms: 0, namespace: "toy".into(), network: None, processes: 1, environments, agent: None, error: None }, positions }
+    ToyReading { reading: Reading { at_ms: 0, namespace: "toy".into(), network: None, processes: 1, environments, agent: None, error: None }, positions, walls }
 }
 
 /// A wanderer of a reading, by its number, to change it for a test.
@@ -72,7 +74,7 @@ pub fn wanderer(reading: &mut ToyReading, wanderer: usize) -> &mut AgentRow {
     rows.iter_mut().find(|row| row.id == agent_id(wanderer)).unwrap()
 }
 
-/// A wanderer of a reading moved to another zone, at a place: as a reading shows it once it came.
+/// A wanderer of a reading moved to another zone, at a place, its walls with it: as a reading shows it once it came.
 pub fn moved(reading: &mut ToyReading, wanderer: usize, zone: usize, place: (f64, f64)) {
     let from = (wanderer - 1) / 3;
     let rows = reading.reading.environments[from].agents.as_mut().unwrap();
@@ -80,4 +82,6 @@ pub fn moved(reading: &mut ToyReading, wanderer: usize, zone: usize, place: (f64
     reading.reading.environments[zone - 1].agents.as_mut().unwrap().push(row);
     reading.positions.remove(&(zone_id(from + 1), agent_id(wanderer)));
     reading.positions.insert((zone_id(zone), agent_id(wanderer)), place);
+    let walls = reading.walls.remove(&(zone_id(from + 1), agent_id(wanderer))).unwrap_or_default();
+    reading.walls.insert((zone_id(zone), agent_id(wanderer)), walls);
 }
