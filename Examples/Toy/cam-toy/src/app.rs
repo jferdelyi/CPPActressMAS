@@ -1,0 +1,702 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+//! The window of the toy: the environments of a namespace as zones, their agents as dots at the place they publish,
+//! moving at each reading. An agent dragged to another zone moves there (the action move of the administration
+//! channel), and a wanderer lands at the point where it is dropped (its place sent to it once it came); the panel on the
+//! right moves an agent from the keyboard (it keeps its place), lists the agents of a zone in buttons, adds a wanderer
+//! and removes an agent. The actions, their outcomes and their words are those of the console.
+
+use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, Landed, Landing, Positions, Scene, ToyReading, ToySurvey, Zone, tag_above};
+use cam_console::app::{Settings, action_button, field_error, give_focus, icon, quoted, text_field};
+use cam_console::icons;
+use cam_console::model::{AgentState, Dashboard, Lang, check_add, counted, number, said};
+use cam_console::reader::{Act, Action, Command, Names, Outcome, Reader, ReaderConfig};
+use cam_console::style::{self, Colors};
+use cam_protocol::action::{self, Aim};
+use eframe::egui::accesskit::Live;
+use eframe::egui::{self, Align, Align2, CornerRadius, FontId, Frame, Id, Layout, Margin, Painter, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use serde_json::json;
+use std::collections::HashSet;
+use std::time::Duration;
+
+/// The type of the agents the toy adds: the wanderer of the example Wanderers.
+pub const WANDERER: &str = "Wanderer";
+
+/// The time between the starts of two readings. Against Wanderers a reading awaits the turns of the environments, about
+/// 60 ms, so the next starts at once: about sixteen readings a second, each drawn as it comes.
+pub const PERIOD: Duration = Duration::from_millis(50);
+
+/// The width of the panel on the right.
+const PANEL_WIDTH: f32 = 320.0;
+
+/// The width of the controls of the panel.
+const CONTROL_WIDTH: f32 = PANEL_WIDTH - 48.0;
+
+/// Where the readings come from: the reader thread, or readings given by a test (the commands are then kept).
+pub enum Source {
+    /// The reader thread, with the survey of the toy.
+    Reader(Reader<ToySurvey>),
+    /// Readings given; the commands the window sends are recorded.
+    Given(Vec<Command>),
+}
+
+/// What the banner says: the outcome of an action, or why a drop was refused.
+struct Banner {
+    /// The words.
+    text: String,
+    /// True when the action was made.
+    succeeded: bool,
+}
+
+/// The toy.
+pub struct ToyApp {
+    settings: Settings,
+    source: Source,
+    dashboard: Dashboard,
+    positions: Positions,
+    /// The map of the last frame, for the panel drawn after it.
+    scene: Scene,
+    /// True when the map no longer moves: the readings are let go, the system runs on (WCAG 2.2.2).
+    frozen: bool,
+    /// The agent under the pointer or dragged, by its zone and its id, and the place where it is held: drawn there
+    /// until the pointer leaves it, so that a hand catches it; the agent walks on.
+    held: Option<((String, String), (f64, f64))>,
+    /// The wanderers dropped, drawn where they were dropped until a reading shows them there.
+    landings: Vec<Landing>,
+    /// The zone chosen, by id.
+    zone: Option<String>,
+    /// The agent chosen in it, by id.
+    agent: Option<String>,
+    /// The destination chosen for the agent chosen.
+    destination: Option<String>,
+    /// The name of the wanderer to add, proposed until it is written, and what is wrong in it.
+    name: String,
+    name_written: bool,
+    name_error: Option<String>,
+    /// The environments of the actions asked whose outcome has not come yet.
+    pending: HashSet<String>,
+    banner: Option<Banner>,
+    /// The removal to confirm, and the focus given to Cancel at its first frame.
+    removal: Option<(Act, bool)>,
+}
+
+impl ToyApp {
+    /// The toy with its settings and its source of readings; the readings given are taken at once.
+    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, source: Source, readings: Vec<ToyReading>) -> Self {
+        style::install(&cc.egui_ctx);
+        cc.egui_ctx.set_theme(settings.theme.preference());
+        let mut app = Self {
+            settings,
+            source,
+            dashboard: Dashboard::default(),
+            positions: Positions::new(),
+            scene: Scene::default(),
+            frozen: false,
+            held: None,
+            landings: Vec::new(),
+            zone: None,
+            agent: None,
+            destination: None,
+            name: String::new(),
+            name_written: false,
+            name_error: None,
+            pending: HashSet::new(),
+            banner: None,
+            removal: None,
+        };
+        for reading in readings {
+            app.take_reading(reading);
+        }
+        app
+    }
+
+    /// The toy reading what its settings name, a namespace of the machine or a URL, a reading every [`PERIOD`].
+    pub fn from_settings(cc: &eframe::CreationContext<'_>, settings: Settings) -> Self {
+        let config = ReaderConfig { period: PERIOD, timeout: Duration::from_secs(1), ..ReaderConfig::of_text(&settings.namespace) };
+        Self::with_reader(cc, settings, config)
+    }
+
+    /// The toy with a reader of its own (a rendezvous folder of a test).
+    pub fn with_reader(cc: &eframe::CreationContext<'_>, settings: Settings, config: ReaderConfig) -> Self {
+        Self::new(cc, settings, Source::Reader(Reader::spawn_with(config, ToySurvey::waking(cc.egui_ctx.clone()))), Vec::new())
+    }
+
+    /// The commands sent, when the readings were given (the tests).
+    pub fn commands(&self) -> &[Command] {
+        match &self.source {
+            Source::Given(commands) => commands,
+            Source::Reader(_) => &[],
+        }
+    }
+
+    /// Take a reading (the reader gives it, or a test): the wanderers dropped get their place once they came, frozen or
+    /// not; the map moves, unless it is frozen.
+    pub fn take_reading(&mut self, reading: ToyReading) {
+        let frozen = self.frozen;
+        let mut places = Vec::new();
+        // An ended landing stays drawn while the map is frozen: the map shows the reading it froze on
+        self.landings.retain_mut(|landing| match landing.on_reading(&reading) {
+            Landed::Waits => true,
+            Landed::Sends(act) => {
+                places.push(act);
+                true
+            }
+            Landed::Done => frozen,
+        });
+        for place in places {
+            self.send(Command::Act(place));
+        }
+        if self.frozen {
+            return;
+        }
+        self.dashboard.update(reading.reading);
+        self.positions = reading.positions;
+    }
+
+    /// Take the outcome of an action (the reader gives it, or a test): the banner says it, the actions of its zone can
+    /// be made again; an agent moved stays chosen in its destination, an agent removed is chosen no more.
+    pub fn take_outcome(&mut self, outcome: Outcome) {
+        // The place sent to a wanderer dropped, the only message of the toy: said when it could not be sent
+        if let Action::Send { agent, .. } = &outcome.act.action {
+            if !outcome.succeeded() {
+                self.landings.retain(|landing| &landing.agent != agent);
+                let namespace = self.namespace();
+                self.banner = Some(Banner { text: outcome.said(&namespace, self.lang()), succeeded: false });
+            }
+            return;
+        }
+        self.pending.remove(&outcome.act.environment);
+        if outcome.succeeded() {
+            match &outcome.act.action {
+                Action::Move { agent, to } => self.choose(to.clone(), Some(agent.clone())),
+                Action::Remove { agent } if self.agent.as_deref() == Some(agent.as_str()) => self.agent = None,
+                Action::Add { .. } => self.name_written = false,
+                _ => {}
+            }
+        } else if let Action::Move { agent, .. } = &outcome.act.action {
+            // Not moved: drawn where it is
+            self.landings.retain(|landing| &landing.agent != agent);
+        }
+        let namespace = self.namespace();
+        self.banner = Some(Banner { text: outcome.said(&namespace, self.lang()), succeeded: outcome.succeeded() });
+    }
+
+    fn lang(&self) -> Lang {
+        self.settings.lang
+    }
+
+    /// The namespace read.
+    fn namespace(&self) -> String {
+        self.dashboard.reading().map_or_else(|| self.settings.namespace.clone(), |reading| reading.namespace.clone())
+    }
+
+    fn send(&mut self, command: Command) {
+        match &mut self.source {
+            Source::Reader(reader) => reader.send(command),
+            Source::Given(commands) => commands.push(command),
+        }
+    }
+
+    /// Ask an action of an environment; its other actions wait for its outcome.
+    fn act(&mut self, act: Act) {
+        self.pending.insert(act.environment.clone());
+        self.send(Command::Act(act));
+    }
+
+    /// What a drop, or the button Move, does: the move asked, or why not in the banner.
+    fn drop_agent(&mut self, dropped: Dropped) {
+        match dropped {
+            Dropped::Stays => {}
+            Dropped::Moves(act) => self.act(act),
+            Dropped::Refused(why) => self.banner = Some(Banner { text: why, succeeded: false }),
+        }
+    }
+
+    /// Choose a zone, and an agent in it.
+    fn choose(&mut self, zone: String, agent: Option<String>) {
+        if self.zone.as_deref() != Some(zone.as_str()) {
+            self.name_written = false;
+            self.name_error = None;
+        }
+        if self.agent != agent {
+            self.destination = None;
+        }
+        self.zone = Some(zone);
+        self.agent = agent;
+    }
+
+    /// The header: the name of the window, what is read, and the button that freezes the map.
+    fn header(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        let namespace = quoted(&self.namespace(), lang);
+        let (color, state) = match self.dashboard.reading() {
+            None => (colors.text_muted, lang.pick(&format!("Lecture de {namespace}…"), &format!("Reading {namespace}…")).to_string()),
+            Some(reading) if reading.error.is_some() => (colors.critical, lang.pick(&format!("{namespace} inaccessible"), &format!("{namespace} not reachable")).to_string()),
+            Some(reading) => {
+                let agents: usize = reading.environments.iter().map(|environment| environment.agent_count()).sum();
+                let environments = counted(reading.environments.len(), lang, ("environnement", "environnements"), ("environment", "environments"));
+                let agents = counted(agents, lang, ("agent", "agents"), ("agent", "agents"));
+                let network = reading.network.as_ref().map_or_else(String::new, |network| format!("{network} · "));
+                (colors.text_muted, format!("{network}{namespace} · {environments} · {agents}"))
+            }
+        };
+        ui.horizontal_centered(|ui| {
+            ui.heading(lang.pick("Jouet", "Toy"));
+            ui.add_space(16.0);
+            ui.label(RichText::new(state).color(color));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let words = lang.pick("Figer l'affichage", "Freeze the display");
+                // A button that stays pressed while the map is frozen: its words and its icon do not change
+                let response = ui.add(egui::Button::selectable(self.frozen, (icons::PAUSE.text(15.0), words)).min_size(vec2(0.0, 32.0)));
+                response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, self.frozen, words));
+                if response.clicked() {
+                    self.frozen = !self.frozen;
+                }
+                if self.frozen {
+                    ui.label(RichText::new(lang.pick("Affichage figé : le système continue.", "Display frozen: the system runs on.")).color(colors.text_muted));
+                }
+            });
+        });
+    }
+
+    /// The outcome of the last action, or why a drop was refused, announced to the screen readers (WCAG 4.1.3).
+    fn banner(&self, ui: &mut Ui, colors: &Colors) {
+        // Before the first action, its place says there is none yet, in grey: the map does not move when it comes, and
+        // a wanderer dropped stays under the pointer
+        let (glyph, color, fill, text) = match &self.banner {
+            Some(banner) if banner.succeeded => (Some(icons::OK), colors.good, colors.surface, banner.text.as_str()),
+            Some(banner) => (Some(icons::ERROR), colors.critical, colors.surface, banner.text.as_str()),
+            None => (None, colors.border, egui::Color32::TRANSPARENT, self.lang().pick("Aucune action pour l'instant.", "No action yet.")),
+        };
+        Frame::new().fill(fill).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let Some(glyph) = glyph else {
+                    // The place of an icon, then the words: those of an outcome start at the same place
+                    ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    ui.label(RichText::new(text).color(colors.text_muted));
+                    return;
+                };
+                icon(ui, glyph, 16.0, color);
+                let said = ui.add(egui::Label::new(text).wrap());
+                ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(Live::Polite));
+            });
+        });
+        ui.add_space(12.0);
+    }
+
+    /// The map: a zone per environment, a dot per agent; a dot dragged to a zone that accepts its type moves there.
+    fn map(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        let area = ui.available_rect_before_wrap();
+        ui.allocate_rect(area, Sense::hover());
+        // The agent held stays where the pointer found it, as long as it is in the same zone
+        let mut positions = self.positions.clone();
+        if let Some((key, place)) = &self.held
+            && let Some(position) = positions.get_mut(key)
+        {
+            *position = *place;
+        }
+        let mut scene = Scene::of(&self.dashboard, &positions, area, lang);
+        for landing in &self.landings {
+            scene.land(&landing.agent, &landing.onto, landing.place);
+        }
+        let painter = ui.painter_at(area);
+        if scene.zones.is_empty() {
+            let namespace = self.namespace();
+            let empty = match self.dashboard.reading().and_then(|reading| reading.error.as_ref()) {
+                Some(error) => said(error, &namespace, lang),
+                None if self.dashboard.reading().is_none() => String::new(),
+                None => lang.pick(&format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/Toy/README.md)."), &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/Toy/README.md).")).to_string(),
+            };
+            ui.scope_builder(UiBuilder::new().max_rect(area.shrink(40.0)).layout(Layout::top_down(Align::Center)), |ui| ui.add(egui::Label::new(RichText::new(empty).color(colors.text_muted)).wrap()));
+            self.scene = scene;
+            return;
+        }
+        let carried = egui::DragAndDrop::payload::<Carried>(ui.ctx());
+        let mut chosen: Option<(String, Option<String>)> = None;
+        let mut dropped: Option<Dropped> = None;
+        let mut held = None;
+        let mut landing = None;
+        for zone in &scene.zones {
+            // The zone: a button that chooses it, the place where an agent is dropped
+            let response = ui.interact(zone.rect, Id::new(("cam-toy.zone", zone.card.id.as_str())), Sense::click());
+            let mut said = vec![zone.card.name.clone(), counted(zone.card.agents, lang, ("agent", "agents"), ("agent", "agents"))];
+            if zone.card.paused {
+                said.push(lang.pick("en pause", "paused").to_string());
+            }
+            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, said.join(", ")));
+            if response.clicked() {
+                chosen = Some((zone.card.id.clone(), None));
+            }
+            if let Some(released) = response.dnd_release_payload::<Carried>() {
+                let drop = scene.dropped(&released, &zone.card.id, self.pending.contains(&released.environment), lang);
+                // A wanderer lands at the point where it is dropped, in another zone or in its own; an agent of another
+                // type keeps its place
+                let wanderer = scene.dot(&released.environment, &released.agent).is_some_and(|(_, dot)| dot.type_name.as_deref() == Some(WANDERER));
+                let lands = match &drop {
+                    Dropped::Moves(_) => true,
+                    Dropped::Stays => released.environment == zone.card.id,
+                    Dropped::Refused(_) => false,
+                };
+                if lands
+                    && wanderer
+                    && let Some(point) = ui.ctx().pointer_interact_pos()
+                {
+                    landing = scene.landing(&released, &zone.card.id, point);
+                }
+                dropped = Some(drop);
+            }
+            let lit = carried.as_deref().is_some_and(|carried| scene.accepts(carried, &zone.card.id, self.pending.contains(&carried.environment), lang));
+            let chose = carried.is_none() && self.zone.as_deref() == Some(zone.card.id.as_str());
+            self.paint_zone(&painter, colors, zone, &said[1..].join(", "), lit, chose);
+            for dot in &zone.dots {
+                let (clicked, touched) = self.dot(ui, &painter, colors, zone, dot);
+                if clicked {
+                    chosen = Some((zone.card.id.clone(), Some(dot.id.clone())));
+                }
+                if touched && let Some(place) = dot.position {
+                    held = Some(((zone.card.id.clone(), dot.id.clone()), place));
+                }
+            }
+        }
+        self.scene = scene;
+        self.held = held;
+        if let Some(landing) = landing {
+            self.landings.retain(|landed| landed.agent != landing.agent);
+            self.landings.push(landing);
+        }
+        if let Some((zone, agent)) = chosen {
+            self.choose(zone, agent);
+        }
+        if let Some(dropped) = dropped {
+            self.drop_agent(dropped);
+        }
+    }
+
+    /// A zone drawn: its name, its agents counted, « Déposer ici » when the agent dragged can go there, the words of the
+    /// agents without a place.
+    fn paint_zone(&self, painter: &Painter, colors: &Colors, zone: &Zone, count: &str, lit: bool, chose: bool) {
+        let lang = self.lang();
+        let stroke = if lit {
+            Stroke::new(2.0, colors.accent)
+        } else if chose {
+            Stroke::new(2.0, colors.select)
+        } else {
+            Stroke::new(1.0, colors.border_strong)
+        };
+        painter.rect(zone.rect, CornerRadius::same(10), colors.surface, stroke, StrokeKind::Inside);
+        let header = zone.rect.top() + HEADER / 2.0;
+        painter.text(pos2(zone.rect.left() + INSET, header), Align2::LEFT_CENTER, &zone.card.name, FontId::proportional(15.0), colors.text);
+        painter.text(pos2(zone.rect.right() - INSET, header), Align2::RIGHT_CENTER, count, FontId::proportional(13.0), colors.text_muted);
+        // In the band of the name, where no agent walks
+        if lit {
+            painter.text(pos2(zone.rect.center().x, header), Align2::CENTER_CENTER, lang.pick("Déposer ici", "Drop here"), FontId::proportional(15.0), colors.accent);
+        }
+        if let Some(last) = zone.dots.iter().rfind(|dot| dot.position.is_none()) {
+            painter.text(last.centre + vec2(CATCH_RADIUS + 2.0, 0.0), Align2::LEFT_CENTER, lang.pick("sans position", "no position"), FontId::proportional(13.0), colors.text_muted);
+        }
+    }
+
+    /// An agent: a disk at its place, a button for the keyboard and the screen readers, what the pointer drags. Whether
+    /// it was clicked, and whether the pointer is over it or drags it.
+    fn dot(&self, ui: &Ui, painter: &Painter, colors: &Colors, zone: &Zone, dot: &Dot) -> (bool, bool) {
+        let lang = self.lang();
+        let id = Id::new(("cam-toy.agent", dot.id.as_str()));
+        let response = ui.interact(Rect::from_center_size(dot.centre, egui::Vec2::splat(2.0 * CATCH_RADIUS)), id, Sense::click_and_drag());
+        // Its name, its zone, and what the disk shows besides: its state when it is not alive, no place
+        let mut said = format!("{}, {}", dot.name, zone.card.name);
+        if dot.state != AgentState::Alive {
+            said = format!("{said}, {}", dot.state.word(lang));
+        }
+        if dot.position.is_none() {
+            said = format!("{said}, {}", lang.pick("sans position", "no position"));
+        }
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &said));
+        response.dnd_set_drag_payload(Carried { environment: zone.card.id.clone(), agent: dot.id.clone(), name: dot.name.clone() });
+        let fill = match dot.state {
+            AgentState::Alive => colors.accent,
+            AgentState::Transit => colors.st_transit,
+            AgentState::Dead => colors.st_dead,
+            AgentState::Other(_) => colors.text_muted,
+        };
+        // Chosen in this zone: an agent on its way to the zone chosen is not ringed where it leaves
+        let chosen = self.zone.as_deref() == Some(zone.card.id.as_str()) && self.agent.as_deref() == Some(dot.id.as_str());
+        if response.dragged() {
+            // Its place stays marked; the disk follows the pointer, over the other zones
+            painter.circle_stroke(dot.centre, DOT_RADIUS, Stroke::new(1.5, colors.border_strong));
+            if let Some(pointer) = ui.ctx().pointer_interact_pos() {
+                let over = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, id));
+                over.circle(pointer, DOT_RADIUS + 1.0, fill, Stroke::new(2.0, colors.surface));
+                tag(&over, colors, &dot.name, |size| tag_above(pointer, size));
+            }
+        } else {
+            if dot.state == AgentState::Transit {
+                // On its way: a ring, not a disk, the colour of the transit being close to the accent (WCAG 1.4.1)
+                painter.circle(dot.centre, DOT_RADIUS - 1.0, colors.surface, Stroke::new(2.0, fill));
+            } else {
+                // A ring of the colour of the zone keeps two disks apart when they overlap
+                painter.circle(dot.centre, DOT_RADIUS, fill, Stroke::new(1.5, colors.surface));
+            }
+            if chosen {
+                painter.circle_stroke(dot.centre, DOT_RADIUS + 3.0, Stroke::new(2.0, colors.select));
+            }
+            if chosen || response.hovered() || response.has_focus() {
+                tag(painter, colors, &dot.name, |size| zone.tag_at(dot.centre, size));
+            }
+        }
+        (response.clicked(), response.hovered() || response.dragged())
+    }
+
+    /// The panel: the agent chosen and what can be done with it, then its zone, its agents in buttons, a wanderer to add.
+    fn panel(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        let Some(zone) = self.zone.as_ref().and_then(|zone| self.scene.zone(zone)).cloned() else {
+            ui.label(RichText::new(lang.pick("Choisis une zone ou un agent sur la carte, ou glisse un agent vers une autre zone.", "Choose a zone or an agent on the map, or drag an agent to another zone.")).color(colors.text_muted));
+            return;
+        };
+        if let Some(dot) = self.agent.as_ref().and_then(|agent| zone.dots.iter().find(|dot| &dot.id == agent)).cloned() {
+            self.agent_part(ui, colors, &zone, &dot);
+            ui.add_space(16.0);
+            ui.separator();
+            ui.add_space(8.0);
+        }
+        self.zone_part(ui, colors, &zone);
+    }
+
+    /// The agent chosen: what it is, where it is, where it can go, and its removal.
+    fn agent_part(&mut self, ui: &mut Ui, colors: &Colors, zone: &Zone, dot: &Dot) {
+        let lang = self.lang();
+        ui.heading(&dot.name);
+        ui.add_space(4.0);
+        let place = |value: Option<f64>| value.map_or_else(|| "·".to_string(), |value| number(value, 2, lang));
+        let facts = [
+            ("Type", dot.type_name.clone().unwrap_or_else(|| "·".into())),
+            ("Zone", zone.card.name.clone()),
+            (lang.pick("État", "State"), dot.state.word(lang)),
+            ("x", place(dot.position.map(|(x, _)| x))),
+            ("y", place(dot.position.map(|(_, y)| y))),
+        ];
+        egui::Grid::new("cam-toy.agent-facts").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
+            for (label, value) in facts {
+                ui.label(RichText::new(label).color(colors.text_muted));
+                ui.label(value);
+                ui.end_row();
+            }
+        });
+        ui.add_space(12.0);
+        let busy = self.pending.contains(&zone.card.id);
+        let act = zone.card.controls(busy, lang).act;
+        let destinations = self.dashboard.destinations(&zone.card.id, dot.type_name.as_deref(), lang);
+        let label = ui.label(lang.pick("Déplacer vers", "Move to"));
+        match &destinations {
+            Ok(destinations) => {
+                if !destinations.iter().any(|(id, _)| Some(id) == self.destination.as_ref()) {
+                    self.destination = destinations.first().map(|(id, _)| id.clone());
+                }
+                let shown = destinations.iter().find(|(id, _)| Some(id) == self.destination.as_ref()).map_or("·", |(_, name)| name.as_str());
+                egui::ComboBox::from_id_salt("cam-toy.destination")
+                    .selected_text(shown)
+                    .width(CONTROL_WIDTH)
+                    .show_ui(ui, |ui| {
+                        for (id, name) in destinations {
+                            ui.selectable_value(&mut self.destination, Some(id.clone()), name);
+                        }
+                    })
+                    .response
+                    .labelled_by(label.id);
+            }
+            Err(why) => {
+                ui.label(RichText::new(why).color(colors.text_muted));
+            }
+        }
+        ui.add_space(8.0);
+        let carried = Carried { environment: zone.card.id.clone(), agent: dot.id.clone(), name: dot.name.clone() };
+        let in_transit = dot.state == AgentState::Transit;
+        let (mut moves, mut removes) = (false, false);
+        ui.horizontal(|ui| {
+            moves = action_button(ui, icons::MOVE, lang.pick("Déplacer", "Move"), act.is_ok() && destinations.is_ok() && !in_transit).clicked();
+            removes = action_button(ui, icons::TRASH, lang.pick("Retirer…", "Remove…"), act.is_ok()).clicked();
+        });
+        // Why the buttons are grey, in words
+        let why = match &act {
+            Err(why) => Some(why.clone()),
+            Ok(()) if in_transit => Some(action::refusal(&json!({"error": "in transit"}), &Aim { agent: &dot.name, ..Aim::default() }, lang)),
+            Ok(()) => None,
+        };
+        if let Some(why) = why {
+            ui.label(RichText::new(why).color(colors.text_muted));
+        }
+        if moves && let Some(to) = self.destination.clone() {
+            let dropped = self.scene.dropped(&carried, &to, busy, lang);
+            self.drop_agent(dropped);
+        }
+        if removes {
+            let names = Names { environment: zone.card.name.clone(), agent: dot.name.clone(), ..Names::default() };
+            self.removal = Some((Act { environment: zone.card.id.clone(), action: Action::Remove { agent: dot.id.clone() }, names }, false));
+        }
+    }
+
+    /// The zone chosen: its agents in buttons, the same as the dots with larger targets, and a wanderer to add, its name
+    /// proposed.
+    fn zone_part(&mut self, ui: &mut Ui, colors: &Colors, zone: &Zone) {
+        let lang = self.lang();
+        ui.heading(&zone.card.name);
+        let mut said = counted(zone.card.agents, lang, ("agent", "agents"), ("agent", "agents"));
+        if zone.card.paused {
+            said = format!("{said}, {}", lang.pick("en pause", "paused"));
+        }
+        ui.label(RichText::new(said).color(colors.text_muted));
+        ui.add_space(8.0);
+        for dot in &zone.dots {
+            let chosen = self.agent.as_deref() == Some(dot.id.as_str());
+            if ui.add(egui::Button::selectable(chosen, dot.name.as_str()).min_size(vec2(CONTROL_WIDTH, 32.0))).clicked() {
+                self.choose(zone.card.id.clone(), Some(dot.id.clone()));
+            }
+        }
+        ui.add_space(16.0);
+        if !self.name_written {
+            self.name = self.scene.free_name("wanderer");
+        }
+        let label = ui.label(lang.pick("Nom de l'errant", "Name of the wanderer"));
+        let field = ui.add(text_field(ui, &mut self.name, CONTROL_WIDTH).id_salt("cam-toy.wanderer-name")).labelled_by(label.id);
+        if field.changed() {
+            self.name_written = true;
+            self.name_error = None;
+        }
+        field_error(ui, colors, self.name_error.as_deref());
+        // The zone acts, and accepts the wanderers
+        let can_add = zone.card.controls(self.pending.contains(&zone.card.id), lang).act.and_then(|()| {
+            if zone.card.types.as_ref().is_some_and(|types| types.iter().any(|accepted| accepted == WANDERER)) {
+                Ok(())
+            } else {
+                Err(action::refusal(&json!({"error": "unknown agent type", "op": "add"}), &Aim { environment: &zone.card.name, agent_type: WANDERER, ..Aim::default() }, lang))
+            }
+        });
+        ui.add_space(4.0);
+        if action_button(ui, icons::PLUS, lang.pick("Ajouter un errant", "Add a wanderer"), can_add.is_ok()).clicked() {
+            match check_add(WANDERER, &self.name, "", lang) {
+                Ok(action) => {
+                    let names = Names { environment: zone.card.name.clone(), agent: self.name.trim().to_string(), agent_type: WANDERER.into(), ..Names::default() };
+                    self.act(Act { environment: zone.card.id.clone(), action, names });
+                }
+                Err(errors) => self.name_error = errors.name,
+            }
+        }
+        if let Err(why) = can_add {
+            ui.label(RichText::new(why).color(colors.text_muted));
+        }
+    }
+
+    /// The removal to confirm, over the window: as in the console, Cancel first with the focus.
+    fn removal_dialog(&mut self, ctx: &egui::Context, colors: &Colors) {
+        let lang = self.lang();
+        let Some((act, focused)) = self.removal.as_mut() else {
+            return;
+        };
+        let mut close = false;
+        let mut send: Option<Act> = None;
+        let frame = Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(24));
+        let modal = egui::Modal::new(Id::new("cam-toy.dialog")).frame(frame).show(ctx, |ui| {
+            ui.set_max_width(440.0);
+            let (agent, environment) = (act.names.agent.clone(), quoted(&act.names.environment, lang));
+            ui.heading(lang.pick(&format!("Retirer {agent} ?"), &format!("Remove {agent}?")));
+            ui.add_space(8.0);
+            ui.label(lang.pick(
+                &format!("{agent} s'arrête et quitte {environment} à la frontière de tour. Cela ne se défait pas."),
+                &format!("{agent} stops and leaves {environment} at the turn boundary. This cannot be undone."),
+            ));
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                // Cancel first, with the focus: Enter at once does not remove
+                let cancel = ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(vec2(0.0, 32.0)));
+                give_focus(&cancel, focused);
+                close |= cancel.clicked();
+                let remove = egui::Button::new(RichText::new(lang.pick("Retirer", "Remove")).color(colors.on_accent)).fill(colors.critical).min_size(vec2(0.0, 32.0));
+                if ui.add(remove).clicked() {
+                    send = Some(act.clone());
+                    close = true;
+                }
+            });
+        });
+        if close || modal.should_close() {
+            self.removal = None;
+        }
+        if let Some(act) = send {
+            self.act(act);
+        }
+    }
+
+    /// One frame: take the outcomes and the last reading, then draw.
+    pub fn draw(&mut self, ui: &mut Ui) {
+        let (outcomes, reading) = match &self.source {
+            Source::Reader(reader) => (reader.outcomes(), reader.latest()),
+            Source::Given(_) => (Vec::new(), None),
+        };
+        for outcome in outcomes {
+            self.take_outcome(outcome);
+        }
+        // Drawn again when the reader hands a reading over, not on a clock of its own
+        if let Some(reading) = reading {
+            self.take_reading(reading);
+        }
+        let wanted = self.settings.theme.preference();
+        if ui.ctx().options(|options| options.theme_preference) != wanted {
+            ui.ctx().set_theme(wanted);
+        }
+        let colors = Colors::of_ui(ui);
+        egui::Panel::top("cam-toy.header")
+            .exact_size(56.0)
+            .frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border)))
+            .show(ui, |ui| self.header(ui, &colors));
+        egui::CentralPanel::default().frame(Frame::new().fill(colors.bg)).show(ui, |ui| {
+            // The map, then the panel on its right: drawn in this order, Tab reaches them in the order they are read
+            let whole = ui.max_rect();
+            let split = whole.right() - PANEL_WIDTH;
+            ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_max(whole.min, pos2(split, whole.bottom()))), |ui| {
+                Frame::new().inner_margin(Margin::same(20)).show(ui, |ui| {
+                    self.banner(ui, &colors);
+                    // The ids of the map do not depend on the banner above it
+                    ui.scope_builder(UiBuilder::new().id(Id::new("cam-toy.map")), |ui| self.map(ui, &colors));
+                });
+            });
+            ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_max(pos2(split, whole.top()), whole.max)), |ui| {
+                Frame::new().fill(colors.surface).inner_margin(Margin::same(24)).stroke(Stroke::new(1.0, colors.border)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    egui::ScrollArea::vertical().id_salt("cam-toy.panel").show(ui, |ui| self.panel(ui, &colors));
+                });
+            });
+        });
+        self.removal_dialog(ui.ctx(), &colors);
+        style::focus_ring(ui.ctx());
+    }
+}
+
+impl eframe::App for ToyApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+/// The name of an agent on a tag of the surface, where `at` puts a tag of its size.
+fn tag(painter: &Painter, colors: &Colors, name: &str, at: impl FnOnce(Vec2) -> Rect) {
+    let galley = painter.layout_no_wrap(name.to_string(), FontId::proportional(13.0), colors.text);
+    let rect = at(galley.size() + vec2(10.0, 4.0));
+    painter.rect(rect, CornerRadius::same(4), colors.surface_2, Stroke::new(1.0, colors.border), StrokeKind::Inside);
+    painter.galley(rect.min + vec2(5.0, 2.0), galley, colors.text);
+}

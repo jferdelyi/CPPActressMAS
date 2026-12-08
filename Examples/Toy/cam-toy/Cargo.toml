@@ -1,0 +1,37 @@
+[package]
+name = "cam-toy"
+description = "The toy of the examples of CPPActressMAS: a window that draws the agents of a running system in their environments and moves them by drag and drop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+# A member of the workspace of the tools (tools/Cargo.toml), from the folder of the example: one lock file, one build
+# folder, the same lints, and the tests of the tools run it
+workspace = "../../../tools"
+
+[dependencies]
+# The protocol: the administration client, the requests and the phrases of the actions.
+cam-protocol.workspace = true
+# The console as a library: its reader thread (with a survey of the toy), its view model, its theme and its style.
+cam-console.workspace = true
+# The answers of the administration channel.
+serde_json.workspace = true
+
+# The window, as the console draws it: egui through eframe with OpenGL (glow), AccessKit for the screen readers, X11 and
+# Wayland under Linux. The same features as the console: one build of eframe for both.
+eframe = { version = "=0.36.2", default-features = false, features = ["accesskit", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+
+# As the console: under Wayland, the title bar the window draws itself, and libwayland loaded at run time.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+
+[dev-dependencies]
+# The window driven without a screen (a drag, the keyboard), its accessibility tree read, and drawn to a picture by the
+# example captures.
+egui_kittest = { version = "=0.36.2", features = ["wgpu", "snapshot", "eframe"] }
+
+[lints]
+workspace = true

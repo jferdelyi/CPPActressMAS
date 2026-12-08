@@ -125,6 +125,11 @@ add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
 target_link_libraries(AdminProbe ${CAM_CORE_TARGET})
 apply_compile_options(AdminProbe)
 
+# The host of the toy: wandering agents in four environments, drawn and moved by the window beside it (cam-toy)
+add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
+target_link_libraries(Wanderers ${CAM_CORE_TARGET})
+apply_compile_options(Wanderers)
+
 # The MQTT adapter, with the client of libmosquitto that plays the stations (the headers and library of the transport)
 if (CAM_ADAPTER_MQTT)
     add_executable(MqttAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/MqttAdapter.cpp)

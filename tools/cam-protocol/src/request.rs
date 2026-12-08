@@ -39,6 +39,13 @@ pub fn agents() -> Value {
     operation("agents")
 }
 
+/// `agents` with `"observables": true`: its agents, each with the observables it published, in one answer.
+pub fn agents_observed() -> Value {
+    let mut request = operation("agents");
+    request["observables"] = true.into();
+    request
+}
+
 /// `agent`: one agent, by its id: its observables and its saved state.
 pub fn agent(id: &str) -> Value {
     let mut request = operation("agent");
@@ -107,6 +114,7 @@ mod tests {
         // The examples of docs/ADMIN.md, as they are written there
         assert_eq!(environment(), written(r#"{"cam-admin": 1, "op": "environment"}"#));
         assert_eq!(agents(), written(r#"{"cam-admin": 1, "op": "agents"}"#));
+        assert_eq!(agents_observed(), written(r#"{"cam-admin": 1, "op": "agents", "observables": true}"#));
         assert_eq!(agent("MmNKy9XnjAp6KcS"), written(r#"{"cam-admin": 1, "op": "agent", "id": "MmNKy9XnjAp6KcS"}"#));
         assert_eq!(types(), written(r#"{"cam-admin": 1, "op": "types"}"#));
         assert_eq!(pause(), written(r#"{"cam-admin": 1, "op": "pause"}"#));

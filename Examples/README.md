@@ -16,6 +16,7 @@ in `build/<preset>/Examples/`). Each folder has its own README with the C# examp
 | [`Serialization/`](Serialization/README.md) | `Serialization` | Saving and restoring the state of an agent |
 | [`Benchmarks/`](Benchmarks/README.md) | `PingPong`, `Skynet` | The two original C++ benchmarks |
 | [`Features/`](Features/README.md) | `TransportRoundTrip`, `SharedText` | Features of the C++ port without a C# original: round trips between environments, shared texts |
+| [`Toy/`](Toy/README.md) | `Wanderers`, and the window `cam-toy` (Rust) | A live demo of the tools, without a C# original: wandering agents in four environments, moved from one to another by drag and drop in a window |
 
 The examples run offline. `Mobile` and `MobilePingPong` put their environments on the loopback of the process by
 default (in memory, same process); a Zenoh or MQTT network can be given instead (`[protocol [host [port]]]`, see their

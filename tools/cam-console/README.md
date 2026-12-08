@@ -9,6 +9,18 @@ the agent chosen on the right.
 cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n my-simulation
 ```
 
+To try it on a running system, the toy example ([`Examples/Toy`](../../Examples/Toy/README.md)) gives one: its host
+runs four environments, `zone-1` to `zone-4`, of three wanderers each, in the namespace `toy`, until its standard input
+closes. From the root of the repository, after a build with `-DBUILD_EXAMPLES=ON`, in two terminals:
+``` bash
+build/debug/Examples/Wanderers
+```
+``` bash
+cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n toy
+```
+Then pause `zone-1` and play it turn by turn, move `wanderer-2` to `zone-4`, add a `Wanderer` to `zone-2`: the window
+of the toy (`cam-toy`) shows the same system as a map, where an agent moves by drag and drop.
+
 | Section | What it shows |
 |---|---|
 | Overview | tiles (environments online and their processes, agents by state, messages received per second over the last minute, messages counted lost and where), the environments (agents by state, mode, turns per second or paused, losses, process), the bar of the environment chosen, its agents, searched by name |
@@ -41,7 +53,8 @@ Each action is a button, and each one is a command of `cam`:
 - A click goes to the reader thread, which asks the environment and reads the namespace again at once: the window never
   waits. The environment applies the action at its turn boundary, never during a turn.
 - Until the outcome, the actions of that environment are grey, « Action en cours… » written beside them. The outcome
-  is said at the top of the page, as `cam` says it, and announced to a screen reader without moving the focus.
+  is said at the top of the page, as `cam` says it, and announced to a screen reader without moving the focus; before
+  the first action, that place says « Aucune action pour l'instant. » in grey, so that the page does not move.
 - An agent moved stays chosen in its destination: it keeps its id. An agent removed is chosen no more.
 - Removing asks first: Cancel has the focus, Escape or a click outside cancels. Adding reads the name and the JSON
   before anything is sent; what is wrong is said under its field. A message in JSON is read first too.
@@ -67,7 +80,7 @@ Full HD screen at 200 % shows them whole.
 | `src/main.rs` | The command line, then the window (eframe, OpenGL) |
 | `src/app.rs` | The window: the header, the sections, the pages, the bar of the environment, the agent panel and its actions, the dialogs, the outcome at the top; the settings kept; a choice or an action sent to the reader thread |
 | `src/model.rs` | The view model, without a window: from the successive readings, the tiles, the cards, the agents filtered and sorted, the agent panel; what each button can do or why not, the destinations of an agent, a name or a JSON read before it is sent; numbers, counts and errors said in French or English |
-| `src/reader.rs` | The reader thread: it owns the administration client, reads the namespace once a period, hands each reading to the window; a namespace or a selection changed is read at once; an action is asked, its outcome handed back, the namespace read again at once |
+| `src/reader.rs` | The reader thread: it owns the administration client, reads the namespace once a period (between the starts of two readings), hands each reading to the window and tells its survey, which may wake the window; a namespace or a selection changed is read at once; an action is asked, its outcome handed back, the namespace read again at once |
 | `src/theme.rs` | The tokens of [`tools/theme/tokens.json`](../theme/README.md), the contrast of two colours, the pairs drawn |
 | `src/style.rs` | The tokens turned into the style of egui: colours of both themes, spacing, text sizes, fonts, the focus outline |
 | `src/icons.rs` | The icons of the Lucide font, by name and code point |

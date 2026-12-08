@@ -105,6 +105,14 @@ if (TARGET AdminProbe)
 	cam_apply_tsan_suppressions(examples.AdminProbe)
 	cam_fail_on_sanitizer_report(examples.AdminProbe)
 endif()
+# The host of the toy for 40 turns, in a namespace of its own: its four environments run their wanderers in parallel
+if (TARGET Wanderers)
+	add_test(NAME examples.Wanderers COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --turns 40 toy-example)
+	set_tests_properties(examples.Wanderers PROPERTIES LABELS examples
+		PASS_REGULAR_EXPRESSION "ready[^$]*zone-1: 3 wanderers[^$]*zone-2: 3 wanderers[^$]*zone-3: 3 wanderers[^$]*zone-4: 3 wanderers" TIMEOUT 60)
+	cam_apply_tsan_suppressions(examples.Wanderers)
+	cam_fail_on_sanitizer_report(examples.Wanderers)
+endif()
 # Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one
 if (TARGET MqttAdapter)
 	add_test(NAME examples.MqttAdapter COMMAND $<TARGET_FILE:MqttAdapter>)

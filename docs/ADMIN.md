@@ -98,6 +98,21 @@ request failed; any other field of it may be missing then.
 
 `type` is the wire name of the agent type (`null` for a type without one); `state` is `alive`, `dead` or `transit`.
 
+With `"observables": true`, each agent also gives the observables it published (an empty object when it publishes
+none), as `agent` does, so a tool that draws every agent (the toy of the examples reads their positions several times
+a second) asks once per environment instead of once per agent:
+
+```json
+{"cam-admin": 1, "op": "agents", "observables": true}
+```
+
+```json
+{"cam-admin": 1, "op": "agents", "agents": [
+  {"id": "MmNKy9XnjAp6KcS", "name": "sensor-1", "type": "Sensor", "state": "alive", "observables": {"celsius": 20.5}}]}
+```
+
+Without the field, or with `false`, the rows are those above.
+
 ### `agent`
 
 ```json
@@ -199,6 +214,7 @@ refuses it, it stays here and resumes.
 | no `op`, or an unknown one | `{"cam-admin": 1, "error": "no \"op\""}`, `{"cam-admin": 1, "op": "freeze", "error": "unknown operation freeze"}` |
 | an operation the role of the client does not allow | `{"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"}` |
 | `agent`, `remove` or `move` without `id`, or an unknown one (or one already removed) | `"no agent \"id\""`, `"unknown agent"` |
+| `agents` with an `observables` that is not `true` or `false` | `"\"observables\" is true or false"` |
 | `step` with a `turns` that is not a whole number from 1 to 2147483647 | `"\"turns\" is a whole number from 1 to 2147483647"` |
 | `add` without `type` or `name` | `"no agent \"type\""`, `"no agent \"name\""` |
 | `add` of a type this environment does not accept | `"unknown agent type"` |

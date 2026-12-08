@@ -57,6 +57,9 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 	if (l_operation == "add" && l_lacks("name")) {
 		return error(l_operation, "no agent \"name\"");
 	}
+	if (l_operation == "agents" && p_request.contains("observables") && !p_request["observables"].is_boolean()) {
+		return error(l_operation, "\"observables\" is true or false");
+	}
 	if (l_operation == "step" && p_request.contains("turns")) {
 		// A whole number from 1, within an int (a JSON number may be a fraction, or larger)
 		const json& l_turns = p_request["turns"];
@@ -153,10 +156,14 @@ json cam::Admin::done(const std::string& p_operation, const json& p_request) {
 	return l_answer;
 }
 
-json cam::Admin::agents(const std::vector<AgentPointer>& p_agents) {
+json cam::Admin::agents(const std::vector<AgentPointer>& p_agents, const bool p_with_observables) {
 	json l_list = json::array();
 	for (const AgentPointer& l_agent: p_agents) {
-		l_list.push_back(summary(*l_agent));
+		json l_row = summary(*l_agent);
+		if (p_with_observables) {
+			l_row["observables"] = observables_of(*l_agent);
+		}
+		l_list.push_back(std::move(l_row));
 	}
 	return {{KEY, VERSION}, {"op", "agents"}, {"agents", std::move(l_list)}};
 }
@@ -165,13 +172,7 @@ json cam::Admin::agent(const Agent& p_agent) {
 	json l_answer = summary(p_agent);
 	l_answer[KEY] = VERSION;
 	l_answer["op"] = "agent";
-	json l_observables = json::object();
-	if (const ObservablesPointer l_published = p_agent.get_observables()) {
-		for (const auto& [l_key, l_value]: *l_published) {
-			l_observables[l_key] = l_value;
-		}
-	}
-	l_answer["observables"] = std::move(l_observables);
+	l_answer["observables"] = observables_of(p_agent);
 	// save_state() is the code of the agent: what it throws becomes the error of the answer, the rest stays
 	try {
 		l_answer["saved_state"] = p_agent.save_state();
@@ -198,6 +199,16 @@ const char* cam::Admin::state_of(const Agent& p_agent) {
 		return "dead";
 	}
 	return p_agent.is_in_transit() ? "transit" : "alive";
+}
+
+json cam::Admin::observables_of(const Agent& p_agent) {
+	json l_observables = json::object();
+	if (const ObservablesPointer l_published = p_agent.get_observables()) {
+		for (const auto& [l_key, l_value]: *l_published) {
+			l_observables[l_key] = l_value;
+		}
+	}
+	return l_observables;
 }
 
 json cam::Admin::summary(const Agent& p_agent) {

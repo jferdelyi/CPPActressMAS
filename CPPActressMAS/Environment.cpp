@@ -481,7 +481,7 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 				l_agents.push_back(std::move(l_agent));
 			}
 		}
-		return Admin::agents(l_agents);
+		return Admin::agents(l_agents, p_request.value("observables", false));
 	}
 	if (p_operation == "agent") {
 		const auto l_id = AgentId::parse(p_request["id"].get<std::string>());

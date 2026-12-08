@@ -90,9 +90,9 @@ It prints `[ping -> pong]: ping` and `[pong -> ping]: pong` three times each.
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.69.0 | fetched by CMake from a pinned archive (SHA-256), with `CAM_ADAPTER_REST`; one header, HTTP only | the REST adapter | MIT |
 | [zenoh-c](https://github.com/eclipse-zenoh/zenoh-c) and [zenoh-cpp](https://github.com/eclipse-zenoh/zenoh-cpp) | 1.7.1 exactly | the system, `find_package(zenohc)` and `find_package(zenohcxx)`, with `CAM_TRANSPORT_ZENOH` | the Zenoh transport | EPL-2.0 or Apache-2.0 |
 | [serde_json](https://github.com/serde-rs/json) and its dependencies (itoa, memchr, serde_core, zmij) | 1.0.151 | cargo, pinned in `tools/Cargo.lock` | the Rust tools only (`tools/`): the JSON of the administration channel | MIT or Apache-2.0 (memchr: MIT or Unlicense; zmij: MIT) |
-| [egui and eframe](https://github.com/emilk/egui) and their dependencies | 0.36.2 | cargo, pinned in `tools/Cargo.lock` | the console only (`tools/cam-console`): its window | MIT or Apache-2.0; their dependencies under permissive licences ([tools/README.md](tools/README.md#dependencies)) |
+| [egui and eframe](https://github.com/emilk/egui) and their dependencies | 0.36.2 | cargo, pinned in `tools/Cargo.lock` | the windows of the console (`tools/cam-console`) and of the toy (`Examples/Toy/cam-toy`) | MIT or Apache-2.0; their dependencies under permissive licences ([tools/README.md](tools/README.md#dependencies)) |
 | [Zenoh](https://github.com/eclipse-zenoh/zenoh) (Rust), [rumqttc](https://github.com/bytebeamio/rumqtt), [rustls](https://github.com/rustls/rustls) and their dependencies | 1.7.1, 0.25.1, 0.23.47 | cargo, pinned in `tools/Cargo.lock` | the tools only: a namespace reached through Zenoh or an MQTT broker, TLS of `mqtts://` | EPL-2.0 or Apache-2.0; Apache-2.0; Apache-2.0 or ISC or MIT |
-| Inter, JetBrains Mono, Lucide | 4.1, 2.304, 1.74.0 | files in `tools/cam-console/assets/fonts/` | the console only: its text and its icons | SIL Open Font License 1.1; Lucide: ISC |
+| Inter, JetBrains Mono, Lucide | 4.1, 2.304, 1.74.0 | files in `tools/cam-console/assets/fonts/` | the console and the toy: their text and their icons | SIL Open Font License 1.1; Lucide: ISC |
 
 The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, nothing else. The tests also use tools that are never linked: a Mosquitto 2 broker for the MQTT tests, and the .NET SDK, in containers, to produce the outputs of the C# originals the oracle tests compare with (`tests/tools/csharp-ref/`).
 
@@ -204,6 +204,8 @@ tests/run.sh asan unit iso             # types under a sanitizer preset
 
 `Examples/` holds C++ versions of the examples of ActressMAS v3.1, built with `-DBUILD_EXAMPLES=ON` ([Examples/README.md](Examples/README.md)): first steps, observables, reactive agents, mobile agents, BDI, the game of life, mechanism design, the prisoner's dilemma, serialization, benchmarks. They run offline; `Mobile` and `MobilePingPong` also go through the network.
 
+`Examples/Toy` is a live demo of the tools, without a C# original: wandering agents in four environments of a C++ host, drawn in a window (`cam-toy`, in Rust) and moved from one environment to another by drag and drop, or from the keyboard ([Examples/Toy/README.md](Examples/Toy/README.md)).
+
 Every example project of ActressMAS v3.1 that runs agents (33 of them; the two servers of its remote example have no environment) is also ported line by line, its bugs included, in `tests/iso/ports/`: the `iso` tests run the ports and compare their output with the output of the C# originals ([tests/iso/README.md](tests/iso/README.md)).
 
 ## Tools
@@ -212,9 +214,10 @@ Every example project of ActressMAS v3.1 that runs agents (33 of them; the two s
 
 - `cam`, the command line; its commands follow `ros2`: a noun then a verb. On the machine by default, or through the network of a program with `--url` (Zenoh, MQTT): `cam --url zenoh://10.0.0.2:7447/site env list`. It acts from the machine: `cam env pause site`, `cam agent move site sensor-1 labo`, `cam msg send site sensor-1 bonjour`.
 - `cam-console`, the console: a window with the overview of the namespace (environments, agents, messages per second, losses), its environments, its agents, one agent in detail (observables, saved state), and the checks of `cam doctor`; it pauses an environment, plays it turn by turn, adds, moves and removes an agent (once confirmed), sends it a message; light or dark, French or English, every control named for the screen readers ([tools/cam-console/README.md](tools/cam-console/README.md)).
+- `cam-toy`, the window of the toy example: the environments as zones, the agents as dots at their positions; an agent dragged to another zone moves there ([Examples/Toy/README.md](Examples/Toy/README.md)).
 
 ``` bash
-cargo build --release --manifest-path tools/Cargo.toml     # Rust 1.100 or later; tools/target/release/cam and cam-console
+cargo build --release --manifest-path tools/Cargo.toml     # Rust 1.100 or later; tools/target/release/cam, cam-console and cam-toy
 cam -n my-simulation env list                             # the environments of a namespace
 cam -n my-simulation agent list site                      # the agents of one, then one agent: agent info site sensor-1
 cam -n my-simulation doctor                               # the rendezvous folder, the sockets, the links, the versions, the administration

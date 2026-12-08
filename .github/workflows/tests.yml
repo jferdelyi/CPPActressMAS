@@ -91,9 +91,9 @@ jobs:
         run: rustup toolchain install 1.100 --profile minimal --component clippy && rustup default 1.100
       - name: Clippy
         run: cargo clippy --locked --manifest-path tools/Cargo.toml --all-targets
-      - name: Configure and build the C++ admin host
-        run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset ${{ matrix.preset }} --target cam_admin_host
-      - name: Test the tools against the C++ admin host
+      - name: Configure and build the C++ hosts (admin, toy)
+        run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset ${{ matrix.preset }} --target cam_admin_host cam_toy_host
+      - name: Test the tools against the C++ hosts
         run: ctest --preset ${{ matrix.preset }}-rust --output-on-failure
 
   ios:

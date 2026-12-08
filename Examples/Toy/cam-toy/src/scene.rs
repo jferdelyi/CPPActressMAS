@@ -1,0 +1,492 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+//! The toy without a window: what it reads (every agent with its observables, several times a second) and the map drawn
+//! from it: the environments as zones in a grid, their agents as dots at the x and y they publish, what a drop does, a
+//! move or why not, and the landing of a wanderer where it was dropped. The point under the pointer is egui's (the
+//! topmost wins), the dots being widgets.
+
+use cam_console::model::{AgentRow, AgentState, Dashboard, EnvironmentCard, EnvironmentReading, Lang, Reading};
+use cam_console::reader::{Act, Action, NamespaceSurvey, Names, ReaderConfig, Selection, Survey};
+use cam_protocol::Error;
+use cam_protocol::action::{self, Aim};
+use cam_protocol::admin::{AdminClient, MessageContent};
+use cam_protocol::request;
+use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+/// The place of each agent that publishes one, x and y from 0 to 1, by the ids of its environment and its own.
+pub type Positions = HashMap<(String, String), (f64, f64)>;
+
+/// One reading of the toy: that of the console (the environments, their answers, their agents and the types they
+/// accept), and the place of the agents.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ToyReading {
+    /// The environments as the console reads them.
+    pub reading: Reading,
+    /// The place of the agents that publish one.
+    pub positions: Positions,
+}
+
+/// How often the answers `environment` and `types` are read again, in milliseconds: the role, the pause and the types
+/// change seldom, the places of the agents at every turn.
+const KEPT_FOR_MS: u64 = 1000;
+
+/// What the toy reads: every agent of every environment with its observables, in one request to each, all of them
+/// asked before any answer is awaited; the answers `environment` and `types` once a second.
+#[derive(Debug, Default)]
+pub struct ToySurvey {
+    /// The answers `environment` and `types` of each environment, by its id.
+    kept: HashMap<String, (Option<Value>, Option<Vec<String>>)>,
+    /// When they were read.
+    kept_at: Option<u64>,
+    /// The window to wake when a reading is handed to it.
+    window: Option<eframe::egui::Context>,
+}
+
+impl ToySurvey {
+    /// The survey of a window, woken at each reading: it draws each one as it comes.
+    pub fn waking(window: eframe::egui::Context) -> Self {
+        Self { window: Some(window), ..Self::default() }
+    }
+}
+
+impl Survey for ToySurvey {
+    type Reading = ToyReading;
+
+    fn client_name(&self) -> &str {
+        "cam-toy"
+    }
+
+    fn read(&mut self, client: &mut AdminClient, config: &ReaderConfig, _selection: &Selection, at_ms: u64) -> ToyReading {
+        client.discover(std::time::Duration::from_millis(10), std::time::Duration::from_millis(500));
+        let infos = client.environments();
+        let again = self.kept_at.is_none_or(|kept_at| at_ms.saturating_sub(kept_at) >= KEPT_FOR_MS) || infos.iter().any(|info| !self.kept.contains_key(&info.id));
+        let mut requests: Vec<(String, Value)> = infos.iter().map(|info| (info.id.clone(), request::agents_observed())).collect();
+        if again {
+            for info in &infos {
+                requests.push((info.id.clone(), request::environment()));
+                requests.push((info.id.clone(), request::types()));
+            }
+        }
+        let mut answers = client.ask_all(&requests, config.timeout).into_iter().map(Result::ok);
+        let agents: Vec<Option<Value>> = infos.iter().map(|_| answers.next().flatten()).collect();
+        if again {
+            self.kept = infos
+                .iter()
+                .map(|info| {
+                    let environment = answers.next().flatten();
+                    let types = answers.next().flatten().and_then(|answer| types_of(&answer));
+                    (info.id.clone(), (environment, types))
+                })
+                .collect();
+            self.kept_at = Some(at_ms);
+        }
+        let mut positions = Positions::new();
+        let mut environments = Vec::new();
+        for (info, answer) in infos.into_iter().zip(agents) {
+            if let Some(answer) = &answer {
+                positions.extend(positions_of(answer).into_iter().map(|(agent, place)| ((info.id.clone(), agent), place)));
+            }
+            let (environment, types) = self.kept.get(&info.id).cloned().unwrap_or_default();
+            environments.push(EnvironmentReading { agents: answer.as_ref().map(AgentRow::of_answer), info, environment, types });
+        }
+        let reading = Reading {
+            at_ms,
+            namespace: config.namespace.clone(),
+            network: config.network.describe(),
+            processes: client.linked_nodes().len(),
+            environments,
+            agent: None,
+            error: None,
+        };
+        ToyReading { reading, positions }
+    }
+
+    fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> ToyReading {
+        ToyReading { reading: NamespaceSurvey.failed(config, error, at_ms), positions: Positions::new() }
+    }
+
+    fn handed(&mut self) {
+        if let Some(window) = &self.window {
+            window.request_repaint();
+        }
+    }
+}
+
+/// The agent types of an answer `types`; none from a refusal (an environment older than the actions).
+fn types_of(answer: &Value) -> Option<Vec<String>> {
+    Some(answer["types"].as_array()?.iter().filter_map(Value::as_str).map(String::from).collect())
+}
+
+/// The place of the agents of an answer `agents` asked with their observables: those that publish a number `x` and a
+/// number `y`, by id.
+pub fn positions_of(answer: &Value) -> Vec<(String, (f64, f64))> {
+    let Some(agents) = answer["agents"].as_array() else {
+        return Vec::new();
+    };
+    agents
+        .iter()
+        .filter_map(|agent| {
+            let observables = &agent["observables"];
+            Some((agent["id"].as_str()?.to_string(), (observables["x"].as_f64()?, observables["y"].as_f64()?)))
+        })
+        .collect()
+}
+
+/// The radius of the disk of an agent, in points: a disk of 16 points.
+pub const DOT_RADIUS: f32 = 8.0;
+
+/// How far from its centre the disk of an agent is caught, in points: more than the disk, for a hand that is not exact,
+/// a target of 24 points (WCAG 2.5.8); the list of the agents of a zone, in buttons of 32 points, offers the same.
+pub const CATCH_RADIUS: f32 = 12.0;
+
+/// The space between two zones, in points.
+pub const GAP: f32 = 16.0;
+
+/// The band at the top of a zone for its name, in points.
+pub const HEADER: f32 = 36.0;
+
+/// The band at the bottom of a zone for the agents without a place, in points.
+pub const UNPLACED: f32 = 28.0;
+
+/// The margin between the sides of a zone and where its agents walk, in points.
+pub const INSET: f32 = 14.0;
+
+/// The space between the name of an agent and its disk, or the side of its zone, in points.
+pub const TAG_GAP: f32 = 6.0;
+
+/// An agent, drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dot {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The wire name of its type, when it has one.
+    pub type_name: Option<String>,
+    /// Its state.
+    pub state: AgentState,
+    /// Its place, x and y from 0 to 1, when it publishes one.
+    pub position: Option<(f64, f64)>,
+    /// The centre of its disk.
+    pub centre: Pos2,
+}
+
+/// An environment, drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Zone {
+    /// What the console says of it: its id, its name, its agents, its role, the types it accepts.
+    pub card: EnvironmentCard,
+    /// Where it is drawn.
+    pub rect: Rect,
+    /// Where its agents walk: x and y from 0 to 1 go from its top left corner to its bottom right one.
+    pub field: Rect,
+    /// Its agents, in the order of their names: the last is drawn on top.
+    pub dots: Vec<Dot>,
+}
+
+/// An agent caught by the pointer, carried to a zone: what egui keeps while it is dragged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried {
+    /// The id of its environment.
+    pub environment: String,
+    /// Its id.
+    pub agent: String,
+    /// Its name.
+    pub name: String,
+}
+
+/// What a drop does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Dropped {
+    /// Dropped in its own zone: no move; a wanderer is sent the place where it was dropped.
+    Stays,
+    /// The move, asked of its environment.
+    Moves(Act),
+    /// Why it cannot go there, in words.
+    Refused(String),
+}
+
+/// The map: the zones, in the order of their names.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Scene {
+    /// The zones.
+    pub zones: Vec<Zone>,
+}
+
+/// The columns and the rows of a grid of zones: as square as can be, more columns than rows.
+pub fn grid(count: usize) -> (usize, usize) {
+    if count == 0 {
+        return (0, 0);
+    }
+    let columns = (1..=count).find(|columns| columns * columns >= count).unwrap_or(count);
+    (columns, count.div_ceil(columns))
+}
+
+/// The rectangles of the zones in an area, row by row, a gap between them.
+fn cells(area: Rect, count: usize) -> Vec<Rect> {
+    let (columns, rows) = grid(count);
+    if count == 0 {
+        return Vec::new();
+    }
+    let size = vec2((area.width() - GAP * (columns - 1) as f32) / columns as f32, (area.height() - GAP * (rows - 1) as f32) / rows as f32);
+    (0..count).map(|index| Rect::from_min_size(area.min + vec2((index % columns) as f32, (index / columns) as f32) * (size + vec2(GAP, GAP)), size)).collect()
+}
+
+/// Where the agents of a zone walk: under its name, above the band of the agents without a place.
+fn field(rect: Rect) -> Rect {
+    let min = rect.min + vec2(INSET, HEADER);
+    Rect::from_min_max(min, (rect.max - vec2(INSET, UNPLACED)).max(min))
+}
+
+/// A place, x and y from 0 to 1, in a field; outside of 0 to 1, on its edge.
+fn on_field(field: Rect, (x, y): (f64, f64)) -> Pos2 {
+    field.min + vec2(x.clamp(0.0, 1.0) as f32 * field.width(), y.clamp(0.0, 1.0) as f32 * field.height())
+}
+
+/// The centre of the agent without a place of this rank, in the band at the bottom of its zone, side by side.
+fn unplaced(rect: Rect, rank: usize) -> Pos2 {
+    let x = rect.left() + INSET + CATCH_RADIUS + rank as f32 * 2.0 * CATCH_RADIUS;
+    pos2(x.min(rect.right() - INSET), rect.bottom() - UNPLACED / 2.0)
+}
+
+impl Scene {
+    /// The map of the last reading of the dashboard, the agents at their place, in an area.
+    pub fn of(dashboard: &Dashboard, positions: &Positions, area: Rect, lang: Lang) -> Self {
+        let mut cards = dashboard.cards(lang);
+        cards.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()).then_with(|| left.id.cmp(&right.id)));
+        let rects = cells(area, cards.len());
+        let zones = cards
+            .into_iter()
+            .zip(rects)
+            .map(|(card, rect)| {
+                let field = field(rect);
+                let mut rank = 0;
+                let dots = dashboard
+                    .agents(&card.id, "")
+                    .into_iter()
+                    .map(|row| {
+                        let position = positions.get(&(card.id.clone(), row.id.clone())).copied();
+                        let centre = position.map_or_else(
+                            || {
+                                rank += 1;
+                                unplaced(rect, rank - 1)
+                            },
+                            |position| on_field(field, position),
+                        );
+                        Dot { id: row.id, name: row.name, type_name: row.type_name, state: row.state, position, centre }
+                    })
+                    .collect();
+                Zone { card, rect, field, dots }
+            })
+            .collect();
+        Self { zones }
+    }
+
+    /// A zone, by the id of its environment.
+    pub fn zone(&self, environment: &str) -> Option<&Zone> {
+        self.zones.iter().find(|zone| zone.card.id == environment)
+    }
+
+    /// An agent and its zone, by their ids.
+    pub fn dot(&self, environment: &str, agent: &str) -> Option<(&Zone, &Dot)> {
+        let zone = self.zone(environment)?;
+        Some((zone, zone.dots.iter().find(|dot| dot.id == agent)?))
+    }
+
+    /// What dropping an agent on a zone does; `busy` while an action asked of its zone has no outcome yet. The move is
+    /// asked of the zone of the agent: its role there decides, as in the console; the zone dropped on must accept its
+    /// type. In its own zone, it must be there still and not on its way.
+    pub fn dropped(&self, carried: &Carried, onto: &str, busy: bool, lang: Lang) -> Dropped {
+        let (Some(from), Some(to)) = (self.zone(&carried.environment), self.zone(onto)) else {
+            return Dropped::Stays;
+        };
+        let aim = Aim { environment: &from.card.name, agent: &carried.name, agent_type: "", destination: &to.card.name };
+        let refused = |error: &str, operation: &str, aim: &Aim| Dropped::Refused(action::refusal(&json!({"error": error, "op": operation}), aim, lang));
+        let Some(dot) = from.dots.iter().find(|dot| dot.id == carried.agent) else {
+            return refused("unknown agent", "move", &aim);
+        };
+        if dot.state == AgentState::Transit {
+            return refused("in transit", "move", &aim);
+        }
+        // Its place is a message, not an action: neither the role nor an action waiting holds it
+        if from.card.id == to.card.id {
+            return Dropped::Stays;
+        }
+        if let Err(why) = from.card.controls(busy, lang).act {
+            return Dropped::Refused(why);
+        }
+        let Some(agent_type) = dot.type_name.as_deref() else {
+            return refused("unknown agent type", "move", &aim);
+        };
+        if !to.card.types.as_ref().is_some_and(|types| types.iter().any(|accepted| accepted == agent_type)) {
+            // Said as an add refused: the zone dropped on does not accept the type
+            return refused("unknown agent type", "add", &Aim { environment: &to.card.name, agent_type, ..Aim::default() });
+        }
+        let names = Names { environment: from.card.name.clone(), agent: dot.name.clone(), destination: to.card.name.clone(), ..Names::default() };
+        Dropped::Moves(Act { environment: from.card.id.clone(), action: Action::Move { agent: dot.id.clone(), to: to.card.id.clone() }, names })
+    }
+
+    /// True when the agent dropped on the zone would move there: the zone is lit while it is dragged.
+    pub fn accepts(&self, carried: &Carried, onto: &str, busy: bool, lang: Lang) -> bool {
+        matches!(self.dropped(carried, onto, busy, lang), Dropped::Moves(_))
+    }
+
+    /// The name proposed for an agent added: the stem and the number after the highest of the names `stem-N`.
+    pub fn free_name(&self, stem: &str) -> String {
+        let prefix = format!("{stem}-");
+        let highest = self.zones.iter().flat_map(|zone| &zone.dots).filter_map(|dot| dot.name.strip_prefix(&prefix)?.parse::<u64>().ok()).max().unwrap_or(0);
+        format!("{stem}-{}", highest + 1)
+    }
+}
+
+/// How many readings a wanderer dropped is drawn where it was dropped at most, about three seconds: if its place never
+/// comes, it is drawn where the readings show it again.
+pub const LANDING_READINGS: u32 = 30;
+
+/// How close to where it was dropped a reading must show a wanderer for its landing to end, x and y from 0 to 1: a few
+/// of its steps of 0.01.
+pub const LANDED_WITHIN: f64 = 0.05;
+
+impl Zone {
+    /// The place, x and y from 0 to 1, of a point of the zone: where an agent dropped there walks; outside of its field,
+    /// on its edge. Rounded to 4 decimals, as the wanderers publish theirs.
+    pub fn place_at(&self, point: Pos2) -> (f64, f64) {
+        let along = |value: f32, from: f32, size: f32| if size > 0.0 { f64::from((value - from) / size).clamp(0.0, 1.0) } else { 0.0 };
+        let rounded = |value: f64| (value * 10000.0).round() / 10000.0;
+        (rounded(along(point.x, self.field.left(), self.field.width())), rounded(along(point.y, self.field.top(), self.field.height())))
+    }
+
+    /// Where the name of one of its agents is written, on a tag of this size: above its disk; under it when the tag
+    /// would cover the band of the name of the zone; never past the sides of the zone.
+    pub fn tag_at(&self, centre: Pos2, size: Vec2) -> Rect {
+        let mut tag = tag_above(centre, size);
+        if tag.top() < self.rect.top() + HEADER {
+            tag = tag.translate(vec2(0.0, 2.0 * (DOT_RADIUS + TAG_GAP) + size.y));
+        }
+        let (left, right) = (self.rect.left() + TAG_GAP, self.rect.right() - TAG_GAP);
+        if tag.right() > right {
+            tag = tag.translate(vec2(right - tag.right(), 0.0));
+        }
+        if tag.left() < left {
+            tag = tag.translate(vec2(left - tag.left(), 0.0));
+        }
+        tag
+    }
+}
+
+/// Where the name of an agent is written, on a tag of this size, when nothing is around: centred above its disk.
+pub fn tag_above(centre: Pos2, size: Vec2) -> Rect {
+    Rect::from_center_size(centre - vec2(0.0, DOT_RADIUS + TAG_GAP + size.y / 2.0), size)
+}
+
+/// A wanderer dropped at a point of a zone: drawn there from the drop. Once a reading shows it alive in that zone, its
+/// place is sent to it in a message, `{"place": {"x": 0.8, "y": 0.25}}`; it is drawn there until a reading shows it
+/// there, at most [`LANDING_READINGS`] readings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Landing {
+    /// The id of the wanderer.
+    pub agent: String,
+    /// The id of the zone it was dropped on.
+    pub onto: String,
+    /// Where it was dropped, x and y from 0 to 1.
+    pub place: (f64, f64),
+    /// The message of its place, to its zone.
+    send: Act,
+    /// True once the message is given to be sent.
+    sent: bool,
+    /// True once it ended: it stays ended.
+    done: bool,
+    /// The readings left.
+    left: u32,
+}
+
+/// What a reading does to a landing.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Landed {
+    /// On its way, or not shown where it was dropped yet.
+    Waits,
+    /// Alive in the zone it was dropped on: the message of its place, to send.
+    Sends(Act),
+    /// Shown where it was dropped, or awaited too long: drawn where the readings show it.
+    Done,
+}
+
+impl Landing {
+    /// What a reading does: the message of its place once the wanderer is alive in the zone, the end once it is shown
+    /// where it was dropped or after [`LANDING_READINGS`] readings.
+    pub fn on_reading(&mut self, reading: &ToyReading) -> Landed {
+        self.left = self.left.saturating_sub(1);
+        if self.done {
+            return Landed::Done;
+        }
+        let alive = reading
+            .reading
+            .environments
+            .iter()
+            .find(|environment| environment.info.id == self.onto)
+            .and_then(|environment| environment.agents.as_ref()?.iter().find(|row| row.id == self.agent))
+            .is_some_and(|row| row.state == AgentState::Alive);
+        if alive && !self.sent {
+            self.sent = true;
+            return Landed::Sends(self.send.clone());
+        }
+        let (x, y) = self.place;
+        let there = alive && reading.positions.get(&(self.onto.clone(), self.agent.clone())).is_some_and(|(at_x, at_y)| ((at_x - x).powi(2) + (at_y - y).powi(2)).sqrt() <= LANDED_WITHIN);
+        self.done = (self.sent && there) || self.left == 0;
+        if self.done { Landed::Done } else { Landed::Waits }
+    }
+}
+
+impl Scene {
+    /// The landing of an agent dropped at a point of a zone; none on a zone not drawn.
+    pub fn landing(&self, carried: &Carried, onto: &str, point: Pos2) -> Option<Landing> {
+        let zone = self.zone(onto)?;
+        let place = zone.place_at(point);
+        let content = MessageContent::Json(json!({"place": {"x": place.0, "y": place.1}}));
+        let names = Names { environment: zone.card.name.clone(), agent: carried.name.clone(), ..Names::default() };
+        let send = Act { environment: onto.to_string(), action: Action::Send { agent: carried.agent.clone(), content }, names };
+        Some(Landing { agent: carried.agent.clone(), onto: onto.to_string(), place, send, sent: false, done: false, left: LANDING_READINGS })
+    }
+
+    /// An agent drawn at a place of a zone, wherever the reading shows it: a wanderer that landed there, until a reading
+    /// shows it there.
+    pub fn land(&mut self, agent: &str, onto: &str, place: (f64, f64)) {
+        if self.zone(onto).is_none() {
+            return;
+        }
+        // Taken from every zone that shows it, on its way or come already: the one of the zone dropped on first
+        let mut landed: Option<Dot> = None;
+        for zone in &mut self.zones {
+            if let Some(index) = zone.dots.iter().position(|dot| dot.id == agent) {
+                let dot = zone.dots.remove(index);
+                if landed.is_none() || zone.card.id == onto {
+                    landed = Some(dot);
+                }
+            }
+        }
+        let (Some(mut dot), Some(zone)) = (landed, self.zones.iter_mut().find(|zone| zone.card.id == onto)) else {
+            return;
+        };
+        dot.position = Some(place);
+        dot.centre = on_field(zone.field, place);
+        // Drawn last: on top of the agents of its new zone
+        zone.dots.push(dot);
+    }
+}

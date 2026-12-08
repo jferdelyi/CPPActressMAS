@@ -45,7 +45,8 @@ pub enum ThemeChoice {
 }
 
 impl ThemeChoice {
-    fn preference(self) -> ThemePreference {
+    /// The preference of egui for this theme.
+    pub fn preference(self) -> ThemePreference {
         match self {
             Self::System => ThemePreference::System,
             Self::Light => ThemePreference::Light,
@@ -965,16 +966,24 @@ impl ConsoleApp {
     }
 
     /// The outcome of the last action, at the top of the page: its icon and its words, said to a screen reader without
-    /// moving the focus (a polite live region, WCAG 4.1.3).
+    /// moving the focus (a polite live region, WCAG 4.1.3). Before the first action, its place says there is none yet,
+    /// in grey: the page does not move when it comes.
     fn banner(&self, ui: &mut Ui, colors: &Colors) {
-        let Some(outcome) = &self.banner else {
-            return;
-        };
         let lang = self.lang();
-        let (glyph, color) = if outcome.succeeded() { (icons::OK, colors.good) } else { (icons::ERROR, colors.critical) };
-        Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+        let (glyph, color, fill) = match &self.banner {
+            Some(outcome) if outcome.succeeded() => (Some(icons::OK), colors.good, colors.surface),
+            Some(_) => (Some(icons::ERROR), colors.critical, colors.surface),
+            None => (None, colors.border, egui::Color32::TRANSPARENT),
+        };
+        Frame::new().fill(fill).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
+                let (Some(glyph), Some(outcome)) = (glyph, &self.banner) else {
+                    // The place of an icon, then the words: those of an outcome start at the same place
+                    ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                    ui.label(egui::RichText::new(lang.pick("Aucune action pour l'instant.", "No action yet.")).color(colors.text_muted));
+                    return;
+                };
                 icon(ui, glyph, 16.0, color);
                 let said = ui.add(egui::Label::new(outcome.said(&self.place().0, lang)).wrap());
                 ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(Live::Polite));
@@ -1151,7 +1160,7 @@ impl eframe::App for ConsoleApp {
 }
 
 /// A name between the quotes of the language: « name » in French, "name" in English.
-fn quoted(name: &str, lang: Lang) -> String {
+pub fn quoted(name: &str, lang: Lang) -> String {
     match lang {
         Lang::Fr => format!("« {name} »"),
         Lang::En => format!("\"{name}\""),
@@ -1184,7 +1193,7 @@ fn counter_labels(lang: Lang) -> [(&'static str, &'static str); 8] {
 
 /// A button of an action: its icon and its words, named by its words alone (the icon is drawn, not read); grey when the
 /// action cannot be made, the reason written beside it.
-fn action_button(ui: &mut Ui, glyph: icons::Icon, words: &str, enabled: bool) -> egui::Response {
+pub fn action_button(ui: &mut Ui, glyph: icons::Icon, words: &str, enabled: bool) -> egui::Response {
     let response = ui.add_enabled(enabled, egui::Button::new((glyph.text(15.0), words)).min_size(egui::vec2(0.0, 32.0)));
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, words));
     response
@@ -1192,7 +1201,7 @@ fn action_button(ui: &mut Ui, glyph: icons::Icon, words: &str, enabled: bool) ->
 
 /// The focus given to a control when a dialog opens, asked again until it holds (the click that opened the dialog takes
 /// it away in its frame).
-fn give_focus(response: &egui::Response, given: &mut bool) {
+pub fn give_focus(response: &egui::Response, given: &mut bool) {
     if *given {
         return;
     }
@@ -1204,14 +1213,14 @@ fn give_focus(response: &egui::Response, given: &mut bool) {
 }
 
 /// What is wrong in a field, said in words under it (WCAG 3.3.1), in the colour of an error.
-fn field_error(ui: &mut Ui, colors: &Colors, error: Option<&str>) {
+pub fn field_error(ui: &mut Ui, colors: &Colors, error: Option<&str>) {
     if let Some(error) = error {
         ui.label(RichText::new(error).color(colors.critical));
     }
 }
 
 /// A decorative icon, drawn: hidden from the screen readers, the word beside it says the same.
-fn icon(ui: &mut Ui, icon: icons::Icon, size: f32, color: Color32) {
+pub fn icon(ui: &mut Ui, icon: icons::Icon, size: f32, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size + 2.0, size + 2.0), Sense::hover());
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon.glyph, FontId::new(size, egui::FontFamily::Name(icons::ICONS.into())), color);
 }
@@ -1314,7 +1323,7 @@ fn card_frame(ui: &mut Ui, colors: &Colors, selected: bool, name: &str, content:
 const ROW_HEIGHT: &str = "cam-console.row-height";
 
 /// A field on one line, as tall as the lists and the buttons beside it.
-fn text_field<'t>(ui: &Ui, text: &'t mut String, width: f32) -> egui::TextEdit<'t> {
+pub fn text_field<'t>(ui: &Ui, text: &'t mut String, width: f32) -> egui::TextEdit<'t> {
     egui::TextEdit::singleline(text).desired_width(width).min_size(egui::vec2(0.0, ui.spacing().interact_size.y)).margin(Margin::symmetric(8, 4)).vertical_align(Align::Center)
 }
 

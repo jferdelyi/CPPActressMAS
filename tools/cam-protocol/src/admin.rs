@@ -220,6 +220,25 @@ impl AdminClient {
 
     /// Ask an environment, by its id, and wait for the answer of its administration service, at most `timeout`.
     pub fn ask(&mut self, environment_id: &str, request: &Value, timeout: Duration) -> Result<Value> {
+        let reply_id = self.send_request(environment_id, request)?;
+        self.wait_for(&reply_id, environment_id, Instant::now() + timeout, timeout)
+    }
+
+    /// Ask several environments at once, each by its id, and wait for every answer, at most `timeout` in all: every
+    /// request leaves before the first answer is awaited, so the wait is that of the slowest environment, not the sum of
+    /// them. The answers come in the order of the requests; a request to an unknown environment is not sent and gets its
+    /// error.
+    pub fn ask_all(&mut self, requests: &[(String, Value)], timeout: Duration) -> Vec<Result<Value>> {
+        let deadline = Instant::now() + timeout;
+        let sent: Vec<Result<String>> = requests.iter().map(|(environment_id, request)| self.send_request(environment_id, request)).collect();
+        sent.into_iter()
+            .zip(requests)
+            .map(|(reply_id, (environment_id, _))| reply_id.and_then(|reply_id| self.wait_for(&reply_id, environment_id, deadline, timeout)))
+            .collect()
+    }
+
+    /// Send a request to an environment, by its id: the reply address its answer will come to.
+    fn send_request(&mut self, environment_id: &str, request: &Value) -> Result<String> {
         // A request to an unknown environment is not sent (Environment::ask_environment of the C++)
         if !self.presences.contains_key(environment_id) {
             return Err(Error::new(ErrorKind::UnknownEnvironment, format!("unknown environment {environment_id}")));
@@ -242,7 +261,11 @@ impl AdminClient {
             ..Envelope::default()
         };
         self.link.publish(AddressKind::EnvIn, environment_id, &protobuf::encode(&envelope));
-        let deadline = Instant::now() + timeout;
+        Ok(reply_id)
+    }
+
+    /// Wait for the answer that comes to a reply address, until `deadline` (`timeout` after the request, for its error).
+    fn wait_for(&mut self, reply_id: &str, environment_id: &str, deadline: Instant, timeout: Duration) -> Result<Value> {
         loop {
             if let Some(position) = self.replies.iter().position(|reply| reply.target_id == reply_id) {
                 let reply = self.replies.remove(position);
@@ -450,7 +473,119 @@ fn answer(reply: &Envelope) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::machine_bus::MachineBus;
+    use crate::machine_bus::{Frame, MachineBus};
+    use serde_json::json;
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Sender, channel};
+
+    /// A network that answers the requests only once it has received `wanted` of them, each with the environment it was
+    /// sent to: a client that waits for an answer before it sends its next request never gets one.
+    struct AnswersTogether {
+        wanted: usize,
+        client_id: String,
+        seen: Mutex<Vec<Envelope>>,
+        events: Sender<BusEvent>,
+    }
+
+    impl Link for AnswersTogether {
+        fn publish(&self, _kind: AddressKind, _target: &str, payload: &[u8]) {
+            let mut seen = self.seen.lock().unwrap();
+            seen.push(protobuf::decode(payload, MAX_ENVELOPE_BYTES).unwrap());
+            if seen.len() < self.wanted {
+                return;
+            }
+            // The answers in the reverse order of the requests: each one is found by its reply address
+            for request in seen.iter().rev() {
+                let reply = Envelope {
+                    kind: EnvelopeKind::Message,
+                    sender_environment: request.target_id.clone(),
+                    stream_target: self.client_id.clone(),
+                    sender_agent: "cam-admin".into(),
+                    target_kind: TargetKind::Id,
+                    target_id: request.sender_agent.clone(),
+                    content_encoding: ContentEncoding::Json,
+                    content: serde_json::to_vec(&json!({"answered": request.target_id})).unwrap(),
+                    ..Envelope::default()
+                };
+                let frame = Frame { kind: AddressKind::EnvIn as u8, target: self.client_id.clone(), payload: protobuf::encode(&reply) };
+                self.events.send(BusEvent::Frame(frame)).unwrap();
+            }
+        }
+
+        fn linked_nodes(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn pending(&self) -> usize {
+            0
+        }
+
+        fn close(&mut self) {}
+    }
+
+    /// A client on that network, knowing `count` environments: their ids.
+    fn answered_together(wanted: usize, count: usize) -> (AdminClient, Vec<String>) {
+        let (events_in, events) = channel();
+        let id = generate_uuid();
+        let link = AnswersTogether { wanted, client_id: id.clone(), seen: Mutex::new(Vec::new()), events: events_in };
+        let ids: Vec<String> = (0..count).map(|_| generate_uuid()).collect();
+        let presences = ids
+            .iter()
+            .map(|environment| {
+                let info = EnvironmentInfo { id: environment.clone(), name: environment.clone(), node_id: generate_uuid(), agents: 0, timestamp_ms: 0, version: (1, 2) };
+                (environment.clone(), info)
+            })
+            .collect();
+        let client = AdminClient {
+            config: ClientConfig::default(),
+            link: Box::new(link),
+            events,
+            node_id: generate_uuid(),
+            id,
+            epoch: 1,
+            sequences: HashMap::new(),
+            presences,
+            clients: BTreeMap::new(),
+            replies: Vec::new(),
+            rejected: 0,
+            joined: false,
+        };
+        (client, ids)
+    }
+
+    fn agents_of(environments: &[&String]) -> Vec<(String, Value)> {
+        environments.iter().map(|environment| ((*environment).clone(), crate::request::agents())).collect()
+    }
+
+    #[test]
+    fn ask_all_sends_every_request_before_it_waits_and_gives_the_answers_in_the_order_asked() {
+        let (mut client, ids) = answered_together(3, 3);
+        let answers = client.ask_all(&agents_of(&ids.iter().collect::<Vec<_>>()), Duration::from_secs(2));
+        let answered: Vec<Value> = answers.into_iter().map(|answer| answer.unwrap()["answered"].clone()).collect();
+        assert_eq!(answered, ids.iter().map(|id| json!(id)).collect::<Vec<_>>());
+        assert_eq!(client.rejected(), 0);
+    }
+
+    #[test]
+    fn ask_all_gives_an_unknown_environment_its_error_and_the_others_their_answer() {
+        let (mut client, ids) = answered_together(2, 2);
+        let nowhere = generate_uuid();
+        let answers = client.ask_all(&agents_of(&[&ids[0], &nowhere, &ids[1]]), Duration::from_secs(2));
+        assert_eq!(answers.len(), 3);
+        assert_eq!(answers[0].as_ref().unwrap()["answered"], json!(ids[0]));
+        assert_eq!(answers[1].as_ref().unwrap_err().kind, ErrorKind::UnknownEnvironment);
+        assert_eq!(answers[2].as_ref().unwrap()["answered"], json!(ids[1]));
+    }
+
+    #[test]
+    fn ask_all_ends_at_its_deadline_when_an_environment_never_answers() {
+        // Three asked, the network waits for four: none answers
+        let (mut client, ids) = answered_together(4, 3);
+        let started = Instant::now();
+        let answers = client.ask_all(&agents_of(&ids.iter().collect::<Vec<_>>()), Duration::from_millis(200));
+        assert!(started.elapsed() < Duration::from_secs(2), "one deadline for all, not one each");
+        assert!(answers.iter().all(|answer| answer.as_ref().unwrap_err().kind == ErrorKind::Timeout));
+    }
 
     #[test]
     fn the_sequences_of_a_flow_start_at_one_and_follow_each_other() {

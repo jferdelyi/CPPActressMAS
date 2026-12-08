@@ -1,6 +1,7 @@
-# The Rust tools of CPPActressMAS: the wire protocol for clients in Rust, the `cam` command line and the console.
+# The Rust tools of CPPActressMAS: the wire protocol for clients in Rust, the `cam` command line and the console; and the
+# window of the toy of the examples (Examples/Toy/cam-toy), built and tested with them.
 [workspace]
-members = ["cam-protocol", "cam", "cam-console"]
+members = ["cam-protocol", "cam", "cam-console", "../Examples/Toy/cam-toy"]
 resolver = "3"
 
 [workspace.package]
@@ -17,6 +18,8 @@ publish = false
 serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
 # The protocol library of this workspace, used by the command line.
 cam-protocol = { path = "cam-protocol" }
+# The console as a library: its reader thread, its view model and its style, used by the toy.
+cam-console = { path = "cam-console" }
 
 [workspace.lints.rust]
 warnings = "deny"

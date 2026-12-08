@@ -13,8 +13,8 @@ to join a namespace on the loopback of the machine or a network, to read and act
 | `src/machine_bus.rs` | The machine bus (macOS, Linux, Windows): the rendezvous folder, one socket per process, the frames and the hello, the duplicate links, the sockets left by a dead process; `inspect` for `cam doctor` |
 | `src/zenoh_link.rs` | The Zenoh link: a session in peer or client mode, the keys of the addresses, the liveliness tokens, the presence served and asked |
 | `src/mqtt_link.rs` | The MQTT link: MQTT 5 through a broker, the presences retained, the last will of the node, TLS by rustls |
-| `src/request.rs` | The requests of the administration channel, one function per operation (`environment`, `agents`, `agent`, `types`, `pause`, `resume`, `step`, `add`, `remove`, `move_agent`): the JSON that `AdminClient::ask` sends |
-| `src/admin.rs` | `AdminClient`: joins a namespace on its network as a client (a member of the space, not an environment: protocol 1.2), learns the environments from their presences, leaving the clients out, asks one by id and waits for the answer of `cam-admin`; `send`, a message to an agent, as a text or JSON (`MessageContent`), outside the channel |
+| `src/request.rs` | The requests of the administration channel, one function per operation (`environment`, `agents`, `agent`, `types`, `pause`, `resume`, `step`, `add`, `remove`, `move_agent`), and `agents_observed`, the agents with their observables: the JSON that `AdminClient::ask` sends |
+| `src/admin.rs` | `AdminClient`: joins a namespace on its network as a client (a member of the space, not an environment: protocol 1.2), learns the environments from their presences, leaving the clients out, asks one by id and waits for the answer of `cam-admin`, or several at once (`ask_all`); `send`, a message to an agent, as a text or JSON (`MessageContent`), outside the channel |
 | `src/doctor.rs` | `examine`: the facts that `cam doctor` and the console check in a namespace (on the machine, the folder and the sockets; on a network, the network joined; then the links, the versions, the administration); `checks`: said in French or English |
 | `src/action.rs` | The actions of the channel said in French or English, for `cam` and the console: what an action did (`done`, `sent`), why one was refused and what to do (`refusal`), the role of a client (`role`); `Aim`, the names an action is about |
 | `src/lang.rs` | `Lang`, the language of the tools (French by default, English): a text in each, a noun agreed with its count, a text filled in order (`fill`) |
@@ -37,6 +37,14 @@ for environment in client.environments() {
     println!("{} {}", environment.name, agents["agents"]);
 }
 client.leave();
+```
+In place of the loop, `ask_all` sends every request first, then waits for each answer, given in the order asked: the
+environments answer at their own turn boundaries together, not one after the other.
+```rust
+let requests: Vec<_> = client.environments().into_iter().map(|environment| (environment.id, request::agents_observed())).collect();
+for answer in client.ask_all(&requests, Duration::from_secs(2)) {
+    println!("{}", answer?["agents"]);
+}
 ```
 
 Not yet: the codecs `compact` and `json`, contents in MessagePack or the other binary encodings, MQTT 3.1.1, a broker

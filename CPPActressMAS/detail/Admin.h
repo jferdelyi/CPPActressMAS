@@ -200,9 +200,10 @@ namespace cam {
 		/**
 		 * The answer to "agents".
 		 * @param p_agents The agents, in their order
-		 * @return The answer: id, name, type and state of each one
+		 * @param p_with_observables True when the request asks "observables": true
+		 * @return The answer: id, name, type and state of each one, and its observables when asked
 		 **/
-		[[nodiscard]] static json agents(const std::vector<AgentPointer>& p_agents);
+		[[nodiscard]] static json agents(const std::vector<AgentPointer>& p_agents, bool p_with_observables = false);
 
 		/**
 		 * The answer to "agent": its id, name, type, state, observables and saved state ("saved_state", what save_state()
@@ -234,6 +235,13 @@ namespace cam {
 		 * @return Its summary
 		 **/
 		[[nodiscard]] static json summary(const Agent& p_agent);
+
+		/**
+		 * The observables an agent published, an empty object when it publishes none.
+		 * @param p_agent The agent
+		 * @return Its observables
+		 **/
+		[[nodiscard]] static json observables_of(const Agent& p_agent);
 	};
 
 } // namespace cam

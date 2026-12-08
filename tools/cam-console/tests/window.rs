@@ -676,6 +676,31 @@ fn the_outcome_of_an_action_is_announced_without_moving_the_focus() {
 }
 
 #[test]
+fn before_the_first_action_the_banner_says_there_is_none_yet() {
+    for (lang, none) in [(Lang::Fr, "Aucune action pour l'instant."), (Lang::En, "No action yet.")] {
+        let mut harness = harness(settings(lang, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+        assert!(says(&harness, none), "{lang:?}");
+        let act = Act { environment: "e1".into(), action: reader::Action::Pause, names: Names { environment: "bornes-recharge".into(), ..Names::default() } };
+        harness.state_mut().take_outcome(Outcome { act, result: Ok(json!({"cam-admin": 1, "op": "pause", "paused": true})) });
+        harness.run_steps(3);
+        assert!(!says(&harness, none), "{lang:?}");
+    }
+}
+
+#[test]
+fn the_page_does_not_move_when_the_banner_comes() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    let search = |harness: &Harness<'_, ConsoleApp>| elements(harness).into_iter().find(|element| element.role == Role::TextInput && element.name == "Chercher").expect("the field Chercher").rect;
+    let before = search(&harness);
+    // Its place is that of one line: a longer outcome takes the lines it needs
+    let act = Act { environment: "e1".into(), action: reader::Action::Pause, names: Names { environment: "bornes-recharge".into(), ..Names::default() } };
+    harness.state_mut().take_outcome(Outcome { act, result: Ok(json!({"cam-admin": 1, "op": "pause", "paused": true})) });
+    harness.run_steps(3);
+    assert!(says(&harness, "En pause : bornes-recharge."));
+    assert_eq!(before, search(&harness));
+}
+
+#[test]
 fn tab_reaches_the_actions_in_the_order_of_reading() {
     let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
     let order = tab_order(&mut harness);

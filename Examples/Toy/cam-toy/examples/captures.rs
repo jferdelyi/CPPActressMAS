@@ -1,0 +1,198 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+//! The captures of the toy, drawn by wgpu: the map, the states of the agents and a zone chosen, an agent chosen with its
+//! panel, a drag under way (the zones that take the agent lit), the banner after the drop, a wanderer landed where it
+//! was dropped, a drop refused; in light and dark, in French and English, at the comfortable and at the smallest size,
+//! from the zones of the window tests. Given the example Wanderers, the same map, drag and landing on the real program.
+//!   cargo run -p cam-toy --example captures -- <folder> [<Wanderers>]
+
+#[path = "../tests/fixtures/zones.rs"]
+mod fixture;
+
+use cam_console::app::{Settings, ThemeChoice};
+use cam_console::model::Lang;
+use cam_console::reader::{Act, Action, Names, Outcome, ReaderConfig};
+use cam_protocol::network::Network;
+use cam_toy::app::{PERIOD, Source, ToyApp};
+use cam_toy::scene::ToyReading;
+use eframe::egui::{self, Pos2, Rect};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command as Process, Stdio};
+use std::time::{Duration, Instant};
+
+/// Where an element named so is, on the screen.
+fn centre(harness: &Harness<'_, ToyApp>, name: &str) -> Option<Pos2> {
+    let scale = harness.ctx.pixels_per_point();
+    harness.root().children_recursive().find_map(|node| {
+        let node = node.accesskit_node();
+        let bounds = node.bounding_box().filter(|_| node.label().as_deref() == Some(name))?;
+        Some(Rect::from_min_max(Pos2::new(bounds.x0 as f32 / scale, bounds.y0 as f32 / scale), Pos2::new(bounds.x1 as f32 / scale, bounds.y1 as f32 / scale)).center())
+    })
+}
+
+/// Catch an agent and carry it over a zone, the button still pressed.
+fn carry(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
+    harness.hover_at(from);
+    harness.run_steps(1);
+    harness.drag_at(from);
+    harness.run_steps(1);
+    for step in 1..=4 {
+        harness.hover_at(from + (to - from) * step as f32 / 4.0);
+        harness.run_steps(1);
+    }
+}
+
+fn save(harness: &mut Harness<'_, ToyApp>, folder: &Path, name: &str) {
+    harness.run_steps(4);
+    let path = folder.join(format!("{name}.png"));
+    harness.render().unwrap().save(&path).unwrap();
+    println!("{}", path.display());
+}
+
+fn main() {
+    let mut arguments = std::env::args_os().skip(1);
+    let Some(folder) = arguments.next().map(PathBuf::from) else {
+        eprintln!("usage: captures <folder> [<Wanderers>]");
+        std::process::exit(2);
+    };
+    let program = arguments.next().map(PathBuf::from);
+    std::fs::create_dir_all(&folder).unwrap();
+    let sizes = [("1440x900", egui::vec2(1440.0, 900.0)), ("960x540", egui::vec2(960.0, 540.0))];
+    let themes = [("clair", ThemeChoice::Light), ("sombre", ThemeChoice::Dark)];
+    let langs = [("fr", Lang::Fr), ("en", Lang::En)];
+
+    for (size_name, size) in sizes {
+        for (theme_name, theme) in themes {
+            for (lang_name, lang) in langs {
+                let open = |reading: ToyReading| {
+                    let settings = Settings { lang, theme, namespace: "toy".into() };
+                    let mut harness = Harness::builder().wgpu().with_size(size).build_eframe(move |cc| ToyApp::new(cc, settings, Source::Given(Vec::new()), vec![reading]));
+                    harness.run_steps(4);
+                    harness
+                };
+                let name = |what: &str| format!("toy-{what}-{theme_name}-{lang_name}-{size_name}");
+                save(&mut open(fixture::zones("act")), &folder, &name("carte"));
+
+                // A wanderer on its way, two without a place, zone-2 chosen with its list of agents
+                let mut reading = fixture::zones("act");
+                fixture::wanderer(&mut reading, 5).state = cam_console::model::AgentState::Transit;
+                for wanderer in [8, 9] {
+                    reading.positions.remove(&(fixture::zone_id(3), fixture::agent_id(wanderer)));
+                }
+                let mut harness = open(reading);
+                harness.get_by_label("zone-2, 3 agents").click_accesskit();
+                save(&mut harness, &folder, &name("etats"));
+
+                // An agent chosen: its panel, where it can go
+                let mut harness = open(fixture::zones("act"));
+                harness.get_by_label("wanderer-2, zone-1").click_accesskit();
+                save(&mut harness, &folder, &name("agent"));
+
+                // A drag under way: zone-2, zone-3 and zone-4 take it; zone-3 takes another type in the second
+                let mut harness = open(fixture::zones("act"));
+                let (from, to) = (centre(&harness, "wanderer-2, zone-1").unwrap(), centre(&harness, "zone-4, 3 agents").unwrap());
+                carry(&mut harness, from, to);
+                save(&mut harness, &folder, &name("glisser"));
+                let mut reading = fixture::zones("act");
+                reading.reading.environments[2].types = Some(vec!["Thermometer".into()]);
+                let mut harness = open(reading);
+                carry(&mut harness, from, to);
+                save(&mut harness, &folder, &name("glisser-filtre"));
+
+                // The banner after the drop; a drop refused over a network that only reads
+                let mut harness = open(fixture::zones("act"));
+                let names = Names { environment: "zone-1".into(), agent: "wanderer-2".into(), destination: "zone-4".into(), ..Names::default() };
+                let act = Act { environment: fixture::zone_id(1), action: Action::Move { agent: fixture::agent_id(2), to: fixture::zone_id(4) }, names };
+                harness.state_mut().take_outcome(Outcome { act: act.clone(), result: Ok(serde_json::json!({"cam-admin": 1, "op": "move"})) });
+                save(&mut harness, &folder, &name("bandeau"));
+
+                // A wanderer dropped beside the middle of zone-4: drawn there, come to zone-4 where it was in zone-1
+                let mut harness = open(fixture::zones("act"));
+                let point = to + egui::vec2(-90.0, -50.0);
+                carry(&mut harness, from, point);
+                harness.drop_at(point);
+                harness.run_steps(2);
+                harness.state_mut().take_outcome(Outcome { act, result: Ok(serde_json::json!({"cam-admin": 1, "op": "move"})) });
+                let mut came = fixture::zones("act");
+                fixture::moved(&mut came, 2, 4, (0.2, 0.3));
+                harness.state_mut().take_reading(came);
+                save(&mut harness, &folder, &name("pose"));
+                let mut harness = open(fixture::zones("read"));
+                carry(&mut harness, from, to);
+                harness.drop_at(to);
+                save(&mut harness, &folder, &name("lecture"));
+            }
+        }
+    }
+
+    // The real program: its map, then a drag under way over zone-4
+    let Some(program) = program else {
+        return;
+    };
+    let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-toy-captures-{}", std::process::id()));
+    std::fs::create_dir_all(&rendezvous).unwrap();
+    let mut child = Process::new(&program).arg("toy-captures").env("CAM_LOCAL_DIR", &rendezvous).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    assert_eq!(line.trim(), "ready", "the program said {line:?}");
+    // A wanderer moved in each theme: wanderer-2 to zone-4, then wanderer-5 to zone-3
+    let moves = [("wanderer-2, zone-1", "zone-4, 3 agents"), ("wanderer-5, zone-2", "zone-3, 3 agents")];
+    for ((theme_name, theme), (wanderer, zone)) in themes.into_iter().zip(moves) {
+        let config = ReaderConfig { namespace: "toy-captures".into(), network: Network::Machine { local_dir: Some(rendezvous.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+        let settings = Settings { lang: Lang::Fr, theme, namespace: "toy-captures".into() };
+        let mut harness = Harness::builder().wgpu().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ToyApp::with_reader(cc, settings, config));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && centre(&harness, "wanderer-12, zone-4").is_none() {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Two seconds of wandering, then the map
+        let walked = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < walked {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        save(&mut harness, &folder, &format!("toy-wanderers-carte-{theme_name}-fr-1440x900"));
+        harness.get_by_label("Figer l'affichage").click_accesskit();
+        harness.run_steps(3);
+        let (from, to) = (centre(&harness, wanderer).unwrap(), centre(&harness, zone).unwrap());
+        carry(&mut harness, from, to);
+        save(&mut harness, &folder, &format!("toy-wanderers-glisser-{theme_name}-fr-1440x900"));
+        // Dropped, the map moving again: a second later, landed where it was dropped
+        harness.drop_at(to);
+        harness.run_steps(2);
+        harness.get_by_label("Figer l'affichage").click_accesskit();
+        let landed = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < landed {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        save(&mut harness, &folder, &format!("toy-wanderers-pose-{theme_name}-fr-1440x900"));
+        drop(harness);
+    }
+    drop(child.stdin.take());
+    for line in stdout.lines() {
+        println!("{}", line.unwrap());
+    }
+    assert!(child.wait().unwrap().success());
+    let _ = std::fs::remove_dir_all(&rendezvous);
+}

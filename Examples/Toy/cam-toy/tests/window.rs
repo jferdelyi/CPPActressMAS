@@ -1,0 +1,601 @@
+/**************************************************************************
+ *                                                                        *
+ *  Description: CPPActressMas multi-agent framework                      *
+ *  Website:     https://github.com/jferdelyi/CPPActressMAS               *
+ *  Copyright:   (c) 2023-Today, Jean-François Erdelyi                    *
+ *                                                                        *
+ *  CPP version of ActressMAS by Florin Leon                              *
+ *  https://github.com/florinleon/ActressMas                              *
+ *                                                                        *
+ *  This program and the accompanying materials are made available under  *
+ *  the terms of the Eclipse Public License 2.0, which is available at    *
+ *  https://www.eclipse.org/legal/epl-2.0/ and in the LICENSE file.       *
+ *                                                                        *
+ *  SPDX-License-Identifier: EPL-2.0                                      *
+ *                                                                        *
+ **************************************************************************/
+
+//! The window of the toy driven without a screen, its accessibility tree read: each zone and each agent by its name, a
+//! drag that asks a move, a wanderer drawn where it was dropped and sent its place, in another zone or in its own, the
+//! same move from the keyboard, a drop refused and why, the map frozen, the outcome announced, a wanderer added, an
+//! agent removed once confirmed; no control without a name, nothing out of the window sideways, no French word in
+//! English; the window woken by a reading.
+//! The captures are drawn by the example `captures`.
+
+#[path = "fixtures/zones.rs"]
+mod fixture;
+
+use cam_console::app::{Settings, ThemeChoice};
+use cam_console::model::Lang;
+use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
+use cam_protocol::admin::MessageContent;
+use cam_protocol::network::Network;
+use cam_toy::app::{Source, ToyApp};
+use cam_toy::scene::{HEADER, INSET, ToyReading, UNPLACED};
+use eframe::egui::{self, Key, Pos2, Rect, Vec2, vec2};
+use egui::accesskit::{Live, Role, Toggled};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use fixture::{agent_id, moved, wanderer, zone_id, zones};
+use serde_json::json;
+
+const COMFORTABLE: Vec2 = vec2(1440.0, 900.0);
+const SMALLEST: Vec2 = vec2(960.0, 540.0);
+
+fn harness_of(lang: Lang, size: Vec2, reading: ToyReading) -> Harness<'static, ToyApp> {
+    let settings = Settings { lang, theme: ThemeChoice::Light, namespace: "toy".into() };
+    let mut harness = Harness::builder().with_size(size).build_eframe(move |cc| ToyApp::new(cc, settings, Source::Given(Vec::new()), vec![reading]));
+    harness.run_steps(4);
+    harness
+}
+
+fn harness(lang: Lang) -> Harness<'static, ToyApp> {
+    harness_of(lang, COMFORTABLE, zones("act"))
+}
+
+/// An element of the window as AccessKit gives it to a screen reader.
+#[derive(Debug)]
+struct Element {
+    role: Role,
+    name: String,
+    value: String,
+    rect: Rect,
+    target: bool,
+}
+
+fn elements(harness: &Harness<'_, ToyApp>) -> Vec<Element> {
+    let scale = harness.ctx.pixels_per_point();
+    harness
+        .root()
+        .children_recursive()
+        .filter_map(|node| {
+            let node = node.accesskit_node();
+            if node.is_hidden() {
+                return None;
+            }
+            let bounds = node.bounding_box()?;
+            Some(Element {
+                role: node.role(),
+                name: node.label().unwrap_or_default(),
+                value: node.value().unwrap_or_default(),
+                rect: Rect::from_min_max(Pos2::new(bounds.x0 as f32 / scale, bounds.y0 as f32 / scale), Pos2::new(bounds.x1 as f32 / scale, bounds.y1 as f32 / scale)),
+                target: node.data().supports_action(egui::accesskit::Action::Click) || node.data().supports_action(egui::accesskit::Action::Focus),
+            })
+        })
+        .collect()
+}
+
+/// Where an element named so is, on the screen.
+fn centre(harness: &Harness<'_, ToyApp>, name: &str) -> Pos2 {
+    elements(harness).into_iter().find(|element| element.name == name).unwrap_or_else(|| panic!("no « {name} »")).rect.center()
+}
+
+/// True when the window says this text, in a name or a value.
+fn says(harness: &Harness<'_, ToyApp>, text: &str) -> bool {
+    elements(harness).iter().any(|element| element.name.contains(text) || element.value.contains(text))
+}
+
+/// Drag with the pointer from a place to another, a frame for each step, as a hand does.
+fn drag(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
+    harness.hover_at(from);
+    harness.run_steps(1);
+    harness.drag_at(from);
+    harness.run_steps(1);
+    for step in 1..=4 {
+        harness.hover_at(from + (to - from) * step as f32 / 4.0);
+        harness.run_steps(1);
+    }
+    harness.drop_at(to);
+    harness.run_steps(2);
+}
+
+/// The actions sent to the reader.
+fn acts(harness: &Harness<'_, ToyApp>) -> Vec<Act> {
+    harness
+        .state()
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            Command::Act(act) => Some(act.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The move of wanderer-2 from zone-1 to zone-4.
+fn wanderer_2_to_zone_4() -> Act {
+    let names = Names { environment: "zone-1".into(), agent: "wanderer-2".into(), destination: "zone-4".into(), ..Names::default() };
+    Act { environment: zone_id(1), action: Action::Move { agent: agent_id(2), to: zone_id(4) }, names }
+}
+
+fn click(harness: &mut Harness<'_, ToyApp>, name: &str) {
+    harness.get_by_label(name).click();
+    harness.run_steps(3);
+}
+
+/// A point of the field of a zone, x and y from 0 to 1, from where the zone is on the screen.
+fn point_in(harness: &Harness<'_, ToyApp>, zone: &str, (x, y): (f32, f32)) -> Pos2 {
+    let rect = elements(harness).into_iter().find(|element| element.name == zone).unwrap_or_else(|| panic!("no « {zone} »")).rect;
+    let field = Rect::from_min_max(rect.min + vec2(INSET, HEADER), rect.max - vec2(INSET, UNPLACED));
+    field.min + vec2(x * field.width(), y * field.height())
+}
+
+/// The places sent to the wanderers: the zone, the wanderer, x and y.
+fn places(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, (f64, f64))> {
+    acts(harness)
+        .into_iter()
+        .filter_map(|act| match act.action {
+            Action::Send { agent, content: MessageContent::Json(content) } => Some((act.environment, agent, (content["place"]["x"].as_f64()?, content["place"]["y"].as_f64()?))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The pointer away from the map, in the corner of the panel: no dot is held under it.
+fn pointer_away(harness: &mut Harness<'_, ToyApp>) {
+    harness.hover_at(Pos2::new(1400.0, 860.0));
+    harness.run_steps(2);
+}
+
+/// The answer of zone-1 to the move of wanderer-2.
+fn on_its_way() -> Outcome {
+    Outcome { act: wanderer_2_to_zone_4(), result: Ok(json!({"cam-admin": 1, "op": "move", "agent": agent_id(2), "to": zone_id(4)})) }
+}
+
+#[test]
+fn the_map_shows_each_zone_and_each_agent_by_its_name() {
+    let harness = harness(Lang::Fr);
+    for zone in 1..=4 {
+        harness.get_by_role_and_label(Role::Button, &format!("zone-{zone}, 3 agents"));
+        for wanderer in 3 * zone - 2..=3 * zone {
+            harness.get_by_role_and_label(Role::Button, &format!("wanderer-{wanderer}, zone-{zone}"));
+        }
+    }
+    harness.get_by_role_and_label(Role::Button, "Figer l'affichage");
+    assert!(says(&harness, "« toy » · 4 environnements · 12 agents"));
+    // The agents are drawn where they are: wanderer-1 above and left of wanderer-3, zone-1 left of zone-2
+    let (first, third) = (centre(&harness, "wanderer-1, zone-1"), centre(&harness, "wanderer-3, zone-1"));
+    assert!(first.x < third.x && first.y < third.y, "{first:?} {third:?}");
+    assert!(centre(&harness, "zone-1, 3 agents").x < centre(&harness, "zone-2, 3 agents").x);
+}
+
+#[test]
+fn every_control_has_a_name_without_an_icon_glyph() {
+    for lang in [Lang::Fr, Lang::En] {
+        let mut harness = harness(lang);
+        // With the panel of an agent open: its list of destinations, its buttons, the field of the name
+        click(&mut harness, "wanderer-2, zone-1");
+        for element in elements(&harness) {
+            let said = format!("{}{}", element.name, element.value);
+            if element.target && element.role != Role::ScrollBar {
+                assert!(!said.trim().is_empty(), "{lang:?}: a {:?} without a name at {:?}", element.role, element.rect);
+            }
+            assert!(!said.chars().any(|c| ('\u{E000}'..='\u{F8FF}').contains(&c)), "{lang:?}: an icon glyph in {said:?}");
+        }
+    }
+}
+
+#[test]
+fn nothing_goes_out_of_the_window_sideways_at_the_comfortable_and_at_the_smallest_size() {
+    for size in [COMFORTABLE, SMALLEST] {
+        let mut harness = harness_of(Lang::Fr, size, zones("act"));
+        click(&mut harness, "wanderer-2, zone-1");
+        for element in elements(&harness) {
+            let shown = element.rect.max.y > 0.0 && element.rect.min.y < size.y;
+            assert!(!shown || (element.rect.min.x >= -0.5 && element.rect.max.x <= size.x + 0.5), "{size:?}: {:?} « {} » at {:?}", element.role, element.name, element.rect);
+        }
+    }
+}
+
+#[test]
+fn the_window_in_english_has_no_french_word() {
+    let french = ['é', 'è', 'ê', 'à', 'ù', 'ç', 'ô', 'û', 'î', '«', '»'];
+    let words = [" de ", " le ", " la ", " les ", " des ", " du ", "aucun", "errant", "zone de", "figer", "déposer"];
+    let mut harness = harness(Lang::En);
+    click(&mut harness, "wanderer-2, zone-1");
+    for element in elements(&harness) {
+        let said = format!("{} {}", element.name, element.value).to_lowercase();
+        assert!(!said.contains(french), "« {said} »");
+        assert!(!words.iter().any(|word| said.contains(word)), "« {said} »");
+    }
+}
+
+#[test]
+fn dragging_wanderer_2_to_zone_4_asks_its_move_and_the_outcome_is_announced() {
+    let mut harness = harness(Lang::Fr);
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "zone-4, 3 agents"));
+    drag(&mut harness, from, to);
+    assert_eq!(acts(&harness), [wanderer_2_to_zone_4()]);
+
+    // The banner says it, in a polite live region: a screen reader reads it without the focus moving
+    let outcome = Outcome { act: wanderer_2_to_zone_4(), result: Ok(json!({"cam-admin": 1, "op": "move", "agent": agent_id(2), "to": zone_id(4)})) };
+    harness.state_mut().take_outcome(outcome);
+    harness.run_steps(3);
+    let said = "En route : wanderer-2 de « zone-1 » vers « zone-4 ».";
+    let banner = harness.root().children_recursive().find(|node| format!("{}{}", node.accesskit_node().label().unwrap_or_default(), node.accesskit_node().value().unwrap_or_default()) == said).expect("the banner");
+    assert_eq!(banner.accesskit_node().live(), Live::Polite);
+}
+
+#[test]
+fn the_dot_drawn_on_top_is_the_one_caught_when_two_overlap() {
+    let mut reading = zones("act");
+    let first = reading.positions[&(zone_id(1), agent_id(1))];
+    reading.positions.insert((zone_id(1), agent_id(2)), first);
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, reading);
+    let (from, to) = (centre(&harness, "wanderer-1, zone-1"), centre(&harness, "zone-4, 3 agents"));
+    assert_eq!(from, centre(&harness, "wanderer-2, zone-1"));
+    drag(&mut harness, from, to);
+    assert_eq!(acts(&harness), [wanderer_2_to_zone_4()]);
+}
+
+#[test]
+fn every_dot_is_a_target_of_24_points_at_least() {
+    // WCAG 2.5.8 met by the dot itself, the list of the zone chosen besides
+    let harness = harness(Lang::Fr);
+    let dots: Vec<Element> = elements(&harness).into_iter().filter(|element| element.name.starts_with("wanderer-") && element.name.contains(", zone-")).collect();
+    assert_eq!(dots.len(), 12, "{dots:?}");
+    for dot in dots {
+        assert!(dot.rect.width() >= 24.0 && dot.rect.height() >= 24.0, "{dot:?}");
+    }
+}
+
+#[test]
+fn a_dot_under_the_pointer_stays_still_until_the_pointer_leaves_it() {
+    let mut harness = harness(Lang::Fr);
+    let (before, other) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "wanderer-1, zone-1"));
+    harness.hover_at(before);
+    harness.run_steps(2);
+    let mut moved = zones("act");
+    moved.positions.insert((zone_id(1), agent_id(2)), (0.9, 0.9));
+    moved.positions.insert((zone_id(1), agent_id(1)), (0.1, 0.9));
+    harness.state_mut().take_reading(moved);
+    harness.run_steps(3);
+    // The one under the pointer waits there, easy to catch; the others walk on
+    assert_eq!(centre(&harness, "wanderer-2, zone-1"), before);
+    assert_ne!(centre(&harness, "wanderer-1, zone-1"), other);
+
+    // The pointer gone, it is drawn at its place again
+    harness.hover_at(Pos2::new(1400.0, 860.0));
+    harness.run_steps(3);
+    assert_ne!(centre(&harness, "wanderer-2, zone-1"), before);
+}
+
+#[test]
+fn a_drop_where_the_agent_cannot_go_says_why_and_sends_nothing() {
+    let mut reading = zones("act");
+    reading.reading.environments[2].types = Some(vec!["Thermometer".into()]);
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, reading);
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "zone-3, 3 agents"));
+    drag(&mut harness, from, to);
+    assert!(acts(&harness).is_empty());
+    assert!(says(&harness, "« zone-3 » n'accepte pas le type « Wanderer »."));
+
+    // Dropped back in its own zone: no move; its place waits for the next reading
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, zones("act"));
+    let from = centre(&harness, "wanderer-2, zone-1");
+    drag(&mut harness, from, from + vec2(60.0, 40.0));
+    assert!(acts(&harness).is_empty());
+
+    // Over a network that only reads: the reason of the console
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, zones("read"));
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "zone-4, 3 agents"));
+    drag(&mut harness, from, to);
+    assert!(acts(&harness).is_empty());
+    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
+}
+
+#[test]
+fn from_the_keyboard_the_panel_asks_the_same_move() {
+    let mut harness = harness(Lang::Fr);
+    // Tab: the button that freezes the map, zone-1, wanderer-1, wanderer-2
+    for _ in 0..4 {
+        harness.key_press(Key::Tab);
+        harness.run_steps(1);
+    }
+    assert!(harness.get_by_label("wanderer-2, zone-1").accesskit_node().is_focused());
+    harness.key_press(Key::Enter);
+    harness.run_steps(3);
+    // The panel: the agent, where it can go
+    harness.get_by_role_and_label(Role::Label, "wanderer-2");
+    click(&mut harness, "Déplacer vers");
+    harness.get_by_role_and_label(Role::Button, "zone-4").click();
+    harness.run_steps(3);
+    assert_eq!(harness.get_by_role_and_label(Role::ComboBox, "Déplacer vers").accesskit_node().value().as_deref(), Some("zone-4"));
+    click(&mut harness, "Déplacer");
+    assert_eq!(acts(&harness), [wanderer_2_to_zone_4()]);
+}
+
+#[test]
+fn a_frozen_map_stays_still_while_the_readings_go_on() {
+    let mut harness = harness(Lang::Fr);
+    let before = centre(&harness, "wanderer-2, zone-1");
+    click(&mut harness, "Figer l'affichage");
+    assert_eq!(harness.get_by_role_and_label(Role::Button, "Figer l'affichage").accesskit_node().toggled(), Some(Toggled::True));
+    assert!(says(&harness, "Affichage figé : le système continue."));
+    let mut moved = zones("act");
+    moved.positions.insert((zone_id(1), agent_id(2)), (0.9, 0.9));
+    harness.state_mut().take_reading(moved.clone());
+    harness.run_steps(3);
+    assert_eq!(centre(&harness, "wanderer-2, zone-1"), before);
+
+    // Free again, the next reading moves it
+    click(&mut harness, "Figer l'affichage");
+    harness.state_mut().take_reading(moved);
+    harness.run_steps(3);
+    assert_ne!(centre(&harness, "wanderer-2, zone-1"), before);
+}
+
+#[test]
+fn a_wanderer_is_added_to_the_zone_chosen_with_the_next_free_name() {
+    let mut harness = harness(Lang::Fr);
+    click(&mut harness, "zone-2, 3 agents");
+    // The agents of the zone in buttons, then the name proposed
+    for name in ["wanderer-4", "wanderer-5", "wanderer-6"] {
+        harness.get_by_role_and_label(Role::Button, name);
+    }
+    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Nom de l'errant").accesskit_node().value().as_deref(), Some("wanderer-13"));
+    click(&mut harness, "Ajouter un errant");
+    let names = Names { environment: "zone-2".into(), agent: "wanderer-13".into(), agent_type: "Wanderer".into(), ..Names::default() };
+    let added = Act { environment: zone_id(2), action: Action::Add { agent_type: "Wanderer".into(), name: "wanderer-13".into(), saved_state: None }, names };
+    assert_eq!(acts(&harness), [added]);
+}
+
+#[test]
+fn an_agent_is_removed_once_confirmed_and_over_a_network_that_reads_the_buttons_say_why_not() {
+    let mut harness = harness(Lang::Fr);
+    click(&mut harness, "wanderer-2, zone-1");
+    click(&mut harness, "Retirer…");
+    assert!(says(&harness, "wanderer-2 s'arrête et quitte « zone-1 » à la frontière de tour. Cela ne se défait pas."));
+    assert!(acts(&harness).is_empty());
+    click(&mut harness, "Retirer");
+    let names = Names { environment: "zone-1".into(), agent: "wanderer-2".into(), ..Names::default() };
+    assert_eq!(acts(&harness), [Act { environment: zone_id(1), action: Action::Remove { agent: agent_id(2) }, names }]);
+
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, zones("read"));
+    click(&mut harness, "wanderer-2, zone-1");
+    for button in ["Déplacer", "Retirer…", "Ajouter un errant"] {
+        assert!(harness.get_by_role_and_label(Role::Button, button).accesskit_node().is_disabled(), "{button}");
+    }
+    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
+}
+
+#[test]
+fn an_agent_on_its_way_is_drawn_and_says_why_it_cannot_move_again() {
+    let mut reading = zones("act");
+    wanderer(&mut reading, 2).state = cam_console::model::AgentState::Transit;
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, reading);
+    // Its state is said with its name: the ring that draws it is not read
+    click(&mut harness, "wanderer-2, zone-1, en transit");
+    assert!(harness.get_by_role_and_label(Role::Button, "Déplacer").accesskit_node().is_disabled());
+    assert!(says(&harness, "wanderer-2 est déjà en route."));
+}
+
+/// The colours the map draws, each on what is beside it, with the contrast it needs (WCAG 1.4.3 for words, 1.4.11 for
+/// marks); the others are those of the console, tested with it.
+const MAP_PAIRS: &[(&str, &str, f64, &str)] = &[
+    ("accent", "surface", 3.0, "1.4.11, a disk on its zone"),
+    ("st-transit", "surface", 3.0, "1.4.11, a disk on its way"),
+    ("st-dead", "surface", 3.0, "1.4.11, a disk of a dead agent"),
+    ("select", "surface", 3.0, "1.4.11, the ring of the agent chosen"),
+    ("border-strong", "surface", 3.0, "1.4.11, the edge of a zone, the place of the disk dragged"),
+    ("border-strong", "bg", 3.0, "1.4.11, the edge of a zone on the page"),
+    ("accent", "bg", 3.0, "1.4.11, the edge of a zone that takes the agent dragged"),
+    ("accent", "surface", 4.5, "1.4.3, the words that say where to drop"),
+    ("text", "surface-2", 4.5, "1.4.3, the name of an agent on its tag"),
+    ("text-muted", "surface", 4.5, "1.4.3, the agents of a zone counted"),
+];
+
+#[test]
+fn the_marks_of_the_map_meet_their_contrast_in_both_themes() {
+    use cam_console::theme::{Palette, Theme};
+    let mut failures = Vec::new();
+    for theme in [Theme::Light, Theme::Dark] {
+        let palette = Palette::of(theme).unwrap();
+        for (foreground, background, needed, criterion) in MAP_PAIRS {
+            let ratio = palette.get(foreground).unwrap().contrast(palette.get(background).unwrap());
+            if ratio < *needed {
+                failures.push(format!("{theme:?}: {foreground} on {background} {ratio:.2} < {needed} ({criterion})"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn a_wanderer_dropped_is_drawn_where_it_was_dropped_and_sent_its_place_once_in_its_zone() {
+    let mut harness = harness(Lang::Fr);
+    let from = centre(&harness, "wanderer-2, zone-1");
+    let to = point_in(&harness, "zone-4, 3 agents", (0.8, 0.25));
+    drag(&mut harness, from, to);
+    pointer_away(&mut harness);
+    // At once where it was dropped, before any reading
+    assert!(centre(&harness, "wanderer-2, zone-4").distance(to) < 0.5, "{:?}", elements(&harness));
+    assert!(!says(&harness, "wanderer-2, zone-1"));
+    assert_eq!(acts(&harness), [wanderer_2_to_zone_4()]);
+    harness.state_mut().take_outcome(on_its_way());
+
+    // Come to zone-4 at the place it had: its place, to zone-4; drawn where it was dropped still
+    let mut came = zones("act");
+    moved(&mut came, 2, 4, (0.5, 0.5));
+    harness.state_mut().take_reading(came);
+    harness.run_steps(2);
+    let sent = places(&harness);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let (environment, agent, (x, y)) = sent[0].clone();
+    assert!(environment == zone_id(4) && agent == agent_id(2) && (x - 0.8).abs() < 0.001 && (y - 0.25).abs() < 0.001, "{sent:?}");
+    assert!(centre(&harness, "wanderer-2, zone-4").distance(to) < 0.5);
+
+    // The message sent says nothing: the banner says the move still
+    let place = acts(&harness).pop().unwrap();
+    harness.state_mut().take_outcome(Outcome { act: place, result: Ok(serde_json::Value::Null) });
+    harness.run_steps(2);
+    assert!(says(&harness, "En route : wanderer-2 de « zone-1 » vers « zone-4 »."), "{:?}", elements(&harness));
+
+    // Shown there: drawn where the readings show it from then on
+    let mut there = zones("act");
+    moved(&mut there, 2, 4, (x, y));
+    harness.state_mut().take_reading(there);
+    harness.run_steps(2);
+    let mut walked = zones("act");
+    moved(&mut walked, 2, 4, (0.6, 0.6));
+    harness.state_mut().take_reading(walked);
+    harness.run_steps(2);
+    assert!(centre(&harness, "wanderer-2, zone-4").distance(to) > 20.0);
+    assert_eq!(places(&harness).len(), 1);
+}
+
+#[test]
+fn a_wanderer_dropped_on_a_frozen_map_is_sent_its_place_still() {
+    let mut harness = harness(Lang::Fr);
+    click(&mut harness, "Figer l'affichage");
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), point_in(&harness, "zone-4, 3 agents", (0.8, 0.25)));
+    drag(&mut harness, from, to);
+    let mut came = zones("act");
+    moved(&mut came, 2, 4, (0.5, 0.5));
+    harness.state_mut().take_reading(came);
+    harness.run_steps(2);
+    assert_eq!(places(&harness).len(), 1, "{:?}", acts(&harness));
+}
+
+#[test]
+fn a_wanderer_dropped_in_its_own_zone_is_drawn_where_it_was_dropped_and_sent_its_place() {
+    let mut harness = harness(Lang::Fr);
+    let from = centre(&harness, "wanderer-2, zone-1");
+    let to = point_in(&harness, "zone-1, 3 agents", (0.8, 0.25));
+    drag(&mut harness, from, to);
+    pointer_away(&mut harness);
+    // At once where it was dropped, before any reading; no move asked
+    assert!(centre(&harness, "wanderer-2, zone-1").distance(to) < 0.5, "{:?}", elements(&harness));
+    assert!(acts(&harness).is_empty());
+
+    // The next reading: its place, to zone-1, once; drawn where it was dropped still
+    harness.state_mut().take_reading(zones("act"));
+    harness.run_steps(2);
+    harness.state_mut().take_reading(zones("act"));
+    harness.run_steps(2);
+    let sent = places(&harness);
+    assert_eq!((sent.len(), acts(&harness).len()), (1, 1), "{:?}", acts(&harness));
+    let (environment, agent, (x, y)) = sent[0].clone();
+    assert!(environment == zone_id(1) && agent == agent_id(2) && (x - 0.8).abs() < 0.001 && (y - 0.25).abs() < 0.001, "{sent:?}");
+    assert!(centre(&harness, "wanderer-2, zone-1").distance(to) < 0.5);
+}
+
+#[test]
+fn a_wanderer_moved_from_the_keyboard_keeps_its_place_and_is_sent_none() {
+    let mut harness = harness(Lang::Fr);
+    for _ in 0..4 {
+        harness.key_press(Key::Tab);
+        harness.run_steps(1);
+    }
+    harness.key_press(Key::Enter);
+    harness.run_steps(3);
+    click(&mut harness, "Déplacer vers");
+    harness.get_by_role_and_label(Role::Button, "zone-4").click();
+    harness.run_steps(3);
+    click(&mut harness, "Déplacer");
+    harness.state_mut().take_outcome(on_its_way());
+    let middle = point_in(&harness, "zone-4, 3 agents", (0.5, 0.5));
+    let mut came = zones("act");
+    moved(&mut came, 2, 4, (0.5, 0.5));
+    harness.state_mut().take_reading(came);
+    harness.run_steps(2);
+    assert_eq!(acts(&harness), [wanderer_2_to_zone_4()]);
+    pointer_away(&mut harness);
+    let drawn = centre(&harness, "wanderer-2, zone-4");
+    assert!(drawn.distance(middle) < 0.5, "{drawn:?} {middle:?} {:?}", elements(&harness));
+}
+
+#[test]
+fn an_agent_of_another_type_is_dropped_without_a_place() {
+    let mut reading = zones("act");
+    wanderer(&mut reading, 2).type_name = Some("Thermometer".into());
+    reading.reading.environments[3].types = Some(vec!["Wanderer".into(), "Thermometer".into()]);
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, reading.clone());
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), point_in(&harness, "zone-4, 3 agents", (0.8, 0.25)));
+    drag(&mut harness, from, to);
+    pointer_away(&mut harness);
+    // Where the readings show it, and no place when it comes
+    assert!(says(&harness, "wanderer-2, zone-1") && !says(&harness, "wanderer-2, zone-4"));
+    moved(&mut reading, 2, 4, (0.5, 0.5));
+    harness.state_mut().take_reading(reading);
+    harness.run_steps(2);
+    assert_eq!(acts(&harness).len(), 1);
+    assert!(places(&harness).is_empty());
+}
+
+#[test]
+fn a_move_refused_draws_the_wanderer_dropped_where_it_is_again() {
+    let mut harness = harness(Lang::Fr);
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), point_in(&harness, "zone-4, 3 agents", (0.8, 0.25)));
+    drag(&mut harness, from, to);
+    pointer_away(&mut harness);
+    assert!(says(&harness, "wanderer-2, zone-4"));
+    let refused = Outcome { act: wanderer_2_to_zone_4(), result: Ok(json!({"cam-admin": 1, "op": "move", "error": "in transit"})) };
+    harness.state_mut().take_outcome(refused);
+    harness.run_steps(2);
+    assert!(says(&harness, "wanderer-2, zone-1") && !says(&harness, "wanderer-2, zone-4"), "{:?}", elements(&harness));
+}
+
+#[test]
+fn before_the_first_action_the_banner_says_there_is_none_yet() {
+    for (lang, none) in [(Lang::Fr, "Aucune action pour l'instant."), (Lang::En, "No action yet.")] {
+        let mut harness = harness(lang);
+        assert!(says(&harness, none), "{lang:?}: {:?}", elements(&harness));
+        harness.state_mut().take_outcome(on_its_way());
+        harness.run_steps(3);
+        assert!(!says(&harness, none), "{lang:?}");
+    }
+}
+
+#[test]
+fn the_map_does_not_move_when_the_banner_comes() {
+    let mut harness = harness(Lang::Fr);
+    let before = elements(&harness).into_iter().find(|element| element.name == "zone-1, 3 agents").unwrap().rect;
+    harness.state_mut().take_outcome(on_its_way());
+    harness.run_steps(3);
+    assert!(says(&harness, "En route : wanderer-2 de « zone-1 » vers « zone-4 »."));
+    let after = elements(&harness).into_iter().find(|element| element.name == "zone-1, 3 agents").unwrap().rect;
+    assert_eq!(before, after);
+}
+
+#[test]
+fn the_window_is_drawn_again_when_a_reading_comes_without_any_input() {
+    let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-toy-woken-{}", std::process::id()));
+    let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: std::time::Duration::from_millis(200), ..ReaderConfig::default() };
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "nobody".into() };
+    let mut harness = Harness::builder().with_size(COMFORTABLE).build_eframe(move |cc| ToyApp::with_reader(cc, settings, config));
+    // Drawn until nothing more is asked of it
+    let quiet = (0..50).any(|_| {
+        harness.step();
+        !harness.ctx.has_requested_repaint()
+    });
+    assert!(quiet, "the window never stops asking to be drawn");
+    // No input: only a reading handed over asks for it
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while !harness.ctx.has_requested_repaint() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(harness.ctx.has_requested_repaint());
+    drop(harness);
+    let _ = std::fs::remove_dir_all(&base);
+}

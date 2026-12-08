@@ -215,6 +215,41 @@ TEST_CASE("an environment tells what it is, its agents, and an agent with its ob
 	CHECK_FALSE(l_agent.contains("error"));
 }
 
+TEST_CASE("agents with their observables gives each agent the observables it published; without them, the same rows as before") {
+	cam::Environment l_observed(config("admin-observed"));
+	l_observed.register_agent_type<Thermometer>("AdminThermometer");
+	l_observed.add<Thermometer>("thermometer");
+	l_observed.add<Broken>("broken");
+	cam::Environment l_tool(tool("admin-observed"));
+	const Started l_observed_started(l_observed);
+	const Started l_tool_started(l_tool);
+
+	json l_observed_request = request("agents");
+	l_observed_request["observables"] = true;
+	const json l_with = ask(l_tool, l_observed.get_id(), l_observed_request);
+	REQUIRE(l_with["agents"].size() == 2);
+	CHECK(l_with["agents"][0]["name"] == "thermometer");
+	CHECK(l_with["agents"][0].value("observables", json()) == json{{"celsius", 21.5}});
+	CHECK(l_with["agents"][1]["name"] == "broken");
+	CHECK(l_with["agents"][1].value("observables", json()) == json::object());  // an agent that publishes nothing
+	CHECK_FALSE(l_with.contains("error"));
+
+	// false, or no field at all: the rows of an environment before the option
+	l_observed_request["observables"] = false;
+	for (const json& l_without: {ask(l_tool, l_observed.get_id(), l_observed_request), ask(l_tool, l_observed.get_id(), request("agents"))}) {
+		REQUIRE(l_without["agents"].size() == 2);
+		CHECK(l_without["agents"][0]["name"] == "thermometer");
+		CHECK_FALSE(l_without["agents"][0].contains("observables"));
+		CHECK_FALSE(l_without["agents"][1].contains("observables"));
+	}
+
+	l_observed_request["observables"] = "yes";
+	const json l_refused = ask(l_tool, l_observed.get_id(), l_observed_request);
+	CHECK(l_refused.value("op", "") == "agents");
+	CHECK(l_refused.value("error", "") == "\"observables\" is true or false");
+	CHECK_FALSE(l_refused.contains("agents"));
+}
+
 TEST_CASE("an agent whose saved state cannot be read is told, with the rest of its answer") {
 	cam::Environment l_observed(config("admin-broken"));
 	const cam::AgentId l_broken = l_observed.add<Broken>("broken");

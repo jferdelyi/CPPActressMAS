@@ -170,7 +170,7 @@ pub struct ReaderConfig {
     pub network: Network,
     /// Why the text given was neither a namespace nor a URL that can be read: the reader says it instead of reading.
     pub refused: Option<Error>,
-    /// The time between two readings.
+    /// The time between the starts of two readings: a reading that lasts longer is followed by the next at once.
     pub period: Duration,
     /// How long each answer is awaited.
     pub timeout: Duration,
@@ -193,21 +193,72 @@ impl ReaderConfig {
     }
 }
 
-/// The reader thread, seen from the window.
-pub struct Reader {
+/// The environment and the agent selected in the window (ids), for a survey that reads them in detail.
+pub type Selection = (Option<String>, Option<String>);
+
+/// What a reader reads once a period, and what it hands over when the namespace cannot be joined: the console reads an
+/// overview of the namespace ([`NamespaceSurvey`]), another window (the toy of the examples) the positions of every agent.
+/// The thread, the actions and their outcomes stay those of the console.
+pub trait Survey: Send + 'static {
+    /// What one reading gives the window.
+    type Reading: Send + 'static;
+
+    /// The name the client announces in the namespace.
+    fn client_name(&self) -> &str;
+
+    /// One reading, `at_ms` after the reader started.
+    fn read(&mut self, client: &mut AdminClient, config: &ReaderConfig, selection: &Selection, at_ms: u64) -> Self::Reading;
+
+    /// The reading that says why the namespace could not be joined.
+    fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> Self::Reading;
+
+    /// Called once a reading is handed to the window: a window that draws each reading as it comes is woken here.
+    fn handed(&mut self) {}
+}
+
+/// The survey of the console: the environments, their answer `environment`, their agents and types, and the agent
+/// selected in detail.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NamespaceSurvey;
+
+impl Survey for NamespaceSurvey {
+    type Reading = Reading;
+
+    fn client_name(&self) -> &str {
+        "cam-console"
+    }
+
+    fn read(&mut self, client: &mut AdminClient, config: &ReaderConfig, selection: &Selection, at_ms: u64) -> Reading {
+        read(client, config, selection, at_ms)
+    }
+
+    fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> Reading {
+        Reading { at_ms, namespace: config.namespace.clone(), network: config.network.describe(), error: Some(error), ..Reading::default() }
+    }
+}
+
+/// The reader thread, seen from the window; the console's survey unless another is given.
+pub struct Reader<S: Survey = NamespaceSurvey> {
     commands: Sender<Command>,
-    readings: Receiver<Reading>,
+    readings: Receiver<S::Reading>,
     outcomes: Receiver<Outcome>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Reader {
-    /// Start reading.
+    /// Start reading, as the console reads.
     pub fn spawn(config: ReaderConfig) -> Self {
+        Self::spawn_with(config, NamespaceSurvey)
+    }
+}
+
+impl<S: Survey> Reader<S> {
+    /// Start reading with a survey of its own.
+    pub fn spawn_with(config: ReaderConfig, survey: S) -> Self {
         let (commands, commands_in) = channel();
         let (readings_out, readings) = channel();
         let (outcomes_out, outcomes) = channel();
-        let thread = std::thread::spawn(move || run(config, &commands_in, &readings_out, &outcomes_out));
+        let thread = std::thread::spawn(move || run(config, survey, &commands_in, &readings_out, &outcomes_out));
         Self { commands, readings, outcomes, thread: Some(thread) }
     }
 
@@ -217,12 +268,12 @@ impl Reader {
     }
 
     /// The last reading made since the previous call, without waiting.
-    pub fn latest(&self) -> Option<Reading> {
+    pub fn latest(&self) -> Option<S::Reading> {
         self.readings.try_iter().last()
     }
 
     /// The next reading, waiting at most `timeout` (the tests).
-    pub fn next(&self, timeout: Duration) -> Option<Reading> {
+    pub fn next(&self, timeout: Duration) -> Option<S::Reading> {
         self.readings.recv_timeout(timeout).ok()
     }
 
@@ -237,7 +288,7 @@ impl Reader {
     }
 }
 
-impl Drop for Reader {
+impl<S: Survey> Drop for Reader<S> {
     fn drop(&mut self) {
         let _ = self.commands.send(Command::Stop);
         if let Some(thread) = self.thread.take() {
@@ -262,7 +313,7 @@ fn types(client: &mut AdminClient, environment: &str, timeout: Duration) -> Opti
 }
 
 /// One reading: the environments, their answer `environment`, their agents and types, and the agent selected.
-fn read(client: &mut AdminClient, config: &ReaderConfig, namespace: &str, selection: &(Option<String>, Option<String>), start: Instant) -> Reading {
+fn read(client: &mut AdminClient, config: &ReaderConfig, selection: &Selection, at_ms: u64) -> Reading {
     client.discover(Duration::from_millis(50), Duration::from_millis(500));
     let mut environments = Vec::new();
     for info in client.environments() {
@@ -278,8 +329,8 @@ fn read(client: &mut AdminClient, config: &ReaderConfig, namespace: &str, select
         _ => None,
     };
     Reading {
-        at_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
-        namespace: namespace.to_string(),
+        at_ms,
+        namespace: config.namespace.clone(),
         network: config.network.describe(),
         processes: client.linked_nodes().len(),
         environments,
@@ -288,37 +339,39 @@ fn read(client: &mut AdminClient, config: &ReaderConfig, namespace: &str, select
     }
 }
 
-fn run(mut config: ReaderConfig, commands: &Receiver<Command>, readings: &Sender<Reading>, outcomes: &Sender<Outcome>) {
+fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<Command>, readings: &Sender<S::Reading>, outcomes: &Sender<Outcome>) {
     let start = Instant::now();
-    let mut selection: (Option<String>, Option<String>) = (None, None);
+    let at_ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let mut selection: Selection = (None, None);
     let mut client: Option<AdminClient> = None;
     // Why the namespace could not be joined, for an action asked meanwhile
     let mut failure: Option<Error> = None;
     loop {
+        let started = Instant::now();
         if client.is_none() {
             let joined = match &config.refused {
                 Some(refused) => Err(refused.clone()),
-                None => AdminClient::join(ClientConfig { namespace: config.namespace.clone(), name: "cam-console".into(), network: config.network.clone(), ..ClientConfig::default() }),
+                None => AdminClient::join(ClientConfig { namespace: config.namespace.clone(), name: survey.client_name().into(), network: config.network.clone(), ..ClientConfig::default() }),
             };
             match joined {
                 Ok(joined) => client = Some(joined),
                 Err(error) => {
-                    let at_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
                     failure = Some(error.clone());
-                    let failed = Reading { at_ms, namespace: config.namespace.clone(), network: config.network.describe(), error: Some(error), ..Reading::default() };
-                    if readings.send(failed).is_err() {
+                    if readings.send(survey.failed(&config, error, at_ms())).is_err() {
                         return;
                     }
+                    survey.handed();
                 }
             }
         }
-        if let Some(joined) = client.as_mut()
-            && readings.send(read(joined, &config, &config.namespace, &selection, start)).is_err()
-        {
-            break;
+        if let Some(joined) = client.as_mut() {
+            if readings.send(survey.read(joined, &config, &selection, at_ms())).is_err() {
+                break;
+            }
+            survey.handed();
         }
-        // Wait for the next reading; a command that changes what is shown reads at once
-        match commands.recv_timeout(config.period) {
+        // Wait for the next reading, a period after this one started; a command that changes what is shown reads at once
+        match commands.recv_timeout(config.period.saturating_sub(started.elapsed())) {
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(Command::Namespace(text)) => {
                 let wanted = ReaderConfig { period: config.period, timeout: config.timeout, ..ReaderConfig::of_text(&text) };
@@ -379,6 +432,111 @@ mod tests {
         assert!(first.error.is_none() && first.environments.is_empty());
         assert!(second.at_ms >= first.at_ms + 90, "{} then {}", first.at_ms, second.at_ms);
         drop(reader);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A survey of its own: the number of each reading, or the error it was given.
+    struct Counting(u32);
+
+    impl Survey for Counting {
+        type Reading = Result<u32, String>;
+
+        fn client_name(&self) -> &str {
+            "counting"
+        }
+
+        fn read(&mut self, _client: &mut AdminClient, _config: &ReaderConfig, _selection: &Selection, _at_ms: u64) -> Self::Reading {
+            self.0 += 1;
+            Ok(self.0)
+        }
+
+        fn failed(&mut self, _config: &ReaderConfig, error: Error, _at_ms: u64) -> Self::Reading {
+            Err(error.message)
+        }
+    }
+
+    /// A survey whose reading lasts a while, and that counts the readings handed over.
+    struct Slow {
+        lasts: Duration,
+        handed: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    }
+
+    impl Survey for Slow {
+        type Reading = Result<u64, String>;
+
+        fn client_name(&self) -> &str {
+            "slow"
+        }
+
+        fn read(&mut self, _client: &mut AdminClient, _config: &ReaderConfig, _selection: &Selection, at_ms: u64) -> Self::Reading {
+            std::thread::sleep(self.lasts);
+            Ok(at_ms)
+        }
+
+        fn failed(&mut self, _config: &ReaderConfig, error: Error, _at_ms: u64) -> Self::Reading {
+            Err(error.message)
+        }
+
+        fn handed(&mut self) {
+            self.handed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn a_reading_starts_a_period_after_the_previous_one_started_or_at_once_when_it_lasted_longer() {
+        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-slow-{}", std::process::id()));
+        let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(200), ..ReaderConfig::default() };
+        // A reading of 100 ms: the next starts 200 ms after it started, not 200 ms after it ended
+        let reader = Reader::spawn_with(config.clone(), Slow { lasts: Duration::from_millis(100), handed: std::sync::Arc::default() });
+        let starts: Vec<u64> = (0..3).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
+        assert!(starts.windows(2).all(|pair| (190..270).contains(&(pair[1] - pair[0]))), "{starts:?}");
+        drop(reader);
+        // A reading of 300 ms, longer than the period: the next starts at once
+        let reader = Reader::spawn_with(config, Slow { lasts: Duration::from_millis(300), handed: std::sync::Arc::default() });
+        let starts: Vec<u64> = (0..3).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
+        assert!(starts.windows(2).all(|pair| (290..370).contains(&(pair[1] - pair[0]))), "{starts:?}");
+        drop(reader);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_survey_is_told_of_each_reading_handed_to_the_window() {
+        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-handed-{}", std::process::id()));
+        let told = |handed: &std::sync::Arc<std::sync::atomic::AtomicU64>, wanted: u64| {
+            let until = std::time::Instant::now() + Duration::from_secs(2);
+            while handed.load(std::sync::atomic::Ordering::SeqCst) < wanted && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            handed.load(std::sync::atomic::Ordering::SeqCst)
+        };
+        let handed = std::sync::Arc::default();
+        let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_secs(60), ..ReaderConfig::default() };
+        let reader = Reader::spawn_with(config, Slow { lasts: Duration::ZERO, handed: std::sync::Arc::clone(&handed) });
+        assert!(reader.next(Duration::from_secs(5)).is_some());
+        assert_eq!(told(&handed, 1), 1);
+        // A reading asked by a command: told too
+        reader.send(Command::Select { environment: None, agent: None });
+        assert!(reader.next(Duration::from_secs(5)).is_some());
+        assert_eq!(told(&handed, 2), 2);
+        drop(reader);
+        // The reading that says why the namespace cannot be joined: told too
+        let handed = std::sync::Arc::default();
+        let refused = Reader::spawn_with(ReaderConfig { namespace: "Not Valid".into(), period: Duration::from_secs(60), ..ReaderConfig::default() }, Slow { lasts: Duration::ZERO, handed: std::sync::Arc::clone(&handed) });
+        assert!(refused.next(Duration::from_secs(5)).is_some_and(|reading| reading.is_err()));
+        assert_eq!(told(&handed, 1), 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_reader_reads_with_the_survey_it_is_given_and_says_with_it_why_it_cannot() {
+        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-survey-{}", std::process::id()));
+        let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(50), ..ReaderConfig::default() };
+        let reader = Reader::spawn_with(config, Counting(0));
+        assert_eq!(reader.next(Duration::from_secs(5)), Some(Ok(1)));
+        assert_eq!(reader.next(Duration::from_secs(5)), Some(Ok(2)));
+        drop(reader);
+        let refused = Reader::spawn_with(ReaderConfig { namespace: "Not Valid".into(), ..ReaderConfig::default() }, Counting(0));
+        assert_eq!(refused.next(Duration::from_secs(5)), Some(Err("invalid namespace Not Valid".to_string())));
         let _ = std::fs::remove_dir_all(&base);
     }
 
