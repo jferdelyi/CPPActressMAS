@@ -22,7 +22,7 @@ administration channel ([`docs/ADMIN.md`](../../docs/ADMIN.md)). Its commands fo
 
 `<env>` and `<destination>` are a name, an id or the start of an id; `<agent>` a name or an id. Options, anywhere on the
 line: `-n` or `--namespace` (default `default`), `--url <url>` (the network, default `CAM_URL`), `-v` or `--verbose`,
-`--json` (the raw answer, on one line), `--timeout <ms>` (2000), `--lang fr|en` (French by default), `--state <json>`
+`--json` (the raw answer, on one line), `--timeout <ms>` (2000), `--lang fr|en` (English by default), `--state <json>`
 (with `agent add`), `--as-json` (with `msg send`); `--` ends the options, for a content that starts with a dash. Exit
 codes: 0 success, 1 failure (an environment or an agent unknown, an action refused, no answer in time), 2 a command
 badly written, said before anything is sent (a JSON that does not parse, a number of turns out of bounds).
@@ -34,17 +34,17 @@ namespace may send one.
 
 ```
 $ cam env pause site
-En pause : site.
+Paused: site.
 $ cam env step site 3
-site : 3 tours, puis en pause.
+site: 3 turns, then paused.
 $ cam agent move site display-1 labo
-En route : display-1 de « site » vers « labo ».
-$ cam msg send labo display-1 bonjour
-Envoyé à display-1 dans « labo ».
+On its way: display-1 from "site" to "labo".
+$ cam msg send labo display-1 hello
+Sent to display-1 in "labo".
 $ cam env resume site
-Repris : site.
+Resumed: site.
 $ cam --url zenoh://10.0.0.2:7447/site env pause site
-cam : « site » refuse pause : ce client n'a que le rôle lecture. Une action se fait depuis la machine, ou sur un réseau que l'environnement ouvre en action (docs/ADMIN.md).
+cam: "site" refuses pause: this client only has the role read. An action is made from the machine, or over a network that the environment opens to act (docs/ADMIN.md).
 ```
 
 A JSON on the command line keeps its quotes in a POSIX shell and in PowerShell 7.3 or later:
@@ -53,10 +53,10 @@ argument given to a program: write them `\"` there, `--state '{\"last\":\"hi\"}'
 
 ```
 $ cam -n demo agent list site
-NOM       TYPE  ÉTAT    ID
-sensor-1  ·     vivant  dlsP9q2D7eicYmd
-sensor-2  ·     vivant  6LDLnDr4O2FdRZR
-sensor-3  ·     vivant  1AFpA5JZWef1gBO
+NAME      TYPE  STATE  ID
+sensor-1  ·     alive  dlsP9q2D7eicYmd
+sensor-2  ·     alive  6LDLnDr4O2FdRZR
+sensor-3  ·     alive  1AFpA5JZWef1gBO
 ```
 
 | File | Role |

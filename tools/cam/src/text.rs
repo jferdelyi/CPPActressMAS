@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! What `cam` prints, in French (the default) and in English (`--lang en`): every text has both, a test checks it.
+//! What `cam` prints, in English (the default) and in French (`--lang fr`): every text has both, a test checks it.
 
 use cam_protocol::lang::fill;
 pub use cam_protocol::lang::Lang;
@@ -169,7 +169,7 @@ Options :
   -v, --verbose                plus de colonnes et de détails
       --json                   la réponse brute, en une ligne, pour un script
       --timeout <ms>           le délai de chaque réponse (défaut : 2000)
-      --lang fr|en             la langue des messages (défaut : fr)
+      --lang fr|en             la langue des messages (défaut : en)
       --report                 avec doctor : un rapport complet à joindre à une demande d'aide
       --state <json>           avec agent add : l'état sauvegardé de l'agent
       --as-json                avec msg send : le contenu est du JSON
@@ -214,7 +214,7 @@ Options:
   -v, --verbose                more columns and details
       --json                   the raw answer, on one line, for a script
       --timeout <ms>           how long each answer is awaited (default: 2000)
-      --lang fr|en             the language of the messages (default: fr)
+      --lang fr|en             the language of the messages (default: en)
       --report                 with doctor: a full report to join to a request for help
       --state <json>           with agent add: the saved state of the agent
       --as-json                with msg send: the content is JSON

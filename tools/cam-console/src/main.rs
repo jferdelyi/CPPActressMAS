@@ -90,7 +90,7 @@ Options :
   -n, --namespace <espace>     l'espace lu (défaut : celui du dernier lancement, sinon default)
       --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts:// ;
                                sans URL, la boucle locale de la machine
-      --lang fr|en             la langue de la fenêtre (défaut : celle du dernier lancement, sinon fr)
+      --lang fr|en             la langue de la fenêtre (défaut : celle du dernier lancement, sinon en)
   -h, --help                   cette aide
       --version                la version de cam-console et du protocole
 
@@ -107,7 +107,7 @@ Options:
   -n, --namespace <namespace>  the namespace read (default: the one of the last launch, otherwise default)
       --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://;
                                without a URL, the loopback of the machine
-      --lang fr|en             the language of the window (default: the one of the last launch, otherwise fr)
+      --lang fr|en             the language of the window (default: the one of the last launch, otherwise en)
   -h, --help                   this help
       --version                the version of cam-console and of the protocol
 
@@ -121,8 +121,8 @@ fn main() -> ExitCode {
     match parse(&arguments) {
         Err(UsageError(french, english)) => {
             // The language asked, even on a line that cannot be read otherwise
-            let lang = if arguments.windows(2).any(|pair| pair[0] == "--lang" && pair[1] == "en") { Lang::En } else { Lang::Fr };
-            eprintln!("cam-console : {}", lang.pick(&french, &english));
+            let lang = if arguments.windows(2).any(|pair| pair[0] == "--lang" && pair[1] == "fr") { Lang::Fr } else { Lang::default() };
+            eprintln!("{} {}", lang.pick("cam-console :", "cam-console:"), lang.pick(&french, &english));
             eprintln!("{}", lang.pick("cam-console --help donne les options.", "cam-console --help lists the options."));
             ExitCode::from(2)
         }
@@ -157,7 +157,7 @@ fn window(namespace: Option<String>, lang: Option<Lang>) -> ExitCode {
     match shown {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("cam-console : {error}");
+            eprintln!("{} {error}", lang.unwrap_or_default().pick("cam-console :", "cam-console:"));
             ExitCode::FAILURE
         }
     }

@@ -106,8 +106,8 @@ impl UsageError {
 pub fn lang_of(arguments: &[String]) -> Lang {
     let position = arguments.iter().position(|argument| argument == "--lang");
     match position.and_then(|position| arguments.get(position + 1)).map(String::as_str) {
-        Some("en") => Lang::En,
-        _ => Lang::Fr,
+        Some("fr") => Lang::Fr,
+        _ => Lang::default(),
     }
 }
 
@@ -121,7 +121,7 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
         verbose: false,
         json: false,
         timeout: Duration::from_millis(2000),
-        lang: Lang::Fr,
+        lang: Lang::default(),
         report: false,
     };
     let mut words = Vec::new();
@@ -420,6 +420,14 @@ mod tests {
     fn the_language_is_read_even_from_a_bad_command_line() {
         let arguments: Vec<String> = ["--bogus", "--lang", "en"].map(String::from).to_vec();
         assert_eq!(lang_of(&arguments), Lang::En);
-        assert_eq!(lang_of(&[]), Lang::Fr);
+        assert_eq!(lang_of(&[]), Lang::En);
+        let arguments: Vec<String> = ["--bogus", "--lang", "fr"].map(String::from).to_vec();
+        assert_eq!(lang_of(&arguments), Lang::Fr);
+    }
+
+    #[test]
+    fn the_commands_are_said_in_english_unless_french_is_asked() {
+        assert_eq!(read("env list").unwrap().lang, Lang::En);
+        assert_eq!(read("--lang fr env list").unwrap().lang, Lang::Fr);
     }
 }

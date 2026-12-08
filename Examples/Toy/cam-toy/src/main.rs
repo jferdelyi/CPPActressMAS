@@ -44,7 +44,7 @@ struct UsageError(String, String);
 
 /// Read a command line (without the program name).
 fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
-    let (mut namespace, mut lang, mut help, mut version, mut url) = (None, Lang::Fr, false, false, None);
+    let (mut namespace, mut lang, mut help, mut version, mut url) = (None, Lang::default(), false, false, None);
     let mut iterator = arguments.iter();
     while let Some(argument) = iterator.next() {
         let mut value = || iterator.next().cloned().ok_or_else(|| UsageError(format!("{argument} attend une valeur"), format!("{argument} needs a value")));
@@ -93,7 +93,7 @@ Options :
   -n, --namespace <espace>     l'espace lu (défaut : toy, celui de l'exemple Wanderers)
       --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts:// ;
                                sans URL, la boucle locale de la machine
-      --lang fr|en             la langue de la fenêtre (défaut : fr)
+      --lang fr|en             la langue de la fenêtre (défaut : en)
   -h, --help                   cette aide
       --version                la version de cam-toy et du protocole
 
@@ -111,7 +111,7 @@ Options:
   -n, --namespace <namespace>  the namespace read (default: toy, the one of the example Wanderers)
       --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://;
                                without a URL, the loopback of the machine
-      --lang fr|en             the language of the window (default: fr)
+      --lang fr|en             the language of the window (default: en)
   -h, --help                   this help
       --version                the version of cam-toy and of the protocol
 
@@ -125,8 +125,8 @@ fn main() -> ExitCode {
     match parse(&arguments) {
         Err(UsageError(french, english)) => {
             // The language asked, even on a line that cannot be read otherwise
-            let lang = if arguments.windows(2).any(|pair| pair[0] == "--lang" && pair[1] == "en") { Lang::En } else { Lang::Fr };
-            eprintln!("cam-toy : {}", lang.pick(&french, &english));
+            let lang = if arguments.windows(2).any(|pair| pair[0] == "--lang" && pair[1] == "fr") { Lang::Fr } else { Lang::default() };
+            eprintln!("{} {}", lang.pick("cam-toy :", "cam-toy:"), lang.pick(&french, &english));
             eprintln!("{}", lang.pick("cam-toy --help donne les options.", "cam-toy --help lists the options."));
             ExitCode::from(2)
         }
@@ -153,7 +153,7 @@ fn window(namespace: String, lang: Lang) -> ExitCode {
     match shown {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("cam-toy : {error}");
+            eprintln!("{} {error}", lang.pick("cam-toy :", "cam-toy:"));
             ExitCode::FAILURE
         }
     }
@@ -168,18 +168,19 @@ mod tests {
     }
 
     #[test]
-    fn the_namespace_toy_and_french_unless_given() {
-        assert_eq!(read(""), Ok(Asked::Window { namespace: "toy".into(), lang: Lang::Fr }));
+    fn the_namespace_toy_and_english_unless_given() {
+        assert_eq!(read(""), Ok(Asked::Window { namespace: "toy".into(), lang: Lang::En }));
         assert_eq!(read("-n demo --lang en"), Ok(Asked::Window { namespace: "demo".into(), lang: Lang::En }));
+        assert_eq!(read("--lang fr"), Ok(Asked::Window { namespace: "toy".into(), lang: Lang::Fr }));
         assert_eq!(read("--lang en -h"), Ok(Asked::Help(Lang::En)));
         assert_eq!(read("--version"), Ok(Asked::Version));
     }
 
     #[test]
     fn a_url_names_the_network_read_with_the_namespace_of_n_its_own_or_toy() {
-        assert_eq!(read("--url zenoh://10.0.0.2:7447/demo"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447/demo".into(), lang: Lang::Fr }));
-        assert_eq!(read("--url zenoh://10.0.0.2:7447 -n demo"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=demo".into(), lang: Lang::Fr }));
-        assert_eq!(read("--url zenoh://10.0.0.2:7447"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=toy".into(), lang: Lang::Fr }));
+        assert_eq!(read("--url zenoh://10.0.0.2:7447/demo"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447/demo".into(), lang: Lang::En }));
+        assert_eq!(read("--url zenoh://10.0.0.2:7447 -n demo"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=demo".into(), lang: Lang::En }));
+        assert_eq!(read("--url zenoh://10.0.0.2:7447"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=toy".into(), lang: Lang::En }));
         assert_eq!(read("--url zenoh://h/demo -n lyon"), Err(UsageError("l'espace est donné deux fois : -n lyon et l'URL demo".into(), "the namespace is given twice: -n lyon and the URL demo".into())));
     }
 

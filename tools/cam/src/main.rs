@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(error) => {
             let lang = cli::lang_of(&arguments);
-            eprintln!("cam : {}", error.text(lang));
+            eprintln!("{} {}", lang.pick("cam :", "cam:"), error.text(lang));
             eprintln!("{}", lang.pick("cam --help donne les commandes.", "cam --help lists the commands."));
             return ExitCode::from(2);
         }
@@ -67,7 +67,7 @@ fn run(options: &cli::Options) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("cam : {message}");
+            eprintln!("{} {message}", options.lang.pick("cam :", "cam:"));
             ExitCode::FAILURE
         }
     }

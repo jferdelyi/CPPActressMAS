@@ -306,6 +306,16 @@ fn the_settings_are_kept_from_one_launch_to_the_next() {
 }
 
 #[test]
+fn the_first_launch_speaks_english_and_french_once_chosen_is_kept() {
+    assert_eq!(Settings::load(None).lang, Lang::En);
+    let chosen = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "site-lyon-nord".into() };
+    let mut harness = harness(chosen, egui::vec2(1440.0, 900.0));
+    let mut kept = Kept::default();
+    eframe::App::save(harness.state_mut(), &mut kept);
+    assert_eq!(Settings::load(Some(&kept)).lang, Lang::Fr);
+}
+
+#[test]
 fn a_namespace_typed_is_read_at_once() {
     let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
     harness.get_by_role_and_label(Role::TextInput, "Espace").focus();

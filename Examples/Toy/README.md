@@ -37,9 +37,9 @@ closes:
 ``` bash
 build/debug/Examples/Wanderers
 ```
-Then the window, on the namespace `toy` of the host (French by default, English here):
+Then the window, on the namespace `toy` of the host (in English; `--lang fr` for French):
 ``` bash
-cargo run --release --manifest-path tools/Cargo.toml -p cam-toy -- --lang en
+cargo run --release --manifest-path tools/Cargo.toml -p cam-toy
 ```
 
 1. Four squares, `zone-1` to `zone-4`, and twelve dots that walk.
@@ -79,7 +79,7 @@ With step 7 the counts depend on the crossings; they still add up to 13, rejecte
 The host can listen on Zenoh, on 127.0.0.1 and a port, and the window read it from there:
 ``` bash
 build/debug/Examples/Wanderers toy zenoh 7447
-cargo run --release --manifest-path tools/Cargo.toml -p cam-toy -- --lang en --url zenoh://127.0.0.1:7447/toy
+cargo run --release --manifest-path tools/Cargo.toml -p cam-toy -- --url zenoh://127.0.0.1:7447/toy
 ```
 Over a network a client only reads unless the environment opens the actions to it
 ([`docs/ADMIN.md`](../../docs/ADMIN.md)): the dots walk, the buttons are grey, a drop is refused and the banner says
@@ -91,7 +91,7 @@ channel.
 - `Wanderers [--turns N] [namespace [zenoh <port>]]`: the namespace `toy` on the loopback of the machine by default, or
   the Zenoh peer that listens on 127.0.0.1:<port>; `ready` once the four environments are connected; until the standard
   input closes, or for N turns.
-- `cam-toy [-n <namespace>] [--url <url>] [--lang fr|en]`: the namespace `toy` by default; a URL as `cam --url`
+- `cam-toy [-n <namespace>] [--url <url>] [--lang fr|en]`: the namespace `toy` and English by default; a URL as `cam --url`
   (`zenoh://host:7447/site`, `mqtt://broker/site`, `mqtts://`). `--help` and `--version`; a line badly written says
   what is wrong in both languages, with the exit code 2. On the machine, the rendezvous folder follows
   `CAM_LOCAL_DIR`, as for every tool.
@@ -131,6 +131,7 @@ WCAG 2.2, level AA, as the console:
 | `cam-toy/tests/scene.rs` | The grid, the positions and back, the agents without one, a drop and its refusals, the landing of a wanderer, the free name, where the name of a dot is written, the window woken by each reading, the walls read and counted, the messages of the toy, an agent alive in a zone |
 | `cam-toy/tests/window.rs` | The window driven without a screen, its accessibility tree read: the names of the zones, the dots and the controls, in both languages; the sizes; a drag and the move it sends; a wanderer drawn where it was dropped and sent its place, in its own zone too, even on a frozen map, not another type, not from the keyboard, not after a move refused; the map that does not move when the banner comes; the dot on top taken; the dot held under the pointer, where the pointer found it, sent a hold at each reading, carried or dropped too, kept from a wanderer walking under it, none sent on its way, for another type or on a frozen map; the box of the walls (ticked, mixed, grey, its description, square), a message to each wanderer alive, the value asked kept until a reading says it; targets of 24 points; the drops refused; the keyboard; the freeze; the add; the removal; the contrast of the marks of the map |
 | `cam-toy/tests/host.rs` | The window against the real host (`CAM_TOY_HOST`, ignored without it): a move from the panel, the agent in its new zone with its id and its place; a drop at a point of another zone or of its own, the wanderer shown there and walking on from there; a wanderer added; a wanderer under the pointer still, then walking on; a single hold that keeps a wanderer still half a second; the walls open, a wanderer crossing an inner side to the right and down, an outer side and a closed wall sending it back; the box lifting the walls of every wanderer; nothing lost; over Zenoh, where the window only reads, the drop on another zone refused and why, the drop in its own zone that sends its point still, the box that lifts the walls still |
+| `cam-toy/tests/cli.rs` | The command line as a user runs it: a line badly written said in English, or in French with `--lang fr`, with the exit code 2; the help in English unless French is asked |
 | `cam-toy/tests/fixtures/zones.rs` | Four zones of three wanderers, as one reading |
 | `cam-toy/examples/captures.rs` | The captures of the window, drawn by wgpu, in light and dark, in French and English, at 1440 × 900 and 960 × 540, the wanderer held and the box of the walls among them; given the host, the window that reads it (the example `toy-captures`, named apart from the captures of the console) |
 

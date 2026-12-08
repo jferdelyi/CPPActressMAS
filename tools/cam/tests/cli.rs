@@ -132,7 +132,7 @@ impl Host {
 #[test]
 fn a_badly_written_command_exits_with_2_and_says_why() {
     let folder = private_dir();
-    let (text, code) = cam(&folder, "node list");
+    let (text, code) = cam(&folder, "--lang fr node list");
     assert_eq!(code, 2, "{text}");
     assert!(text.contains("commande inconnue : node list"), "{text}");
     let (text, code) = cam(&folder, "--lang en agent info site");
@@ -141,12 +141,29 @@ fn a_badly_written_command_exits_with_2_and_says_why() {
 }
 
 #[test]
+fn cam_speaks_english_unless_french_is_asked() {
+    let folder = private_dir();
+    let (text, code) = cam(&folder, "node list");
+    assert_eq!(code, 2, "{text}");
+    assert!(text.starts_with("cam: unknown command: node list"), "{text}");
+    let (text, code) = cam(&folder, "--lang fr node list");
+    assert_eq!(code, 2, "{text}");
+    assert!(text.starts_with("cam : commande inconnue : node list"), "{text}");
+    let (text, code) = cam(&folder, "-n nobody agent list site");
+    assert_eq!(code, 1, "{text}");
+    assert!(text.starts_with("cam: ") && !text.starts_with("cam : "), "{text}");
+    let (text, code) = cam(&folder, "-n nobody env list");
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(text.trim(), "No environment in namespace \"nobody\" on this machine.");
+}
+
+#[test]
 fn the_help_and_the_version_exit_with_0() {
     let folder = private_dir();
-    let (text, code) = cam(&folder, "--help");
+    let (text, code) = cam(&folder, "--lang fr --help");
     assert_eq!(code, 0);
     assert!(text.contains("cam env list") || text.contains("env list"), "{text}");
-    let (text, code) = cam(&folder, "--version");
+    let (text, code) = cam(&folder, "--lang fr --version");
     assert_eq!(code, 0);
     assert!(text.starts_with("cam 0.1.0 (cam-admin 1, envelope protobuf 1.2)"), "{text}");
 }
@@ -154,7 +171,7 @@ fn the_help_and_the_version_exit_with_0() {
 #[test]
 fn doctor_in_an_empty_namespace_warns_but_passes() {
     let folder = private_dir();
-    let (text, code) = cam(&folder, "-n nobody doctor");
+    let (text, code) = cam(&folder, "--lang fr -n nobody doctor");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("attention  dossier de rendez-vous"), "{text}");
     assert!(text.contains("attention  versions d'enveloppe : aucun environnement annoncé"), "{text}");
@@ -164,10 +181,10 @@ fn doctor_in_an_empty_namespace_warns_but_passes() {
 #[test]
 fn an_empty_namespace_has_no_environment() {
     let folder = private_dir();
-    let (text, code) = cam(&folder, "-n nobody env list");
+    let (text, code) = cam(&folder, "--lang fr -n nobody env list");
     assert_eq!(code, 0);
     assert_eq!(text.trim(), "Aucun environnement dans l'espace « nobody » sur cette machine.");
-    let (text, code) = cam(&folder, "-n nobody --json env list");
+    let (text, code) = cam(&folder, "--lang fr -n nobody --json env list");
     assert_eq!((text.trim(), code), ("[]", 0));
 }
 
@@ -177,27 +194,27 @@ fn cam_lists_the_environment_its_agents_and_shows_one_agent() {
     let folder = private_dir();
     let host = Host::start(&folder, "cli-read");
 
-    let (text, code) = cam(&folder, "-n cli-read env list");
+    let (text, code) = cam(&folder, "--lang fr -n cli-read env list");
     assert_eq!(code, 0, "{text}");
     assert!(text.starts_with("NOM   AGENTS  ID\nsite  3"), "{text}");
 
-    let (text, code) = cam(&folder, "-n cli-read agent list site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-read agent list site");
     assert_eq!(code, 0, "{text}");
     for name in ["sensor-1", "sensor-2", "sensor-3"] {
         assert!(text.contains(name), "{text}");
     }
     assert!(text.contains("vivant"), "{text}");
 
-    let (text, code) = cam(&folder, "-n cli-read agent info site sensor-2");
+    let (text, code) = cam(&folder, "--lang fr -n cli-read agent info site sensor-2");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains(r#"Observables     : {"celsius":21.5}"#), "{text}");
 
-    let (text, code) = cam(&folder, "-n cli-read --json agent list site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-read --json agent list site");
     assert_eq!(code, 0, "{text}");
     let answer: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!(answer["agents"].as_array().unwrap().len(), 3);
 
-    let (text, code) = cam(&folder, "-n cli-read -v env info site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-read -v env info site");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("Mode               : parallèle") && text.contains("Statistiques du transport :"), "{text}");
 
@@ -224,12 +241,12 @@ fn cam_lists_no_client_while_others_run_beside_the_environment() {
     let console = cam_protocol::admin::AdminClient::join(config).unwrap();
     let desk = Host::start_with(&folder, "cli-clients", &["client"]);
 
-    let (text, code) = cam(&folder, "-n cli-clients env list");
+    let (text, code) = cam(&folder, "--lang fr -n cli-clients env list");
     assert_eq!(code, 0, "{text}");
     assert!(text.starts_with("NOM   AGENTS  ID\nsite  3"), "{text}");
     assert_eq!(text.lines().count(), 2, "{text}");
     for name in ["console", "desk"] {
-        let (text, code) = cam(&folder, &format!("-n cli-clients env info {name}"));
+        let (text, code) = cam(&folder, &format!("--lang fr -n cli-clients env info {name}"));
         assert_eq!(code, 1, "{text}");
         assert!(text.contains(&format!("Aucun environnement « {name} »")), "{text}");
     }
@@ -247,10 +264,10 @@ fn cam_lists_no_client_while_others_run_beside_the_environment() {
 fn an_unknown_environment_or_agent_exits_with_1_and_says_what_to_do() {
     let folder = private_dir();
     let host = Host::start(&folder, "cli-errors");
-    let (text, code) = cam(&folder, "-n cli-errors agent list nowhere");
+    let (text, code) = cam(&folder, "--lang fr -n cli-errors agent list nowhere");
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("Aucun environnement « nowhere » dans l'espace « cli-errors ». `cam env list` les donne."), "{text}");
-    let (text, code) = cam(&folder, "-n cli-errors agent info site sensor-9");
+    let (text, code) = cam(&folder, "--lang fr -n cli-errors agent info site sensor-9");
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("Aucun agent « sensor-9 » dans « site »."), "{text}");
     host.stop();
@@ -261,7 +278,7 @@ fn an_unknown_environment_or_agent_exits_with_1_and_says_what_to_do() {
 fn doctor_passes_on_a_running_system_and_warns_of_a_socket_left_by_a_dead_process() {
     let folder = private_dir();
     let host = Host::start(&folder, "cli-doctor");
-    let (text, code) = cam(&folder, "-n cli-doctor doctor");
+    let (text, code) = cam(&folder, "--lang fr -n cli-doctor doctor");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("ok         administration : 1 environnement répond"), "{text}");
     assert!(text.contains("5 vérifications sur 5 passent"), "{text}");
@@ -269,7 +286,7 @@ fn doctor_passes_on_a_running_system_and_warns_of_a_socket_left_by_a_dead_proces
     // A socket file whose process is gone: bound, then closed without being removed
     let stale = folder.join("cli-doctor").join("deadbeef-000.sock");
     drop(UnixListener::bind(&stale).unwrap());
-    let (text, code) = cam(&folder, "-n cli-doctor --report doctor");
+    let (text, code) = cam(&folder, "--lang fr -n cli-doctor --report doctor");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("attention  sockets : 1 processus à l'écoute ; laissées par un processus arrêté : deadbeef-000.sock"), "{text}");
     assert!(text.contains("Rapport") && text.contains("platform") && text.contains("environment site"), "{text}");
@@ -331,23 +348,23 @@ fn cam_pauses_an_environment_runs_it_turn_by_turn_and_resumes_it() {
     let folder = private_dir();
     let host = Host::start(&folder, "cli-pause");
 
-    let (text, code) = cam(&folder, "-n cli-pause env pause site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-pause env pause site");
     assert_eq!((text.trim(), code), ("En pause : site.", 0));
-    let (text, code) = cam(&folder, "-n cli-pause env info site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-pause env info site");
     assert_eq!(code, 0, "{text}");
     assert_eq!((field(&text, "En pause"), field(&text, "Rôle")), (Some("oui"), Some("action")), "{text}");
 
     // Some turns, then held again: the raw answer says how many
-    let (text, code) = cam(&folder, "-n cli-pause env step site 3");
+    let (text, code) = cam(&folder, "--lang fr -n cli-pause env step site 3");
     assert_eq!((text.trim(), code), ("site : 3 tours, puis en pause.", 0));
-    let (text, code) = cam(&folder, "-n cli-pause --json env step site 2");
+    let (text, code) = cam(&folder, "--lang fr -n cli-pause --json env step site 2");
     assert_eq!(code, 0, "{text}");
     let answer: Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!((answer["op"].as_str(), answer["turns"].as_i64(), answer["paused"].as_bool()), (Some("step"), Some(2), Some(true)), "{answer}");
     let (text, code) = cam(&folder, "-n cli-pause --lang en env step site");
     assert_eq!((text.trim(), code), ("site: 1 turn, then paused.", 0));
 
-    let (text, code) = cam(&folder, "-n cli-pause env resume site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-pause env resume site");
     assert_eq!((text.trim(), code), ("Repris : site.", 0));
     let (text, code) = cam(&folder, "-n cli-pause --lang en env info site");
     assert_eq!(code, 0, "{text}");
@@ -363,17 +380,17 @@ fn cam_lists_the_types_adds_an_agent_with_its_state_and_removes_it() {
     let folder = private_dir();
     let host = Host::start_with(&folder, "cli-agents", &["labo"]);
 
-    let (text, code) = cam(&folder, "-n cli-agents type list site");
+    let (text, code) = cam(&folder, "--lang fr -n cli-agents type list site");
     assert_eq!(code, 0, "{text}");
     assert!(text.lines().any(|line| line == "Display"), "{text}");
 
-    let (text, code) = cam_with(&folder, &["-n", "cli-agents", "agent", "add", "site", "Display", "display-2", "--state", r#"{"last":"hi"}"#]);
+    let (text, code) = cam_with(&folder, &["--lang", "fr", "-n", "cli-agents", "agent", "add", "site", "Display", "display-2", "--state", r#"{"last":"hi"}"#]);
     assert_eq!(code, 0, "{text}");
     assert!(text.starts_with("Ajouté : display-2 (Display) dans « site », id "), "{text}");
     let answer = json_until(&folder, &["-n", "cli-agents", "agent", "info", "site", "display-2"], |answer| answer["observables"]["last"] == "hi");
     assert_eq!((&answer["saved_state"], &answer["observables"]["last"]), (&json!({"last": "hi"}), &json!("hi")), "{answer}");
 
-    let (text, code) = cam(&folder, "-n cli-agents agent remove site display-2");
+    let (text, code) = cam(&folder, "--lang fr -n cli-agents agent remove site display-2");
     assert_eq!((text.trim(), code), ("Retiré : display-2 de « site ».", 0));
     let answer = json_until(&folder, &["-n", "cli-agents", "agent", "list", "site"], |answer| !names(answer).contains(&"display-2".to_string()));
     assert!(!names(&answer).contains(&"display-2".to_string()) && names(&answer).contains(&"display-1".to_string()), "{answer}");
@@ -388,7 +405,7 @@ fn cam_moves_an_agent_to_another_environment() {
     let folder = private_dir();
     let host = Host::start_with(&folder, "cli-move", &["labo"]);
 
-    let (text, code) = cam(&folder, "-n cli-move agent move site display-1 labo");
+    let (text, code) = cam(&folder, "--lang fr -n cli-move agent move site display-1 labo");
     assert_eq!((text.trim(), code), ("En route : display-1 de « site » vers « labo ».", 0));
     let answer = json_until(&folder, &["-n", "cli-move", "agent", "list", "labo"], |answer| names(answer).contains(&"display-1".to_string()));
     assert_eq!(names(&answer), vec!["display-1".to_string()], "{answer}");
@@ -406,23 +423,23 @@ fn cam_sends_a_text_or_json_message_to_an_agent() {
     let host = Host::start_with(&folder, "cli-msg", &["labo"]);
     let info = ["-n", "cli-msg", "agent", "info", "site", "display-1"];
 
-    let (text, code) = cam(&folder, "-n cli-msg msg send site display-1 bonjour");
+    let (text, code) = cam(&folder, "--lang fr -n cli-msg msg send site display-1 bonjour");
     assert_eq!((text.trim(), code), ("Envoyé à display-1 dans « site ».", 0));
     let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == "bonjour");
     assert_eq!(answer["observables"]["last"], "bonjour", "{answer}");
 
     // JSON goes as JSON with --as-json, as a text without: the agent sees an object, then a string
-    let (text, code) = cam_with(&folder, &["-n", "cli-msg", "msg", "send", "site", "display-1", r#"{"n":1}"#, "--as-json"]);
+    let (text, code) = cam_with(&folder, &["--lang", "fr", "-n", "cli-msg", "msg", "send", "site", "display-1", r#"{"n":1}"#, "--as-json"]);
     assert_eq!(code, 0, "{text}");
     let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == json!({"n": 1}));
     assert_eq!(answer["observables"]["last"], json!({"n": 1}), "{answer}");
-    let (text, code) = cam_with(&folder, &["-n", "cli-msg", "msg", "send", "site", "display-1", r#"{"n":2}"#]);
+    let (text, code) = cam_with(&folder, &["--lang", "fr", "-n", "cli-msg", "msg", "send", "site", "display-1", r#"{"n":2}"#]);
     assert_eq!(code, 0, "{text}");
     let answer = json_until(&folder, &info, |answer| answer["observables"]["last"] == r#"{"n":2}"#);
     assert_eq!(answer["observables"]["last"], r#"{"n":2}"#, "{answer}");
 
     // A content with spaces that starts with a dash, after --; the raw output says what was sent
-    let (text, code) = cam_with(&folder, &["-n", "cli-msg", "--json", "msg", "send", "site", "display-1", "--", "-5 degrés"]);
+    let (text, code) = cam_with(&folder, &["--lang", "fr", "-n", "cli-msg", "--json", "msg", "send", "site", "display-1", "--", "-5 degrés"]);
     assert_eq!(code, 0, "{text}");
     let sent: Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!((sent["sent"].as_bool(), sent["encoding"].as_str()), (Some(true), Some("text")), "{sent}");
@@ -447,11 +464,11 @@ fn an_action_badly_aimed_exits_with_1_and_says_why() {
         ("agent remove site ghost", "Aucun agent « ghost » dans « site »."),
         ("msg send site ghost bonjour", "Aucun agent « ghost » dans « site »."),
     ] {
-        let (text, code) = cam(&folder, &format!("-n cli-refused {line}"));
+        let (text, code) = cam(&folder, &format!("--lang fr -n cli-refused {line}"));
         assert_eq!(code, 1, "{line}: {text}");
         assert!(text.contains(said), "{line}: {text}");
     }
-    let (text, code) = cam(&folder, "-n cli-refused env step site 0");
+    let (text, code) = cam(&folder, "--lang fr -n cli-refused env step site 0");
     assert_eq!(code, 2, "{text}");
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
@@ -459,13 +476,13 @@ fn an_action_badly_aimed_exits_with_1_and_says_why() {
 
 /// Over a network, which reads by default (docs/ADMIN.md): an action refused, a message (not an action) delivered.
 fn an_action_is_refused_and_a_message_delivered_over(folder: &Path, url: &str) {
-    let (text, code) = cam(folder, &format!("--url {url} env pause site"));
+    let (text, code) = cam(folder, &format!("--lang fr --url {url} env pause site"));
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("« site » refuse pause : ce client n'a que le rôle lecture."), "{text}");
-    let (text, code) = cam(folder, &format!("--url {url} env info site"));
+    let (text, code) = cam(folder, &format!("--lang fr --url {url} env info site"));
     assert_eq!(code, 0, "{text}");
     assert_eq!((field(&text, "En pause"), field(&text, "Rôle")), (Some("non"), Some("lecture")), "{text}");
-    let (text, code) = cam(folder, &format!("--url {url} msg send site display-1 bonjour"));
+    let (text, code) = cam(folder, &format!("--lang fr --url {url} msg send site display-1 bonjour"));
     assert_eq!((text.trim(), code), ("Envoyé à display-1 dans « site ».", 0));
     let answer = json_until(folder, &["--url", url, "agent", "info", "site", "display-1"], |answer| answer["observables"]["last"] == "bonjour");
     assert_eq!(answer["observables"]["last"], "bonjour", "{answer}");

@@ -17,7 +17,7 @@ to join a namespace on the loopback of the machine or a network, to read and act
 | `src/admin.rs` | `AdminClient`: joins a namespace on its network as a client (a member of the space, not an environment: protocol 1.2), learns the environments from their presences, leaving the clients out, asks one by id and waits for the answer of `cam-admin`, or several at once (`ask_all`); `send`, a message to an agent, as a text or JSON (`MessageContent`), outside the channel |
 | `src/doctor.rs` | `examine`: the facts that `cam doctor` and the console check in a namespace (on the machine, the folder and the sockets; on a network, the network joined; then the links, the versions, the administration); `checks`: said in French or English |
 | `src/action.rs` | The actions of the channel said in French or English, for `cam` and the console: what an action did (`done`, `sent`), why one was refused and what to do (`refusal`), the role of a client (`role`); `Aim`, the names an action is about |
-| `src/lang.rs` | `Lang`, the language of the tools (French by default, English): a text in each, a noun agreed with its count, a text filled in order (`fill`) |
+| `src/lang.rs` | `Lang`, the language of the tools (English by default, French): a text in each, a noun agreed with its count, a text filled in order (`fill`) |
 | `src/identity.rs` | Node ids, environment ids (UUID version 4), reply ids (15 characters), epochs |
 | `src/error.rs` | `Error` and its kinds |
 | `tests/vectors.rs` | The 13 protobuf vectors of `tests/unit/vectors/envelope/protobuf/v1/`: each one decodes to its JSON description and encodes back to the same bytes; the kind of a presence (a client, the environments written before 1.2), an unknown kind refused |

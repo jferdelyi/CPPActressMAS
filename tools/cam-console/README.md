@@ -62,7 +62,7 @@ Each action is a button, and each one is a command of `cam`:
   the actions to it ([`docs/ADMIN.md`](../../docs/ADMIN.md)): the buttons are grey and the reason is written. A message
   is not an action: it goes all the same.
 
-The theme (system, light, dark), the language (French, English) and what is read are kept from one launch to the next;
+The theme (system, light, dark), the language (English at the first launch, or French) and what is read are kept from one launch to the next;
 `-n <namespace>`, `--url <url>` and `--lang fr|en` override them for one launch (`CAM_URL` is for `cam`: the window keeps
 its own setting). The command line reads as the one of `cam`: `--help`,
 `--version`, and a line badly written says what is wrong in both languages, with the exit code 2.
@@ -87,6 +87,7 @@ Full HD screen at 200 % shows them whole.
 | `assets/fonts/` | Inter, JetBrains Mono and Lucide, embedded, with their licences ([its README](assets/fonts/README.md)) |
 | `tests/window.rs` | The window driven without a screen, its accessibility tree read: the parts and their names, the sizes, the header, the tiles, the cards, the choices and the actions sent to the reader, the confirmations, the errors under their fields, the grey buttons and why, the outcome announced, Tab in the order of reading, the settings kept, the errors and the counts said in each language, the window in English without a French word, the check box drawn square, not round as a radio button |
 | `tests/host.rs` | The reader, the view model and the window against the C++ admin host (`CAM_ADMIN_HOST`, ignored without it): read, then driven (paused, turns, an agent moved, removed, added), and over Zenoh, read only but for a message |
+| `tests/cli.rs` | The command line as a user runs it: a line badly written said in English, or in French with `--lang fr`, with the exit code 2; the help in English unless French is asked |
 | `tests/fixtures/` | A site in two readings, and the C++ admin host started in a private rendezvous folder |
 | `examples/captures.rs` | The captures of every page, drawn by wgpu, in light and dark, in French and English, at 1440 × 900 and 960 × 540; given the C++ admin host, the window that reads it |
 

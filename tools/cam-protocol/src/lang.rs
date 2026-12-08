@@ -15,15 +15,15 @@
  *                                                                        *
  **************************************************************************/
 
-//! The language of the tools: French by default, English when asked. Every text a tool shows exists in both.
+//! The language of the tools: English by default, French when asked. Every text a tool shows exists in both.
 
 /// The language of the messages, the tables, the windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
-    /// French, the default.
-    #[default]
+    /// French.
     Fr,
-    /// English.
+    /// English, the default.
+    #[default]
     En,
 }
 
@@ -64,6 +64,11 @@ pub fn fill(text: &str, values: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tools_speak_english_unless_french_is_asked() {
+        assert_eq!(Lang::default(), Lang::En);
+    }
 
     #[test]
     fn a_noun_agrees_with_its_count_in_each_language() {

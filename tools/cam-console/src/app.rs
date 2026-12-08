@@ -84,7 +84,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { lang: Lang::Fr, theme: ThemeChoice::System, namespace: "default".into() }
+        Self { lang: Lang::default(), theme: ThemeChoice::System, namespace: "default".into() }
     }
 }
 
@@ -97,9 +97,11 @@ impl Settings {
     pub fn load(storage: Option<&dyn eframe::Storage>) -> Self {
         let mut settings = Self::default();
         if let Some(storage) = storage {
-            if storage.get_string(LANG_KEY).as_deref() == Some("en") {
-                settings.lang = Lang::En;
-            }
+            settings.lang = match storage.get_string(LANG_KEY).as_deref() {
+                Some("fr") => Lang::Fr,
+                Some("en") => Lang::En,
+                _ => settings.lang,
+            };
             settings.theme = match storage.get_string(THEME_KEY).as_deref() {
                 Some("light") => ThemeChoice::Light,
                 Some("dark") => ThemeChoice::Dark,

@@ -212,7 +212,7 @@ Every example project of ActressMAS v3.1 that runs agents (33 of them; the two s
 
 `tools/` holds the tools, in Rust ([tools/README.md](tools/README.md)). They look at a running system without writing code, through the administration channel ([docs/ADMIN.md](docs/ADMIN.md)), the command line and the console drive it too, and they join a namespace on the loopback of the machine (macOS, Linux and Windows), as `cam::Client` does.
 
-- `cam`, the command line; its commands follow `ros2`: a noun then a verb. On the machine by default, or through the network of a program with `--url` (Zenoh, MQTT): `cam --url zenoh://10.0.0.2:7447/site env list`. It acts from the machine: `cam env pause site`, `cam agent move site sensor-1 labo`, `cam msg send site sensor-1 bonjour`.
+- `cam`, the command line; its commands follow `ros2`: a noun then a verb. On the machine by default, or through the network of a program with `--url` (Zenoh, MQTT): `cam --url zenoh://10.0.0.2:7447/site env list`. It acts from the machine: `cam env pause site`, `cam agent move site sensor-1 labo`, `cam msg send site sensor-1 hello`.
 - `cam-console`, the console: a window with the overview of the namespace (environments, agents, messages per second, losses), its environments, its agents, one agent in detail (observables, saved state), and the checks of `cam doctor`; it pauses an environment, plays it turn by turn, adds, moves and removes an agent (once confirmed), sends it a message; light or dark, French or English, every control named for the screen readers ([tools/cam-console/README.md](tools/cam-console/README.md)).
 - `cam-toy`, the window of the toy example: the environments as zones, the agents as dots at their positions; an agent dragged to another zone moves there; a wanderer under the pointer stops; a box opens the walls between the zones ([Examples/Toy/README.md](Examples/Toy/README.md)).
 
@@ -224,7 +224,7 @@ cam -n my-simulation doctor                               # the rendezvous folde
 cam-console -n my-simulation                              # the same, in a window
 cam --url zenoh://10.0.0.2:7447/my-simulation env list    # a namespace of another machine, through Zenoh (or mqtt://)
 ```
-Messages in French by default, in English with `--lang en`; `--json` gives the raw answer to a script. The wire they speak, for a client in another language: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Messages in English by default, in French with `--lang fr`; `--json` gives the raw answer to a script. The wire they speak, for a client in another language: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Benchmarks and performance
 
