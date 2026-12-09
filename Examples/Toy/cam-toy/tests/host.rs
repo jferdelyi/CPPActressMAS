@@ -651,6 +651,24 @@ fn three_zones() -> PathBuf {
 }
 
 /// The zones of the namespace and the agents of each with their state, by name, as a client reads them.
+/// The names of the wanderers alive in the namespace, sorted, read zone by zone until they are those expected, at most
+/// five seconds: while they cross, a wanderer on its way between two reads is counted by none, or by two.
+fn names_until(client: &mut AdminClient, expected: &[String]) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let mut names = Vec::new();
+        for info in client.environments() {
+            let rows = client.ask(&info.id, &request::agents(), Duration::from_secs(2)).unwrap();
+            names.extend(rows["agents"].as_array().unwrap().iter().filter(|row| row["state"] == "alive").map(|row| row["name"].as_str().unwrap().to_string()));
+        }
+        names.sort();
+        if names == expected || Instant::now() > deadline {
+            return names;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn zones_and_states(client: &mut AdminClient) -> Vec<(String, Vec<(String, serde_json::Value)>)> {
     let mut zones: Vec<(String, Vec<(String, serde_json::Value)>)> = Vec::new();
     for info in client.environments() {
@@ -898,10 +916,7 @@ fn a_load_puts_back_the_wanderers_of_the_file_and_leaves_paused_the_zones_it_did
 
     // Loaded while the zones run: the wanderers of the file once each, the one added gone, every zone running again
     load_from(&mut harness, &saved);
-    let zones = zones_and_states(&mut client);
-    let mut names: Vec<String> = zones.iter().flat_map(|(_, agents)| agents.iter().map(|(name, _)| name.clone())).collect();
-    names.sort();
-    assert_eq!(names, names_in(&scenario));
+    assert_eq!(names_until(&mut client, &names_in(&scenario)), names_in(&scenario));
     assert!(paused(&mut client).iter().all(|(_, paused)| !paused), "{:?}", paused(&mut client));
 
     // Loaded where the zones are paused: the toy pauses none, lets none run, and each wanderer is at its place
