@@ -183,9 +183,9 @@ namespace cam {
 		[[nodiscard]] static json added(const Agent& p_agent);
 
 		/**
-		 * The answer to "remove" or "move", once done or started.
+		 * The answer to "remove", "move", "create" or "stop", once done or started.
 		 * @param p_operation The operation
-		 * @param p_request The request, whose "id" (and "to") the answer repeats
+		 * @param p_request The request, whose "id", "to" and "name" the answer repeats when it has them
 		 * @return The answer
 		 **/
 		[[nodiscard]] static json done(const std::string& p_operation, const json& p_request);

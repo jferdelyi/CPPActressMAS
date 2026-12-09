@@ -26,6 +26,8 @@
 #include <atomic>
 #include <chrono>
 #include <future>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -779,4 +781,91 @@ TEST_CASE("an agent named as the administration service is refused when it arriv
 	CHECK(l_reply->m_reason == "reserved name cam-admin");
 	CHECK(l_observed.agents_count() == 0);
 	REQUIRE(l_peer.detach());
+}
+
+TEST_CASE("an environment asked to create one passes the name to the factory of its program; without one, for a name online or when it throws, it refuses") {
+	cam::Environment l_observed(config("admin-create"));
+	cam::EnvironmentConfig l_plain_config = config("admin-create");
+	l_plain_config.m_endpoint.m_name = "plain";
+	cam::Environment l_plain(l_plain_config);
+	std::mutex l_mutex;
+	std::vector<std::string> l_asked;
+	std::vector<std::unique_ptr<cam::Environment>> l_created;
+	l_observed.set_environment_factory([&](const std::string& p_name) {
+		const std::lock_guard<std::mutex> l_lock(l_mutex);
+		l_asked.push_back(p_name);
+		if (p_name == "full") {
+			throw std::runtime_error("no room");
+		}
+		cam::EnvironmentConfig l_config = config("admin-create");
+		l_config.m_endpoint.m_name = p_name;
+		const auto& l_zone = l_created.emplace_back(std::make_unique<cam::Environment>(l_config));
+		if (!l_zone->connect()) {
+			throw std::runtime_error("cannot connect");
+		}
+	});
+	cam::Environment l_tool(tool("admin-create"));
+	const Started l_observed_started(l_observed);
+	const Started l_plain_started(l_plain);
+	const Started l_tool_started(l_tool);
+	const std::string& l_id = l_observed.get_id();
+	const auto l_create = [](const std::string& p_name) { return json{{"cam-admin", 1}, {"op", "create"}, {"name", p_name}}; };
+
+	CHECK(ask(l_tool, l_plain.get_id(), l_create("zone-5")) == json{{"cam-admin", 1}, {"op", "create"}, {"error", "this program creates no environment"}});
+	CHECK(ask(l_tool, l_id, l_create("zone-5")) == json{{"cam-admin", 1}, {"op", "create"}, {"name", "zone-5"}});
+	CHECK(cam::test::wait_until([&] {
+		return std::ranges::any_of(l_tool.environments(), [](const auto& p_info) { return p_info.m_name == "zone-5" && p_info.m_online; });
+	}, 10s));
+	REQUIRE(cam::test::wait_until([&] {
+		return std::ranges::count_if(l_observed.environments(), [](const auto& p_info) { return p_info.m_name == "zone-5" && p_info.m_online; }) == 1;
+	}, 10s));
+	CHECK(ask(l_tool, l_id, l_create("zone-5"))["error"] == "an environment of this name is online");
+	CHECK(ask(l_tool, l_id, l_create("plain"))["error"] == "an environment of this name is online");
+	CHECK(ask(l_tool, l_id, l_create("observed"))["error"] == "an environment of this name is online");
+	CHECK(ask(l_tool, l_id, l_create("full"))["error"] == "the environment could not be created: no room");
+	CHECK(ask(l_tool, l_id, request("create"))["error"] == "no environment \"name\"");
+	const std::lock_guard<std::mutex> l_lock(l_mutex);
+	CHECK(l_asked == std::vector<std::string>{"zone-5", "full"});
+}
+
+TEST_CASE("an environment asked to stop answers, then its simulation ends") {
+	std::atomic<int> l_count{0};
+	cam::Environment l_observed(config("admin-stop"));
+	l_observed.add<Counter>("counter", l_count);
+	cam::Environment l_tool(tool("admin-stop"));
+	std::atomic<bool> l_ended{false};
+	// Run in a thread that tells its end; stopped and joined whatever the checks say
+	struct Joined {
+		cam::Environment& m_environment;
+		std::thread m_thread;
+		~Joined() {
+			m_environment.stop();
+			m_thread.join();
+		}
+	};
+	const Joined l_observed_started{l_observed, std::thread([&] {
+		l_observed.start();
+		l_ended = true;
+	})};
+	const Started l_tool_started(l_tool);
+	REQUIRE(cam::test::wait_until([&l_count] { return l_count.load() > 5; }, 5s));
+	CHECK(ask(l_tool, l_observed.get_id(), request("stop")) == json{{"cam-admin", 1}, {"op", "stop"}});
+	CHECK(cam::test::wait_until([&l_ended] { return l_ended.load(); }, 5s));
+}
+
+TEST_CASE("create and stop are actions: the role read cannot ask them") {
+	cam::EnvironmentConfig l_config = config("admin-create-read");
+	l_config.m_admin_rights.m_machine = cam::AdminRole::Read;
+	cam::Environment l_observed(l_config);
+	std::atomic<int> l_asked{0};
+	l_observed.set_environment_factory([&l_asked](const std::string&) { l_asked.fetch_add(1); });
+	cam::Environment l_tool(tool("admin-create-read"));
+	const Started l_observed_started(l_observed);
+	const Started l_tool_started(l_tool);
+	const std::string& l_id = l_observed.get_id();
+	CHECK(ask(l_tool, l_id, json{{"cam-admin", 1}, {"op", "create"}, {"name", "zone-5"}}) ==
+		  json{{"cam-admin", 1}, {"op", "create"}, {"error", "not allowed"}, {"role", "read"}});
+	CHECK(ask(l_tool, l_id, request("stop")) == json{{"cam-admin", 1}, {"op", "stop"}, {"error", "not allowed"}, {"role", "read"}});
+	CHECK(l_asked.load() == 0);
+	CHECK(ask(l_tool, l_id, request("environment")).contains("id"));  // still running, still answering
 }

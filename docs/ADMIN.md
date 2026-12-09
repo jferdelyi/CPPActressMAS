@@ -2,9 +2,9 @@
 
 The administration channel lets a tool look at a running multi-agent system and drive it without writing code: the
 environments of a namespace, their agents, one agent with its observables and its saved state; and, for a client
-allowed to act, pause an environment, run it turn by turn, add, remove or move an agent. It is part of the protocol of
-CPPActressMAS, so a client in any language (the `cam` command line and the console, in Rust) speaks it with nothing but
-envelopes and JSON values.
+allowed to act, pause an environment, run it turn by turn, add, remove or move an agent, create an environment or stop
+one. It is part of the protocol of CPPActressMAS, so a client in any language (the `cam` command line and the console,
+in Rust) speaks it with nothing but envelopes and JSON values.
 
 ## How a request travels
 
@@ -204,6 +204,35 @@ while the environment is paused. The answer says it started: the agent then show
 destination accepts it, it shows in the `agents` of the destination, where its `setup()` runs again. If the destination
 refuses it, it stays here and resumes.
 
+### `create`
+
+```json
+{"cam-admin": 1, "op": "create", "name": "zone-5"}
+```
+
+```json
+{"cam-admin": 1, "op": "create", "name": "zone-5"}
+```
+
+An environment is created by its program, not by another environment: the environment asked passes the name to the
+factory its program gave it (`Environment::set_environment_factory`), at its turn boundary. The factory builds the
+environment, connects it and starts it as the program does for the others; the new one then shows in the presence of
+the namespace. A program that gives no factory creates no environment through the channel.
+
+### `stop`
+
+```json
+{"cam-admin": 1, "op": "stop"}
+```
+
+```json
+{"cam-admin": 1, "op": "stop"}
+```
+
+As `Environment::stop()`: the answer leaves, then the simulation ends at the next turn boundary and `start()` returns in
+the program, which decides what comes next (a program may disconnect the environment, so that it leaves the presence).
+Its agents stop with it.
+
 ### Errors
 
 | Request | Answer |
@@ -223,6 +252,10 @@ refuses it, it stays here and resumes.
 | `move` without `to` | `"no environment \"to\""` |
 | `move` to an environment not known online, to this one, of an agent whose type cannot travel, or already leaving | `"unknown destination"`, `"already in this environment"`, `"unknown agent type"`, `"in transit"` |
 | `move` from an environment with no transport | `"not connected"` |
+| `create` without `name` | `"no environment \"name\""` |
+| `create` to an environment whose program gave no factory | `"this program creates no environment"` |
+| `create` of a name already online in the namespace, this environment's included | `"an environment of this name is online"` |
+| `create` whose factory throws | `"the environment could not be created: …"` |
 | an environment with `EnvironmentConfig::m_admin = false` | `"administration off"` |
 | an answer larger than an envelope | `"too large"` |
 

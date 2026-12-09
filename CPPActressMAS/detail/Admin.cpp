@@ -39,8 +39,8 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 		return error(l_operation, "version " + std::to_string(p_request[KEY].get<int>()) + " unknown, this environment speaks version " +
 								  std::to_string(VERSION));
 	}
-	static const std::array<std::string_view, 10> s_operations{"environment", "agents", "agent", "types", "pause",
-																"resume",      "step",   "add",   "remove", "move"};
+	static const std::array<std::string_view, 12> s_operations{"environment", "agents", "agent",  "types", "pause",  "resume",
+																"step",        "add",    "remove", "move",  "create", "stop"};
 	if (std::find(s_operations.begin(), s_operations.end(), l_operation) == s_operations.end()) {
 		return error(l_operation, l_operation.empty() ? "no \"op\"" : "unknown operation " + l_operation);
 	}
@@ -50,6 +50,9 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 	}
 	if (l_operation == "move" && l_lacks("to")) {
 		return error(l_operation, "no environment \"to\"");
+	}
+	if (l_operation == "create" && l_lacks("name")) {
+		return error(l_operation, "no environment \"name\"");
 	}
 	if (l_operation == "add" && l_lacks("type")) {
 		return error(l_operation, "no agent \"type\"");
@@ -149,9 +152,11 @@ json cam::Admin::added(const Agent& p_agent) {
 }
 
 json cam::Admin::done(const std::string& p_operation, const json& p_request) {
-	json l_answer = {{KEY, VERSION}, {"op", p_operation}, {"id", p_request["id"]}};
-	if (p_request.contains("to")) {
-		l_answer["to"] = p_request["to"];
+	json l_answer = {{KEY, VERSION}, {"op", p_operation}};
+	for (const char* l_key: {"id", "to", "name"}) {
+		if (p_request.contains(l_key)) {
+			l_answer[l_key] = p_request[l_key];
+		}
 	}
 	return l_answer;
 }

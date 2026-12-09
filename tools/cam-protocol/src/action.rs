@@ -31,7 +31,7 @@ pub struct Aim<'a> {
     pub agent: &'a str,
     /// The type of the agent added.
     pub agent_type: &'a str,
-    /// The environment an agent moves to.
+    /// The environment an agent moves to, or the environment created.
     pub destination: &'a str,
 }
 
@@ -45,6 +45,8 @@ const ADDED: (&str, &str) = ("Ajouté : {} ({}) dans « {} », id {}.", "Added: 
 const REMOVED: (&str, &str) = ("Retiré : {} de « {} ».", "Removed: {} from \"{}\".");
 const MOVING: (&str, &str) = ("En route : {} de « {} » vers « {} ».", "On its way: {} from \"{}\" to \"{}\".");
 const SENT: (&str, &str) = ("Envoyé à {} dans « {} ».", "Sent to {} in \"{}\".");
+const CREATED: (&str, &str) = ("Créé : « {} ».", "Created: \"{}\".");
+const STOPPED: (&str, &str) = ("Arrêté : {}.", "Stopped: {}.");
 const ADMIN_OFF: (&str, &str) = ("L'administration est coupée dans « {} ».", "Administration is off in \"{}\".");
 const NOT_ALLOWED: (&str, &str) = (
     "« {} » refuse {} : ce client n'a que le rôle {}. Une action se fait depuis la machine, ou sur un réseau que l'environnement ouvre en action (docs/ADMIN.md).",
@@ -58,6 +60,13 @@ const ALREADY_THERE: (&str, &str) = ("{} est déjà dans « {} ».", "{} is alre
 const IN_TRANSIT: (&str, &str) = ("{} est déjà en route.", "{} is already on its way.");
 const NOT_CONNECTED: (&str, &str) = ("« {} » n'a pas de transport : il ne peut pas envoyer d'agent.", "\"{}\" has no transport: it cannot send an agent away.");
 const RESERVED_NAME: (&str, &str) = ("Le nom cam-admin est réservé au service d'administration.", "The name cam-admin is reserved for the administration service.");
+const NO_FACTORY: (&str, &str) = (
+    "Le programme de « {} » ne crée pas d'environnement : il ne lui a pas donné de fabrique (set_environment_factory).",
+    "The program of \"{}\" creates no environment: it gave it no factory (set_environment_factory).",
+);
+const NAME_ONLINE: (&str, &str) = ("Un environnement « {} » est déjà en ligne.", "An environment \"{}\" is already online.");
+const NOT_CREATED: (&str, &str) = ("Le programme de « {} » n'a pas créé « {} » : {}", "The program of \"{}\" did not create \"{}\": {}");
+const OLDER_THAN_IT: (&str, &str) = ("« {} » ne connaît pas {} : un environnement d'avant cette action.", "\"{}\" does not know {}: an environment older than this action.");
 const OTHER_ERROR: (&str, &str) = ("Erreur de « {} » : {}", "Error from \"{}\": {}");
 
 /// A phrase in a language, its `{}` replaced in order.
@@ -92,6 +101,8 @@ pub fn done(request: &Value, answer: &Value, aim: &Aim, lang: Lang) -> String {
         }
         "remove" => said(REMOVED, lang, &[aim.agent, environment]),
         "move" => said(MOVING, lang, &[aim.agent, environment, aim.destination]),
+        "create" => said(CREATED, lang, &[aim.destination]),
+        "stop" => said(STOPPED, lang, &[environment]),
         other => format!("{other} : {environment}"),
     }
 }
@@ -119,6 +130,13 @@ pub fn refusal(answer: &Value, aim: &Aim, lang: Lang) -> String {
         "in transit" => said(IN_TRANSIT, lang, &[aim.agent]),
         "not connected" => said(NOT_CONNECTED, lang, &[environment]),
         "the name cam-admin is reserved for the administration service" => said(RESERVED_NAME, lang, &[]),
+        "this program creates no environment" => said(NO_FACTORY, lang, &[environment]),
+        "an environment of this name is online" => said(NAME_ONLINE, lang, &[aim.destination]),
+        other if other.starts_with("the environment could not be created: ") => {
+            said(NOT_CREATED, lang, &[environment, aim.destination, &other["the environment could not be created: ".len()..]])
+        }
+        // The two actions that came after the others: an environment that acts may still not know them
+        other if other.starts_with("unknown operation") && matches!(operation, "create" | "stop") => said(OLDER_THAN_IT, lang, &[environment, operation]),
         other if other.starts_with("unknown operation") => said(UNKNOWN_OPERATION, lang, &[environment, operation]),
         other => said(OTHER_ERROR, lang, &[environment, other]),
     }
@@ -130,7 +148,7 @@ mod tests {
     use crate::request;
     use serde_json::json;
 
-    const PHRASES: [(&str, &str); 19] = [
+    const PHRASES: [(&str, &str); 25] = [
         UNKNOWN_AGENT,
         PAUSED,
         RESUMED,
@@ -150,6 +168,12 @@ mod tests {
         NOT_CONNECTED,
         RESERVED_NAME,
         OTHER_ERROR,
+        CREATED,
+        STOPPED,
+        NO_FACTORY,
+        NAME_ONLINE,
+        NOT_CREATED,
+        OLDER_THAN_IT,
     ];
 
     const AIM: Aim<'static> = Aim { environment: "site", agent: "display-1", agent_type: "Display", destination: "labo" };
@@ -178,6 +202,9 @@ mod tests {
         assert_eq!(both(request::remove("x"), json!({"op": "remove"})), ("Retiré : display-1 de « site ».".into(), "Removed: display-1 from \"site\".".into()));
         assert_eq!(both(request::move_agent("x", "y"), json!({"op": "move"})), ("En route : display-1 de « site » vers « labo ».".into(), "On its way: display-1 from \"site\" to \"labo\".".into()));
         assert_eq!((sent(&AIM, Lang::Fr), sent(&AIM, Lang::En)), ("Envoyé à display-1 dans « site ».".into(), "Sent to display-1 in \"site\".".into()));
+        // Created, the environment named is the destination of the aim
+        assert_eq!(both(request::create("labo"), json!({"op": "create", "name": "labo"})), ("Créé : « labo ».".into(), "Created: \"labo\".".into()));
+        assert_eq!(both(request::stop(), json!({"op": "stop"})), ("Arrêté : site.".into(), "Stopped: site.".into()));
     }
 
     #[test]
@@ -198,6 +225,10 @@ mod tests {
             ("the name cam-admin is reserved for the administration service", "add", "Le nom cam-admin est réservé au service d'administration.", "The name cam-admin is reserved for the administration service."),
             ("administration off", "pause", "L'administration est coupée dans « site ».", "Administration is off in \"site\"."),
             ("load_state failed: bad", "add", "Erreur de « site » : load_state failed: bad", "Error from \"site\": load_state failed: bad"),
+            ("this program creates no environment", "create", "Le programme de « site » ne crée pas d'environnement : il ne lui a pas donné de fabrique (set_environment_factory).", "The program of \"site\" creates no environment: it gave it no factory (set_environment_factory)."),
+            ("an environment of this name is online", "create", "Un environnement « labo » est déjà en ligne.", "An environment \"labo\" is already online."),
+            ("the environment could not be created: no room", "create", "Le programme de « site » n'a pas créé « labo » : no room", "The program of \"site\" did not create \"labo\": no room"),
+            ("unknown operation stop", "stop", "« site » ne connaît pas stop : un environnement d'avant cette action.", "\"site\" does not know stop: an environment older than this action."),
         ] {
             let answer = json!({"cam-admin": 1, "op": operation, "error": error});
             assert_eq!((refusal(&answer, &AIM, Lang::Fr), refusal(&answer, &AIM, Lang::En)), (french.to_string(), english.to_string()), "{error}");

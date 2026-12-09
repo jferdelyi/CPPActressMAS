@@ -506,6 +506,27 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		step(l_turns);
 		return Admin::paused(p_operation, is_paused(), l_turns);
 	}
+	if (p_operation == "stop") {
+		stop();
+		return Admin::done(p_operation, p_request);
+	}
+	if (p_operation == "create") {
+		// An environment of the program, made by its factory; a name already online would make two of that name
+		const std::string l_name = p_request["name"].get<std::string>();
+		if (!m_environment_factory) {
+			return Admin::error(p_operation, "this program creates no environment");
+		}
+		const std::string& l_own = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
+		if (l_name == l_own || std::ranges::any_of(environments(), [&l_name](const auto& p_info) { return p_info.m_online && p_info.m_name == l_name; })) {
+			return Admin::error(p_operation, "an environment of this name is online");
+		}
+		try {
+			m_environment_factory(l_name);
+		} catch (const std::exception& p_exception) {
+			return Admin::error(p_operation, std::string("the environment could not be created: ") + p_exception.what());
+		}
+		return Admin::done(p_operation, p_request);
+	}
 	if (p_operation == "add") {
 		// A type of the catalogue accepted here, built from its name as an agent arriving by migration, then its state
 		const std::string l_type = p_request["type"].get<std::string>();
@@ -607,6 +628,10 @@ void cam::Environment::run_turns(const int p_no_turns) {
 		m_stop_requested = false;
 		m_agent_collection.set_simulation_running(false);
 		throw;
+	}
+	// What the last boundary queued leaves before the end: the answers of the channel, the one to "stop" among them
+	if (m_member.m_endpoint) {
+		m_member.flush_outbox();
 	}
 	m_stop_requested = false;
 	m_agent_collection.set_simulation_running(false);

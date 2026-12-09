@@ -173,6 +173,12 @@ namespace cam {
 		 **/
 		using TransportFactory = std::function<transport::Result<std::shared_ptr<transport::Transport>>(const std::string& p_url, transport::TransportConfig p_config)>;
 
+		/**
+		 * Creates an environment of the program, named, when the administration channel asks for one ("create"); throws,
+		 * with the reason, when it does not.
+		 **/
+		using EnvironmentFactory = std::function<void(const std::string& p_name)>;
+
 	private:
 		/**
 		 * A move asked by an agent during a turn, handled at the end of the turn.
@@ -428,6 +434,11 @@ namespace cam {
 		 * What the requests of the administration channel may do, by where they come from (EnvironmentConfig::m_admin_rights).
 		 **/
 		AdminRights m_admin_rights;
+
+		/**
+		 * Creates an environment of the program for the administration channel (set_environment_factory); none: refused.
+		 **/
+		EnvironmentFactory m_environment_factory;
 
 		/**
 		 * Set by stop(), from any thread: the simulation ends at its next turn boundary.
@@ -878,6 +889,13 @@ namespace cam {
 		 * @param p_factory The factory
 		 **/
 		void set_transport_factory(TransportFactory p_factory) { m_member.m_transport_factory = std::move(p_factory); }
+		/**
+		 * Give the factory that creates an environment of this program when the administration channel asks for one
+		 * ("create", docs/ADMIN.md); without one, the channel refuses. Given before start(): the factory runs on the
+		 * simulation thread, at a turn boundary, and delays the next turn while it works.
+		 * @param p_factory The factory
+		 **/
+		void set_environment_factory(EnvironmentFactory p_factory) { m_environment_factory = std::move(p_factory); }
 
 		/**
 		 * Connect the environment through its network (m_network). Without any configuration, start() joins the loopback

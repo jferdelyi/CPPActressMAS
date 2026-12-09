@@ -60,6 +60,13 @@ pub enum Action {
         /// The id of the destination.
         to: String,
     },
+    /// An environment of the program of the environment asked, made by the factory of that program.
+    Create {
+        /// Its name.
+        name: String,
+    },
+    /// The simulation ends at the turn boundary; the program decides what comes next.
+    Stop,
     /// A message to an agent, outside the channel: not an action of the channel, any role may send it.
     Send {
         /// Its id.
@@ -79,6 +86,8 @@ impl Action {
             Self::Add { agent_type, name, saved_state } => request::add(agent_type, name, saved_state.as_ref()),
             Self::Remove { agent } => request::remove(agent),
             Self::Move { agent, to } => request::move_agent(agent, to),
+            Self::Create { name } => request::create(name),
+            Self::Stop => request::stop(),
             Self::Send { .. } => return None,
         })
     }
@@ -93,7 +102,7 @@ pub struct Names {
     pub agent: String,
     /// The type of the agent added.
     pub agent_type: String,
-    /// The environment an agent moves to.
+    /// The environment an agent moves to, or the environment created.
     pub destination: String,
 }
 
@@ -559,6 +568,8 @@ mod tests {
     fn each_action_asks_its_request_and_a_message_is_not_one() {
         assert_eq!(Action::Step.request(), Some(request::step(1)));
         assert_eq!(Action::Move { agent: "A1".into(), to: "E2".into() }.request(), Some(request::move_agent("A1", "E2")));
+        assert_eq!(Action::Create { name: "zone-5".into() }.request(), Some(request::create("zone-5")));
+        assert_eq!(Action::Stop.request(), Some(request::stop()));
         let state = serde_json::json!({"last": "hi"});
         assert_eq!(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: Some(state.clone()) }.request(), Some(request::add("Display", "display-2", Some(&state))));
         assert_eq!(Action::Send { agent: "A1".into(), content: MessageContent::Text("hi".into()) }.request(), None);

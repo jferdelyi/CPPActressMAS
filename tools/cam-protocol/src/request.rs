@@ -101,6 +101,18 @@ pub fn move_agent(id: &str, to: &str) -> Value {
     request
 }
 
+/// `create`: an environment of the program, named; the environment asked passes it to the factory of its program.
+pub fn create(name: &str) -> Value {
+    let mut request = operation("create");
+    request["name"] = name.into();
+    request
+}
+
+/// `stop`: the simulation ends at the next turn boundary; the program decides what comes next.
+pub fn stop() -> Value {
+    operation("stop")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +139,8 @@ mod tests {
             move_agent("MmNKy9XnjAp6KcS", "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"),
             written(r#"{"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}"#)
         );
+        assert_eq!(create("zone-5"), written(r#"{"cam-admin": 1, "op": "create", "name": "zone-5"}"#));
+        assert_eq!(stop(), written(r#"{"cam-admin": 1, "op": "stop"}"#));
     }
 
     #[test]
