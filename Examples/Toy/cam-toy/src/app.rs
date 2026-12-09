@@ -107,10 +107,14 @@ pub struct ToyApp {
     name: String,
     name_written: bool,
     name_error: Option<String>,
+    /// The name of the zone to create, proposed until it is written, and what is wrong in it.
+    zone_name: String,
+    zone_name_written: bool,
+    zone_name_error: Option<String>,
     /// The environments of the actions asked whose outcome has not come yet.
     pending: HashSet<String>,
     banner: Option<Banner>,
-    /// The removal to confirm, and the focus given to Cancel at its first frame.
+    /// The removal of an agent, or the stop of a zone, to confirm, and the focus given to Cancel at its first frame.
     removal: Option<(Act, bool)>,
     /// The file of the scenario, as written in its field, and what is wrong in it.
     file: String,
@@ -147,6 +151,9 @@ impl ToyApp {
             name: String::new(),
             name_written: false,
             name_error: None,
+            zone_name: String::new(),
+            zone_name_written: false,
+            zone_name_error: None,
             pending: HashSet::new(),
             banner: None,
             removal: None,
@@ -289,6 +296,11 @@ impl ToyApp {
                 Action::Move { agent, to } => self.choose(to.clone(), Some(agent.clone())),
                 Action::Remove { agent } if self.agent.as_deref() == Some(agent.as_str()) => self.agent = None,
                 Action::Add { .. } => self.name_written = false,
+                Action::Create { .. } => self.zone_name_written = false,
+                Action::Stop if self.zone.as_deref() == Some(outcome.act.environment.as_str()) => {
+                    self.zone = None;
+                    self.agent = None;
+                }
                 _ => {}
             }
         } else if let Action::Move { agent, .. } = &outcome.act.action {
@@ -670,7 +682,44 @@ impl ToyApp {
         ui.add_space(16.0);
         ui.separator();
         ui.add_space(8.0);
+        self.zones_part(ui, colors);
+        ui.add_space(16.0);
         self.scenario_part(ui, colors);
+    }
+
+    /// A zone to create, its name proposed: asked of the first zone of the map that acts, which passes it to the
+    /// factory of its program; where none acts, the reason of the first one.
+    fn zones_part(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        if !self.zone_name_written {
+            self.zone_name = self.scene.free_zone_name("zone");
+        }
+        let label = ui.label(lang.pick("Nom de la zone", "Name of the zone"));
+        let field = ui.add(text_field(ui, &mut self.zone_name, CONTROL_WIDTH).id_salt("cam-toy.zone-name")).labelled_by(label.id);
+        if field.changed() {
+            self.zone_name_written = true;
+            self.zone_name_error = None;
+        }
+        field_error(ui, colors, self.zone_name_error.as_deref());
+        let acts = |zone: &Zone| zone.card.controls(self.busy(&zone.card.id), lang).act;
+        let asked = self.scene.zones.iter().find(|zone| acts(zone).is_ok()).map(|zone| (zone.card.id.clone(), zone.card.name.clone())).ok_or_else(|| {
+            self.scene.zones.first().and_then(|zone| acts(zone).err()).unwrap_or_else(|| lang.pick("Aucune zone lue pour l'instant.", "No zone read yet.").to_string())
+        });
+        ui.add_space(4.0);
+        if action_button(ui, icons::PLUS, lang.pick("Ajouter une zone", "Add a zone"), asked.is_ok()).clicked()
+            && let Ok((environment, asker)) = &asked
+        {
+            let name = self.zone_name.trim().to_string();
+            if name.is_empty() {
+                self.zone_name_error = Some(lang.pick("Donne un nom à la zone.", "Give the zone a name.").to_string());
+            } else {
+                let names = Names { environment: asker.clone(), destination: name.clone(), ..Names::default() };
+                self.act(Act { environment: environment.clone(), action: Action::Create { name }, names });
+            }
+        }
+        if let Err(why) = asked {
+            ui.label(RichText::new(why).color(colors.text_muted));
+        }
     }
 
     /// The agent chosen and what can be done with it, then its zone; or how to choose one.
@@ -877,11 +926,21 @@ impl ToyApp {
         if let Err(why) = can_add {
             ui.label(RichText::new(why).color(colors.text_muted));
         }
+        // The zone stops with its agents, once confirmed; its program decides what comes next
+        ui.add_space(8.0);
+        let can_stop = zone.card.controls(self.busy(&zone.card.id), lang).act.is_ok();
+        if action_button(ui, icons::TRASH, lang.pick("Arrêter la zone…", "Stop the zone…"), can_stop).clicked() {
+            let names = Names { environment: zone.card.name.clone(), ..Names::default() };
+            self.removal = Some((Act { environment: zone.card.id.clone(), action: Action::Stop, names }, false));
+        }
     }
 
-    /// The removal to confirm, over the window: as in the console, Cancel first with the focus.
+    /// The removal of an agent, or the stop of a zone, to confirm, over the window: as in the console, Cancel first with
+    /// the focus.
     fn removal_dialog(&mut self, ctx: &egui::Context, colors: &Colors) {
         let lang = self.lang();
+        // The agents of a zone to stop, as the map shows them
+        let agents = self.removal.as_ref().and_then(|(act, _)| self.scene.zone(&act.environment)).map_or(0, |zone| zone.card.agents);
         let Some((act, focused)) = self.removal.as_mut() else {
             return;
         };
@@ -891,19 +950,30 @@ impl ToyApp {
         let modal = egui::Modal::new(Id::new("cam-toy.dialog")).frame(frame).show(ctx, |ui| {
             ui.set_max_width(440.0);
             let (agent, environment) = (act.names.agent.clone(), quoted(&act.names.environment, lang));
-            ui.heading(lang.pick(&format!("Retirer {agent} ?"), &format!("Remove {agent}?")));
+            let (heading, said, confirm) = if act.action == Action::Stop {
+                let agents = number(agents as f64, 0, lang);
+                (
+                    lang.pick(&format!("Arrêter {environment} ?"), &format!("Stop {environment}?")).to_string(),
+                    lang.pick(&format!("{environment} s'arrête avec ses agents ({agents}). Cela ne se défait pas."), &format!("{environment} stops with its agents ({agents}). This cannot be undone.")).to_string(),
+                    lang.pick("Arrêter", "Stop"),
+                )
+            } else {
+                (
+                    lang.pick(&format!("Retirer {agent} ?"), &format!("Remove {agent}?")).to_string(),
+                    lang.pick(&format!("{agent} s'arrête et quitte {environment} à la frontière de tour. Cela ne se défait pas."), &format!("{agent} stops and leaves {environment} at the turn boundary. This cannot be undone.")).to_string(),
+                    lang.pick("Retirer", "Remove"),
+                )
+            };
+            ui.heading(heading);
             ui.add_space(8.0);
-            ui.label(lang.pick(
-                &format!("{agent} s'arrête et quitte {environment} à la frontière de tour. Cela ne se défait pas."),
-                &format!("{agent} stops and leaves {environment} at the turn boundary. This cannot be undone."),
-            ));
+            ui.label(said);
             ui.add_space(16.0);
             ui.horizontal(|ui| {
                 // Cancel first, with the focus: Enter at once does not remove
                 let cancel = ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(vec2(0.0, 32.0)));
                 give_focus(&cancel, focused);
                 close |= cancel.clicked();
-                let remove = egui::Button::new(RichText::new(lang.pick("Retirer", "Remove")).color(colors.on_accent)).fill(colors.critical).min_size(vec2(0.0, 32.0));
+                let remove = egui::Button::new(RichText::new(confirm).color(colors.on_accent)).fill(colors.critical).min_size(vec2(0.0, 32.0));
                 if ui.add(remove).clicked() {
                     send = Some(act.clone());
                     close = true;

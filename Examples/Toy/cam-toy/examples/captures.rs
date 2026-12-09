@@ -18,8 +18,8 @@
 //! The captures of the toy, drawn by wgpu: the map, the states of the agents and a zone chosen, an agent chosen with its
 //! panel, a drag under way (the zones that take the agent lit), the banner after the drop, a wanderer landed where it
 //! was dropped, a drop refused, a wanderer held under the pointer, the box of the walls open, mixed and with its help;
-//! the scenario file: a saving under way and done, a loading to confirm and done in part, a saving where the window
-//! only reads;
+//! the scenario file: a saving under way and done, a loading to confirm and done in part (a zone of the file created
+//! first), a saving where the window only reads; a zone to stop, confirmed first, and the map of five zones;
 //! in light and dark, in French and English, at the comfortable and at the smallest size, from the zones of the window
 //! tests. Given the example Wanderers, the same map, drag and landing on the real program, then a wanderer held and the
 //! walls lifted.
@@ -230,7 +230,8 @@ fn main() {
                 answered(&mut harness, 4, &[]);
                 save(&mut harness, &folder, &name("scenario-enregistre"));
 
-                // A loading to confirm, a zone of the file missing here; then done in part, an addition refused
+                // A loading to confirm, a zone of the file missing here, created first; then done in part, an addition
+                // refused
                 let mut harness = open(fixture::zones("act"));
                 file_named(&mut harness, field, &to_load);
                 harness.get_by_role_and_label(Role::Button, load_words).click_accesskit();
@@ -239,12 +240,15 @@ fn main() {
                 harness.run_steps(1);
                 harness.state_mut().take_reading(fixture::zones("act"));
                 answered(&mut harness, 0, &[]);
+                let five = || fixture::with_zone(fixture::zones("act"), 9);
+                harness.state_mut().take_reading(five());
+                answered(&mut harness, 1, &[]);
                 for _ in 0..2 {
-                    harness.state_mut().take_reading(fixture::zones("act"));
+                    harness.state_mut().take_reading(five());
                 }
                 harness.run_steps(2);
-                answered(&mut harness, 4, &["wanderer-5"]);
-                answered(&mut harness, 16, &[]);
+                answered(&mut harness, 6, &["wanderer-5"]);
+                answered(&mut harness, 19, &[]);
                 save(&mut harness, &folder, &name("scenario-charge-en-partie"));
 
                 // Where the window only reads: saved without a pause, and why it does not load
@@ -256,6 +260,14 @@ fn main() {
                 let reading = fixture::zones("read");
                 harness.state_mut().take_reading(ToyReading { saved_states: Some(saved::states(&reading)), ..reading });
                 save(&mut harness, &folder, &name("scenario-lecture"));
+
+                // A zone to stop, confirmed first; the map of five zones, drawn three by two
+                let mut harness = open(fixture::zones("act"));
+                harness.get_by_label("zone-3, 3 agents").click_accesskit();
+                harness.run_steps(2);
+                harness.get_by_role_and_label(Role::Button, lang.pick("Arrêter la zone…", "Stop the zone…")).click_accesskit();
+                save(&mut harness, &folder, &name("zone-arreter"));
+                save(&mut open(fixture::with_zone(fixture::zones("act"), 5)), &folder, &name("carte-cinq-zones"));
             }
         }
     }

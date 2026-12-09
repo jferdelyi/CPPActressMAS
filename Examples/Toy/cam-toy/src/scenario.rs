@@ -332,24 +332,36 @@ pub struct LoadPlan {
 impl LoadPlan {
     /// What loading the scenario does in the namespace of a reading.
     pub fn of(scenario: &Scenario, reading: &Reading) -> Self {
-        let mut plan = Self { found: Vec::new(), missing: Vec::new() };
-        for environment in &scenario.environments {
-            match reading.environments.iter().find(|here| here.info.name == environment.name) {
-                Some(here) => plan.found.push((here.info.id.clone(), environment.clone())),
-                None => plan.missing.push(environment.clone()),
-            }
-        }
+        let mut plan = Self { found: Vec::new(), missing: scenario.environments.clone() };
+        plan.find(reading);
         plan
     }
 
-    /// The environments of the file not found here that have agents, in words: their agents are not loaded.
+    /// The environments missing that a reading lists, found: true when none is missing any more.
+    fn find(&mut self, reading: &Reading) -> bool {
+        for environment in std::mem::take(&mut self.missing) {
+            match reading.environments.iter().find(|here| here.info.name == environment.name) {
+                Some(here) => self.found.push((here.info.id.clone(), environment)),
+                None => self.missing.push(environment),
+            }
+        }
+        self.missing.is_empty()
+    }
+
+    /// The environments of the file not found here, in words: each is created first, then given its agents.
     pub fn missing_said(&self, lang: Lang) -> Vec<String> {
         self.missing
             .iter()
-            .filter(|environment| !environment.agents.is_empty())
             .map(|environment| {
-                let (name, agents) = (quoted(&environment.name, lang), counted(environment.agents.len(), lang, ("agent non chargé", "agents non chargés"), ("agent not loaded", "agents not loaded")));
-                lang.pick(&format!("{name} n'existe pas ici : {agents}."), &format!("{name} does not exist here: {agents}.")).to_string()
+                let name = quoted(&environment.name, lang);
+                let with = match environment.agents.len() {
+                    0 => String::new(),
+                    count => {
+                        let agents = counted(count, lang, ("agent", "agents"), ("agent", "agents"));
+                        lang.pick(&format!(", avec {agents}"), &format!(", with {agents}")).to_string()
+                    }
+                };
+                lang.pick(&format!("{name} n'existe pas ici : elle est créée d'abord{with}."), &format!("{name} does not exist here: it is created first{with}.")).to_string()
             })
             .collect()
     }
@@ -403,6 +415,10 @@ enum Task {
 /// Where a job is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
+    /// The environments of a loading missing here asked, the outcomes awaited.
+    Creating,
+    /// The environments created, a reading that lists them awaited.
+    Appearing,
     /// The first reading after it began awaited: the one that says which environments run (an older one may say
     /// paused those an earlier job let run again).
     Checking,
@@ -466,8 +482,9 @@ pub struct Job {
     seen: HashSet<String>,
     /// True when it read without a pause, where the toy only reads: said with the result.
     unpaused: bool,
-    /// The agents a loading added.
+    /// The agents a loading added, and the environments it created, by name.
     added: usize,
+    created: Vec<String>,
     /// What went wrong in the actions of this phase, in words.
     failures: Vec<String>,
     /// The scenario being written: its agents, its environments, and the agents left out by name.
@@ -489,6 +506,7 @@ impl Job {
             seen: listed(reading).collect(),
             unpaused: false,
             added: 0,
+            created: Vec::new(),
             failures: Vec::new(),
             saving: None,
             said: None,
@@ -501,7 +519,8 @@ impl Job {
         (Self::new(Task::Save(path), reading, lang), Step::Waits)
     }
 
-    /// Load a scenario into the namespace of a reading. At the next reading, the environments that run are paused.
+    /// Load a scenario into the namespace of a reading. At the next reading, the environments of the file missing here
+    /// are asked of the first environment, then, once a reading lists them, the environments that run are paused.
     pub fn load(plan: LoadPlan, reading: &Reading, lang: Lang) -> (Self, Step) {
         (Self::new(Task::Load(plan), reading, lang), Step::Waits)
     }
@@ -511,6 +530,24 @@ impl Job {
     fn check(&mut self, reading: &Reading) -> Step {
         if reading.environments.is_empty() {
             return self.give_up(self.lang.pick("aucune zone n'a répondu.", "no zone answered."));
+        }
+        if let Task::Load(plan) = &self.task
+            && !plan.missing.is_empty()
+        {
+            let asker = &reading.environments[0].info;
+            let creates: Vec<Act> = plan
+                .missing
+                .iter()
+                .map(|environment| Act {
+                    environment: asker.id.clone(),
+                    action: Action::Create { name: environment.name.clone() },
+                    names: Names { environment: asker.name.clone(), destination: environment.name.clone(), ..Names::default() },
+                })
+                .collect();
+            self.created = plan.missing.iter().map(|environment| environment.name.clone()).collect();
+            self.phase = Phase::Creating;
+            self.awaited.clone_from(&creates);
+            return Step::Sends(creates);
         }
         let acts = reading.environments.iter().all(|environment| environment.environment.as_ref().is_some_and(|answer| answer["role"] == "act"));
         if self.saves() && !acts {
@@ -599,11 +636,16 @@ impl Job {
             return Some(Step::Waits);
         }
         Some(match self.phase {
-            Phase::Pausing if self.failures.is_empty() => self.settle(1),
-            Phase::Pausing => {
+            Phase::Creating | Phase::Pausing if !self.failures.is_empty() => {
                 let reason = self.failures.join(" ");
                 self.give_up(&reason)
             }
+            Phase::Creating => {
+                self.phase = Phase::Appearing;
+                self.readings_left = JOB_READINGS;
+                Step::Waits
+            }
+            Phase::Pausing => self.settle(1),
             Phase::Replacing => {
                 self.said = Some(self.loaded());
                 self.resume()
@@ -620,6 +662,18 @@ impl Job {
         }
         if self.phase == Phase::Checking {
             return self.check(&reading.reading);
+        }
+        if self.phase == Phase::Appearing {
+            if let Task::Load(plan) = &mut self.task
+                && plan.find(&reading.reading)
+            {
+                return self.pause(&reading.reading);
+            }
+            self.readings_left = self.readings_left.saturating_sub(1);
+            if self.readings_left == 0 {
+                return self.give_up(self.lang.pick("les zones créées ne sont pas venues.", "the zones created did not come."));
+            }
+            return Step::Waits;
         }
         if !matches!(self.phase, Phase::Settling(_) | Phase::Asking) {
             return Step::Waits;
@@ -692,27 +746,31 @@ impl Job {
         said
     }
 
-    /// What a loading says: what it added, what failed, the environments of the file not found here; true when it
-    /// went as asked.
+    /// What a loading says: what it added, what failed, the environments it created; true when it went as asked.
     fn loaded(&self) -> (String, bool) {
         let Task::Load(plan) = &self.task else {
             return (String::new(), false);
         };
         let lang = self.lang;
-        let missing = plan.missing_said(lang);
-        if self.failures.is_empty() && missing.is_empty() {
+        let created = if self.created.is_empty() {
+            String::new()
+        } else {
+            let (names, label) = (self.created.iter().map(|name| quoted(name, lang)).collect::<Vec<_>>().join(", "), lang.agree(self.created.len(), ("Zone créée", "Zones créées"), ("Zone created", "Zones created")));
+            lang.pick(&format!(" {label} : {names}."), &format!(" {label}: {names}.")).to_string()
+        };
+        if self.failures.is_empty() {
             let (agents, zones) = (counted(self.added, lang, ("agent", "agents"), ("agent", "agents")), counted(plan.found.len(), lang, ("zone", "zones"), ("zone", "zones")));
-            return (lang.pick(&format!("Scénario chargé : {agents} dans {zones}."), &format!("Scenario loaded: {agents} in {zones}.")).to_string(), true);
+            return (lang.pick(&format!("Scénario chargé : {agents} dans {zones}.{created}"), &format!("Scenario loaded: {agents} in {zones}.{created}")).to_string(), true);
         }
         let (added, asked) = (self.added, plan.added());
         let mut said = match lang {
             Lang::Fr => format!("Scénario chargé en partie : {} sur {}.", counted(added, lang, ("agent ajouté", "agents ajoutés"), ("", "")), number(asked as f64, 0, lang)),
             Lang::En => format!("Scenario loaded in part: {} of {} added.", number(added as f64, 0, lang), counted(asked, lang, ("", ""), ("agent", "agents"))),
         };
-        for part in self.failures.iter().chain(&missing) {
+        for part in &self.failures {
             said += " ";
             said += part;
         }
-        (said, false)
+        (said + &created, false)
     }
 }

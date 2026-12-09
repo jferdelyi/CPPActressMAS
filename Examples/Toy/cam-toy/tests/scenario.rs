@@ -29,7 +29,7 @@ use cam_console::model::{AgentState, Lang};
 use cam_console::reader::{Act, Action, Names, Outcome};
 use cam_toy::scenario::{Flaw, Job, LoadPlan, SavedAgent, SavedEnvironment, Scenario, ScenarioError, Step, JOB_READINGS};
 use cam_toy::scene::ToyReading;
-use fixture::{agent_id, moved, wanderer, zone_id, zones};
+use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use saved::states;
 use serde_json::{Value, json};
 use std::io::ErrorKind;
@@ -186,6 +186,7 @@ fn made(act: &Act) -> Outcome {
         Action::Resume => "resume",
         Action::Remove { .. } => "remove",
         Action::Add { .. } => "add",
+        Action::Create { .. } => "create",
         _ => "other",
     };
     Outcome { act: act.clone(), result: Ok(json!({"cam-admin": 1, "op": op, "paused": op == "pause", "id": "Added0000000001", "name": act.names.agent, "type": "Wanderer", "state": "alive"})) }
@@ -320,25 +321,34 @@ fn a_saving_given_up_or_not_written_lets_the_zones_it_paused_run_again_and_says_
 }
 
 #[test]
-fn loading_pauses_every_zone_replaces_the_agents_of_the_zones_of_the_file_then_lets_them_run_again() {
+fn loading_creates_the_zones_missing_here_pauses_every_zone_replaces_the_agents_of_the_zones_of_the_file_then_lets_them_run_again() {
     let reading = zones("act");
     let plan = LoadPlan::of(&two_zones(), &reading.reading);
-    let (mut job, step) = begun(Job::load(plan.clone(), &reading.reading, Lang::Fr), &reading);
+    assert_eq!(plan.missing_said(Lang::Fr), ["« zone-9 » n'existe pas ici : elle est créée d'abord, avec 1 agent."]);
+    let (mut job, step) = begun(Job::load(plan, &reading.reading, Lang::Fr), &reading);
     assert!(!job.saves());
-    let pauses = sent(step);
-    assert_eq!(pauses.len(), 4);
+    // zone-9 asked of the first zone, then awaited until a reading lists it
+    let creates = sent(step);
+    let names = Names { environment: "zone-1".into(), destination: "zone-9".into(), ..Names::default() };
+    assert_eq!(creates, [Act { environment: zone_id(1), action: Action::Create { name: "zone-9".into() }, names }]);
+    assert_eq!(outcomes(&mut job, creates.iter().map(made).collect()), Step::Waits);
+    assert_eq!(job.on_reading(&reading), Step::Waits);
+    let reading = with_zone(reading, 9);
+    let pauses = sent(job.on_reading(&reading));
+    assert_eq!(pauses.len(), 5);
     assert_eq!(outcomes(&mut job, pauses.iter().map(made).collect()), Step::Waits);
     assert_eq!(job.on_reading(&reading), Step::Waits);
     let acts = sent(job.on_reading(&reading));
-    assert_eq!(acts, plan.acts(&reading.reading));
+    assert_eq!(acts, LoadPlan::of(&two_zones(), &reading.reading).acts(&reading.reading));
+    assert_eq!(acts[5].environment, zone_id(9));
     // The second wanderer of the file refused
     let mut answers: Vec<Outcome> = acts.iter().map(made).collect();
     answers[4] = refused(&acts[4], "unknown agent type");
     let resumes = sent(outcomes(&mut job, answers));
-    assert_eq!(resumes.len(), 4);
+    assert_eq!(resumes.len(), 5);
     let Step::Ends(said, false) = outcomes(&mut job, resumes.iter().map(made).collect()) else { panic!("not ended") };
-    assert!(said.starts_with("Scénario chargé en partie : 1 agent ajouté sur 2. "), "{said}");
-    assert!(said.ends_with("« zone-9 » n'existe pas ici : 1 agent non chargé."), "{said}");
+    assert!(said.starts_with("Scénario chargé en partie : 2 agents ajoutés sur 3. "), "{said}");
+    assert!(said.ends_with(" Zone créée : « zone-9 »."), "{said}");
 
     // Everything as asked
     let plan = LoadPlan::of(&Scenario { environments: vec![two_zones().environments[0].clone()] }, &reading.reading);
@@ -348,6 +358,23 @@ fn loading_pauses_every_zone_replaces_the_agents_of_the_zones_of_the_file_then_l
     let acts = sent(job.on_reading(&reading));
     let resumes = sent(outcomes(&mut job, acts.iter().map(made).collect()));
     assert_eq!(outcomes(&mut job, resumes.iter().map(made).collect()), Step::Ends("Scenario loaded: 2 agents in 1 zone.".into(), true));
+}
+
+#[test]
+fn a_loading_gives_up_before_any_pause_when_a_zone_is_not_created_or_does_not_come() {
+    let reading = zones("act");
+    // Refused: said, nothing paused
+    let (mut job, step) = begun(Job::load(LoadPlan::of(&two_zones(), &reading.reading), &reading.reading, Lang::En), &reading);
+    let creates = sent(step);
+    let Step::Ends(said, false) = outcomes(&mut job, vec![refused(&creates[0], "this program creates no environment")]) else { panic!("not ended") };
+    assert_eq!(said, "Loading given up: The program of \"zone-1\" creates no environment: it gave it no factory (set_environment_factory).");
+    // Created, but never listed
+    let (mut job, step) = begun(Job::load(LoadPlan::of(&two_zones(), &reading.reading), &reading.reading, Lang::En), &reading);
+    outcomes(&mut job, sent(step).iter().map(made).collect());
+    for _ in 1..JOB_READINGS {
+        assert_eq!(job.on_reading(&reading), Step::Waits);
+    }
+    assert_eq!(job.on_reading(&reading), Step::Ends("Loading given up: the zones created did not come.".into(), false));
 }
 
 #[test]

@@ -27,7 +27,7 @@ use cam_console::reader::{Act, Action, Names, Survey};
 use cam_protocol::admin::MessageContent;
 use cam_toy::scene::{self, Carried, DOT_RADIUS, Dropped, HEADER, Landed, Scene, ToyReading, ToySurvey};
 use eframe::egui::{Rect, pos2, vec2};
-use fixture::{agent_id, moved, wanderer, zone_id, zones};
+use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use serde_json::json;
 
 /// The map of the tests: 1000 by 800 points.
@@ -161,6 +161,12 @@ fn a_wanderer_added_is_proposed_the_next_free_name() {
     wanderer(&mut reading, 5).name = "wanderer-40".into();
     wanderer(&mut reading, 6).name = "visitor-99".into();
     assert_eq!(scene_of(&reading, Lang::Fr).free_name("wanderer"), "wanderer-41");
+}
+
+#[test]
+fn a_zone_to_create_is_proposed_the_next_free_name() {
+    assert_eq!(scene_of(&zones("act"), Lang::Fr).free_zone_name("zone"), "zone-5");
+    assert_eq!(scene_of(&with_zone(zones("act"), 9), Lang::Fr).free_zone_name("zone"), "zone-10");
 }
 
 #[test]

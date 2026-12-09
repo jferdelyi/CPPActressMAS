@@ -41,7 +41,7 @@ use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Vec2, vec2};
 use egui::accesskit::{Live, Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use fixture::{agent_id, moved, wanderer, zone_id, zones};
+use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use saved::states;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -384,6 +384,41 @@ fn an_agent_is_removed_once_confirmed_and_over_a_network_that_reads_the_buttons_
         assert!(harness.get_by_role_and_label(Role::Button, button).accesskit_node().is_disabled(), "{button}");
     }
     assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
+}
+
+#[test]
+fn a_zone_is_created_with_the_next_free_name_by_the_first_zone_that_acts_and_over_a_network_that_reads_the_button_says_why_not() {
+    let mut harness = harness(Lang::Fr);
+    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Nom de la zone").accesskit_node().value().as_deref(), Some("zone-5"));
+    click(&mut harness, "Ajouter une zone");
+    let names = Names { environment: "zone-1".into(), destination: "zone-5".into(), ..Names::default() };
+    let created = Act { environment: zone_id(1), action: Action::Create { name: "zone-5".into() }, names };
+    assert_eq!(acts(&harness), std::slice::from_ref(&created));
+    harness.state_mut().take_outcome(Outcome { act: created, result: Ok(json!({"cam-admin": 1, "op": "create", "name": "zone-5"})) });
+    harness.run_steps(2);
+    assert!(says(&harness, "Créé : « zone-5 »."));
+
+    let harness = harness_of(Lang::Fr, COMFORTABLE, zones("read"));
+    assert!(harness.get_by_role_and_label(Role::Button, "Ajouter une zone").accesskit_node().is_disabled());
+    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
+}
+
+#[test]
+fn a_zone_is_stopped_once_confirmed_with_its_agents_and_over_a_network_that_reads_the_button_says_why_not() {
+    let mut harness = harness(Lang::Fr);
+    click(&mut harness, "zone-3, 3 agents");
+    click(&mut harness, "Arrêter la zone…");
+    assert!(says(&harness, "Arrêter « zone-3 » ?"));
+    assert!(says(&harness, "« zone-3 » s'arrête avec ses agents (3). Cela ne se défait pas."));
+    assert!(harness.get_by_role_and_label(Role::Button, "Annuler").accesskit_node().is_focused());
+    assert!(acts(&harness).is_empty());
+    click(&mut harness, "Arrêter");
+    let names = Names { environment: "zone-3".into(), ..Names::default() };
+    assert_eq!(acts(&harness), [Act { environment: zone_id(3), action: Action::Stop, names }]);
+
+    let mut harness = harness_of(Lang::Fr, COMFORTABLE, zones("read"));
+    click(&mut harness, "zone-3, 3 agents");
+    assert!(harness.get_by_role_and_label(Role::Button, "Arrêter la zone…").accesskit_node().is_disabled());
 }
 
 #[test]
@@ -964,7 +999,7 @@ fn loading_asks_to_confirm_with_the_focus_on_cancel_then_replaces_the_agents_of_
     click(&mut harness, "Charger…");
     assert!(says(&harness, "Remplacer les agents de 1 zone ?"));
     assert!(says(&harness, "Les agents de cette zone sont retirés (3), ceux du fichier ajoutés (2). Cela ne se défait pas."));
-    assert!(says(&harness, "« zone-9 » n'existe pas ici : 1 agent non chargé."));
+    assert!(says(&harness, "« zone-9 » n'existe pas ici : elle est créée d'abord, avec 1 agent."));
     assert!(harness.get_by_role_and_label(Role::Button, "Annuler").accesskit_node().is_focused());
     click(&mut harness, "Annuler");
     assert!(!says(&harness, "Remplacer les agents de 1 zone ?"));
@@ -974,19 +1009,26 @@ fn loading_asks_to_confirm_with_the_focus_on_cancel_then_replaces_the_agents_of_
     click(&mut harness, "Remplacer");
     harness.state_mut().take_reading(zones("act"));
     harness.run_steps(1);
-    assert_eq!(aimed(&harness, 0), every_zone(&Action::Pause));
+    // zone-9 created first, then paused with the others once a reading lists it
+    assert_eq!(aimed(&harness, 0), [(zone_id(1), Action::Create { name: "zone-9".into() })]);
     all_made(&mut harness, 0);
+    let five = || with_zone(zones("act"), 9);
+    let every = |action: Action| [every_zone(&action), vec![(zone_id(9), action.clone())]].concat();
+    harness.state_mut().take_reading(five());
+    harness.run_steps(1);
+    assert_eq!(aimed(&harness, 1), every(Action::Pause));
+    all_made(&mut harness, 1);
     for _ in 0..2 {
-        harness.state_mut().take_reading(zones("act"));
+        harness.state_mut().take_reading(five());
     }
     harness.run_steps(2);
-    let add = |name: &str, saved_state: Option<serde_json::Value>| (zone_id(1), Action::Add { agent_type: "Wanderer".into(), name: name.into(), saved_state });
+    let add = |zone: usize, name: &str, saved_state: Option<serde_json::Value>| (zone_id(zone), Action::Add { agent_type: "Wanderer".into(), name: name.into(), saved_state });
     let removed: Vec<(String, Action)> = (1..=3).map(|wanderer| (zone_id(1), Action::Remove { agent: agent_id(wanderer) })).collect();
-    assert_eq!(aimed(&harness, 4), [removed, vec![add("a", Some(state)), add("b", None)]].concat());
-    all_made(&mut harness, 4);
-    assert_eq!(aimed(&harness, 9), every_zone(&Action::Resume));
-    all_made(&mut harness, 9);
-    assert!(says(&harness, "Scénario chargé en partie : 2 agents ajoutés sur 2. « zone-9 » n'existe pas ici : 1 agent non chargé."));
+    assert_eq!(aimed(&harness, 6), [removed, vec![add(1, "a", Some(state)), add(1, "b", None), add(9, "c", None)]].concat());
+    all_made(&mut harness, 6);
+    assert_eq!(aimed(&harness, 12), every(Action::Resume));
+    all_made(&mut harness, 12);
+    assert!(says(&harness, "Scénario chargé : 3 agents dans 2 zones. Zone créée : « zone-9 »."));
     let _ = std::fs::remove_dir_all(&folder);
 }
 

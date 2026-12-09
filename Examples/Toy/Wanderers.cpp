@@ -29,7 +29,8 @@
 //                                     there by itself (Agent::move), on the facing side, the same heading.
 // The zones lie as the toy draws them, row by row in the order of their names, as many columns as rows or one more:
 // zone-1 and zone-2 above, zone-3 and zone-4 below; the outer sides stay walls. Wanderer is a registered type: the toy
-// adds more.
+// adds more. The toy also creates a zone, empty, and stops one, through the channel: a stopped zone leaves the
+// namespace, and the neighbours follow the zones that remain.
 //   Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]
 // The namespace toy on the loopback of the machine by default, or the Zenoh peer that listens on 127.0.0.1:<port>; with
 // a scenario file (the toy saves one), its environments and their wanderers, each from its saved state, instead of the
@@ -43,10 +44,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <numbers>
 #include <optional>
 #include <random>
@@ -262,40 +265,155 @@ namespace {
 		return l_zones;
 	}
 
-	// The zones beyond the sides of each, as the toy draws them: in the order of their names, letter case aside, row by
-	// row, as many columns as rows or one more; given before the start, read by a wanderer when it goes through a side.
-	// A side with no zone beyond stays a wall.
-	void give_neighbours(const std::vector<std::unique_ptr<cam::Environment>>& p_zones, const std::vector<ZonePlan>& p_plans) {
-		std::vector<std::pair<std::string, std::size_t>> l_order;
-		for (std::size_t i = 0; i < p_plans.size(); i++) {
-			std::string l_lower = p_plans[i].m_name;
-			std::ranges::transform(l_lower, l_lower.begin(), [](const unsigned char p_letter) { return static_cast<char>(std::tolower(p_letter)); });
-			l_order.emplace_back(std::move(l_lower), i);
-		}
-		std::ranges::sort(l_order);
-		const std::size_t l_count = l_order.size();
-		std::size_t l_columns = 1;
-		while (l_columns * l_columns < l_count) {
-			l_columns++;
-		}
-		const auto l_id = [&](const std::size_t p_rank) { return p_zones[l_order[p_rank].second]->get_id(); };
-		for (std::size_t k = 0; k < l_count; k++) {
-			json l_neighbours = json::object();
-			if (k % l_columns > 0) {
-				l_neighbours["left"] = l_id(k - 1);
+	// The zones of the program, each run in its thread: those it opens, and those the toy creates through the channel
+	// ("create", docs/ADMIN.md), empty. A zone the toy stops ("stop") leaves the namespace, and the others take their
+	// neighbours again.
+	class Zones {
+		public:
+			Zones(cam::NetworkConfig p_network, const int p_turns) : m_network(std::move(p_network)), m_turns(p_turns) {}
+
+			// A zone, not connected yet: the settings of every zone, emptied by the moves it keeps running
+			cam::Environment& open(const std::string& p_name) {
+				Zone& l_zone = m_zones.emplace_back(p_name, std::make_unique<cam::Environment>(cam::EnvironmentConfig{
+						.m_turns = m_turns, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 50, .m_network = m_network,
+						.m_endpoint = {.m_name = p_name}, .m_stop_if_empty = false}));
+				l_zone.m_environment->register_agent_type<Wanderer>("Wanderer");
+				l_zone.m_environment->set_environment_factory([this](const std::string& p_zone) { create(p_zone); });
+				return *l_zone.m_environment;
 			}
-			if (k % l_columns + 1 < l_columns && k + 1 < l_count) {
-				l_neighbours["right"] = l_id(k + 1);
+
+			// The neighbours given, each zone connected, then run: false, said on the error output, when one cannot connect.
+			// Connected before "ready": a tool that looks then finds them all
+			bool start() {
+				const std::lock_guard<std::mutex> l_lock(m_mutex);
+				give_neighbours();
+				for (const Zone& l_zone: m_zones) {
+					if (const auto l_connected = l_zone.m_environment->connect(); !l_connected) {
+						std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
+						return false;
+					}
+				}
+				for (Zone& l_zone: m_zones) {
+					l_zone.m_thread = std::thread(&Zones::run, this, std::ref(l_zone));
+				}
+				return true;
 			}
-			if (k >= l_columns) {
-				l_neighbours["up"] = l_id(k - l_columns);
+
+			// Until the standard input closes, or for the turns asked; then the wanderers of each zone, a stopped one too,
+			// and the messages its transport refused or lost
+			void finish() {
+				if (m_turns == 0) {
+					wait_for_the_end_of_input();
+					const std::lock_guard<std::mutex> l_lock(m_mutex);
+					m_ending = true;
+					for (const Zone& l_zone: m_zones) {
+						l_zone.m_environment->stop();
+					}
+				}
+				// Joined one at a time, outside the lock that a zone takes when it ends; the last one closes the creations
+				for (std::size_t i = 0;; i++) {
+					std::thread l_thread;
+					{
+						const std::lock_guard<std::mutex> l_lock(m_mutex);
+						if (i == m_zones.size()) {
+							m_ending = true;
+							break;
+						}
+						l_thread = std::move(m_zones[i].m_thread);
+					}
+					l_thread.join();
+				}
+				for (const Zone& l_zone: m_zones) {
+					const auto l_statistics = l_zone.m_environment->statistics();
+					std::cout << l_zone.m_name << ": " << l_zone.m_environment->agents_count() << " wanderers, rejected " << l_statistics.m_rejected
+							  << " lost " << l_statistics.m_lost << std::endl;
+				}
 			}
-			if (k + l_columns < l_count) {
-				l_neighbours["down"] = l_id(k + l_columns);
+
+		private:
+			struct Zone {
+				Zone(std::string p_name, std::unique_ptr<cam::Environment> p_environment) : m_name(std::move(p_name)), m_environment(std::move(p_environment)) {}
+				std::string m_name;
+				std::unique_ptr<cam::Environment> m_environment;
+				std::thread m_thread;
+				bool m_live = true;
+			};
+
+			// The factory of the channel, on the thread of the zone asked: an empty zone, connected, run, and every zone
+			// given its neighbours again; a name taken here, or a program that ends, is refused with its reason
+			void create(const std::string& p_name) {
+				const std::lock_guard<std::mutex> l_lock(m_mutex);
+				if (m_ending) {
+					throw std::runtime_error("the program ends");
+				}
+				if (std::ranges::any_of(m_zones, [&p_name](const Zone& p_zone) { return p_zone.m_live && p_zone.m_name == p_name; })) {
+					throw std::runtime_error("a zone named " + p_name + " runs here");
+				}
+				cam::Environment& l_environment = open(p_name);
+				if (const auto l_connected = l_environment.connect(); !l_connected) {
+					m_zones.pop_back();
+					throw std::runtime_error(l_connected.error().m_message);
+				}
+				give_neighbours();
+				m_zones.back().m_thread = std::thread(&Zones::run, this, std::ref(m_zones.back()));
 			}
-			p_zones[l_order[k].second]->set_global_data("neighbours", l_neighbours);
-		}
-	}
+
+			// The simulation of a zone; stopped by the toy (not by the end of the program, nor by its turns), it leaves the
+			// namespace and the others take their neighbours again
+			void run(Zone& p_zone) {
+				p_zone.m_environment->start();
+				const std::lock_guard<std::mutex> l_lock(m_mutex);
+				if (!m_ending && m_turns == 0) {
+					(void) p_zone.m_environment->disconnect();
+					p_zone.m_live = false;
+					give_neighbours();
+				}
+			}
+
+			// The zones beyond the sides of each live zone, as the toy draws them: in the order of their names, letter case
+			// aside, row by row, as many columns as rows or one more; read by a wanderer when it goes through a side. A side
+			// with no zone beyond stays a wall
+			void give_neighbours() {
+				std::vector<std::pair<std::string, cam::Environment*>> l_order;
+				for (const Zone& l_zone: m_zones) {
+					if (l_zone.m_live) {
+						std::string l_lower = l_zone.m_name;
+						std::ranges::transform(l_lower, l_lower.begin(), [](const unsigned char p_letter) { return static_cast<char>(std::tolower(p_letter)); });
+						l_order.emplace_back(std::move(l_lower), l_zone.m_environment.get());
+					}
+				}
+				std::ranges::sort(l_order);
+				const std::size_t l_count = l_order.size();
+				std::size_t l_columns = 1;
+				while (l_columns * l_columns < l_count) {
+					l_columns++;
+				}
+				const auto l_id = [&l_order](const std::size_t p_rank) { return l_order[p_rank].second->get_id(); };
+				for (std::size_t k = 0; k < l_count; k++) {
+					json l_neighbours = json::object();
+					if (k % l_columns > 0) {
+						l_neighbours["left"] = l_id(k - 1);
+					}
+					if (k % l_columns + 1 < l_columns && k + 1 < l_count) {
+						l_neighbours["right"] = l_id(k + 1);
+					}
+					if (k >= l_columns) {
+						l_neighbours["up"] = l_id(k - l_columns);
+					}
+					if (k + l_columns < l_count) {
+						l_neighbours["down"] = l_id(k + l_columns);
+					}
+					l_order[k].second->set_global_data("neighbours", l_neighbours);
+				}
+			}
+
+			const cam::NetworkConfig m_network;
+			const int m_turns;
+			// Guards the zones, their liveness and the end; a zone that ends, and the factory, take it
+			std::mutex m_mutex;
+			std::deque<Zone> m_zones;
+			bool m_ending = false;
+	};
 
 } // namespace
 
@@ -336,56 +454,29 @@ int main(int argc, char** argv) {
 		l_network.m_port = static_cast<std::uint16_t>(std::stoi(l_arguments[2]));
 	}
 
-	// One environment per zone; an environment emptied by the moves keeps running
-	std::vector<std::unique_ptr<cam::Environment>> l_zones;
+	Zones l_zones(l_network, l_turns);
 	try {
 		for (const ZonePlan& l_plan: l_plans) {
-			auto& l_zone = l_zones.emplace_back(std::make_unique<cam::Environment>(cam::EnvironmentConfig{
-					.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 50, .m_network = l_network,
-					.m_endpoint = {.m_name = l_plan.m_name}, .m_stop_if_empty = false}));
-			l_zone->register_agent_type<Wanderer>("Wanderer");
+			cam::Environment& l_zone = l_zones.open(l_plan.m_name);
 			for (const auto& [l_name, l_state]: l_plan.m_wanderers) {
 				if (!l_state) {
-					l_zone->add<Wanderer>(l_name);
+					l_zone.add<Wanderer>(l_name);
 					continue;
 				}
 				// Built, then its saved state, as a wanderer that arrives: it starts where the file put it
 				const auto l_wanderer = std::make_shared<Wanderer>(l_name);
 				l_wanderer->load_state(*l_state);
-				l_zone->add(l_wanderer);
+				l_zone.add(l_wanderer);
 			}
 		}
 	} catch (const std::invalid_argument& p_error) {
 		std::cerr << "Wanderers: " << p_error.what() << std::endl;
 		return 2;
 	}
-	give_neighbours(l_zones, l_plans);
-	// Connected before "ready": a tool that looks then finds them all
-	for (const auto& l_zone: l_zones) {
-		if (const auto l_connected = l_zone->connect(); !l_connected) {
-			std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
-			return 1;
-		}
-	}
-	std::vector<std::thread> l_simulations;
-	for (const auto& l_zone: l_zones) {
-		l_simulations.emplace_back(&cam::Environment::start, l_zone.get());
+	if (!l_zones.start()) {
+		return 1;
 	}
 	std::cout << "ready" << std::endl;
-	if (l_turns == 0) {
-		wait_for_the_end_of_input();
-		for (const auto& l_zone: l_zones) {
-			l_zone->stop();
-		}
-	}
-	for (auto& l_simulation: l_simulations) {
-		l_simulation.join();
-	}
-	// The wanderers of each zone, and the messages its transport refused or lost
-	for (std::size_t i = 0; i < l_zones.size(); i++) {
-		const auto l_statistics = l_zones[i]->statistics();
-		std::cout << l_plans[i].m_name << ": " << l_zones[i]->agents_count() << " wanderers, rejected " << l_statistics.m_rejected << " lost "
-				  << l_statistics.m_lost << std::endl;
-	}
+	l_zones.finish();
 	return 0;
 }

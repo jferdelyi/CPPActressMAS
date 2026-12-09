@@ -67,6 +67,18 @@ pub fn zones(role: &str) -> ToyReading {
     ToyReading { reading: Reading { at_ms: 0, namespace: "toy".into(), network: None, processes: 1, environments, agent: None, error: None }, positions, walls, saved_states: None }
 }
 
+/// A reading where an empty zone, zone-n, came beside the others: as once created.
+pub fn with_zone(mut reading: ToyReading, zone: usize) -> ToyReading {
+    let answer = reading.reading.environments[0].environment.clone();
+    reading.reading.environments.push(EnvironmentReading {
+        info: EnvironmentInfo { id: zone_id(zone), name: format!("zone-{zone}"), node_id: "4c6a4504-f5cb-4229-8df7-d92be3a54262".into(), agents: 0, timestamp_ms: 0, version: (1, 1) },
+        environment: answer,
+        agents: Some(Vec::new()),
+        types: Some(vec!["Wanderer".into()]),
+    });
+    reading
+}
+
 /// A wanderer of a reading, by its number, to change it for a test.
 pub fn wanderer(reading: &mut ToyReading, wanderer: usize) -> &mut AgentRow {
     let zone = (wanderer - 1) / 3;

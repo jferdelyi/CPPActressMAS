@@ -24,7 +24,8 @@
 //! its reason, with five zones the walls open onto the zones beside as the toy draws them; with the walls open, ten
 //! saves in a row write every wanderer once and let the zones run again, a load puts back the wanderers of the file and
 //! removes the others, and leaves paused the zones it did not pause, each wanderer at its place; a pause made by
-//! another client, and its end, show at the next reading; over Zenoh, where a network only reads, a drop on another
+//! another client, and its end, show at the next reading; a zone added from the window opens onto the zones beside, a
+//! zone stopped once confirmed leaves the map, a load that names it creates it again and fills it; over Zenoh, where a network only reads, a drop on another
 //! zone is refused and why, a drop in its own zone sends its place still, the box lifts the walls still. Run by ctest
 //! (rust.cam, rust.cam.zenoh), which names the program in CAM_TOY_HOST; ignored by a plain `cargo test`.
 
@@ -36,7 +37,7 @@ use cam_protocol::network::Network;
 use cam_protocol::request;
 use cam_toy::app::{PERIOD, ToyApp};
 use cam_toy::scenario::Scenario;
-use cam_toy::scene::{HEADER, INSET, ToyReading, ToySurvey, UNPLACED, hold_message};
+use cam_toy::scene::{HEADER, INSET, ToyReading, ToySurvey, UNPLACED, hold_message, walls_message};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui_kittest::Harness;
 use eframe::egui::accesskit::Role;
@@ -833,6 +834,73 @@ fn paused(client: &mut AdminClient) -> Vec<(String, bool)> {
     }).collect();
     zones.sort();
     zones
+}
+
+/// True when the map draws a zone of this name.
+fn drawn(harness: &Harness<'_, ToyApp>, zone: &str) -> bool {
+    elements(harness).iter().any(|(said, _)| said.starts_with(&format!("{zone}, ")))
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn a_zone_added_from_the_window_opens_onto_its_neighbours_stopped_it_leaves_the_map_and_a_load_creates_it_again() {
+    let folder = folder("cam-toy-zones");
+    let host = Host::start(&folder, &["toy-zones"]);
+    let config = || ReaderConfig { namespace: "toy-zones".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let mut harness = window("toy-zones", Some(config()));
+    let watcher = Reader::spawn_with(config(), ToySurvey::default());
+    assert!(draw_until(&mut harness, |harness| drawn(harness, "zone-4")), "{:?}", elements(&harness));
+
+    // zone-5, made by the program, drawn three by two: under zone-2, beside zone-4
+    click(&mut harness, "Ajouter une zone");
+    assert!(draw_until(&mut harness, |harness| says(harness, "Créé : « zone-5 ».") && drawn(harness, "zone-5")), "{:?}", elements(&harness));
+    // A wanderer of zone-2, its walls open, goes down into it with its id; then its walls closed, it stays there
+    let mut client = client(&folder, "toy-zones");
+    let state = json!({"x": 0.5, "y": 0.995, "heading": std::f64::consts::FRAC_PI_2, "walls": "open"});
+    let answer = client.ask(&zone_id(&client, "zone-2"), &request::add("Wanderer", "faller", Some(&state)), Duration::from_secs(2)).unwrap();
+    let id = answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_string();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let zone_5 = loop {
+        assert!(Instant::now() < deadline, "faller never in zone-5");
+        let Some(reading) = watcher.next(Duration::from_millis(100)) else { continue };
+        if let Some((zone, came_id, _)) = found(&reading, "faller")
+            && zone == "zone-5"
+        {
+            assert_eq!(came_id, id);
+            break reading.reading.environments.iter().find(|environment| environment.info.name == "zone-5").unwrap().info.id.clone();
+        }
+    };
+    client.send(&zone_5, &id, &walls_message(false)).unwrap();
+
+    // Stopped once confirmed: it leaves the map
+    let label = elements(&harness).into_iter().map(|(said, _)| said).find(|said| said.starts_with("zone-5, ")).unwrap();
+    click(&mut harness, &label);
+    click(&mut harness, "Arrêter la zone…");
+    assert!(says(&harness, "« zone-5 » s'arrête avec ses agents ("), "{:?}", elements(&harness));
+    click(&mut harness, "Arrêter");
+    assert!(draw_until(&mut harness, |harness| says(harness, "Arrêté : zone-5.") && !drawn(harness, "zone-5")), "{:?}", elements(&harness));
+
+    // A load that names it creates it again, then fills it
+    let wanderer = |name: &str| json!({"name": name, "type": "Wanderer", "saved_state": {"x": 0.5, "y": 0.5, "heading": 0.0}});
+    let scenario = json!({"cam-scenario": 1, "environments": [{"name": "zone-4", "agents": [wanderer("keeper")]}, {"name": "zone-5", "agents": [wanderer("back")]}]});
+    let file = folder.join("zones.json");
+    std::fs::write(&file, serde_json::to_string_pretty(&scenario).unwrap()).unwrap();
+    file_named(&mut harness, &file);
+    click(&mut harness, "Charger…");
+    assert!(says(&harness, "« zone-5 » n'existe pas ici : elle est créée d'abord, avec 1 agent."), "{:?}", elements(&harness));
+    click(&mut harness, "Remplacer");
+    assert!(draw_until(&mut harness, |harness| says(harness, "Scénario chargé : 2 agents dans 2 zones. Zone créée : « zone-5 ».")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "back, zone-5") && says(harness, "keeper, zone-4")), "{:?}", elements(&harness));
+
+    drop(client);
+    drop(watcher);
+    let output = host.stop();
+    // The four zones, zone-5 stopped, and zone-5 made again
+    let zones: Vec<&str> = output.lines().filter(|line| line.starts_with("zone-")).collect();
+    assert_eq!(zones.len(), 6, "{output}");
+    assert_eq!(zones.iter().filter(|line| line.starts_with("zone-5: ")).count(), 2, "{output}");
+    assert!(zones.iter().all(|line| line.ends_with("rejected 0 lost 0")), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

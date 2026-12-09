@@ -431,10 +431,20 @@ impl Scene {
 
     /// The name proposed for an agent added: the stem and the number after the highest of the names `stem-N`.
     pub fn free_name(&self, stem: &str) -> String {
-        let prefix = format!("{stem}-");
-        let highest = self.zones.iter().flat_map(|zone| &zone.dots).filter_map(|dot| dot.name.strip_prefix(&prefix)?.parse::<u64>().ok()).max().unwrap_or(0);
-        format!("{stem}-{}", highest + 1)
+        next_name(self.zones.iter().flat_map(|zone| &zone.dots).map(|dot| dot.name.as_str()), stem)
     }
+
+    /// The name of a zone to create: the stem and the number after the highest of the zones so named.
+    pub fn free_zone_name(&self, stem: &str) -> String {
+        next_name(self.zones.iter().map(|zone| zone.card.name.as_str()), stem)
+    }
+}
+
+/// The stem and the number after the highest of the names so made.
+fn next_name<'a>(names: impl Iterator<Item = &'a str>, stem: &str) -> String {
+    let prefix = format!("{stem}-");
+    let highest = names.filter_map(|name| name.strip_prefix(&prefix)?.parse::<u64>().ok()).max().unwrap_or(0);
+    format!("{stem}-{}", highest + 1)
 }
 
 /// How many readings a wanderer dropped is drawn where it was dropped at most, about three seconds: if its place never
