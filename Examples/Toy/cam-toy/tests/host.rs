@@ -526,8 +526,15 @@ fn a_wanderer_told_once_to_hold_stands_at_the_place_half_a_second_then_walks_on(
     while Instant::now() < until {
         seen.extend(watcher.next(Duration::from_millis(100)).and_then(|reading| Some((reading.reading.at_ms, found(&reading, "wanderer-2")?.2))));
     }
-    let there: Vec<u64> = seen.iter().filter(|(_, at)| *at == place).map(|(made, _)| *made).collect();
-    assert!(there.len() >= 2 && there[there.len() - 1] - there[0] >= 250, "{seen:?}");
+    // At the place on two readings at least, spanning half a second less the two gaps between readings around them and
+    // 100 ms: a slow machine reads less often
+    let (Some(first), Some(last)) = (seen.iter().position(|(_, at)| *at == place), seen.iter().rposition(|(_, at)| *at == place)) else {
+        panic!("never at the place: {seen:?}");
+    };
+    let made: Vec<u64> = seen.iter().map(|(made, _)| *made).collect();
+    let before = if first > 0 { made[first] - made[first - 1] } else { 0 };
+    let after = made.get(last + 1).map_or(0, |next| next - made[last]);
+    assert!(last > first && made[last] - made[first] >= 500u64.saturating_sub(before + after + 100), "{seen:?}");
     assert!(seen.last().is_some_and(|(_, at)| *at != place), "{seen:?}");
 
     drop(client);
