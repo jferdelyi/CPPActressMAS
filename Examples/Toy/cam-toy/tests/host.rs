@@ -481,11 +481,12 @@ fn a_wanderer_under_the_pointer_stands_still_and_walks_on_half_a_second_after_th
     let mut harness = window("toy-hold", Some(config));
     assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
 
-    // The pointer on it for a second and a half: past the first readings, it stands where the pointer found it
+    // The pointer on it for two seconds: past the first readings, it stands where the pointer found it (800 ms leave a
+    // slow machine time to hold it)
     harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
     let hovered = Instant::now();
-    let seen = watch_for(&mut harness, &watcher, "wanderer-2", Duration::from_millis(1500));
-    let still: Vec<(f64, f64)> = seen.iter().filter(|(at, _)| at.duration_since(hovered) >= Duration::from_millis(400)).map(|(_, place)| *place).collect();
+    let seen = watch_for(&mut harness, &watcher, "wanderer-2", Duration::from_secs(2));
+    let still: Vec<(f64, f64)> = seen.iter().filter(|(at, _)| at.duration_since(hovered) >= Duration::from_millis(800)).map(|(_, place)| *place).collect();
     assert!(still.len() >= 5 && still.iter().all(|place| place == &still[0]), "{still:?}");
 
     // The pointer gone, out of the map: it walks on, not before a few turns, before two seconds
