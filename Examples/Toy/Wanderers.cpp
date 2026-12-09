@@ -15,37 +15,45 @@
  *                                                                        *
  **************************************************************************/
 
-// The host of the toy (no C# original): wandering agents in four environments of one program, zone-1 to zone-4, that
-// the window of the toy (cam-toy, beside this file) draws and moves from one environment to another by drag and drop,
-// through the administration channel (docs/ADMIN.md). Each wanderer walks in its square, x and y from 0 to 1, a step
-// per turn, and publishes its position (observables x and y) and its walls (observable walls, "open" or "closed"); its
-// state (x, y, heading, walls) travels with it, so a moved wanderer goes on from the same place in its new environment.
+// The host of the toy (no C# original): wandering agents in environments of one program, by default four, zone-1 to
+// zone-4, that the window of the toy (cam-toy, beside this file) draws and moves from one environment to another by
+// drag and drop, through the administration channel (docs/ADMIN.md). Each wanderer walks in its square, x and y from 0
+// to 1, a step per turn, and publishes its position (observables x and y) and its walls (observable walls, "open" or
+// "closed"); its state (x, y, heading, walls) travels with it, so a moved wanderer goes on from the same place in its
+// new environment.
 // The toy sends it three messages:
 //   {"place": {"x": 0.8, "y": 0.25}}  where it was dropped: it goes on from there;
 //   {"hold": {"x": 0.42, "y": 0.6}}   where the pointer found it: it stands there, still, until half a second after the
 //                                     last one, even if the toy is gone;
 //   {"walls": "open"}                 its walls open, or "closed": a side that gives onto another zone lets it go on
 //                                     there by itself (Agent::move), on the facing side, the same heading.
-// The zones lie as the toy draws them, two by two in the order of their names: zone-1 and zone-2 above, zone-3 and
-// zone-4 below; the outer sides stay walls. Wanderer is a registered type: the toy adds more.
-//   Wanderers [--turns N] [namespace [zenoh <port>]]
-// The namespace toy on the loopback of the machine by default, or the Zenoh peer that listens on 127.0.0.1:<port>;
-// "ready" once the four environments are connected; until the standard input closes, or for N turns; then the wanderers
-// of each zone and the counters of its transport.
+// The zones lie as the toy draws them, row by row in the order of their names, as many columns as rows or one more:
+// zone-1 and zone-2 above, zone-3 and zone-4 below; the outer sides stay walls. Wanderer is a registered type: the toy
+// adds more.
+//   Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]
+// The namespace toy on the loopback of the machine by default, or the Zenoh peer that listens on 127.0.0.1:<port>; with
+// a scenario file (the toy saves one), its environments and their wanderers, each from its saved state, instead of the
+// four zones; "ready" once the environments are connected; until the standard input closes, or for N turns; then the
+// wanderers of each zone and the counters of its transport. A file that cannot be read, or that is not a scenario of
+// wanderers, is said on the error output, with the exit code 2, before any environment opens.
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <Environment.h>
@@ -208,18 +216,118 @@ namespace {
 		}
 	}
 
+	// A zone to open: its name, and its wanderers, each with the state it starts from (none: drawn from its name)
+	struct ZonePlan {
+		std::string m_name;
+		std::vector<std::pair<std::string, std::optional<json>>> m_wanderers;
+	};
+
+	// Four zones, three wanderers each
+	std::vector<ZonePlan> four_zones() {
+		std::vector<ZonePlan> l_zones;
+		for (int i = 1; i <= 4; i++) {
+			ZonePlan& l_zone = l_zones.emplace_back(ZonePlan{"zone-" + std::to_string(i), {}});
+			for (int j = 1; j <= 3; j++) {
+				l_zone.m_wanderers.emplace_back("wanderer-" + std::to_string(3 * (i - 1) + j), std::nullopt);
+			}
+		}
+		return l_zones;
+	}
+
+	// The zones of a scenario file, version 1, as the toy saves it: a file that cannot be read, of another version or
+	// with an agent of another type throws std::runtime_error; a file that is not a scenario, json::exception
+	std::vector<ZonePlan> zones_of(const std::string& p_path) {
+		std::ifstream l_file(p_path);
+		if (!l_file) {
+			throw std::runtime_error("cannot read the scenario " + p_path);
+		}
+		const json l_scenario = json::parse(l_file);
+		if (const int l_version = l_scenario.at("cam-scenario"); l_version != 1) {
+			throw std::runtime_error(p_path + ": version " + std::to_string(l_version) + " unknown, this program reads version 1");
+		}
+		std::vector<ZonePlan> l_zones;
+		for (const json& l_environment: l_scenario.at("environments")) {
+			ZonePlan& l_zone = l_zones.emplace_back(ZonePlan{l_environment.at("name").get<std::string>(), {}});
+			if (std::ranges::count(l_zones, l_zone.m_name, &ZonePlan::m_name) > 1) {
+				throw std::runtime_error(p_path + ": two environments named " + l_zone.m_name);
+			}
+			for (const json& l_agent: l_environment.value("agents", json::array())) {
+				if (const std::string l_type = l_agent.at("type"); l_type != "Wanderer") {
+					throw std::runtime_error(p_path + ": unknown agent type " + l_type + ", this program builds Wanderer");
+				}
+				const auto l_state = l_agent.find("saved_state");
+				l_zone.m_wanderers.emplace_back(l_agent.at("name").get<std::string>(), l_state != l_agent.end() ? std::optional<json>(*l_state) : std::nullopt);
+			}
+		}
+		return l_zones;
+	}
+
+	// The zones beyond the sides of each, as the toy draws them: in the order of their names, letter case aside, row by
+	// row, as many columns as rows or one more; given before the start, read by a wanderer when it goes through a side.
+	// A side with no zone beyond stays a wall.
+	void give_neighbours(const std::vector<std::unique_ptr<cam::Environment>>& p_zones, const std::vector<ZonePlan>& p_plans) {
+		std::vector<std::pair<std::string, std::size_t>> l_order;
+		for (std::size_t i = 0; i < p_plans.size(); i++) {
+			std::string l_lower = p_plans[i].m_name;
+			std::ranges::transform(l_lower, l_lower.begin(), [](const unsigned char p_letter) { return static_cast<char>(std::tolower(p_letter)); });
+			l_order.emplace_back(std::move(l_lower), i);
+		}
+		std::ranges::sort(l_order);
+		const std::size_t l_count = l_order.size();
+		std::size_t l_columns = 1;
+		while (l_columns * l_columns < l_count) {
+			l_columns++;
+		}
+		const auto l_id = [&](const std::size_t p_rank) { return p_zones[l_order[p_rank].second]->get_id(); };
+		for (std::size_t k = 0; k < l_count; k++) {
+			json l_neighbours = json::object();
+			if (k % l_columns > 0) {
+				l_neighbours["left"] = l_id(k - 1);
+			}
+			if (k % l_columns + 1 < l_columns && k + 1 < l_count) {
+				l_neighbours["right"] = l_id(k + 1);
+			}
+			if (k >= l_columns) {
+				l_neighbours["up"] = l_id(k - l_columns);
+			}
+			if (k + l_columns < l_count) {
+				l_neighbours["down"] = l_id(k + l_columns);
+			}
+			p_zones[l_order[k].second]->set_global_data("neighbours", l_neighbours);
+		}
+	}
+
 } // namespace
 
 int main(int argc, char** argv) {
 	std::vector<std::string> l_arguments(argv + 1, argv + argc);
 	int l_turns = 0;
-	if (l_arguments.size() >= 2 && l_arguments[0] == "--turns") {
-		l_turns = std::stoi(l_arguments[1]);
+	std::optional<std::string> l_scenario;
+	bool l_unknown_option = false;
+	while (!l_unknown_option && !l_arguments.empty() && l_arguments[0].starts_with("--")) {
+		if (l_arguments.size() >= 2 && l_arguments[0] == "--turns") {
+			l_turns = std::stoi(l_arguments[1]);
+		} else if (l_arguments.size() >= 2 && l_arguments[0] == "--scenario") {
+			l_scenario = l_arguments[1];
+		} else {
+			l_unknown_option = true;
+			continue;
+		}
 		l_arguments.erase(l_arguments.begin(), l_arguments.begin() + 2);
 	}
 	const bool l_zenoh = l_arguments.size() == 3 && l_arguments[1] == "zenoh";
-	if (l_turns < 0 || (l_arguments.size() > 1 && !l_zenoh)) {
-		std::cerr << "usage: Wanderers [--turns N] [namespace [zenoh <port>]]" << std::endl;
+	if (l_unknown_option || l_turns < 0 || (l_arguments.size() > 1 && !l_zenoh)) {
+		std::cerr << "usage: Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]" << std::endl;
+		return 2;
+	}
+	std::vector<ZonePlan> l_plans;
+	try {
+		l_plans = l_scenario ? zones_of(*l_scenario) : four_zones();
+	} catch (const std::runtime_error& p_error) {
+		std::cerr << "Wanderers: " << p_error.what() << std::endl;
+		return 2;
+	} catch (const json::exception& p_error) {
+		std::cerr << "Wanderers: " << *l_scenario << " is not a scenario: " << p_error.what() << std::endl;
 		return 2;
 	}
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = l_arguments.empty() ? "toy" : l_arguments[0]};
@@ -228,36 +336,31 @@ int main(int argc, char** argv) {
 		l_network.m_port = static_cast<std::uint16_t>(std::stoi(l_arguments[2]));
 	}
 
-	// Four environments, three wanderers each; an environment emptied by the moves keeps running
+	// One environment per zone; an environment emptied by the moves keeps running
 	std::vector<std::unique_ptr<cam::Environment>> l_zones;
-	std::vector<std::string> l_names;
-	for (int i = 1; i <= 4; i++) {
-		const std::string& l_name = l_names.emplace_back("zone-" + std::to_string(i));
-		auto& l_zone = l_zones.emplace_back(std::make_unique<cam::Environment>(cam::EnvironmentConfig{
-				.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 50, .m_network = l_network,
-				.m_endpoint = {.m_name = l_name}, .m_stop_if_empty = false}));
-		l_zone->register_agent_type<Wanderer>("Wanderer");
-		for (int j = 1; j <= 3; j++) {
-			l_zone->add<Wanderer>("wanderer-" + std::to_string(3 * (i - 1) + j));
+	try {
+		for (const ZonePlan& l_plan: l_plans) {
+			auto& l_zone = l_zones.emplace_back(std::make_unique<cam::Environment>(cam::EnvironmentConfig{
+					.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 50, .m_network = l_network,
+					.m_endpoint = {.m_name = l_plan.m_name}, .m_stop_if_empty = false}));
+			l_zone->register_agent_type<Wanderer>("Wanderer");
+			for (const auto& [l_name, l_state]: l_plan.m_wanderers) {
+				if (!l_state) {
+					l_zone->add<Wanderer>(l_name);
+					continue;
+				}
+				// Built, then its saved state, as a wanderer that arrives: it starts where the file put it
+				const auto l_wanderer = std::make_shared<Wanderer>(l_name);
+				l_wanderer->load_state(*l_state);
+				l_zone->add(l_wanderer);
+			}
 		}
+	} catch (const std::invalid_argument& p_error) {
+		std::cerr << "Wanderers: " << p_error.what() << std::endl;
+		return 2;
 	}
-	// The zones beyond the sides of each, as the toy draws them: two by two, zone-1 and zone-2 above, zone-3 and zone-4
-	// below; given before the start, read by a wanderer when it goes through a side
-	for (std::size_t i = 0; i < l_zones.size(); i++) {
-		json l_neighbours = json::object();
-		if (i % 2 == 1) {
-			l_neighbours["left"] = l_zones[i - 1]->get_id();
-		} else if (i + 1 < l_zones.size()) {
-			l_neighbours["right"] = l_zones[i + 1]->get_id();
-		}
-		if (i >= 2) {
-			l_neighbours["up"] = l_zones[i - 2]->get_id();
-		} else if (i + 2 < l_zones.size()) {
-			l_neighbours["down"] = l_zones[i + 2]->get_id();
-		}
-		l_zones[i]->set_global_data("neighbours", l_neighbours);
-	}
-	// Connected before "ready": a tool that looks then finds the four of them
+	give_neighbours(l_zones, l_plans);
+	// Connected before "ready": a tool that looks then finds them all
 	for (const auto& l_zone: l_zones) {
 		if (const auto l_connected = l_zone->connect(); !l_connected) {
 			std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
@@ -281,7 +384,7 @@ int main(int argc, char** argv) {
 	// The wanderers of each zone, and the messages its transport refused or lost
 	for (std::size_t i = 0; i < l_zones.size(); i++) {
 		const auto l_statistics = l_zones[i]->statistics();
-		std::cout << l_names[i] << ": " << l_zones[i]->agents_count() << " wanderers, rejected " << l_statistics.m_rejected << " lost "
+		std::cout << l_plans[i].m_name << ": " << l_zones[i]->agents_count() << " wanderers, rejected " << l_statistics.m_rejected << " lost "
 				  << l_statistics.m_lost << std::endl;
 	}
 	return 0;

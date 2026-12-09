@@ -27,8 +27,11 @@ use cam_protocol::action::{self, Aim};
 use cam_protocol::admin::{AdminClient, MessageContent};
 use cam_protocol::request;
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
+use crate::scenario::SavedStates;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The place of each agent that publishes one, x and y from 0 to 1, by the ids of its environment and its own.
 pub type Positions = HashMap<(String, String), (f64, f64)>;
@@ -46,22 +49,29 @@ pub struct ToyReading {
     pub positions: Positions,
     /// The walls of the agents that tell them: the observable `walls` of the wanderers, "open" or "closed".
     pub walls: Walls,
+    /// The states the agents saved, when the window asked them for this reading (it saves a scenario).
+    pub saved_states: Option<SavedStates>,
 }
 
-/// How often the answers `environment` and `types` are read again, in milliseconds: the role, the pause and the types
-/// change seldom, the places of the agents at every turn.
+/// How often the answers `types` are read again, in milliseconds: the types change seldom, the places of the agents at
+/// every turn. The answer `environment` is read at every reading: a saving decides on it which environments it pauses
+/// and lets run again.
 const KEPT_FOR_MS: u64 = 1000;
 
 /// What the toy reads: every agent of every environment with its observables, in one request to each, all of them
-/// asked before any answer is awaited; the answers `environment` and `types` once a second.
+/// asked before any answer is awaited, with the answer `environment` of each; the answers `types` once a second; and,
+/// when the window asks
+/// for them, the states the agents save, one request `agent` to each, all of them asked before any answer is awaited.
 #[derive(Debug, Default)]
 pub struct ToySurvey {
-    /// The answers `environment` and `types` of each environment, by its id.
-    kept: HashMap<String, (Option<Value>, Option<Vec<String>>)>,
+    /// The types of each environment, by its id.
+    kept: HashMap<String, Option<Vec<String>>>,
     /// When they were read.
     kept_at: Option<u64>,
     /// The window to wake when a reading is handed to it.
     window: Option<eframe::egui::Context>,
+    /// Raised by the window for the states of the agents at the next reading, lowered by that reading.
+    states_wanted: Arc<AtomicBool>,
 }
 
 impl ToySurvey {
@@ -69,6 +79,28 @@ impl ToySurvey {
     pub fn waking(window: eframe::egui::Context) -> Self {
         Self { window: Some(window), ..Self::default() }
     }
+
+    /// The flag the window raises for the states of the agents at the next reading.
+    pub fn states_wanted(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.states_wanted)
+    }
+}
+
+/// The states of the agents alive or on their way in the answers `agents` of environments, by the ids of their
+/// environment and their own: one request `agent` to each agent, all of them asked before any answer is awaited.
+fn states_of(client: &mut AdminClient, config: &ReaderConfig, answers: &[(String, Option<Value>)]) -> SavedStates {
+    let agents: Vec<(String, String)> = answers
+        .iter()
+        .filter_map(|(environment, answer)| Some((environment, AgentRow::of_answer(answer.as_ref()?))))
+        .flat_map(|(environment, rows)| rows.into_iter().filter(|row| matches!(row.state, AgentState::Alive | AgentState::Transit)).map(move |row| (environment.clone(), row.id)))
+        .collect();
+    let requests: Vec<(String, Value)> = agents.iter().map(|(environment, agent)| (environment.clone(), request::agent(agent))).collect();
+    client
+        .ask_all(&requests, config.timeout)
+        .into_iter()
+        .zip(agents)
+        .filter_map(|(answer, key)| Some((key, answer.ok()?.get("saved_state")?.clone())))
+        .collect()
 }
 
 impl Survey for ToySurvey {
@@ -83,34 +115,30 @@ impl Survey for ToySurvey {
         let infos = client.environments();
         let again = self.kept_at.is_none_or(|kept_at| at_ms.saturating_sub(kept_at) >= KEPT_FOR_MS) || infos.iter().any(|info| !self.kept.contains_key(&info.id));
         let mut requests: Vec<(String, Value)> = infos.iter().map(|info| (info.id.clone(), request::agents_observed())).collect();
+        requests.extend(infos.iter().map(|info| (info.id.clone(), request::environment())));
         if again {
-            for info in &infos {
-                requests.push((info.id.clone(), request::environment()));
-                requests.push((info.id.clone(), request::types()));
-            }
+            requests.extend(infos.iter().map(|info| (info.id.clone(), request::types())));
         }
         let mut answers = client.ask_all(&requests, config.timeout).into_iter().map(Result::ok);
         let agents: Vec<Option<Value>> = infos.iter().map(|_| answers.next().flatten()).collect();
+        let environment_answers: Vec<Option<Value>> = infos.iter().map(|_| answers.next().flatten()).collect();
         if again {
-            self.kept = infos
-                .iter()
-                .map(|info| {
-                    let environment = answers.next().flatten();
-                    let types = answers.next().flatten().and_then(|answer| types_of(&answer));
-                    (info.id.clone(), (environment, types))
-                })
-                .collect();
+            self.kept = infos.iter().map(|info| (info.id.clone(), answers.next().flatten().and_then(|answer| types_of(&answer)))).collect();
             self.kept_at = Some(at_ms);
         }
+        let saved_states = self.states_wanted.swap(false, Ordering::SeqCst).then(|| {
+            let answers: Vec<(String, Option<Value>)> = infos.iter().map(|info| info.id.clone()).zip(agents.iter().cloned()).collect();
+            states_of(client, config, &answers)
+        });
         let mut positions = Positions::new();
         let mut walls = Walls::new();
         let mut environments = Vec::new();
-        for (info, answer) in infos.into_iter().zip(agents) {
+        for ((info, answer), environment) in infos.into_iter().zip(agents).zip(environment_answers) {
             if let Some(answer) = &answer {
                 positions.extend(positions_of(answer).into_iter().map(|(agent, place)| ((info.id.clone(), agent), place)));
                 walls.extend(walls_in(answer).into_iter().map(|(agent, open)| ((info.id.clone(), agent), open)));
             }
-            let (environment, types) = self.kept.get(&info.id).cloned().unwrap_or_default();
+            let types = self.kept.get(&info.id).cloned().flatten();
             environments.push(EnvironmentReading { agents: answer.as_ref().map(AgentRow::of_answer), info, environment, types });
         }
         let reading = Reading {
@@ -122,7 +150,7 @@ impl Survey for ToySurvey {
             agent: None,
             error: None,
         };
-        ToyReading { reading, positions, walls }
+        ToyReading { reading, positions, walls, saved_states }
     }
 
     fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> ToyReading {

@@ -1,0 +1,26 @@
+{
+  "cam-scenario": 1,
+  "environments": [
+    {
+      "name": "zone-1",
+      "agents": [
+        {"name": "wanderer-1", "type": "Wanderer", "saved_state": {"x": 0.45, "y": 0.45, "heading": 0.0, "walls": "open"}},
+        {"name": "wanderer-2", "type": "Wanderer", "saved_state": {"x": 0.55, "y": 0.55, "heading": 1.5708, "walls": "open"}}
+      ]
+    },
+    {
+      "name": "zone-2",
+      "agents": [
+        {"name": "wanderer-3", "type": "Wanderer", "saved_state": {"x": 0.45, "y": 0.55, "heading": 3.1416, "walls": "open"}},
+        {"name": "wanderer-4", "type": "Wanderer", "saved_state": {"x": 0.55, "y": 0.45, "heading": -1.5708, "walls": "open"}}
+      ]
+    },
+    {
+      "name": "zone-3",
+      "agents": [
+        {"name": "wanderer-5", "type": "Wanderer", "saved_state": {"x": 0.5, "y": 0.5, "heading": 0.7854, "walls": "open"}},
+        {"name": "wanderer-6", "type": "Wanderer", "saved_state": {"x": 0.5, "y": 0.45, "heading": 2.3562, "walls": "open"}}
+      ]
+    }
+  ]
+}

@@ -18,6 +18,8 @@
 //! The captures of the toy, drawn by wgpu: the map, the states of the agents and a zone chosen, an agent chosen with its
 //! panel, a drag under way (the zones that take the agent lit), the banner after the drop, a wanderer landed where it
 //! was dropped, a drop refused, a wanderer held under the pointer, the box of the walls open, mixed and with its help;
+//! the scenario file: a saving under way and done, a loading to confirm and done in part, a saving where the window
+//! only reads;
 //! in light and dark, in French and English, at the comfortable and at the smallest size, from the zones of the window
 //! tests. Given the example Wanderers, the same map, drag and landing on the real program, then a wanderer held and the
 //! walls lifted.
@@ -25,14 +27,18 @@
 
 #[path = "../tests/fixtures/zones.rs"]
 mod fixture;
+#[path = "../tests/fixtures/states.rs"]
+mod saved;
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
-use cam_console::reader::{Act, Action, Names, Outcome, ReaderConfig};
+use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
 use cam_protocol::network::Network;
 use cam_toy::app::{PERIOD, Source, ToyApp};
+use cam_toy::scenario::{SavedAgent, SavedEnvironment, Scenario};
 use cam_toy::scene::ToyReading;
-use eframe::egui::{self, Pos2, Rect};
+use eframe::egui::accesskit::Role;
+use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::io::{BufRead, BufReader};
@@ -62,6 +68,35 @@ fn carry(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
     }
 }
 
+/// The file of the scenario written in its field, over what it held.
+fn file_named(harness: &mut Harness<'_, ToyApp>, label: &str, path: &Path) {
+    harness.get_by_role_and_label(Role::TextInput, label).focus();
+    harness.run_steps(1);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_role_and_label(Role::TextInput, label).type_text(&path.display().to_string());
+    harness.run_steps(2);
+}
+
+/// The outcomes of the actions sent from the one of this rank on: each made, but the additions of the names refused.
+fn answered(harness: &mut Harness<'_, ToyApp>, from: usize, refused: &[&str]) {
+    let acts: Vec<Act> = harness.state().commands()[from..]
+        .iter()
+        .filter_map(|command| match command {
+            Command::Act(act) => Some(act.clone()),
+            _ => None,
+        })
+        .collect();
+    for act in acts {
+        let result = if refused.contains(&act.names.agent.as_str()) && matches!(act.action, Action::Add { .. }) {
+            serde_json::json!({"cam-admin": 1, "error": "the agent cannot be built: its saved state is not valid"})
+        } else {
+            serde_json::json!({"cam-admin": 1, "op": "done", "id": "Added0000000001", "name": act.names.agent, "type": "Wanderer", "state": "alive"})
+        };
+        harness.state_mut().take_outcome(Outcome { act, result: Ok(result) });
+    }
+    harness.run_steps(2);
+}
+
 fn save(harness: &mut Harness<'_, ToyApp>, folder: &Path, name: &str) {
     harness.run_steps(4);
     let path = folder.join(format!("{name}.png"));
@@ -80,6 +115,15 @@ fn main() {
     let sizes = [("1440x900", egui::vec2(1440.0, 900.0)), ("960x540", egui::vec2(960.0, 540.0))];
     let themes = [("clair", ThemeChoice::Light), ("sombre", ThemeChoice::Dark)];
     let langs = [("fr", Lang::Fr), ("en", Lang::En)];
+    // The files of the scenario, at a short path: the banner says it
+    let files = cam_protocol::machine_bus::short_temp_dir().join("cam-toy-scenario");
+    std::fs::create_dir_all(&files).unwrap();
+    let to_load = files.join("partie.json");
+    let base = fixture::zones("act");
+    let (mut scenario, _) = Scenario::of_reading(&base, &saved::states(&base));
+    scenario.environments.truncate(2);
+    scenario.environments.push(SavedEnvironment { name: "zone-9".into(), agents: vec![SavedAgent { name: "wanderer-20".into(), agent_type: "Wanderer".into(), saved_state: None }] });
+    scenario.write(&to_load).unwrap();
 
     for (size_name, size) in sizes {
         for (theme_name, theme) in themes {
@@ -166,6 +210,52 @@ fn main() {
                 harness.hover_at(tick);
                 harness.run_steps(60);
                 save(&mut harness, &folder, &name("murs-aide"));
+
+                // The scenario: a saving under way (the zones paused, the buttons grey), then done
+                let (field, save_words, load_words, replace) =
+                    (lang.pick("Fichier du scénario", "Scenario file"), lang.pick("Enregistrer", "Save"), lang.pick("Charger…", "Load…"), lang.pick("Remplacer", "Replace"));
+                let mut harness = open(fixture::zones("act"));
+                file_named(&mut harness, field, &files.join("scenario.json"));
+                harness.get_by_role_and_label(Role::Button, save_words).click_accesskit();
+                harness.run_steps(1);
+                harness.state_mut().take_reading(fixture::zones("act"));
+                save(&mut harness, &folder, &name("scenario-en-cours"));
+                answered(&mut harness, 0, &[]);
+                for _ in 0..2 {
+                    harness.state_mut().take_reading(fixture::zones("act"));
+                }
+                let reading = fixture::zones("act");
+                harness.state_mut().take_reading(ToyReading { saved_states: Some(saved::states(&reading)), ..reading });
+                harness.run_steps(2);
+                answered(&mut harness, 4, &[]);
+                save(&mut harness, &folder, &name("scenario-enregistre"));
+
+                // A loading to confirm, a zone of the file missing here; then done in part, an addition refused
+                let mut harness = open(fixture::zones("act"));
+                file_named(&mut harness, field, &to_load);
+                harness.get_by_role_and_label(Role::Button, load_words).click_accesskit();
+                save(&mut harness, &folder, &name("scenario-charger"));
+                harness.get_by_role_and_label(Role::Button, replace).click_accesskit();
+                harness.run_steps(1);
+                harness.state_mut().take_reading(fixture::zones("act"));
+                answered(&mut harness, 0, &[]);
+                for _ in 0..2 {
+                    harness.state_mut().take_reading(fixture::zones("act"));
+                }
+                harness.run_steps(2);
+                answered(&mut harness, 4, &["wanderer-5"]);
+                answered(&mut harness, 16, &[]);
+                save(&mut harness, &folder, &name("scenario-charge-en-partie"));
+
+                // Where the window only reads: saved without a pause, and why it does not load
+                let mut harness = open(fixture::zones("read"));
+                file_named(&mut harness, field, &files.join("lecture.json"));
+                harness.get_by_role_and_label(Role::Button, save_words).click_accesskit();
+                harness.run_steps(1);
+                harness.state_mut().take_reading(fixture::zones("read"));
+                let reading = fixture::zones("read");
+                harness.state_mut().take_reading(ToyReading { saved_states: Some(saved::states(&reading)), ..reading });
+                save(&mut harness, &folder, &name("scenario-lecture"));
             }
         }
     }

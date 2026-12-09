@@ -19,12 +19,15 @@
 //! drag that asks a move, a wanderer drawn where it was dropped and sent its place, in another zone or in its own, the
 //! same move from the keyboard, a drop refused and why, the map frozen, the outcome announced, a wanderer added, an
 //! agent removed once confirmed; a wanderer under the pointer or carried held at each reading where the pointer found
-//! it; the box of the walls, what it shows and the messages it sends, drawn square; no control without a name, nothing
-//! out of the window sideways, no French word in English; the window woken by a reading.
+//! it; the box of the walls, what it shows and the messages it sends, drawn square; a scenario saved (the zones paused,
+//! the states read, the file written, the zones let run again) and loaded once confirmed; no control without a name,
+//! nothing out of the window sideways, no French word in English; the window woken by a reading.
 //! The captures are drawn by the example `toy-captures`.
 
 #[path = "fixtures/zones.rs"]
 mod fixture;
+#[path = "fixtures/states.rs"]
+mod saved;
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
@@ -32,13 +35,16 @@ use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
 use cam_protocol::admin::MessageContent;
 use cam_protocol::network::Network;
 use cam_toy::app::{Source, ToyApp};
+use cam_toy::scenario::{SavedAgent, SavedEnvironment, Scenario};
 use cam_toy::scene::{HEADER, INSET, ToyReading, UNPLACED};
-use eframe::egui::{self, Key, Pos2, Rect, Vec2, vec2};
+use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Vec2, vec2};
 use egui::accesskit::{Live, Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use fixture::{agent_id, moved, wanderer, zone_id, zones};
+use saved::states;
 use serde_json::json;
+use std::path::{Path, PathBuf};
 
 const COMFORTABLE: Vec2 = vec2(1440.0, 900.0);
 const SMALLEST: Vec2 = vec2(960.0, 540.0);
@@ -836,4 +842,170 @@ fn the_box_of_the_walls_is_drawn_square_not_round_as_a_radio_button() {
     let harness = harness(Lang::Fr);
     let corners = box_corners(&harness, "Lever les murs");
     assert!(!corners.is_empty() && corners.iter().all(|corner| *corner <= 3), "{corners:?}");
+}
+
+/// A folder of its own for the files of a test.
+fn folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("cam-toy-window-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// The file of the scenario written in its field, over what it held.
+fn file_named(harness: &mut Harness<'_, ToyApp>, label: &str, path: &Path) {
+    harness.get_by_role_and_label(Role::TextInput, label).focus();
+    harness.run_steps(1);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_role_and_label(Role::TextInput, label).type_text(&path.display().to_string());
+    harness.run_steps(2);
+}
+
+/// The answer of an action made.
+fn made(act: &Act) -> Outcome {
+    let op = match act.action {
+        Action::Pause => "pause",
+        Action::Resume => "resume",
+        Action::Remove { .. } => "remove",
+        Action::Add { .. } => "add",
+        _ => "other",
+    };
+    Outcome { act: act.clone(), result: Ok(json!({"cam-admin": 1, "op": op, "id": "Added0000000001", "name": act.names.agent, "type": "Wanderer", "state": "alive"})) }
+}
+
+/// The outcomes of the actions sent from the one of this rank on, each made.
+fn all_made(harness: &mut Harness<'_, ToyApp>, from: usize) {
+    for act in acts(harness)[from..].to_vec() {
+        harness.state_mut().take_outcome(made(&act));
+    }
+    harness.run_steps(2);
+}
+
+/// The ids and the actions of the actions sent from the one of this rank on.
+fn aimed(harness: &Harness<'_, ToyApp>, from: usize) -> Vec<(String, Action)> {
+    acts(harness)[from..].iter().map(|act| (act.environment.clone(), act.action.clone())).collect()
+}
+
+fn every_zone(action: &Action) -> Vec<(String, Action)> {
+    (1..=4).map(|zone| (zone_id(zone), action.clone())).collect()
+}
+
+#[test]
+fn saving_pauses_the_zones_reads_the_states_writes_the_file_then_lets_them_run_again() {
+    let folder = folder("save");
+    let path = folder.join("saved.json");
+    let mut harness = harness(Lang::Fr);
+    file_named(&mut harness, "Fichier du scénario", &path);
+    click(&mut harness, "Enregistrer");
+    // What runs is decided on the first reading after the click
+    assert!(acts(&harness).is_empty());
+    harness.state_mut().take_reading(zones("act"));
+    harness.run_steps(1);
+    assert_eq!(aimed(&harness, 0), every_zone(&Action::Pause));
+    // While it saves, no other action, and each of its outcomes is silent
+    assert!(harness.get_by_role_and_label(Role::Button, "Enregistrer").accesskit_node().is_disabled());
+    assert!(harness.get_by_role_and_label(Role::Button, "Charger…").accesskit_node().is_disabled());
+    assert!(says(&harness, "Enregistrement en cours…"));
+    all_made(&mut harness, 0);
+    assert!(says(&harness, "Aucune action pour l'instant."));
+    assert!(!harness.state().states_asked());
+    for _ in 0..2 {
+        harness.state_mut().take_reading(zones("act"));
+    }
+    assert!(harness.state().states_asked());
+    assert!(!path.exists());
+    let reading = zones("act");
+    harness.state_mut().take_reading(ToyReading { saved_states: Some(states(&reading)), ..reading });
+    harness.run_steps(2);
+    assert_eq!(Scenario::read(&path).unwrap().agents(), 12);
+    assert_eq!(aimed(&harness, 4), every_zone(&Action::Resume));
+    all_made(&mut harness, 4);
+    assert!(says(&harness, &format!("Scénario enregistré : 12 agents dans 4 zones, {}.", path.display())));
+    assert!(!harness.get_by_role_and_label(Role::Button, "Enregistrer").accesskit_node().is_disabled());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn where_the_network_only_reads_saving_reads_without_a_pause_and_loading_says_why_not() {
+    let folder = folder("read");
+    let path = folder.join("read.json");
+    let mut harness = harness_of(Lang::En, COMFORTABLE, zones("read"));
+    file_named(&mut harness, "Scenario file", &path);
+    assert!(harness.get_by_role_and_label(Role::Button, "Load…").accesskit_node().is_disabled());
+    assert!(says(&harness, "Read only: this network does not open the actions (docs/ADMIN.md)."));
+    click(&mut harness, "Save");
+    assert!(!harness.state().states_asked());
+    harness.state_mut().take_reading(zones("read"));
+    assert!(acts(&harness).is_empty());
+    assert!(harness.state().states_asked());
+    let reading = zones("read");
+    harness.state_mut().take_reading(ToyReading { saved_states: Some(states(&reading)), ..reading });
+    harness.run_steps(2);
+    assert!(acts(&harness).is_empty());
+    assert!(says(&harness, &format!("Scenario saved: 12 agents in 4 zones, {}. Read without a pause: an agent going from one zone to another may be missing.", path.display())));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn loading_asks_to_confirm_with_the_focus_on_cancel_then_replaces_the_agents_of_the_zones_of_the_file() {
+    let folder = folder("load");
+    let path = folder.join("load.json");
+    let state = json!({"x": 0.1, "y": 0.2, "heading": 1.0, "walls": "open"});
+    let wanderer = |name: &str, state: Option<serde_json::Value>| SavedAgent { name: name.into(), agent_type: "Wanderer".into(), saved_state: state };
+    Scenario {
+        environments: vec![
+            SavedEnvironment { name: "zone-1".into(), agents: vec![wanderer("a", Some(state.clone())), wanderer("b", None)] },
+            SavedEnvironment { name: "zone-9".into(), agents: vec![wanderer("c", None)] },
+        ],
+    }
+    .write(&path)
+    .unwrap();
+    let mut harness = harness(Lang::Fr);
+    file_named(&mut harness, "Fichier du scénario", &path);
+    click(&mut harness, "Charger…");
+    assert!(says(&harness, "Remplacer les agents de 1 zone ?"));
+    assert!(says(&harness, "Les agents de cette zone sont retirés (3), ceux du fichier ajoutés (2). Cela ne se défait pas."));
+    assert!(says(&harness, "« zone-9 » n'existe pas ici : 1 agent non chargé."));
+    assert!(harness.get_by_role_and_label(Role::Button, "Annuler").accesskit_node().is_focused());
+    click(&mut harness, "Annuler");
+    assert!(!says(&harness, "Remplacer les agents de 1 zone ?"));
+    assert!(acts(&harness).is_empty());
+
+    click(&mut harness, "Charger…");
+    click(&mut harness, "Remplacer");
+    harness.state_mut().take_reading(zones("act"));
+    harness.run_steps(1);
+    assert_eq!(aimed(&harness, 0), every_zone(&Action::Pause));
+    all_made(&mut harness, 0);
+    for _ in 0..2 {
+        harness.state_mut().take_reading(zones("act"));
+    }
+    harness.run_steps(2);
+    let add = |name: &str, saved_state: Option<serde_json::Value>| (zone_id(1), Action::Add { agent_type: "Wanderer".into(), name: name.into(), saved_state });
+    let removed: Vec<(String, Action)> = (1..=3).map(|wanderer| (zone_id(1), Action::Remove { agent: agent_id(wanderer) })).collect();
+    assert_eq!(aimed(&harness, 4), [removed, vec![add("a", Some(state)), add("b", None)]].concat());
+    all_made(&mut harness, 4);
+    assert_eq!(aimed(&harness, 9), every_zone(&Action::Resume));
+    all_made(&mut harness, 9);
+    assert!(says(&harness, "Scénario chargé en partie : 2 agents ajoutés sur 2. « zone-9 » n'existe pas ici : 1 agent non chargé."));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_scenario_that_cannot_be_read_is_said_and_nothing_is_sent() {
+    let folder = folder("unread");
+    let missing = folder.join("none.json");
+    let mut harness = harness(Lang::Fr);
+    file_named(&mut harness, "Fichier du scénario", &missing);
+    click(&mut harness, "Charger…");
+    assert!(says(&harness, &format!("Le fichier {} ne se lit pas : il n'existe pas.", missing.display())));
+    assert!(!says(&harness, "Remplacer les agents"));
+    assert!(acts(&harness).is_empty());
+    // No zone of the file here: said, nothing paused
+    let elsewhere = folder.join("elsewhere.json");
+    Scenario { environments: vec![SavedEnvironment { name: "zone-9".into(), agents: Vec::new() }] }.write(&elsewhere).unwrap();
+    file_named(&mut harness, "Fichier du scénario", &elsewhere);
+    click(&mut harness, "Charger…");
+    assert!(says(&harness, "Aucune zone de ce scénario n'existe ici : « zone-9 »."));
+    assert!(acts(&harness).is_empty());
+    let _ = std::fs::remove_dir_all(&folder);
 }

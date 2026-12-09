@@ -23,4 +23,5 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod scenario;
 pub mod scene;

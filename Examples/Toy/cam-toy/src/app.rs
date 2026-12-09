@@ -19,14 +19,15 @@
 //! moving at each reading. A wanderer under the pointer, or carried, stands still where it is drawn (held again at each
 //! reading). An agent dragged to another zone moves there (the action move of the administration channel), and a
 //! wanderer lands at the point where it is dropped (its place sent to it once it came); the panel on the right opens or
-//! closes the walls of the wanderers, moves an agent from the keyboard (it keeps its place), lists the agents of a zone
-//! in buttons, adds a wanderer and removes an agent. The actions, their outcomes and their words are those of the
-//! console.
+//! closes the walls of the wanderers, saves the namespace to a scenario file and loads one back, moves an agent from
+//! the keyboard (it keeps its place), lists the agents of a zone in buttons, adds a wanderer and removes an agent. The
+//! actions, their outcomes and their words are those of the console.
 
+use crate::scenario::{Job, LoadPlan, Scenario, Step};
 use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, LANDING_READINGS, Landed, Landing, Positions, Scene, ToyReading, ToySurvey, Walls, Zone, hold_message, row_in, tag_above, walls_message, walls_of};
 use cam_console::app::{Settings, action_button, check_box, field_error, give_focus, icon, quoted, text_field};
-use cam_console::icons;
-use cam_console::model::{AgentState, Dashboard, Lang, check_add, counted, number, said};
+use cam_console::icons::{self, Icon};
+use cam_console::model::{AgentState, Dashboard, Lang, Reading, check_add, counted, number, said};
 use cam_console::reader::{Act, Action, Command, Names, Outcome, Reader, ReaderConfig};
 use cam_console::style::{self, Colors};
 use cam_protocol::action::{self, Aim};
@@ -34,6 +35,9 @@ use eframe::egui::accesskit::Live;
 use eframe::egui::{self, Align, Align2, CornerRadius, FontId, Frame, Id, Layout, Margin, Painter, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 use serde_json::json;
 use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The type of the agents the toy adds: the wanderer of the example Wanderers.
@@ -42,6 +46,15 @@ pub const WANDERER: &str = "Wanderer";
 /// The time between the starts of two readings. Against Wanderers a reading awaits the turns of the environments, about
 /// 60 ms, so the next starts at once: about sixteen readings a second, each drawn as it comes.
 pub const PERIOD: Duration = Duration::from_millis(50);
+
+/// The file of the scenario proposed, in the folder where the toy runs.
+pub const SCENARIO_FILE: &str = "scenario.json";
+
+/// The icon of the button that saves a scenario: an export, the arrow that goes out.
+const EXPORT: Icon = Icon { name: "upload", glyph: '\u{e19e}' };
+
+/// The icon of the button that loads one: an import, the arrow that comes in.
+const IMPORT: Icon = Icon { name: "download", glyph: '\u{e0b2}' };
 
 /// The width of the panel on the right.
 const PANEL_WIDTH: f32 = 320.0;
@@ -99,6 +112,17 @@ pub struct ToyApp {
     banner: Option<Banner>,
     /// The removal to confirm, and the focus given to Cancel at its first frame.
     removal: Option<(Act, bool)>,
+    /// The file of the scenario, as written in its field, and what is wrong in it.
+    file: String,
+    file_error: Option<String>,
+    /// The saving or the loading under way: the other actions wait for its end.
+    job: Option<Job>,
+    /// The last reading, frozen map or not: a saving or a loading starts from what runs now.
+    latest: Option<Reading>,
+    /// Raised for the states of the agents at the next reading; the survey lowers it.
+    states_wanted: Arc<AtomicBool>,
+    /// The loading to confirm, and the focus given to Cancel at its first frame.
+    loading: Option<(LoadPlan, bool)>,
 }
 
 impl ToyApp {
@@ -126,6 +150,12 @@ impl ToyApp {
             pending: HashSet::new(),
             banner: None,
             removal: None,
+            file: SCENARIO_FILE.into(),
+            file_error: None,
+            job: None,
+            latest: None,
+            states_wanted: Arc::new(AtomicBool::new(false)),
+            loading: None,
         };
         for reading in readings {
             app.take_reading(reading);
@@ -141,7 +171,16 @@ impl ToyApp {
 
     /// The toy with a reader of its own (a rendezvous folder of a test).
     pub fn with_reader(cc: &eframe::CreationContext<'_>, settings: Settings, config: ReaderConfig) -> Self {
-        Self::new(cc, settings, Source::Reader(Reader::spawn_with(config, ToySurvey::waking(cc.egui_ctx.clone()))), Vec::new())
+        let survey = ToySurvey::waking(cc.egui_ctx.clone());
+        let states_wanted = survey.states_wanted();
+        let mut app = Self::new(cc, settings, Source::Reader(Reader::spawn_with(config, survey)), Vec::new());
+        app.states_wanted = states_wanted;
+        app
+    }
+
+    /// True when the states of the agents are asked for the next reading.
+    pub fn states_asked(&self) -> bool {
+        self.states_wanted.load(Ordering::SeqCst)
     }
 
     /// The commands sent, when the readings were given (the tests).
@@ -153,8 +192,8 @@ impl ToyApp {
     }
 
     /// Take a reading (the reader gives it, or a test): the wanderers dropped get their place once they came, frozen or
-    /// not; the walls asked are shown until it says them; the map moves, and the wanderer under the pointer is held where
-    /// it is drawn, unless the map is frozen.
+    /// not; the walls asked are shown until it says them; a saving or a loading goes on; the map moves, and the
+    /// wanderer under the pointer is held where it is drawn, unless the map is frozen.
     pub fn take_reading(&mut self, reading: ToyReading) {
         let frozen = self.frozen;
         let mut places = Vec::new();
@@ -175,6 +214,10 @@ impl ToyApp {
             let said = of > 0 && opened == if open { of } else { 0 };
             self.walls_asked = (!said && left > 1).then_some((open, left - 1));
         }
+        if let Some(step) = self.job.as_mut().map(|job| job.on_reading(&reading)) {
+            self.follow(step);
+        }
+        self.latest = Some(reading.reading.clone());
         // On a frozen map the place drawn is an old one: a wanderer held there would jump to it
         if self.frozen {
             return;
@@ -224,8 +267,13 @@ impl ToyApp {
     }
 
     /// Take the outcome of an action (the reader gives it, or a test): the banner says it, the actions of its zone can
-    /// be made again; an agent moved stays chosen in its destination, an agent removed is chosen no more.
+    /// be made again; an agent moved stays chosen in its destination, an agent removed is chosen no more. An action of
+    /// a saving or a loading goes to it, said once it ends.
     pub fn take_outcome(&mut self, outcome: Outcome) {
+        if let Some(step) = self.job.as_mut().and_then(|job| job.on_outcome(&outcome)) {
+            self.follow(step);
+            return;
+        }
         // A message of the toy (the place of a wanderer dropped, a hold, the walls): said when it could not be sent
         if let Action::Send { agent, .. } = &outcome.act.action {
             if !outcome.succeeded() {
@@ -264,6 +312,90 @@ impl ToyApp {
         match &mut self.source {
             Source::Reader(reader) => reader.send(command),
             Source::Given(commands) => commands.push(command),
+        }
+    }
+
+    /// True when the actions of an environment wait: for the outcome of one of them, or for the end of a saving or a
+    /// loading.
+    fn busy(&self, environment: &str) -> bool {
+        self.job.is_some() || self.pending.contains(environment)
+    }
+
+    /// What a saving or a loading does next: the states asked, its actions sent, its file written, or its end said.
+    fn follow(&mut self, mut step: Step) {
+        loop {
+            step = match step {
+                Step::Waits => return,
+                Step::AskStates => {
+                    self.states_wanted.store(true, Ordering::SeqCst);
+                    return;
+                }
+                Step::Sends(acts) => {
+                    for act in acts {
+                        self.send(Command::Act(act));
+                    }
+                    return;
+                }
+                Step::Writes(scenario, path) => {
+                    let result = scenario.write(&path);
+                    match self.job.as_mut() {
+                        Some(job) => job.written(result),
+                        None => return,
+                    }
+                }
+                Step::Ends(text, succeeded) => {
+                    self.job = None;
+                    self.banner = Some(Banner { text, succeeded });
+                    return;
+                }
+            };
+        }
+    }
+
+    /// The file written in its field, or none, said under it.
+    fn file_path(&mut self) -> Option<PathBuf> {
+        let file = self.file.trim();
+        if file.is_empty() {
+            self.file_error = Some(self.lang().pick("Nomme le fichier.", "Name the file.").to_string());
+            return None;
+        }
+        Some(PathBuf::from(file))
+    }
+
+    /// Save the namespace to the file of the field.
+    fn save(&mut self) {
+        let Some(path) = self.file_path() else {
+            return;
+        };
+        let Some(reading) = self.latest.as_ref() else {
+            return;
+        };
+        let (job, step) = Job::save(path, reading, self.settings.lang);
+        self.job = Some(job);
+        self.follow(step);
+    }
+
+    /// Read the scenario of the file of the field: the loading to confirm, or why not in the banner.
+    fn load(&mut self) {
+        let lang = self.lang();
+        let Some(path) = self.file_path() else {
+            return;
+        };
+        let Some(reading) = self.latest.as_ref() else {
+            return;
+        };
+        match Scenario::read(&path) {
+            Err(error) => self.banner = Some(Banner { text: error.said(lang), succeeded: false }),
+            Ok(scenario) => {
+                let plan = LoadPlan::of(&scenario, reading);
+                if plan.found.is_empty() {
+                    let names = plan.missing.iter().map(|environment| quoted(&environment.name, lang)).collect::<Vec<_>>().join(", ");
+                    let text = lang.pick(&format!("Aucune zone de ce scénario n'existe ici : {names}."), &format!("No zone of this scenario exists here: {names}.")).to_string();
+                    self.banner = Some(Banner { text, succeeded: false });
+                } else {
+                    self.loading = Some((plan, false));
+                }
+            }
         }
     }
 
@@ -401,7 +533,7 @@ impl ToyApp {
                 chosen = Some((zone.card.id.clone(), None));
             }
             if let Some(released) = response.dnd_release_payload::<Carried>() {
-                let drop = scene.dropped(&released, &zone.card.id, self.pending.contains(&released.environment), lang);
+                let drop = scene.dropped(&released, &zone.card.id, self.busy(&released.environment), lang);
                 // A wanderer lands at the point where it is dropped, in another zone or in its own; an agent of another
                 // type keeps its place
                 let wanderer = scene.dot(&released.environment, &released.agent).is_some_and(|(_, dot)| dot.type_name.as_deref() == Some(WANDERER));
@@ -418,7 +550,7 @@ impl ToyApp {
                 }
                 dropped = Some(drop);
             }
-            let lit = carried.as_deref().is_some_and(|carried| scene.accepts(carried, &zone.card.id, self.pending.contains(&carried.environment), lang));
+            let lit = carried.as_deref().is_some_and(|carried| scene.accepts(carried, &zone.card.id, self.busy(&carried.environment), lang));
             let chose = carried.is_none() && self.zone.as_deref() == Some(zone.card.id.as_str());
             self.paint_zone(&painter, colors, zone, &said[1..].join(", "), lit, chose);
             // The agent held is drawn last, over the others: one walking under the pointer goes under it, and the
@@ -529,12 +661,21 @@ impl ToyApp {
         response.clicked()
     }
 
-    /// The panel: the walls of the wanderers, then the agent chosen and what can be done with it, then its zone, its
-    /// agents in buttons, a wanderer to add.
+    /// The panel: the walls of the wanderers, the agent chosen and what can be done with it, its zone, its agents in
+    /// buttons, a wanderer to add; then the scenario, below what is played with most.
     fn panel(&mut self, ui: &mut Ui, colors: &Colors) {
-        let lang = self.lang();
         self.walls_part(ui, colors);
         ui.add_space(16.0);
+        self.chosen_part(ui, colors);
+        ui.add_space(16.0);
+        ui.separator();
+        ui.add_space(8.0);
+        self.scenario_part(ui, colors);
+    }
+
+    /// The agent chosen and what can be done with it, then its zone; or how to choose one.
+    fn chosen_part(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
         let Some(zone) = self.zone.as_ref().and_then(|zone| self.scene.zone(zone)).cloned() else {
             ui.label(RichText::new(lang.pick("Choisis une zone ou un agent sur la carte, ou glisse un agent vers une autre zone.", "Choose a zone or an agent on the map, or drag an agent to another zone.")).color(colors.text_muted));
             return;
@@ -579,6 +720,41 @@ impl ToyApp {
         ui.add(egui::Label::new(RichText::new(said).color(colors.text_muted)).wrap());
     }
 
+    /// The scenario: its file, saved or loaded; why it cannot be, in a line under the buttons.
+    fn scenario_part(&mut self, ui: &mut Ui, colors: &Colors) {
+        let lang = self.lang();
+        let label = ui.label(lang.pick("Fichier du scénario", "Scenario file"));
+        let field = ui.add(text_field(ui, &mut self.file, CONTROL_WIDTH).id_salt("cam-toy.scenario-file")).labelled_by(label.id);
+        if field.changed() {
+            self.file_error = None;
+        }
+        field_error(ui, colors, self.file_error.as_deref());
+        let zones = self.dashboard.reading().is_some_and(|reading| reading.error.is_none() && !reading.environments.is_empty());
+        // A loading acts in every zone: where one cannot, the reason it gives
+        let cannot_load = self.dashboard.cards(lang).into_iter().find_map(|card| card.controls(false, lang).act.err());
+        let why = match &self.job {
+            Some(job) => Some(lang.pick(if job.saves() { "Enregistrement en cours…" } else { "Chargement en cours…" }, if job.saves() { "Saving…" } else { "Loading…" }).to_string()),
+            None if !zones => Some(lang.pick("Aucune zone lue pour l'instant.", "No zone read yet.").to_string()),
+            None => cannot_load.clone(),
+        };
+        ui.add_space(4.0);
+        let (mut saves, mut loads) = (false, false);
+        let free = self.job.is_none() && zones;
+        ui.horizontal(|ui| {
+            saves = action_button(ui, EXPORT, lang.pick("Enregistrer", "Save"), free).clicked();
+            loads = action_button(ui, IMPORT, lang.pick("Charger…", "Load…"), free && cannot_load.is_none()).clicked();
+        });
+        if let Some(why) = why {
+            ui.add(egui::Label::new(RichText::new(why).color(colors.text_muted)).wrap());
+        }
+        if saves {
+            self.save();
+        }
+        if loads {
+            self.load();
+        }
+    }
+
     /// The agent chosen: what it is, where it is, where it can go, and its removal.
     fn agent_part(&mut self, ui: &mut Ui, colors: &Colors, zone: &Zone, dot: &Dot) {
         let lang = self.lang();
@@ -600,7 +776,7 @@ impl ToyApp {
             }
         });
         ui.add_space(12.0);
-        let busy = self.pending.contains(&zone.card.id);
+        let busy = self.busy(&zone.card.id);
         let act = zone.card.controls(busy, lang).act;
         let destinations = self.dashboard.destinations(&zone.card.id, dot.type_name.as_deref(), lang);
         let label = ui.label(lang.pick("Déplacer vers", "Move to"));
@@ -681,7 +857,7 @@ impl ToyApp {
         }
         field_error(ui, colors, self.name_error.as_deref());
         // The zone acts, and accepts the wanderers
-        let can_add = zone.card.controls(self.pending.contains(&zone.card.id), lang).act.and_then(|()| {
+        let can_add = zone.card.controls(self.busy(&zone.card.id), lang).act.and_then(|()| {
             if zone.card.types.as_ref().is_some_and(|types| types.iter().any(|accepted| accepted == WANDERER)) {
                 Ok(())
             } else {
@@ -742,6 +918,54 @@ impl ToyApp {
         }
     }
 
+    /// The loading to confirm, over the window: as a removal, Cancel first with the focus.
+    fn loading_dialog(&mut self, ctx: &egui::Context, colors: &Colors) {
+        let lang = self.lang();
+        let Some((plan, focused)) = self.loading.as_mut() else {
+            return;
+        };
+        let removed = self.latest.as_ref().map_or(0, |reading| plan.removed(reading));
+        let mut close = false;
+        let mut confirmed = false;
+        let frame = Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(24));
+        let modal = egui::Modal::new(Id::new("cam-toy.loading")).frame(frame).show(ctx, |ui| {
+            ui.set_max_width(440.0);
+            let zones = plan.found.len();
+            let counted_zones = counted(zones, lang, ("zone", "zones"), ("zone", "zones"));
+            ui.heading(lang.pick(&format!("Remplacer les agents de {counted_zones} ?"), &format!("Replace the agents of {counted_zones}?")));
+            ui.add_space(8.0);
+            let these = lang.agree(zones, ("cette zone", "ces zones"), ("this zone", "these zones"));
+            let (removed, added) = (number(removed as f64, 0, lang), number(plan.added() as f64, 0, lang));
+            ui.label(lang.pick(
+                &format!("Les agents de {these} sont retirés ({removed}), ceux du fichier ajoutés ({added}). Cela ne se défait pas."),
+                &format!("The agents of {these} are removed ({removed}), those of the file added ({added}). This cannot be undone."),
+            ));
+            for missing in plan.missing_said(lang) {
+                ui.label(missing);
+            }
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                // Cancel first, with the focus: Enter at once does not replace
+                let cancel = ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(vec2(0.0, 32.0)));
+                give_focus(&cancel, focused);
+                close |= cancel.clicked();
+                let replace = egui::Button::new(RichText::new(lang.pick("Remplacer", "Replace")).color(colors.on_accent)).fill(colors.critical).min_size(vec2(0.0, 32.0));
+                if ui.add(replace).clicked() {
+                    confirmed = true;
+                    close = true;
+                }
+            });
+        });
+        let plan = if close || modal.should_close() { self.loading.take().map(|(plan, _)| plan) } else { None };
+        if let Some(plan) = plan.filter(|_| confirmed)
+            && let Some(reading) = self.latest.as_ref()
+        {
+            let (job, step) = Job::load(plan, reading, lang);
+            self.job = Some(job);
+            self.follow(step);
+        }
+    }
+
     /// One frame: take the outcomes and the last reading, then draw.
     pub fn draw(&mut self, ui: &mut Ui) {
         let (outcomes, reading) = match &self.source {
@@ -783,6 +1007,7 @@ impl ToyApp {
             });
         });
         self.removal_dialog(ui.ctx(), &colors);
+        self.loading_dialog(ui.ctx(), &colors);
         style::focus_ring(ui.ctx());
     }
 }

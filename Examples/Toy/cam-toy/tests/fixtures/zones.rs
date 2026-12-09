@@ -64,7 +64,7 @@ pub fn zones(role: &str) -> ToyReading {
             types: Some(vec!["Wanderer".into()]),
         });
     }
-    ToyReading { reading: Reading { at_ms: 0, namespace: "toy".into(), network: None, processes: 1, environments, agent: None, error: None }, positions, walls }
+    ToyReading { reading: Reading { at_ms: 0, namespace: "toy".into(), network: None, processes: 1, environments, agent: None, error: None }, positions, walls, saved_states: None }
 }
 
 /// A wanderer of a reading, by its number, to change it for a test.

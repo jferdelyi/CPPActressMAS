@@ -8,8 +8,8 @@ through the administration channel ([`docs/ADMIN.md`](../../docs/ADMIN.md)).
 
 | Part | What it is |
 |---|---|
-| `Wanderers.cpp` | `Wanderers`, the host, in C++: four environments of one program, `zone-1` to `zone-4`, three wanderers each, in a grid of 2 × 2 (`zone-1` and `zone-2` on top). A wanderer walks in its square (x and y from 0 to 1), a step per turn, turning a little at random and bouncing on the sides. It publishes its position as the observables `x` and `y`, and its walls as `walls`; its state (x, y, heading, walls) travels with it, so a wanderer moved goes on from the same place in its new environment. It takes three messages: `{"place": {"x": 0.8, "y": 0.25}}` puts it there (what the window sends where it was dropped); `{"hold": {"x": 0.4, "y": 0.6}}` puts it there and keeps it still until half a second after the last one; `{"walls": "open"}` or `"closed"`: walls open, a wanderer that reaches a side giving onto another zone moves there by itself and comes in on the facing side, with the same heading; the outer sides stay walls. Each zone knows its neighbours (the data `neighbours` of its environment). `Wanderer` is a registered type: a tool adds more |
-| [`cam-toy/`](cam-toy) | `cam-toy`, the window, in Rust, a member of the Cargo workspace of [`tools/`](../../tools/README.md): the environments as zones in a grid, each agent as a dot at its position; a dot dragged to another zone moves the agent there; a wanderer lands at the point where it was dropped, in another zone or in its own; a wanderer under the pointer is held where the pointer found it; the box "Open the walls" opens or closes the walls of every wanderer |
+| `Wanderers.cpp` | `Wanderers`, the host, in C++: four environments of one program, `zone-1` to `zone-4`, three wanderers each, in a grid of 2 × 2 (`zone-1` and `zone-2` on top); or, from a scenario file, its environments and their wanderers. A wanderer walks in its square (x and y from 0 to 1), a step per turn, turning a little at random and bouncing on the sides. It publishes its position as the observables `x` and `y`, and its walls as `walls`; its state (x, y, heading, walls) travels with it, so a wanderer moved goes on from the same place in its new environment. It takes three messages: `{"place": {"x": 0.8, "y": 0.25}}` puts it there (what the window sends where it was dropped); `{"hold": {"x": 0.4, "y": 0.6}}` puts it there and keeps it still until half a second after the last one; `{"walls": "open"}` or `"closed"`: walls open, a wanderer that reaches a side giving onto another zone moves there by itself and comes in on the facing side, with the same heading; the outer sides stay walls. Each zone knows its neighbours (the data `neighbours` of its environment), in the grid the window draws: the zones in the order of their names, row by row, as many columns as rows or one more. `Wanderer` is a registered type: a tool adds more |
+| [`cam-toy/`](cam-toy) | `cam-toy`, the window, in Rust, a member of the Cargo workspace of [`tools/`](../../tools/README.md): the environments as zones in a grid, each agent as a dot at its position; a dot dragged to another zone moves the agent there; a wanderer lands at the point where it was dropped, in another zone or in its own; a wanderer under the pointer is held where the pointer found it; the box "Open the walls" opens or closes the walls of every wanderer; "Save" writes what runs to a scenario file, "Load…" puts it back |
 
 ```text
 Wanderers (C++): zone-1 to zone-4, three wanderers each
@@ -19,6 +19,8 @@ cam-toy (Rust): reads the agents and their observables about sixteen times a sec
    a drop on another zone is the action move, then the point of the drop sent to the wanderer; in its own zone, the
    point only; "Add a wanderer" is the action add
    at each reading, {"hold": ...} to the wanderer under the pointer; the box, {"walls": ...} to every wanderer
+   "Save": pause the zones that run, read the state of each agent (the action agent), write the file, resume them;
+   "Load…": pause, remove the agents of the zones of the file, add those of the file with their states, resume
 ```
 
 ## Build
@@ -74,6 +76,57 @@ zone-4: 4 wanderers, rejected 0 lost 0
 ```
 With step 7 the counts depend on the crossings; they still add up to 13, rejected 0 and lost 0.
 
+### Save and load a scenario
+
+1. At the bottom of the panel, "Scenario file" says `scenario.json`, in the folder the window was started from. Tick
+   "Open the walls", then "Save": the zones stop for an instant, then run again; the banner says
+   `Scenario saved: 12 agents in 4 zones, /…/scenario.json.`
+2. Move `wanderer-2` and add a wanderer, then "Load…": a dialog asks `Replace the agents of 4 zones?`, says how many
+   agents go and come, and that it cannot be undone; the focus is on "Cancel". "Replace": the twelve wanderers of the
+   file are back, each at its place with its walls open, the thirteenth is gone, and the banner says
+   `Scenario loaded: 12 agents in 4 zones.`
+3. End the host, then start it from the file; the window draws what it finds:
+   ``` bash
+   build/debug/Examples/Wanderers --scenario scenario.json
+   ```
+   The wanderers are where they were saved. With `Examples/Toy/three-zones.json`, three zones of two wanderers each,
+   drawn in a grid of 2 × 2 with one square empty; the walls open onto the zones beside, as drawn.
+
+## The scenario file
+
+``` json
+{
+  "cam-scenario": 1,
+  "environments": [
+    {"name": "zone-1", "agents": [
+      {"name": "wanderer-1", "type": "Wanderer", "saved_state": {"x": 0.42, "y": 0.6, "heading": 1.2, "walls": "open"}}
+    ]},
+    {"name": "zone-2", "agents": []}
+  ]
+}
+```
+
+- Environments by name, agents by name and type, and what `save_state()` gives for each (`saved_state`, an object,
+  missing when the agent saves nothing). Nothing in it belongs to the toy: another system is saved the same way.
+- Not kept: the ids (an agent loaded gets a new one), the settings of the environments (the host sets them), an agent
+  with no type or whose state is not an object (it could not be built again: the banner names it).
+- A file of another version, or not a scenario, is refused, with its reason; nothing is sent.
+- Written beside, then renamed over the file: a file is never half written.
+
+What "Save" does:
+- Where the window may act: it pauses the zones that run (those already paused stay as they are), waits for a reading
+  where no agent is on its way and every agent seen is listed in a zone, asks the state of each agent, writes the file,
+  then resumes the zones it paused, and those only. It gives up after 30 readings, says why, and resumes them.
+- Where it only reads (over a network, by default): it cannot pause, so it reads the states at once, writes each
+  agent once, and the banner adds `Read without a pause: an agent going from one zone to another may be missing.`
+
+What "Load…" does, where the window may act (it is grey where it only reads, with the reason):
+- the zones of the file are found here by name; the agents of those zones are removed, those of the file added with
+  their states; a zone of the file missing here is named in the dialog and in the banner, and its agents are not
+  loaded; a zone here missing from the file is not touched;
+- the zones are paused first and resumed after, as for a saving; an addition refused is counted:
+  `Scenario loaded in part: 11 of 12 agents added.`, then why.
+
 ## Over a network
 
 The host can listen on Zenoh, on 127.0.0.1 and a port, and the window read it from there:
@@ -88,9 +141,11 @@ channel.
 
 ## Command lines
 
-- `Wanderers [--turns N] [namespace [zenoh <port>]]`: the namespace `toy` on the loopback of the machine by default, or
-  the Zenoh peer that listens on 127.0.0.1:<port>; `ready` once the four environments are connected; until the standard
-  input closes, or for N turns.
+- `Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]`: the namespace `toy` on the loopback of the
+  machine by default, or the Zenoh peer that listens on 127.0.0.1:<port>; with a scenario file, its environments and
+  their wanderers instead of the four zones; `ready` once the environments are connected; until the standard input
+  closes, or for N turns. A file that cannot be read, or that is not a scenario of wanderers, is said on the error
+  output, with the exit code 2, before any environment opens.
 - `cam-toy [-n <namespace>] [--url <url>] [--lang fr|en]`: the namespace `toy` and English by default; a URL as `cam --url`
   (`zenoh://host:7447/site`, `mqtt://broker/site`, `mqtts://`). `--help` and `--version`; a line badly written says
   what is wrong in both languages, with the exit code 2. On the machine, the rendezvous folder follows
@@ -117,22 +172,29 @@ WCAG 2.2, level AA, as the console:
   that the map does not move when the first outcome comes;
 - the name of a dot is written above it, under it at the top of its zone, and never over the name of the zone nor past
   its sides;
+- "Scenario file" is a field with its visible label; an empty field says "Name the file." under it; under the buttons,
+  a line says what keeps them grey ("Saving…", "No zone read yet.", or why the window only reads);
+- the dialog that confirms a loading opens with the focus on "Cancel", as for a removal;
 - the window holds at 960 × 540 points.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `Wanderers.cpp` | The host: the type `Wanderer`, the four zones, the command line, the counters at the end |
+| `Wanderers.cpp` | The host: the type `Wanderer`, the four zones or those of a scenario file, the neighbours in the grid of the window, the command line, the counters at the end |
+| `three-zones.json` | A scenario of three zones of two wanderers each, their walls open |
 | `cam-toy/Cargo.toml` | The crate, a member of the workspace of `tools/` (its lock, its lints, its build folder); no dependency that the console does not already have |
 | `cam-toy/src/main.rs` | The command line, then the window (eframe, OpenGL) |
-| `cam-toy/src/scene.rs` | The model, without a window: the reading of the namespace (the agents with their observables, their walls among them, a reading starting 50 ms after the previous one started or at once when it lasted longer, about sixteen a second against `Wanderers`, each waking the window; the role, the pause and the types of each environment once a second), the zones in a grid sorted by name, a position turned into a point of its zone and back, the agents without a position in a row at the bottom, a drop turned into a move or the reason it is refused, the landing of a wanderer dropped (its place sent to it once it came, the dot drawn where it was dropped until a reading shows it there), where the name of a dot is written, a free name; the messages of the toy (place, hold, walls); whether an agent is alive in a zone |
-| `cam-toy/src/app.rs` | The window: the header, the map with the wanderer held under the pointer, the panel with the box of the walls, the agent and the zone chosen, the banner, the dialog that confirms a removal. The reader thread, the actions and their outcomes, the theme, the icons and the phrases are those of the console |
+| `cam-toy/src/scene.rs` | The model, without a window: the reading of the namespace (the agents with their observables, their walls among them, a reading starting 50 ms after the previous one started or at once when it lasted longer, about sixteen a second against `Wanderers`, each waking the window; the role and the pause of each environment at every reading, its types once a second; when a saving asks them, the states of the agents), the zones in a grid sorted by name, a position turned into a point of its zone and back, the agents without a position in a row at the bottom, a drop turned into a move or the reason it is refused, the landing of a wanderer dropped (its place sent to it once it came, the dot drawn where it was dropped until a reading shows it there), where the name of a dot is written, a free name; the messages of the toy (place, hold, walls); whether an agent is alive in a zone |
+| `cam-toy/src/scenario.rs` | The scenario file, without a window: read, written, its errors said in both languages; the scenario of a reading; the removals and additions of a loading; the saving and the loading as steps that go on reading after reading (pause, wait for a reading where nothing moves, read or replace, resume) |
+| `cam-toy/src/app.rs` | The window: the header, the map with the wanderer held under the pointer, the panel with the box of the walls, the agent and the zone chosen, the section of the scenario file, the banner, the dialogs that confirm a removal and a loading. The reader thread, the actions and their outcomes, the theme, the icons and the phrases are those of the console |
 | `cam-toy/tests/scene.rs` | The grid, the positions and back, the agents without one, a drop and its refusals, the landing of a wanderer, the free name, where the name of a dot is written, the window woken by each reading, the walls read and counted, the messages of the toy, an agent alive in a zone |
-| `cam-toy/tests/window.rs` | The window driven without a screen, its accessibility tree read: the names of the zones, the dots and the controls, in both languages; the sizes; a drag and the move it sends; a wanderer drawn where it was dropped and sent its place, in its own zone too, even on a frozen map, not another type, not from the keyboard, not after a move refused; the map that does not move when the banner comes; the dot on top taken; the dot held under the pointer, where the pointer found it, sent a hold at each reading, carried or dropped too, kept from a wanderer walking under it, none sent on its way, for another type or on a frozen map; the box of the walls (ticked, mixed, grey, its description, square), a message to each wanderer alive, the value asked kept until a reading says it; targets of 24 points; the drops refused; the keyboard; the freeze; the add; the removal; the contrast of the marks of the map |
-| `cam-toy/tests/host.rs` | The window against the real host (`CAM_TOY_HOST`, ignored without it): a move from the panel, the agent in its new zone with its id and its place; a drop at a point of another zone or of its own, the wanderer shown there and walking on from there; a wanderer added; a wanderer under the pointer still, then walking on; a single hold that keeps a wanderer still half a second; the walls open, a wanderer crossing an inner side to the right and down, an outer side and a closed wall sending it back; the box lifting the walls of every wanderer; nothing lost; over Zenoh, where the window only reads, the drop on another zone refused and why, the drop in its own zone that sends its point still, the box that lifts the walls still |
+| `cam-toy/tests/window.rs` | The window driven without a screen, its accessibility tree read: the names of the zones, the dots and the controls, in both languages; the sizes; a drag and the move it sends; a wanderer drawn where it was dropped and sent its place, in its own zone too, even on a frozen map, not another type, not from the keyboard, not after a move refused; the map that does not move when the banner comes; the dot on top taken; the dot held under the pointer, where the pointer found it, sent a hold at each reading, carried or dropped too, kept from a wanderer walking under it, none sent on its way, for another type or on a frozen map; the box of the walls (ticked, mixed, grey, its description, square), a message to each wanderer alive, the value asked kept until a reading says it; targets of 24 points; the drops refused; the keyboard; the freeze; the add; the removal; the contrast of the marks of the map; the section of the scenario file: a saving that pauses, reads the states, writes the file and resumes, where the window only reads a saving without a pause and "Load…" grey with its reason, a loading confirmed with the focus on "Cancel" that removes then adds, a file that cannot be read said with nothing sent |
+| `cam-toy/tests/host.rs` | The window against the real host (`CAM_TOY_HOST`, ignored without it): a move from the panel, the agent in its new zone with its id and its place; a drop at a point of another zone or of its own, the wanderer shown there and walking on from there; a wanderer added; a wanderer under the pointer still, then walking on; a single hold that keeps a wanderer still half a second; the walls open, a wanderer crossing an inner side to the right and down, an outer side and a closed wall sending it back; the box lifting the walls of every wanderer; nothing lost; over Zenoh, where the window only reads, the drop on another zone refused and why, the drop in its own zone that sends its point still, the box that lifts the walls still; the host started from a scenario file, its zones and its wanderers in place, a bad file and its reason; with five zones, the walls open onto the zones beside as the window draws them; with the walls open, ten saves in a row, each with every wanderer once, the zones running again after; a loading that puts back the wanderers of the file at their place and leaves paused the zones it did not pause |
+| `cam-toy/tests/scenario.rs` | The file written and read back, replaced whole, its errors; each agent once from a reading; a loading found by name; a saving that pauses only the zones that run, decided on the reading after the click, waits for an agent between two zones, resumes only them, gives up and says why; where the window only reads; a loading that pauses, replaces, resumes |
 | `cam-toy/tests/cli.rs` | The command line as a user runs it: a line badly written said in English, or in French with `--lang fr`, with the exit code 2; the help in English unless French is asked |
 | `cam-toy/tests/fixtures/zones.rs` | Four zones of three wanderers, as one reading |
+| `cam-toy/tests/fixtures/states.rs` | The states the wanderers of a reading would save |
 | `cam-toy/examples/captures.rs` | The captures of the window, drawn by wgpu, in light and dark, in French and English, at 1440 × 900 and 960 × 540, the wanderer held and the box of the walls among them; given the host, the window that reads it (the example `toy-captures`, named apart from the captures of the console) |
 
 ## Tests
@@ -141,7 +203,8 @@ WCAG 2.2, level AA, as the console:
 cargo test --manifest-path tools/Cargo.toml -p cam-toy               # the scene and the window, without a screen
 ctest --preset debug -R "examples.Wanderers|rust.cam"                # the host for 40 turns; the window against the host
 ```
-`examples.Wanderers` runs the host for 40 turns. The tests against the host run with the label `rust`
+`examples.Wanderers` runs the host for 40 turns; `examples.Wanderers.scenario` from `three-zones.json`, and
+`examples.Wanderers.bad_scenario` from a file that is not there. The tests against the host run with the label `rust`
 ([`tests/rust/`](../../tests/rust/README.md)), which builds the host a second time as `cam_toy_host`, even without
 `-DBUILD_EXAMPLES=ON`. The captures are drawn by hand, the host given to draw it too:
 ``` bash
@@ -152,5 +215,6 @@ cargo run --manifest-path tools/Cargo.toml -p cam-toy --example toy-captures -- 
 
 - The positions are read, not pushed: a reading awaits the turns of the environments, so the dots move by one of their
   steps about sixteen times a second; they do not glide from one reading to the next.
-- No scenario saved and loaded again, no environment created from the window.
-- The walls open between the four zones of the grid of 2 × 2 only, and for every wanderer at once, not for one zone.
+- No environment created from the window: a loading leaves out the zones of its file missing here, and says so.
+- The file is typed in the field, not chosen in a dialog of the system.
+- The walls open for every wanderer at once, not for one zone.

@@ -112,6 +112,18 @@ if (TARGET Wanderers)
 		PASS_REGULAR_EXPRESSION "ready[^$]*zone-1: 3 wanderers[^$]*zone-2: 3 wanderers[^$]*zone-3: 3 wanderers[^$]*zone-4: 3 wanderers" TIMEOUT 60)
 	cam_apply_tsan_suppressions(examples.Wanderers)
 	cam_fail_on_sanitizer_report(examples.Wanderers)
+	# Started from the scenario of the example: its three zones and their wanderers, and no fourth zone
+	add_test(NAME examples.Wanderers.scenario
+		COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --turns 40 --scenario ${CMAKE_SOURCE_DIR}/Examples/Toy/three-zones.json toy-scenario-example)
+	set_tests_properties(examples.Wanderers.scenario PROPERTIES LABELS examples
+		PASS_REGULAR_EXPRESSION "ready[^$]*zone-1: 2 wanderers[^$]*zone-2: 2 wanderers[^$]*zone-3: 2 wanderers" FAIL_REGULAR_EXPRESSION "zone-4" TIMEOUT 60)
+	cam_apply_tsan_suppressions(examples.Wanderers.scenario)
+	cam_fail_on_sanitizer_report(examples.Wanderers.scenario)
+	# A scenario that is not there: its reason and the exit code 2, before any environment
+	add_test(NAME examples.Wanderers.bad_scenario
+		COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --scenario ${CMAKE_CURRENT_BINARY_DIR}/no-such-scenario.json toy-bad-scenario)
+	set_tests_properties(examples.Wanderers.bad_scenario PROPERTIES LABELS examples
+		PASS_REGULAR_EXPRESSION "cannot read the scenario [^$]*no-such-scenario.json[^$]*cam: exit code 2" FAIL_REGULAR_EXPRESSION "ready" TIMEOUT 60)
 endif()
 # Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one
 if (TARGET MqttAdapter)

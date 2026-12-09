@@ -20,9 +20,13 @@
 //! another zone or of its own lands there and walks on from there, a wanderer added appears; a wanderer under the
 //! pointer stands still and walks on once the pointer left, a single hold keeps a wanderer still half a second; with
 //! the walls open a wanderer crosses an inner side and an outer side stays a wall, the box lifts the walls of every
-//! wanderer; over Zenoh, where a network only reads, a drop on another zone is refused and why, a drop in its own zone
-//! sends its place still, the box lifts the walls still. Run by ctest (rust.cam, rust.cam.zenoh), which names the
-//! program in CAM_TOY_HOST; ignored by a plain `cargo test`.
+//! wanderer; the host started from a scenario file has its zones and its wanderers in place, a bad file stops it with
+//! its reason, with five zones the walls open onto the zones beside as the toy draws them; with the walls open, ten
+//! saves in a row write every wanderer once and let the zones run again, a load puts back the wanderers of the file and
+//! removes the others, and leaves paused the zones it did not pause, each wanderer at its place; a pause made by
+//! another client, and its end, show at the next reading; over Zenoh, where a network only reads, a drop on another
+//! zone is refused and why, a drop in its own zone sends its place still, the box lifts the walls still. Run by ctest
+//! (rust.cam, rust.cam.zenoh), which names the program in CAM_TOY_HOST; ignored by a plain `cargo test`.
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
@@ -31,8 +35,9 @@ use cam_protocol::admin::{AdminClient, ClientConfig};
 use cam_protocol::network::Network;
 use cam_protocol::request;
 use cam_toy::app::{PERIOD, ToyApp};
+use cam_toy::scenario::Scenario;
 use cam_toy::scene::{HEADER, INSET, ToyReading, ToySurvey, UNPLACED, hold_message};
-use eframe::egui::{self, Pos2, Rect};
+use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui_kittest::Harness;
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -634,6 +639,300 @@ fn the_box_lifts_the_walls_of_every_wanderer() {
     assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-12, zone-4") && says(harness, "Lever les murs")), "{:?}", elements(&harness));
     lift_the_walls(&mut harness, &watcher);
 
+    drop(harness);
+    drop(watcher);
+    none_refused_none_lost(&host.stop());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The scenario of the example, beside the program: three zones of two wanderers, their walls open.
+fn three_zones() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../three-zones.json")
+}
+
+/// The zones of the namespace and the agents of each with their state, by name, as a client reads them.
+fn zones_and_states(client: &mut AdminClient) -> Vec<(String, Vec<(String, serde_json::Value)>)> {
+    let mut zones: Vec<(String, Vec<(String, serde_json::Value)>)> = Vec::new();
+    for info in client.environments() {
+        let rows = client.ask(&info.id, &request::agents(), Duration::from_secs(2)).unwrap();
+        let mut agents = Vec::new();
+        for row in rows["agents"].as_array().unwrap() {
+            let agent = client.ask(&info.id, &request::agent(row["id"].as_str().unwrap()), Duration::from_secs(2)).unwrap();
+            agents.push((agent["name"].as_str().unwrap().to_string(), agent["saved_state"].clone()));
+        }
+        agents.sort_by(|left, right| left.0.cmp(&right.0));
+        zones.push((info.name, agents));
+    }
+    zones.sort_by(|left, right| left.0.cmp(&right.0));
+    zones
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn the_host_starts_from_a_scenario_file_with_its_zones_and_its_wanderers_in_place() {
+    let folder = folder("cam-toy-start");
+    let file = three_zones();
+    let host = Host::start(&folder, &["--scenario", file.to_str().unwrap(), "toy-start"]);
+    let mut client = client(&folder, "toy-start");
+    let zones = zones_and_states(&mut client);
+    let scenario: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let names: Vec<&str> = zones.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["zone-1", "zone-2", "zone-3"]);
+    for ((zone, agents), saved) in zones.iter().zip(scenario["environments"].as_array().unwrap()) {
+        let expected: Vec<&serde_json::Value> = saved["agents"].as_array().unwrap().iter().collect();
+        assert_eq!(agents.len(), expected.len(), "{zone}: {agents:?}");
+        for ((name, state), expected) in agents.iter().zip(expected) {
+            assert_eq!(name, expected["name"].as_str().unwrap());
+            // A few turns since the start, a step each: near where the file put it, its walls as the file says
+            let (x, y) = (state["x"].as_f64().unwrap(), state["y"].as_f64().unwrap());
+            let (saved_x, saved_y) = (expected["saved_state"]["x"].as_f64().unwrap(), expected["saved_state"]["y"].as_f64().unwrap());
+            assert!(((x - saved_x).powi(2) + (y - saved_y).powi(2)).sqrt() < 0.1, "{name} at ({x}, {y}), saved at ({saved_x}, {saved_y})");
+            assert_eq!(state["walls"], "open", "{name}");
+        }
+    }
+
+    drop(client);
+    let output = host.stop();
+    assert!(!output.contains("zone-4"), "{output}");
+    let wanderers: usize = output.lines().filter(|line| line.starts_with("zone-")).filter_map(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok()).sum();
+    assert_eq!(wanderers, 6, "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn with_five_zones_the_walls_open_onto_the_zones_beside_as_the_toy_draws_them() {
+    // Drawn three by two: zone-1, zone-2, zone-3 above, zone-4 and zone-5 below, an empty cell at the bottom right
+    let folder = folder("cam-toy-five");
+    let wanderer = |name: &str, x: f64, y: f64, heading: f64| json!({"name": name, "type": "Wanderer", "saved_state": {"x": x, "y": y, "heading": heading, "walls": "open"}});
+    let zone = |name: &str, agents: Vec<serde_json::Value>| json!({"name": name, "agents": agents});
+    let scenario = json!({"cam-scenario": 1, "environments": [
+        zone("zone-1", vec![]),
+        // Its right side gives onto zone-3
+        zone("zone-2", vec![wanderer("crosser", 0.995, 0.5, 0.0)]),
+        // Its bottom side gives onto nothing
+        zone("zone-3", vec![wanderer("faller", 0.5, 0.995, std::f64::consts::FRAC_PI_2)]),
+        zone("zone-4", vec![]),
+        // Its right side gives onto the empty cell
+        zone("zone-5", vec![wanderer("stayer", 0.995, 0.5, 0.0)]),
+    ]});
+    let file = folder.join("five-zones.json");
+    std::fs::write(&file, serde_json::to_string_pretty(&scenario).unwrap()).unwrap();
+    let host = Host::start(&folder, &["--scenario", file.to_str().unwrap(), "toy-five"]);
+    let config = ReaderConfig { namespace: "toy-five".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config, ToySurvey::default());
+    let mut readings: Vec<ToyReading> = Vec::new();
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        readings.extend(watcher.next(Duration::from_millis(100)));
+    }
+    let sightings = |name: &str| readings.iter().filter_map(|reading| found(reading, name)).collect::<Vec<Place>>();
+    let (_, _, (x, y)) = sightings("crosser").into_iter().find(|(zone, _, _)| zone == "zone-3").unwrap_or_else(|| panic!("crosser never in zone-3: {:?}", sightings("crosser")));
+    assert!(x < 0.1 && (y - 0.5).abs() < 0.05, "crosser came in zone-3 at ({x}, {y})");
+    for (name, home) in [("faller", "zone-3"), ("stayer", "zone-5")] {
+        let seen = sightings(name);
+        assert!(seen.len() >= 5 && seen.iter().all(|(zone, _, _)| zone == home), "{name}: {seen:?}");
+    }
+
+    drop(watcher);
+    let output = host.stop();
+    let zones: Vec<&str> = output.lines().filter(|line| line.starts_with("zone-")).collect();
+    assert_eq!(zones.len(), 5, "{output}");
+    assert!(zones.iter().all(|line| line.ends_with("rejected 0 lost 0")), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn a_bad_scenario_file_stops_the_host_with_its_reason_before_any_environment() {
+    let folder = folder("cam-toy-bad");
+    let write = |name: &str, text: &str| {
+        let file = folder.join(name);
+        std::fs::write(&file, text).unwrap();
+        file
+    };
+    let missing = folder.join("missing.json");
+    let cases = [
+        (missing.clone(), format!("cannot read the scenario {}", missing.display())),
+        (write("text.json", "not json"), "is not a scenario".to_string()),
+        (write("version.json", r#"{"cam-scenario": 2, "environments": []}"#), "version 2 unknown, this program reads version 1".to_string()),
+        (write("type.json", r#"{"cam-scenario": 1, "environments": [{"name": "zone-1", "agents": [{"name": "s", "type": "Sensor"}]}]}"#), "unknown agent type Sensor".to_string()),
+        (write("twice.json", r#"{"cam-scenario": 1, "environments": [{"name": "zone-1", "agents": []}, {"name": "zone-1", "agents": []}]}"#), "two environments named zone-1".to_string()),
+    ];
+    for (file, reason) in cases {
+        let output = Process::new(toy_host()).args(["--scenario", file.to_str().unwrap(), "toy-bad"]).env("CAM_LOCAL_DIR", &folder).stdin(Stdio::null()).output().unwrap();
+        let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        assert_eq!(output.status.code(), Some(2), "{file:?}: {stdout} {stderr}");
+        assert!(stderr.contains(&reason), "{file:?}: {stderr}");
+        assert!(!stdout.contains("ready"), "{file:?}: {stdout}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The file of the scenario written in its field, over what it held.
+fn file_named(harness: &mut Harness<'_, ToyApp>, path: &Path) {
+    harness.get_by_role_and_label(Role::TextInput, "Fichier du scénario").focus();
+    harness.run_steps(1);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_role_and_label(Role::TextInput, "Fichier du scénario").type_text(&path.display().to_string());
+    harness.run_steps(2);
+}
+
+/// Save the namespace to a file from the window, until the banner says it.
+fn save_to(harness: &mut Harness<'_, ToyApp>, path: &Path) {
+    file_named(harness, path);
+    click(harness, "Enregistrer");
+    let said = format!("Scénario enregistré : 12 agents dans 4 zones, {}.", path.display());
+    assert!(draw_until(harness, |harness| says(harness, &said)), "{:?}", elements(harness));
+}
+
+/// Load a file from the window, confirmed, until the banner says it.
+fn load_from(harness: &mut Harness<'_, ToyApp>, path: &Path) {
+    file_named(harness, path);
+    click(harness, "Charger…");
+    assert!(says(harness, "Remplacer les agents de 4 zones ?"), "{:?}", elements(harness));
+    click(harness, "Remplacer");
+    assert!(draw_until(harness, |harness| says(harness, "Scénario chargé : 12 agents dans 4 zones.")), "{:?}", elements(harness));
+}
+
+/// The names of the wanderers of a file, sorted.
+fn names_in(scenario: &Scenario) -> Vec<String> {
+    let mut names: Vec<String> = scenario.environments.iter().flat_map(|environment| environment.agents.iter().map(|agent| agent.name.clone())).collect();
+    names.sort();
+    names
+}
+
+/// True when the window says each of the four zones paused, or each running.
+fn zones_said_paused(harness: &Harness<'_, ToyApp>, paused: bool) -> bool {
+    (1..=4).all(|zone| elements(harness).iter().any(|(said, _)| said.starts_with(&format!("zone-{zone}, ")) && said.ends_with("en pause") == paused))
+}
+
+/// True for each zone of the namespace when it is paused, by name.
+fn paused(client: &mut AdminClient) -> Vec<(String, bool)> {
+    let mut zones: Vec<(String, bool)> = client.environments().into_iter().map(|info| {
+        let answer = client.ask(&info.id, &request::environment(), Duration::from_secs(2)).unwrap();
+        (info.name, answer["paused"] == true)
+    }).collect();
+    zones.sort();
+    zones
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn a_pause_made_by_another_client_and_its_end_show_at_the_next_reading() {
+    let folder = folder("cam-toy-paused");
+    let host = Host::start(&folder, &["toy-paused"]);
+    let config = ReaderConfig { namespace: "toy-paused".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let mut harness = window("toy-paused", Some(config));
+    assert!(draw_until(&mut harness, |harness| zones_said_paused(harness, false)), "{:?}", elements(&harness));
+    let mut client = client(&folder, "toy-paused");
+    let ids: Vec<String> = client.environments().into_iter().map(|info| info.id).collect();
+    for id in &ids {
+        client.ask(id, &request::pause(), Duration::from_secs(2)).unwrap();
+    }
+    assert!(draw_until(&mut harness, |harness| zones_said_paused(harness, true)), "{:?}", elements(&harness));
+    // Resumed just after the window said them paused: a saving that begins now decides on what it reads next, so
+    // that reading says them running (not what was read up to a second before)
+    for id in &ids {
+        client.ask(id, &request::resume(), Duration::from_secs(2)).unwrap();
+    }
+    let resumed = Instant::now();
+    assert!(draw_until(&mut harness, |harness| zones_said_paused(harness, false)), "{:?}", elements(&harness));
+    assert!(resumed.elapsed() < Duration::from_millis(500), "said running {} ms after", resumed.elapsed().as_millis());
+
+    drop(client);
+    drop(harness);
+    none_refused_none_lost(&host.stop());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn with_the_walls_open_ten_saves_in_a_row_write_every_wanderer_once_and_let_the_zones_run_again() {
+    let folder = folder("cam-toy-save");
+    let host = Host::start(&folder, &["toy-save"]);
+    let config = ReaderConfig { namespace: "toy-save".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config.clone(), ToySurvey::default());
+    let mut harness = window("toy-save", Some(config));
+    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-12, zone-4") && says(harness, "Enregistrer")), "{:?}", elements(&harness));
+    lift_the_walls(&mut harness, &watcher);
+    let mut every = (1..=12).map(|wanderer| format!("wanderer-{wanderer}")).collect::<Vec<_>>();
+    every.sort();
+    for save in 1..=10 {
+        let path = folder.join(format!("save-{save}.json"));
+        save_to(&mut harness, &path);
+        let scenario = Scenario::read(&path).unwrap();
+        assert_eq!(names_in(&scenario), every, "save {save}");
+        assert!(scenario.environments.iter().flat_map(|environment| &environment.agents).all(|agent| agent.saved_state.as_ref().is_some_and(|state| state["walls"] == "open")), "save {save}");
+    }
+    let mut client = client(&folder, "toy-save");
+    assert!(paused(&mut client).iter().all(|(_, paused)| !paused), "{:?}", paused(&mut client));
+
+    drop(client);
+    drop(harness);
+    drop(watcher);
+    none_refused_none_lost(&host.stop());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+#[ignore = "needs the example Wanderers: CAM_TOY_HOST, set by ctest (rust.cam)"]
+fn a_load_puts_back_the_wanderers_of_the_file_and_leaves_paused_the_zones_it_did_not_pause() {
+    let folder = folder("cam-toy-load");
+    let host = Host::start(&folder, &["toy-load"]);
+    let config = ReaderConfig { namespace: "toy-load".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+    let watcher = Reader::spawn_with(config.clone(), ToySurvey::default());
+    let mut harness = window("toy-load", Some(config));
+    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-12, zone-4") && says(harness, "Enregistrer")), "{:?}", elements(&harness));
+    lift_the_walls(&mut harness, &watcher);
+    let saved = folder.join("saved.json");
+    save_to(&mut harness, &saved);
+    let scenario = Scenario::read(&saved).unwrap();
+
+    // Played on: a wanderer added, the others walk on and cross
+    let mut client = client(&folder, "toy-load");
+    let zone_1 = zone_id(&client, "zone-1");
+    let added = client.ask(&zone_1, &request::add("Wanderer", "extra", None), Duration::from_secs(2)).unwrap();
+    assert!(added.get("error").is_none(), "{added}");
+    std::thread::sleep(Duration::from_secs(1));
+
+    // Loaded while the zones run: the wanderers of the file once each, the one added gone, every zone running again
+    load_from(&mut harness, &saved);
+    let zones = zones_and_states(&mut client);
+    let mut names: Vec<String> = zones.iter().flat_map(|(_, agents)| agents.iter().map(|(name, _)| name.clone())).collect();
+    names.sort();
+    assert_eq!(names, names_in(&scenario));
+    assert!(paused(&mut client).iter().all(|(_, paused)| !paused), "{:?}", paused(&mut client));
+
+    // Loaded where the zones are paused: the toy pauses none, lets none run, and each wanderer is at its place
+    let ids: Vec<String> = client.environments().into_iter().map(|info| info.id).collect();
+    for id in &ids {
+        client.ask(id, &request::pause(), Duration::from_secs(2)).unwrap();
+    }
+    assert!(draw_until(&mut harness, |harness| zones_said_paused(harness, true)), "{:?}", elements(&harness));
+    let other = folder.join("paused.json");
+    save_to(&mut harness, &other);
+    load_from(&mut harness, &saved);
+    assert!(paused(&mut client).iter().all(|(_, paused)| *paused), "{:?}", paused(&mut client));
+    let zones = zones_and_states(&mut client);
+    for environment in &scenario.environments {
+        let (_, agents) = zones.iter().find(|(name, _)| name == &environment.name).unwrap();
+        let mut expected: Vec<&cam_toy::scenario::SavedAgent> = environment.agents.iter().collect();
+        expected.sort_by(|left, right| left.name.cmp(&right.name));
+        assert_eq!(agents.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), expected.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), "{}", environment.name);
+        for ((name, state), agent) in agents.iter().zip(expected) {
+            let saved_state = agent.saved_state.as_ref().unwrap();
+            for key in ["x", "y"] {
+                assert!((state[key].as_f64().unwrap() - saved_state[key].as_f64().unwrap()).abs() < 1e-9, "{name}: {state} saved {saved_state}");
+            }
+            assert_eq!(state["walls"], "open", "{name}");
+        }
+    }
+    for id in &ids {
+        client.ask(id, &request::resume(), Duration::from_secs(2)).unwrap();
+    }
+
+    drop(client);
     drop(harness);
     drop(watcher);
     none_refused_none_lost(&host.stop());
