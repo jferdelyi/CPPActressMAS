@@ -505,16 +505,18 @@ mod tests {
     #[test]
     fn a_reading_starts_a_period_after_the_previous_one_started_or_at_once_when_it_lasted_longer() {
         let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-slow-{}", std::process::id()));
-        let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(200), ..ReaderConfig::default() };
-        // A reading of 100 ms: the next starts 200 ms after it started, not 200 ms after it ended
-        let reader = Reader::spawn_with(config.clone(), Slow { lasts: Duration::from_millis(100), handed: std::sync::Arc::default() });
+        // Each wrong cadence is at least 400 ms away from the right one: a loaded machine that wakes the reader 100 ms
+        // late or more (a runner of the CI) still tells them apart
+        let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(600), ..ReaderConfig::default() };
+        // A reading of 400 ms: the next starts 600 ms after it started, not 600 ms after it ended (1000 ms)
+        let reader = Reader::spawn_with(config.clone(), Slow { lasts: Duration::from_millis(400), handed: std::sync::Arc::default() });
         let starts: Vec<u64> = (0..3).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
-        assert!(starts.windows(2).all(|pair| (190..270).contains(&(pair[1] - pair[0]))), "{starts:?}");
+        assert!(starts.windows(2).all(|pair| (590..900).contains(&(pair[1] - pair[0]))), "{starts:?}");
         drop(reader);
-        // A reading of 300 ms, longer than the period: the next starts at once
-        let reader = Reader::spawn_with(config, Slow { lasts: Duration::from_millis(300), handed: std::sync::Arc::default() });
+        // A reading of 900 ms, longer than the period: the next starts at once, not 600 ms after it ended (1500 ms)
+        let reader = Reader::spawn_with(config, Slow { lasts: Duration::from_millis(900), handed: std::sync::Arc::default() });
         let starts: Vec<u64> = (0..3).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
-        assert!(starts.windows(2).all(|pair| (290..370).contains(&(pair[1] - pair[0]))), "{starts:?}");
+        assert!(starts.windows(2).all(|pair| (890..1200).contains(&(pair[1] - pair[0]))), "{starts:?}");
         drop(reader);
         let _ = std::fs::remove_dir_all(&base);
     }
