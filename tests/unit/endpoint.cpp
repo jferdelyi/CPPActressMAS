@@ -29,6 +29,7 @@
 #include <transport/codec/CompactCodec.h>
 #include <transport/codec/ProtobufCodec.h>
 #include <transport/loopback/LoopbackTransport.h>
+#include <transport/network/PresenceCache.h>
 
 #include "wait_until.hpp"
 
@@ -76,6 +77,26 @@ namespace {
 		l_envelope.m_payload = std::move(l_presence);
 		return l_envelope;
 	}
+
+	// A directory event of PEER on its presence stream: the agent joins it, or leaves it.
+	Envelope directory(const std::string& p_agent, const std::uint64_t p_sequence, const DirectoryEventKind p_kind = DirectoryEventKind::AgentAdded) {
+		Envelope l_envelope;
+		l_envelope.m_kind = EnvelopeKind::Directory;
+		l_envelope.m_sender_environment = PEER;
+		l_envelope.m_epoch = 1;
+		l_envelope.m_stream_kind = StreamKind::Presence;
+		l_envelope.m_stream_target = PEER;
+		l_envelope.m_sequence = p_sequence;
+		DirectoryEvent l_event;
+		l_event.m_event = p_kind;
+		l_event.m_agent_id = "agent-" + p_agent;
+		l_event.m_agent_name = p_agent;
+		l_event.m_environment_id = PEER;
+		l_envelope.m_payload = std::move(l_event);
+		return l_envelope;
+	}
+
+	using Agents = std::vector<std::pair<std::string, std::string>>;
 
 	Address in_address(const std::string& p_target = ME) {
 		return Address{AddressKind::EnvIn, "default", p_target};
@@ -473,6 +494,60 @@ TEST_SUITE("endpoint") {
 			REQUIRE(l_peer.detach());
 			REQUIRE(l_me.detach());
 		}
+	}
+
+	TEST_CASE("a newcomer is given the presence with the directory events since, and continues the stream from the last") {
+		// PEER announces itself with agent x, then adds y: the presence kept for a newcomer has y and the number of its
+		// event, so the next event follows without a gap, neither lost nor held
+		auto l_transport = open_loopback();
+		const Address l_stream{AddressKind::EnvPresence, "default", PEER};
+		Endpoint l_peer(PEER, EndpointConfig{});
+		REQUIRE(l_peer.attach(l_transport));
+		REQUIRE(l_peer.enqueue(l_stream, presence(PEER, true, 0)));
+		REQUIRE(l_peer.enqueue(l_stream, directory("y", 0)));
+		CHECK(l_peer.flush_outbox().empty());
+
+		Endpoint l_me(ME, EndpointConfig{.m_reorder_turns = 1});
+		REQUIRE(l_me.attach(l_transport));
+		auto l_ready = l_me.drain();
+		REQUIRE(l_ready.size() == 1);
+		CHECK(l_ready[0].m_sequence == 2);
+		CHECK(std::get<Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}});
+
+		REQUIRE(l_peer.enqueue(l_stream, directory("x", 0, DirectoryEventKind::AgentRemoved)));
+		CHECK(l_peer.flush_outbox().empty());
+		CHECK(sequences(l_me.drain()) == std::vector<std::uint64_t>{3});
+		CHECK(l_me.drain().empty());
+		CHECK(l_me.statistics().m_lost == 0);
+		CHECK(l_me.statistics().m_out_of_order == 0);
+
+		// A later newcomer: x gone
+		Endpoint l_other(OTHER, EndpointConfig{});
+		REQUIRE(l_other.attach(l_transport));
+		l_ready = l_other.drain();
+		REQUIRE(l_ready.size() == 1);
+		CHECK(l_ready[0].m_sequence == 3);
+		CHECK(std::get<Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-y", "y"}});
+		REQUIRE(l_peer.detach());
+		REQUIRE(l_me.detach());
+		REQUIRE(l_other.detach());
+	}
+
+	TEST_CASE("the presence kept by a network transport takes the agents and the number of the directory events") {
+		PresenceCache l_cache;
+		const Address l_stream{AddressKind::EnvPresence, "default", PEER};
+		l_cache.remember(l_stream, presence(PEER, true, 1));
+		l_cache.remember(l_stream, directory("y", 2));
+		auto l_kept = l_cache.find(PEER);
+		REQUIRE(l_kept);
+		CHECK(l_kept->m_sequence == 2);
+		CHECK(std::get<Presence>(l_kept->m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}});
+		// An event older than the one kept, delivered late, never takes the number back
+		l_cache.remember(l_stream, directory("z", 3));
+		l_cache.remember(l_stream, directory("y", 1, DirectoryEventKind::AgentRemoved));
+		l_kept = l_cache.find(PEER);
+		REQUIRE(l_kept);
+		CHECK(l_kept->m_sequence == 3);
 	}
 
 	TEST_CASE("the directory and the known environments are read by other threads while the turn boundary writes them") {

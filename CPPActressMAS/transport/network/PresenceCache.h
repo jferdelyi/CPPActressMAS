@@ -31,6 +31,15 @@
 namespace cam::transport {
 
 	/**
+	 * Fold a directory event into presences kept by environment id: the agent joins or leaves the presence of its
+	 * environment, which takes the number of the event (a newcomer given that presence continues its stream from the next
+	 * event), and an agent that moved leaves the presence it came from.
+	 * @param p_presences The presence envelopes, by environment id
+	 * @param p_envelope The directory event, as published
+	 **/
+	void fold_directory(std::map<std::string, Envelope>& p_presences, const Envelope& p_envelope);
+
+	/**
 	 * Current presence of each environment seen by a transport, local or from the network: the last
 	 * presence published, kept up to date with the directory events that follow it, replayed to the
 	 * endpoints attached later and served to the peers that ask for it. Thread-safe.

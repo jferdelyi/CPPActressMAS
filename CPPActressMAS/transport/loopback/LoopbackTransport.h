@@ -78,7 +78,7 @@ namespace cam::transport {
 	 * default (no encoding), serializing on request. With the machine scope (LoopbackOptions::m_machine), the other
 	 * processes of the machine in the same namespace are reached through local sockets (MachineBus), encoded by the
 	 * codec. Presence is retained: a newcomer receives the last presence of every environment, of this process and of
-	 * the others; the end of a process takes its environments offline.
+	 * the others, with the directory events since (fold_directory); the end of a process takes its environments offline.
 	 **/
 	class LoopbackTransport final : public Transport {
 	private:

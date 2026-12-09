@@ -19,6 +19,7 @@
 
 #include "../../util/Identifier.h"
 #include "../codec/ProtobufCodec.h"
+#include "../network/PresenceCache.h"
 
 namespace cam::transport {
 
@@ -114,13 +115,18 @@ namespace cam::transport {
 				m_registry.with(p_address.m_target, [&](Endpoint& p_target) { p_target.deliver(p_address, std::move(l_envelope)); });
 				break;
 			case AddressKind::EnvPresence:
-				// Retained for the endpoints that attach later
+				// Retained for the endpoints that attach later, with the directory events since
 				if (const auto* l_presence = std::get_if<Presence>(&l_envelope.m_payload); l_presence) {
 					const std::lock_guard<std::mutex> l_lock(m_mutex);
 					if (l_presence->m_online) {
 						m_remote_presence[p_address.m_target] = l_envelope;
 					} else {
 						m_remote_presence.erase(p_address.m_target);
+					}
+				} else {
+					const std::lock_guard<std::mutex> l_lock(m_mutex);
+					for (auto* l_presences: {&m_retained_presence, &m_remote_presence}) {
+						fold_directory(*l_presences, l_envelope);
 					}
 				}
 				[[fallthrough]];
@@ -271,6 +277,11 @@ namespace cam::transport {
 					} else {
 						m_retained_presence.erase(p_address.m_target);
 					}
+				}
+			} else if (p_address.m_kind == AddressKind::EnvPresence) {
+				// A newcomer is given the agents and the number of the directory events since
+				for (auto* l_presences: {&m_retained_presence, &m_remote_presence}) {
+					fold_directory(*l_presences, p_envelope);
 				}
 			}
 			if (m_options.m_drop_if && m_options.m_drop_if(p_envelope)) {

@@ -81,6 +81,15 @@ namespace {
 		void default_action() override { stop(); }
 	};
 
+	// The sequence numbers of envelopes, in order.
+	std::vector<std::uint64_t> sequences_of(const std::vector<Envelope>& p_envelopes) {
+		std::vector<std::uint64_t> l_sequences;
+		for (const auto& l_envelope: p_envelopes) {
+			l_sequences.push_back(l_envelope.m_sequence);
+		}
+		return l_sequences;
+	}
+
 	// The median of nine durations of a run, in milliseconds.
 	template<typename Run>
 	double median_ms(Run p_run) {
@@ -647,6 +656,78 @@ TEST_SUITE("machine") {
 		CHECK(l_reads.load() > 0);
 		l_comes.close();
 		l_stays.close();
+	}
+
+	TEST_CASE("a newcomer of another process is given the presence with the directory events since, and continues from the last") {
+		// On node a, PEER announces itself with x and adds y before node b opens (b learns them from the snapshot of a),
+		// then z (b learns it from the bus): what b gives a newcomer has the three agents and the number of the last event,
+		// so the next event follows without a gap, neither lost nor held
+		const std::string l_peer_id = "bbbbbbbb-0000-4000-8000-000000000002";
+		const auto l_a = open_unshared("loopback://cam-test-directory");
+		REQUIRE(l_a);
+		const Address l_stream{AddressKind::EnvPresence, "cam-test-directory", l_peer_id};
+		const auto l_event = [&l_peer_id](const std::string& p_agent, const DirectoryEventKind p_kind) {
+			DirectoryEvent l_directory;
+			l_directory.m_event = p_kind;
+			l_directory.m_agent_id = "agent-" + p_agent;
+			l_directory.m_agent_name = p_agent;
+			l_directory.m_environment_id = l_peer_id;
+			Envelope l_envelope;
+			l_envelope.m_kind = EnvelopeKind::Directory;
+			l_envelope.m_payload = std::move(l_directory);
+			return l_envelope;
+		};
+		Endpoint l_peer(l_peer_id, EndpointConfig{});
+		REQUIRE(l_peer.attach(l_a.value()));
+		Presence l_announced;
+		l_announced.m_node_id = l_a.value()->node_id();
+		l_announced.m_environment_id = l_peer_id;
+		l_announced.m_environment_name = "peer";
+		l_announced.m_namespace = "cam-test-directory";
+		l_announced.m_agents = {{"agent-x", "x"}};
+		Envelope l_presence;
+		l_presence.m_kind = EnvelopeKind::Presence;
+		l_presence.m_payload = std::move(l_announced);
+		REQUIRE(l_peer.enqueue(l_stream, std::move(l_presence)));
+		REQUIRE(l_peer.enqueue(l_stream, l_event("y", DirectoryEventKind::AgentAdded)));
+		CHECK(l_peer.flush_outbox().empty());
+
+		// The next envelopes an endpoint makes ready, waited for
+		const auto l_next = [](Endpoint& p_endpoint) {
+			std::vector<Envelope> l_ready;
+			(void) cam::test::wait_until([&p_endpoint, &l_ready] { return !(l_ready = p_endpoint.drain()).empty(); }, 5s);
+			return l_ready;
+		};
+		using Agents = std::vector<std::pair<std::string, std::string>>;
+		const auto l_b = open_unshared("loopback://cam-test-directory");
+		REQUIRE(l_b);
+		Endpoint l_watcher("cccccccc-0000-4000-8000-000000000003", EndpointConfig{});
+		REQUIRE(l_watcher.attach(l_b.value()));
+		auto l_ready = l_next(l_watcher);
+		REQUIRE(l_ready.size() == 1);
+		CHECK(l_ready[0].m_sequence == 2);
+		CHECK(std::get<Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}});
+		REQUIRE(l_peer.enqueue(l_stream, l_event("z", DirectoryEventKind::AgentAdded)));
+		CHECK(l_peer.flush_outbox().empty());
+		CHECK(sequences_of(l_next(l_watcher)) == std::vector<std::uint64_t>{3});
+
+		Endpoint l_newcomer("aaaaaaaa-0000-4000-8000-000000000001", EndpointConfig{.m_reorder_turns = 1});
+		REQUIRE(l_newcomer.attach(l_b.value()));
+		l_ready = l_newcomer.drain();
+		REQUIRE(l_ready.size() == 1);
+		CHECK(l_ready[0].m_sequence == 3);
+		CHECK(std::get<Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}, {"agent-z", "z"}});
+		REQUIRE(l_peer.enqueue(l_stream, l_event("x", DirectoryEventKind::AgentRemoved)));
+		CHECK(l_peer.flush_outbox().empty());
+		CHECK(sequences_of(l_next(l_newcomer)) == std::vector<std::uint64_t>{4});
+		CHECK(sequences_of(l_next(l_watcher)) == std::vector<std::uint64_t>{4});
+		for (const Endpoint* l_endpoint: {&l_watcher, &l_newcomer}) {
+			CHECK(l_endpoint->statistics().m_lost == 0);
+			CHECK(l_endpoint->statistics().m_out_of_order == 0);
+		}
+		REQUIRE(l_newcomer.detach());
+		REQUIRE(l_watcher.detach());
+		REQUIRE(l_peer.detach());
 	}
 
 	TEST_CASE("a machine that cannot be joined leaves the loopback to the process, and says why") {
