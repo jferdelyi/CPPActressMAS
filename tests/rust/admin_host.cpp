@@ -21,14 +21,17 @@
 // environments it lists and the counters of its endpoint, so that a test sees whether the Rust client sent anything
 // wrong or was taken for an environment. With "client" last, a client "desk" alone in its process takes the place of
 // the environment: it prints "ready <id>", then how many environments it lists. With "labo" last, for the actions of the
-// tools: the agent type "Display" is registered, "site" gets a display "display-1", and a second environment "labo"
-// runs in the same process, on the same network.
+// tools: the agent type "Display" is registered, "site" gets a display "display-1", a second environment "labo" runs
+// in the same process, on the same network, and "site" creates the environments it is asked for ("labo" creates none).
 //   cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]
 
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <list>
+#include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -157,11 +160,29 @@ int main(int argc, char** argv) {
 	// For the actions: the type of the display in the catalogue of the process (both environments accept it), a display,
 	// and a second environment to move it to
 	std::optional<cam::Environment> l_labo;
+	// The environments "site" creates, empty, each run in its thread; stopped by the tools, it leaves the namespace
+	std::mutex l_created_mutex;
+	std::list<cam::Environment> l_created;
+	std::list<std::thread> l_created_simulations;
 	if (l_with_labo) {
 		l_site.register_agent_type<Display>("Display");
 		l_site.add<Display>("display-1");
 		l_labo.emplace(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network,
 											  .m_endpoint = {.m_name = "labo"}, .m_stop_if_empty = false});
+		l_site.set_environment_factory([&](const std::string& p_name) {
+			const std::lock_guard<std::mutex> l_lock(l_created_mutex);
+			cam::Environment& l_environment = l_created.emplace_back(cam::EnvironmentConfig{
+					.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network, .m_endpoint = {.m_name = p_name},
+					.m_stop_if_empty = false});
+			if (const auto l_connected = l_environment.connect(); !l_connected) {
+				l_created.pop_back();
+				throw std::runtime_error(l_connected.error().m_message);
+			}
+			l_created_simulations.emplace_back([&l_environment] {
+				l_environment.start();
+				(void) l_environment.disconnect();
+			});
+		});
 	}
 	// Connected before "ready": its socket is in the rendezvous folder when a client looks there
 	const auto l_connect = [](cam::Environment& p_environment) {
@@ -186,6 +207,15 @@ int main(int argc, char** argv) {
 	if (l_labo) {
 		l_labo->stop();
 		l_labo_simulation.join();
+	}
+	{
+		const std::lock_guard<std::mutex> l_lock(l_created_mutex);
+		for (auto& l_environment: l_created) {
+			l_environment.stop();
+		}
+		for (auto& l_simulation: l_created_simulations) {
+			l_simulation.join();
+		}
 	}
 	print_others(l_site.environments(), l_site.get_id());
 	const auto l_statistics = l_site.statistics();

@@ -620,6 +620,66 @@ fn adding_an_agent_says_what_is_wrong_under_its_field_before_anything_is_sent() 
 }
 
 #[test]
+fn adding_an_environment_asks_the_program_of_the_one_chosen_and_refuses_an_empty_name() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    click(&mut harness, "Ajouter un environnement…");
+    harness.get_by_role_and_label(Role::Label, "Ajouter un environnement");
+    assert!(says(&harness, "Le programme de « bornes-recharge » le crée, s'il en crée."));
+    click(&mut harness, "Ajouter");
+    assert!(says(&harness, "Donne un nom à l'environnement."));
+    assert!(acts(&harness).is_empty());
+    harness.get_by_role_and_label(Role::TextInput, "Nom").focus();
+    harness.run_steps(1);
+    harness.get_by_role_and_label(Role::TextInput, "Nom").type_text("essai");
+    harness.run_steps(1);
+    click(&mut harness, "Ajouter");
+    let created = Act { environment: "e1".into(), action: reader::Action::Create { name: "essai".into() }, names: Names { environment: "bornes-recharge".into(), destination: "essai".into(), ..Names::default() } };
+    assert_eq!(acts(&harness), std::slice::from_ref(&created));
+    assert!(harness.query_by_role_and_label(Role::Button, "Annuler").is_none());
+    harness.state_mut().take_outcome(Outcome { act: created, result: Ok(json!({"cam-admin": 1, "op": "create", "name": "essai"})) });
+    harness.run_steps(3);
+    assert!(says(&harness, "Créé : « essai »."));
+}
+
+#[test]
+fn stopping_an_environment_asks_first_with_its_agents_and_nothing_is_sent_until_it_is_confirmed() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    click(&mut harness, "Arrêter l'environnement…");
+    harness.get_by_role_and_label(Role::Label, "Arrêter « bornes-recharge » ?");
+    assert!(says(&harness, "« bornes-recharge » s'arrête avec ses agents (12). Cela ne se défait pas."));
+    // Cancel has the focus first: Enter at once does not stop it
+    assert_eq!(focused(&harness), "Annuler");
+    click(&mut harness, "Annuler");
+    assert!(harness.query_by_role_and_label(Role::Button, "Annuler").is_none());
+    assert!(acts(&harness).is_empty());
+    click(&mut harness, "Arrêter l'environnement…");
+    click(&mut harness, "Arrêter");
+    let stopped = Act { environment: "e1".into(), action: reader::Action::Stop, names: Names { environment: "bornes-recharge".into(), ..Names::default() } };
+    assert_eq!(acts(&harness), std::slice::from_ref(&stopped));
+    harness.state_mut().take_outcome(Outcome { act: stopped, result: Ok(json!({"cam-admin": 1, "op": "stop"})) });
+    harness.run_steps(3);
+    assert!(says(&harness, "Arrêté : bornes-recharge."));
+}
+
+#[test]
+fn the_bar_of_the_environment_holds_on_one_line_its_icons_named_in_their_tooltip() {
+    let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
+    let bar = ["Pause", "Un tour", "Ajouter un agent…", "Ajouter un environnement…", "Arrêter l'environnement…"];
+    let all = elements(&harness);
+    let tops: Vec<f32> = bar.iter().map(|name| all.iter().find(|element| element.role == Role::Button && element.name == *name).unwrap_or_else(|| panic!("no button « {name} »")).rect.min.y).collect();
+    assert!(tops.iter().all(|top| (top - tops[0]).abs() < 0.5), "{tops:?}");
+    // Its words in a label shown over the icon, not before the pointer is on it
+    let shown = |harness: &Harness<'_, ConsoleApp>, text: &str| elements(harness).iter().any(|element| element.role == Role::Label && (element.name == text || element.value == text));
+    assert!(!shown(&harness, "Ajouter un environnement…"));
+    harness.get_by_role_and_label(Role::Button, "Ajouter un environnement…").hover();
+    harness.run_steps(40);
+    assert!(shown(&harness, "Ajouter un environnement…"));
+    harness.get_by_role_and_label(Role::Button, "Un tour").hover();
+    harness.run_steps(40);
+    assert!(shown(&harness, "Un tour : joue un tour, puis met en pause"));
+}
+
+#[test]
 fn an_agent_is_moved_where_its_type_is_accepted_and_the_selection_follows_it() {
     let mut harness = harness(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0));
     // The storage accepts the stations, the supervisor does not: the storage only
@@ -636,7 +696,7 @@ fn an_agent_is_moved_where_its_type_is_accepted_and_the_selection_follows_it() {
 #[test]
 fn a_client_that_only_reads_sees_the_actions_grey_and_why() {
     let harness = harness_of(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0), site_where(|answer| answer["role"] = json!("read")));
-    for button in ["Pause", "Un tour", "Ajouter un agent…", "Déplacer", "Retirer…"] {
+    for button in ["Pause", "Un tour", "Ajouter un agent…", "Ajouter un environnement…", "Arrêter l'environnement…", "Déplacer", "Retirer…"] {
         assert!(disabled(&harness, button), "{button}");
     }
     assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));

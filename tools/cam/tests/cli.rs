@@ -334,7 +334,7 @@ fn the_help_lists_the_actions_in_both_languages() {
     for (lang, said) in [("fr", "n tours (défaut : 1)"), ("en", "n turns (default: 1)")] {
         let (text, code) = cam(&folder, &format!("--lang {lang} --help"));
         assert_eq!(code, 0, "{text}");
-        for command in ["env pause <env>", "env step <env> [n]", "type list <env>", "agent add <env> <type> <nom>", "agent move", "msg send"] {
+        for command in ["env pause <env>", "env step <env> [n]", "env create <env> <nom>", "env stop <env>", "type list <env>", "agent add <env> <type> <nom>", "agent move", "msg send"] {
             let command = if lang == "en" { command.replace("<nom>", "<name>") } else { command.to_string() };
             assert!(text.contains(&command), "{lang} {command}: {text}");
         }
@@ -394,6 +394,33 @@ fn cam_lists_the_types_adds_an_agent_with_its_state_and_removes_it() {
     assert_eq!((text.trim(), code), ("Retiré : display-2 de « site ».", 0));
     let answer = json_until(&folder, &["-n", "cli-agents", "agent", "list", "site"], |answer| !names(answer).contains(&"display-2".to_string()));
     assert!(!names(&answer).contains(&"display-2".to_string()) && names(&answer).contains(&"display-1".to_string()), "{answer}");
+
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+}
+
+#[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn cam_creates_an_environment_through_the_program_of_another_and_stops_it() {
+    let folder = private_dir();
+    let host = Host::start_with(&folder, "cli-create", &["labo"]);
+    let listed = |answer: &Value| answer.as_array().is_some_and(|environments| environments.iter().any(|environment| environment["name"] == "essai"));
+
+    let (text, code) = cam(&folder, "--lang fr -n cli-create env create site essai");
+    assert_eq!((text.trim(), code), ("Créé : « essai ».", 0));
+    let answer = json_until(&folder, &["-n", "cli-create", "env", "list"], listed);
+    assert!(listed(&answer), "{answer}");
+
+    // A name online, and a program that gave its environment no factory, are refused
+    let (text, code) = cam(&folder, "--lang fr -n cli-create env create site essai");
+    assert_eq!((text.trim(), code), ("cam : Un environnement « essai » est déjà en ligne.", 1));
+    let (text, code) = cam(&folder, "--lang en -n cli-create env create labo other");
+    assert_eq!((text.trim(), code), ("cam: The program of \"labo\" creates no environment: it gave it no factory (set_environment_factory).", 1));
+
+    let (text, code) = cam(&folder, "--lang fr -n cli-create env stop essai");
+    assert_eq!((text.trim(), code), ("Arrêté : essai.", 0));
+    let answer = json_until(&folder, &["-n", "cli-create", "env", "list"], |answer| answer.is_array() && !listed(answer));
+    assert!(answer.is_array() && !listed(&answer), "{answer}");
 
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");

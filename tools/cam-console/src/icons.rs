@@ -76,9 +76,13 @@ pub const PAUSE: Icon = Icon { name: "pause", glyph: '\u{e12e}' };
 pub const PLAY: Icon = Icon { name: "play", glyph: '\u{e13c}' };
 /// One turn.
 pub const STEP: Icon = Icon { name: "step-forward", glyph: '\u{e3ea}' };
-/// Add an agent.
+/// Add, in the toy: a zone, a wanderer.
 pub const PLUS: Icon = Icon { name: "plus", glyph: '\u{e13d}' };
-/// Remove an agent.
+/// Add an agent.
+pub const USER_PLUS: Icon = Icon { name: "user-plus", glyph: '\u{e1a2}' };
+/// Add an environment.
+pub const SQUARE_PLUS: Icon = Icon { name: "square-plus", glyph: '\u{e173}' };
+/// Remove an agent, stop an environment.
 pub const TRASH: Icon = Icon { name: "trash-2", glyph: '\u{e18d}' };
 /// Move an agent.
 pub const MOVE: Icon = Icon { name: "arrow-right-left", glyph: '\u{e417}' };
@@ -86,10 +90,10 @@ pub const MOVE: Icon = Icon { name: "arrow-right-left", glyph: '\u{e417}' };
 pub const SEND: Icon = Icon { name: "send", glyph: '\u{e152}' };
 
 /// Every icon used.
-pub const ALL: [Icon; 20] = [OVERVIEW, ENVIRONMENT, AGENT, DIAGNOSTIC, COPY, SEARCH, EYE, TRANSIT, DEAD, PROCESS, OK, WARNING, ERROR, PAUSE, PLAY, STEP, PLUS, TRASH, MOVE, SEND];
+pub const ALL: [Icon; 22] = [OVERVIEW, ENVIRONMENT, AGENT, DIAGNOSTIC, COPY, SEARCH, EYE, TRANSIT, DEAD, PROCESS, OK, WARNING, ERROR, PAUSE, PLAY, STEP, PLUS, USER_PLUS, SQUARE_PLUS, TRASH, MOVE, SEND];
 
-/// The fonts of the window: Inter first for the text, JetBrains Mono first for the monospace, egui's own behind them for
-/// any character they lack, Inter semi-bold for the titles, Lucide for the icons.
+/// The fonts of the window: Inter first for the text, JetBrains Mono first for the monospace, egui's own behind them
+/// for any character they lack, Inter semi-bold for the titles, Lucide for the icons.
 pub fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     for (name, bytes) in [

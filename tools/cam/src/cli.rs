@@ -39,6 +39,10 @@ pub enum Command {
     EnvResume(String),
     /// `cam env step <env> [n]`: the environment, the number of turns.
     EnvStep(String, u32),
+    /// `cam env create <env> <name>`: the environment that asks its program, the name of the new one.
+    EnvCreate(String, String),
+    /// `cam env stop <env>`.
+    EnvStop(String),
     /// `cam type list <env>`.
     TypeList(String),
     /// `cam agent list <env>`.
@@ -181,6 +185,8 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
         (_, _, ["env", "resume", environment]) => Command::EnvResume((*environment).to_string()),
         (_, _, ["env", "step", environment]) => Command::EnvStep((*environment).to_string(), 1),
         (_, _, ["env", "step", environment, turns]) => Command::EnvStep((*environment).to_string(), turns_of(turns)?),
+        (_, _, ["env", "create", environment, name]) => Command::EnvCreate((*environment).to_string(), (*name).to_string()),
+        (_, _, ["env", "stop", environment]) => Command::EnvStop((*environment).to_string()),
         (_, _, ["type", "list", environment]) => Command::TypeList((*environment).to_string()),
         (_, _, ["agent", "list", environment]) => Command::AgentList((*environment).to_string()),
         (_, _, ["agent", "info", environment, agent]) => Command::AgentInfo((*environment).to_string(), (*agent).to_string()),
@@ -191,15 +197,21 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
         (_, _, ["agent", "move", environment, agent, destination]) => Command::AgentMove((*environment).to_string(), (*agent).to_string(), (*destination).to_string()),
         (_, _, ["msg", "send", environment, agent, content]) => Command::MsgSend((*environment).to_string(), (*agent).to_string(), content_of(content, as_json)?),
         (_, _, ["doctor"]) => Command::Doctor,
-        (_, _, ["env", "info" | "pause" | "resume" | "step"] | ["agent", "list"] | ["type", "list"]) => {
+        (_, _, ["env", "info" | "pause" | "resume" | "step" | "stop"] | ["agent", "list"] | ["type", "list"]) => {
             return Err(UsageError::new("il manque l'environnement : un nom, un id ou le début d'un id", "the environment is missing: a name, an id or the start of an id"));
         }
-        (_, _, ["env", verb @ ("info" | "pause" | "resume"), ..] | ["type", verb @ "list", ..]) => {
+        (_, _, ["env", verb @ ("info" | "pause" | "resume" | "stop"), ..] | ["type", verb @ "list", ..]) => {
             let noun = words[0];
             return Err(UsageError::new(format!("{noun} {verb} attend un seul environnement"), format!("{noun} {verb} needs one environment only")));
         }
         (_, _, ["env", "step", ..]) => {
             return Err(UsageError::new("env step attend l'environnement, puis le nombre de tours s'il en faut plus d'un", "env step needs the environment, then the number of turns when more than one"));
+        }
+        (_, _, ["env", "create", ..]) => {
+            return Err(UsageError::new(
+                "env create attend l'environnement qui le demande à son programme, puis le nom du nouveau",
+                "env create needs the environment that asks its program, then the name of the new one",
+            ));
         }
         (_, _, ["agent", "info", ..]) => return Err(UsageError::new("agent info attend l'environnement puis l'agent", "agent info needs the environment then the agent")),
         (_, _, ["agent", "add", ..]) => return Err(UsageError::new("agent add attend l'environnement, le type puis le nom", "agent add needs the environment, the type then the name")),
@@ -327,6 +339,8 @@ mod tests {
         assert_eq!(read("env step site").unwrap().command, Command::EnvStep("site".into(), 1));
         assert_eq!(read("env step site 3").unwrap().command, Command::EnvStep("site".into(), 3));
         assert_eq!(read("env step site 2147483647").unwrap().command, Command::EnvStep("site".into(), 2_147_483_647));
+        assert_eq!(read("env create site essai").unwrap().command, Command::EnvCreate("site".into(), "essai".into()));
+        assert_eq!(read("env stop essai").unwrap().command, Command::EnvStop("essai".into()));
         assert_eq!(read("type list site").unwrap().command, Command::TypeList("site".into()));
         assert_eq!(read("agent add site Sensor sensor-4").unwrap().command, Command::AgentAdd("site".into(), "Sensor".into(), "sensor-4".into(), None));
         assert_eq!(
@@ -362,6 +376,11 @@ mod tests {
             "env step site 2147483648",
             "env step site trois",
             "env step site 3 4",
+            "env create",
+            "env create site",
+            "env create site essai autre",
+            "env stop",
+            "env stop site labo",
             "type list",
             "agent add site Sensor",
             "agent add site Sensor s --state {bad",
@@ -379,6 +398,9 @@ mod tests {
         }
         assert_eq!(read("env step site 0").unwrap_err().text(Lang::Fr), "env step attend un nombre de tours de 1 à 2147483647, pas « 0 »");
         assert_eq!(read("env pause site labo").unwrap_err().text(Lang::En), "env pause needs one environment only");
+        assert_eq!(read("env stop site labo").unwrap_err().text(Lang::Fr), "env stop attend un seul environnement");
+        assert_eq!(read("env create site").unwrap_err().text(Lang::Fr), "env create attend l'environnement qui le demande à son programme, puis le nom du nouveau");
+        assert_eq!(read("env create site essai autre").unwrap_err().text(Lang::En), "env create needs the environment that asks its program, then the name of the new one");
         assert!(read("agent add site Sensor s --state {bad").unwrap_err().text(Lang::Fr).starts_with("--state attend du JSON : "));
         assert!(read("--as-json msg send site s {bad").unwrap_err().text(Lang::En).starts_with("--as-json: the content is not JSON: "));
         assert_eq!(read("env list --state {}").unwrap_err().text(Lang::Fr), "--state ne vaut que pour agent add");

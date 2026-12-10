@@ -38,7 +38,8 @@ plays no turn: 0 turns per second, and « en pause » on its card when paused.
 
 ## Actions
 
-Each action is a button, and each one is a command of `cam`:
+Each action is a button, and each one is a command of `cam`. In the bar of the environment, the buttons are icons, so
+that the bar holds on one line: their words show in their tooltip, and name them for a screen reader.
 
 | Button | Where | What it does to the system | `cam` |
 |---|---|---|---|
@@ -46,6 +47,8 @@ Each action is a button, and each one is a command of `cam`:
 | Resume | the bar | the turns go on again | `cam env resume site` |
 | One turn | the bar | plays one turn, then holds again | `cam env step site` |
 | Add an agent… | the bar | a dialog: a type the program registered, a name, a saved state in JSON if wanted | `cam agent add site Display display-2` |
+| Add an environment… | the bar | a dialog: a name; the program of the environment chosen creates it, if it creates any (its factory) | `cam env create site essai` |
+| Stop the environment… | the bar | a dialog first, with its agents; the environment stops with them, which cannot be undone | `cam env stop essai` |
 | Move to, Move | the agent panel | sends the agent to another environment of the namespace that accepts its type, as if it called `move()` | `cam agent move site display-1 labo` |
 | Remove… | the agent panel | a dialog first; the agent stops and leaves at the turn boundary | `cam agent remove site display-1` |
 | Message, JSON, Send | the agent panel | a message to the agent, a text or JSON, read in its `action()` | `cam msg send site display-1 hello` |

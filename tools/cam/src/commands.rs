@@ -48,9 +48,11 @@ pub fn run(options: &Options) -> Outcome {
     let outcome = match &options.command {
         Command::EnvList => Ok(env_list(&client, options)),
         Command::EnvInfo(environment) => env_info(&mut client, options, environment),
-        Command::EnvPause(environment) => env_pause_or_resume(&mut client, options, environment, true),
-        Command::EnvResume(environment) => env_pause_or_resume(&mut client, options, environment, false),
-        Command::EnvStep(environment, turns) => env_step(&mut client, options, environment, *turns),
+        Command::EnvPause(environment) => env_act(&mut client, options, environment, &request::pause(), ""),
+        Command::EnvResume(environment) => env_act(&mut client, options, environment, &request::resume(), ""),
+        Command::EnvStep(environment, turns) => env_act(&mut client, options, environment, &request::step(*turns), ""),
+        Command::EnvCreate(environment, name) => env_act(&mut client, options, environment, &request::create(name), name),
+        Command::EnvStop(environment) => env_act(&mut client, options, environment, &request::stop(), ""),
         Command::TypeList(environment) => type_list(&mut client, options, environment),
         Command::AgentList(environment) => agent_list(&mut client, options, environment),
         Command::AgentInfo(environment, agent) => agent_info(&mut client, options, environment, agent),
@@ -280,27 +282,15 @@ fn find_agent(client: &mut AdminClient, options: &Options, environment: &Environ
     agent_id(agents["agents"].as_array().map_or(&[][..], Vec::as_slice), agent, &environment.name, options.lang)
 }
 
-/// `env pause` and `env resume`.
-fn env_pause_or_resume(client: &mut AdminClient, options: &Options, query: &str, pause: bool) -> Outcome {
+/// `env pause`, `resume`, `step`, `create` (with the name of the environment created) and `stop`.
+fn env_act(client: &mut AdminClient, options: &Options, query: &str, asked: &Value, created: &str) -> Outcome {
     let environment = find(client, options, query)?;
-    let asked = if pause { request::pause() } else { request::resume() };
-    let aim = aim_at(&environment);
-    let answer = ask(client, options, &environment, &asked, &aim)?;
+    let aim = Aim { destination: created, ..aim_at(&environment) };
+    let answer = ask(client, options, &environment, asked, &aim)?;
     if options.json {
         return Ok(answer.to_string());
     }
-    Ok(action::done(&asked, &answer, &aim, options.lang))
-}
-
-fn env_step(client: &mut AdminClient, options: &Options, query: &str, turns: u32) -> Outcome {
-    let environment = find(client, options, query)?;
-    let asked = request::step(turns);
-    let aim = aim_at(&environment);
-    let answer = ask(client, options, &environment, &asked, &aim)?;
-    if options.json {
-        return Ok(answer.to_string());
-    }
-    Ok(action::done(&asked, &answer, &aim, options.lang))
+    Ok(action::done(asked, &answer, &aim, options.lang))
 }
 
 fn type_list(client: &mut AdminClient, options: &Options, query: &str) -> Outcome {

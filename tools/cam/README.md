@@ -11,6 +11,8 @@ administration channel ([`docs/ADMIN.md`](../../docs/ADMIN.md)). Its commands fo
 | `cam env pause <env>` | no more turns; the environment still answers, takes its messages and serves its adapters |
 | `cam env resume <env>` | the turns go on again |
 | `cam env step <env> [n]` | `n` turns (1 by default, at most 2147483647), then paused again |
+| `cam env create <env> <name>` | the program of `<env>` creates the environment `<name>`, when it gave `<env>` a factory (`Environment::set_environment_factory`) |
+| `cam env stop <env>` | the environment stops at the turn boundary, with its agents; what comes next is up to its program; this cannot be undone |
 | `cam type list <env>` | the agent types the environment accepts: those `agent add` builds and a migration brings |
 | `cam agent list <env>` | its agents: name, type, state, id |
 | `cam agent info <env> <agent>` | one agent: its observables, its saved state |
@@ -27,10 +29,10 @@ line: `-n` or `--namespace` (default `default`), `--url <url>` (the network, def
 codes: 0 success, 1 failure (an environment or an agent unknown, an action refused, no answer in time), 2 a command
 badly written, said before anything is sent (a JSON that does not parse, a number of turns out of bounds).
 
-An action (pause, resume, turns, add, remove, move) needs the role `act` in the environment: from the machine it has it
-by default; over a network it is refused, until the environment opens the network to act (`EnvironmentConfig::m_admin_rights`,
-[`docs/ADMIN.md`](../../docs/ADMIN.md)). `cam env info` says the role. A message is not an action: any member of the
-namespace may send one.
+An action (pause, resume, turns, create, stop, add, remove, move) needs the role `act` in the environment: from the
+machine it has it by default; over a network it is refused, until the environment opens the network to act
+(`EnvironmentConfig::m_admin_rights`, [`docs/ADMIN.md`](../../docs/ADMIN.md)). `cam env info` says the role. A message
+is not an action: any member of the namespace may send one.
 
 ```
 $ cam env pause site

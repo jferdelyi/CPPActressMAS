@@ -17,7 +17,8 @@
 
 //! The captures of the console, drawn by wgpu: each page in light and dark, in French and English, at the comfortable
 //! and at the smallest size, from the site of the window tests, then its actions (the dialogs that remove and add an
-//! agent, a client that only reads, the outcome of an action, done and refused); the focus of the keyboard on a card;
+//! agent, add and stop an environment, the tooltip of a button of the bar, a client that only reads, the outcome of an
+//! action, done and refused); the focus of the keyboard on a card;
 //! given the C++ admin host of tests/rust/, the window that reads it, a sensor chosen, then the window that drives it
 //! ("site" paused, its display moved to "labo"); with `zenoh`, the same host read over Zenoh.
 //!   cargo run -p cam-console --example captures -- <folder> [<cam_admin_host> [zenoh]]
@@ -112,6 +113,19 @@ fn main() {
                 harness.run_steps(3);
                 harness.get_by_role_and_label(Role::Button, lang.pick("Ajouter", "Add")).click_accesskit();
                 save(&mut harness, "ajout");
+                // An environment added without a name, then one stopped: what is wrong, and the confirmation
+                let mut harness = open(site::site());
+                harness.get_by_role_and_label(Role::Button, lang.pick("Ajouter un environnement…", "Add an environment…")).click_accesskit();
+                harness.run_steps(3);
+                harness.get_by_role_and_label(Role::Button, lang.pick("Ajouter", "Add")).click_accesskit();
+                save(&mut harness, "creation");
+                let mut harness = open(site::site());
+                harness.get_by_role_and_label(Role::Button, lang.pick("Arrêter l'environnement…", "Stop the environment…")).click_accesskit();
+                save(&mut harness, "arret");
+                let mut harness = open(site::site());
+                harness.get_by_role_and_label(Role::Button, lang.pick("Ajouter un environnement…", "Add an environment…")).hover();
+                harness.run_steps(40);
+                save(&mut harness, "survol");
                 save(&mut open(read_only()), "lecture");
                 let mut harness = open(site::site());
                 let sent = Act { environment: "e1".into(), action: Action::Send { agent: site::AGENT_IDS[6].into(), content: cam_protocol::admin::MessageContent::Text("bonjour".into()) }, names: station_07() };

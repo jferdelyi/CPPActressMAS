@@ -146,6 +146,8 @@ Commandes :
   env pause <env>              plus aucun tour ; l'environnement répond toujours
   env resume <env>             les tours reprennent
   env step <env> [n]           n tours (défaut : 1), puis la pause
+  env create <env> <nom>       créer l'environnement <nom> par le programme de <env>, s'il en crée (sa fabrique)
+  env stop <env>               arrêter un environnement avec ses agents ; cela ne se défait pas
   type list <env>              les types d'agent qu'un environnement accepte
   agent list <env>             les agents d'un environnement
   agent info <env> <agent>     un agent : ses observables, son état sauvegardé
@@ -159,8 +161,9 @@ Commandes :
   doctor                       vérifier le dossier, les sockets, les liens, les versions, l'administration
 
 <env> et <destination> : un nom, un id ou le début d'un id ; <agent> : un nom ou un id.
-Une action (pause, reprise, tours, ajout, retrait, déplacement) demande le rôle action : depuis la machine, par défaut ;
-depuis un réseau, refusée tant que l'environnement ne l'ouvre pas. Un message n'est pas une action.
+Une action (pause, reprise, tours, création, arrêt, ajout, retrait, déplacement) demande le rôle action :
+depuis la machine, par défaut ; depuis un réseau, refusée tant que l'environnement ne l'ouvre pas.
+Un message n'est pas une action.
 
 Options :
   -n, --namespace <espace>     l'espace (défaut : default, ou celui de l'URL)
@@ -191,6 +194,8 @@ Commands:
   env pause <env>              no more turns; the environment still answers
   env resume <env>             the turns go on again
   env step <env> [n]           n turns (default: 1), then paused
+  env create <env> <name>      create the environment <name> by the program of <env>, if it creates any (its factory)
+  env stop <env>               stop an environment with its agents; this cannot be undone
   type list <env>              the agent types an environment accepts
   agent list <env>             the agents of an environment
   agent info <env> <agent>     one agent: its observables, its saved state
@@ -204,8 +209,8 @@ Commands:
   doctor                       check the folder, the sockets, the links, the versions, the administration
 
 <env> and <destination>: a name, an id or the start of an id; <agent>: a name or an id.
-An action (pause, resume, turns, add, remove, move) needs the role act: from the machine, by default; over a network,
-refused until the environment opens it. A message is not an action.
+An action (pause, resume, turns, create, stop, add, remove, move) needs the role act: from the machine, by default;
+over a network, refused until the environment opens it. A message is not an action.
 
 Options:
   -n, --namespace <namespace>  the namespace (default: default, or the one of the URL)

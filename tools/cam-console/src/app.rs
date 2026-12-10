@@ -144,11 +144,26 @@ pub enum Page {
 
 /// A dialog open over the window.
 enum Dialog {
-    /// Remove an agent, once confirmed.
-    Remove {
+    /// Remove an agent, or stop an environment, once confirmed.
+    Confirm {
         /// The action, ready to be sent.
         act: Act,
+        /// The agents of the environment, said when it is stopped.
+        agents: usize,
         /// The focus given to Cancel, at its first frame.
+        focused: bool,
+    },
+    /// Add an environment, created by the program of the environment chosen: its name, and what is wrong in it.
+    Create {
+        /// The id of the environment asked.
+        environment: String,
+        /// Its name.
+        environment_name: String,
+        /// The name written.
+        name: String,
+        /// What is wrong in it, said under it.
+        error: Option<String>,
+        /// The focus given to the name, at its first frame.
         focused: bool,
     },
     /// Add an agent to an environment: its fields, and what is wrong in them.
@@ -270,7 +285,7 @@ impl ConsoleApp {
 
     /// Take the outcome of an action (the reader gives it, or a test): the window says it at the top of the page, the
     /// actions of its environment can be made again; an agent moved stays chosen in its destination (it keeps its id),
-    /// an agent removed is chosen no more.
+    /// an agent removed, or an environment stopped, is chosen no more.
     pub fn take_outcome(&mut self, outcome: Outcome) {
         if self.pending.as_deref() == Some(outcome.act.environment.as_str()) {
             self.pending = None;
@@ -279,6 +294,7 @@ impl ConsoleApp {
             match &outcome.act.action {
                 Action::Move { agent, to } => self.select(Some(to.clone()), Some(agent.clone())),
                 Action::Remove { agent } if self.agent.as_deref() == Some(agent.as_str()) => self.select(Some(outcome.act.environment.clone()), None),
+                Action::Stop if self.environment.as_deref() == Some(outcome.act.environment.as_str()) => self.select(None, None),
                 _ => {}
             }
         }
@@ -538,8 +554,8 @@ impl ConsoleApp {
         self.agents_of_environment(ui, colors);
     }
 
-    /// The bar of the environment chosen: its state in words, Pause or Resume, One turn, Add an agent; grey, and why,
-    /// when they cannot be made.
+    /// The bar of the environment chosen: its state in words, Pause or Resume, One turn, Add an agent, Add an
+    /// environment (created by its program), Stop it once confirmed; grey, and why, when they cannot be made.
     fn environment_bar(&mut self, ui: &mut Ui, colors: &Colors) {
         let lang = self.lang();
         let Some(card) = self.chosen_card() else {
@@ -548,7 +564,7 @@ impl ConsoleApp {
         let controls = card.controls(self.pending.as_deref() == Some(card.id.as_str()), lang);
         let enabled = controls.act.is_ok();
         let mut asked = None;
-        let mut add = false;
+        let (mut add, mut create, mut stop) = (false, false, false);
         card_frame(ui, colors, false, "", |ui| {
             ui.horizontal_wrapped(|ui| {
                 // Its state in words beside its icon, never the colour alone (WCAG 1.4.1); none when it is not known
@@ -559,13 +575,20 @@ impl ConsoleApp {
                     ui.add_space(12.0);
                 }
                 let (glyph, words, action) = if controls.paused { (icons::PLAY, lang.pick("Reprendre", "Resume"), Action::Resume) } else { (icons::PAUSE, "Pause", Action::Pause) };
-                if action_button(ui, glyph, words, enabled).clicked() {
+                // Icons only, so that the bar holds on one line; their words in their tooltip and for a screen reader
+                if icon_button(ui, glyph, words, words, enabled).clicked() {
                     asked = Some(action);
                 }
-                if action_button(ui, icons::STEP, lang.pick("Un tour", "One turn"), enabled).on_hover_text(lang.pick("Joue un tour, puis met en pause", "Plays one turn, then pauses")).clicked() {
+                let tip = lang.pick("Un tour : joue un tour, puis met en pause", "One turn: plays one turn, then pauses");
+                if icon_button(ui, icons::STEP, lang.pick("Un tour", "One turn"), tip, enabled).clicked() {
                     asked = Some(Action::Step);
                 }
-                add = action_button(ui, icons::PLUS, lang.pick("Ajouter un agent…", "Add an agent…"), enabled).clicked();
+                let words = lang.pick("Ajouter un agent…", "Add an agent…");
+                add = icon_button(ui, icons::USER_PLUS, words, words, enabled).clicked();
+                let words = lang.pick("Ajouter un environnement…", "Add an environment…");
+                create = icon_button(ui, icons::SQUARE_PLUS, words, words, enabled).clicked();
+                let words = lang.pick("Arrêter l'environnement…", "Stop the environment…");
+                stop = icon_button(ui, icons::TRASH, words, words, enabled).clicked();
             });
             if let Err(why) = &controls.act {
                 ui.label(RichText::new(why).color(colors.text_muted));
@@ -573,6 +596,13 @@ impl ConsoleApp {
         });
         if let Some(action) = asked {
             self.act(card.id.clone(), action, Names { environment: card.name.clone(), ..Names::default() });
+        }
+        if create {
+            self.dialog = Some(Dialog::Create { environment: card.id.clone(), environment_name: card.name.clone(), name: String::new(), error: None, focused: false });
+        }
+        if stop {
+            let act = Act { environment: card.id.clone(), action: Action::Stop, names: Names { environment: card.name.clone(), ..Names::default() } };
+            self.dialog = Some(Dialog::Confirm { act, agents: card.agents, focused: false });
         }
         if add {
             let types = card.types.clone().unwrap_or_default();
@@ -934,7 +964,7 @@ impl ConsoleApp {
             }
         }
         if action_button(ui, icons::TRASH, lang.pick("Retirer…", "Remove…"), enabled).clicked() {
-            self.dialog = Some(Dialog::Remove { act: Act { environment: card.id.clone(), action: Action::Remove { agent: panel.id.clone() }, names: names.clone() }, focused: false });
+            self.dialog = Some(Dialog::Confirm { act: Act { environment: card.id.clone(), action: Action::Remove { agent: panel.id.clone() }, names: names.clone() }, agents: 0, focused: false });
         }
         // A message is not an action of the channel: a client that only reads sends one too
         ui.add_space(12.0);
@@ -1007,24 +1037,65 @@ impl ConsoleApp {
         let modal = egui::Modal::new(egui::Id::new("cam-console.dialog")).frame(frame).show(ctx, |ui| {
             ui.set_max_width(440.0);
             match dialog {
-                Dialog::Remove { act, focused } => {
+                Dialog::Confirm { act, agents, focused } => {
                     let (agent, environment) = (act.names.agent.clone(), quoted(&act.names.environment, lang));
-                    ui.heading(lang.pick(&format!("Retirer {agent} ?"), &format!("Remove {agent}?")));
+                    let (heading, said, confirm) = if act.action == Action::Stop {
+                        let agents = number(*agents as f64, 0, lang);
+                        (
+                            lang.pick(&format!("Arrêter {environment} ?"), &format!("Stop {environment}?")).to_string(),
+                            lang.pick(&format!("{environment} s'arrête avec ses agents ({agents}). Cela ne se défait pas."), &format!("{environment} stops with its agents ({agents}). This cannot be undone.")).to_string(),
+                            lang.pick("Arrêter", "Stop"),
+                        )
+                    } else {
+                        (
+                            lang.pick(&format!("Retirer {agent} ?"), &format!("Remove {agent}?")).to_string(),
+                            lang.pick(&format!("{agent} s'arrête et quitte {environment} à la frontière de tour. Cela ne se défait pas."), &format!("{agent} stops and leaves {environment} at the turn boundary. This cannot be undone.")).to_string(),
+                            lang.pick("Retirer", "Remove"),
+                        )
+                    };
+                    ui.heading(heading);
                     ui.add_space(8.0);
-                    ui.label(lang.pick(
-                        &format!("{agent} s'arrête et quitte {environment} à la frontière de tour. Cela ne se défait pas."),
-                        &format!("{agent} stops and leaves {environment} at the turn boundary. This cannot be undone."),
-                    ));
+                    ui.label(said);
                     ui.add_space(16.0);
                     ui.horizontal(|ui| {
-                        // Cancel first, with the focus: Enter at once does not remove
+                        // Cancel first, with the focus: Enter at once does not remove, nor stop
                         let cancel = ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(egui::vec2(0.0, 32.0)));
                         give_focus(&cancel, focused);
                         close |= cancel.clicked();
-                        let remove = egui::Button::new(RichText::new(lang.pick("Retirer", "Remove")).color(colors.on_accent)).fill(colors.critical).min_size(egui::vec2(0.0, 32.0));
-                        if ui.add(remove).clicked() {
+                        let confirm = egui::Button::new(RichText::new(confirm).color(colors.on_accent)).fill(colors.critical).min_size(egui::vec2(0.0, 32.0));
+                        if ui.add(confirm).clicked() {
                             send = Some(act.clone());
                             close = true;
+                        }
+                    });
+                }
+                Dialog::Create { environment, environment_name, name, error, focused } => {
+                    ui.heading(lang.pick("Ajouter un environnement", "Add an environment"));
+                    ui.add_space(8.0);
+                    let asked = quoted(environment_name, lang);
+                    ui.label(lang.pick(&format!("Le programme de {asked} le crée, s'il en crée."), &format!("The program of {asked} creates it, if it creates any.")));
+                    ui.add_space(8.0);
+                    let label = ui.label(lang.pick("Nom", "Name"));
+                    let field = ui.add(text_field(ui, name, 392.0).id_salt("environment-name")).labelled_by(label.id);
+                    give_focus(&field, focused);
+                    if field.changed() {
+                        *error = None;
+                    }
+                    field_error(ui, colors, error.as_deref());
+                    ui.add_space(16.0);
+                    // The ids of the buttons do not depend on the error above them
+                    ui.scope_builder(egui::UiBuilder::new().id(egui::Id::new("cam-console.create-buttons")).layout(Layout::left_to_right(Align::Center)), |ui| {
+                        close |= ui.add(egui::Button::new(lang.pick("Annuler", "Cancel")).min_size(egui::vec2(0.0, 32.0))).clicked();
+                        let add = egui::Button::new(RichText::new(lang.pick("Ajouter", "Add")).color(colors.on_accent)).fill(colors.accent).min_size(egui::vec2(0.0, 32.0));
+                        if ui.add(add).clicked() {
+                            let written = name.trim().to_string();
+                            if written.is_empty() {
+                                *error = Some(lang.pick("Donne un nom à l'environnement.", "Give the environment a name.").to_string());
+                            } else {
+                                let names = Names { environment: environment_name.clone(), destination: written.clone(), ..Names::default() };
+                                send = Some(Act { environment: environment.clone(), action: Action::Create { name: written }, names });
+                                close = true;
+                            }
                         }
                     });
                 }
@@ -1199,6 +1270,14 @@ pub fn action_button(ui: &mut Ui, glyph: icons::Icon, words: &str, enabled: bool
     let response = ui.add_enabled(enabled, egui::Button::new((glyph.text(15.0), words)).min_size(egui::vec2(0.0, 32.0)));
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, words));
     response
+}
+
+/// A button of an action drawn by its icon alone: named by its words for a screen reader, its tooltip shows them (or
+/// more), grey or not; grey when the action cannot be made, the reason written beside it.
+pub fn icon_button(ui: &mut Ui, glyph: icons::Icon, words: &str, tip: &str, enabled: bool) -> egui::Response {
+    let response = ui.add_enabled(enabled, egui::Button::new(glyph.text(16.0)).min_size(egui::vec2(32.0, 32.0)));
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, words));
+    response.on_hover_text(tip).on_disabled_hover_text(tip)
 }
 
 /// A check box drawn square: with the round corners of the other controls, its box would be a circle, read as a radio

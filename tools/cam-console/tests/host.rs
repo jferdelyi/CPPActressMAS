@@ -276,6 +276,38 @@ fn the_window_pauses_a_cpp_host_plays_its_turns_moves_removes_and_adds_an_agent(
 }
 
 #[test]
+#[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
+fn the_window_adds_an_environment_through_the_program_of_another_then_stops_it() {
+    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-create-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let host = Host::start_with(&admin_host(), &folder, "console-create", &["labo"]);
+    let config = ReaderConfig { namespace: "console-create".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "console-create".into() };
+    let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::with_reader(cc, settings, config));
+    assert!(draw_until(&mut harness, |texts| shows(texts, "labo") && shows(texts, "site")), "{:?}", texts(&harness));
+
+    // Asked of "site", whose program creates it: its card comes
+    click(&mut harness, "site");
+    assert!(draw_until(&mut harness, |texts| says(texts, "En marche")), "{:?}", texts(&harness));
+    click(&mut harness, "Ajouter un environnement…");
+    type_in(&mut harness, Role::TextInput, "Nom", "essai");
+    click(&mut harness, "Ajouter");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Créé : « essai ».") && shows(texts, "essai")), "{:?}", texts(&harness));
+
+    // Stopped once confirmed: its card goes, the others stay
+    click(&mut harness, "essai");
+    assert!(draw_until(&mut harness, |texts| says(texts, "En marche")), "{:?}", texts(&harness));
+    click(&mut harness, "Arrêter l'environnement…");
+    click(&mut harness, "Arrêter");
+    assert!(draw_until(&mut harness, |texts| says(texts, "Arrêté : essai.") && !shows(texts, "essai") && shows(texts, "site")), "{:?}", texts(&harness));
+
+    drop(harness);
+    let output = host.stop();
+    assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_zenoh() {
     // The host listens on 127.0.0.1:17491; a network reads by default (docs/ADMIN.md)
