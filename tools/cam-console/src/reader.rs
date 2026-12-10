@@ -16,8 +16,8 @@
  **************************************************************************/
 
 //! The reader thread of the console: it owns the administration client, reads the namespace once a period (the
-//! protocol v1 does not push yet), makes the actions the window asks and reads again at once, and hands each reading and
-//! each outcome to the window, which never waits for the network.
+//! protocol v1 does not push yet), makes the actions the window asks and reads again at once, and hands each reading
+//! and each outcome to the window, which never waits for the network.
 
 use crate::model::{AgentRow, EnvironmentReading, Lang, Reading, said};
 use cam_protocol::action::{self, Aim};
@@ -206,8 +206,8 @@ impl ReaderConfig {
 pub type Selection = (Option<String>, Option<String>);
 
 /// What a reader reads once a period, and what it hands over when the namespace cannot be joined: the console reads an
-/// overview of the namespace ([`NamespaceSurvey`]), another window (the toy of the examples) the positions of every agent.
-/// The thread, the actions and their outcomes stay those of the console.
+/// overview of the namespace ([`NamespaceSurvey`]), another window (the toy of the examples) the positions of every
+/// agent. The thread, the actions and their outcomes stay those of the console.
 pub trait Survey: Send + 'static {
     /// What one reading gives the window.
     type Reading: Send + 'static;
@@ -379,7 +379,8 @@ fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<C
             }
             survey.handed();
         }
-        // Wait for the next reading, a period after this one started; a command that changes what is shown reads at once
+        // Wait for the next reading, a period after this one started; a command that changes what is shown reads at
+        // once
         let mut next = match commands.recv_timeout(config.period.saturating_sub(started.elapsed())) {
             Ok(command) => Some(command),
             Err(RecvTimeoutError::Timeout) => None,
@@ -449,8 +450,10 @@ mod tests {
         let reader = Reader::spawn(ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(100), ..ReaderConfig::default() });
         let first = reader.next(Duration::from_secs(5)).unwrap();
         let second = reader.next(Duration::from_secs(5)).unwrap();
+        let third = reader.next(Duration::from_secs(5)).unwrap();
         assert!(first.error.is_none() && first.environments.is_empty());
-        assert!(second.at_ms >= first.at_ms + 90, "{} then {}", first.at_ms, second.at_ms);
+        // The first reading also joins the namespace, the next ones do not: the period is measured between them
+        assert!(third.at_ms >= second.at_ms + 90, "{} then {}", second.at_ms, third.at_ms);
         drop(reader);
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -506,17 +509,18 @@ mod tests {
     fn a_reading_starts_a_period_after_the_previous_one_started_or_at_once_when_it_lasted_longer() {
         let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-slow-{}", std::process::id()));
         // Each wrong cadence is at least 400 ms away from the right one: a loaded machine that wakes the reader 100 ms
-        // late or more (a runner of the CI) still tells them apart
+        // late or more (a runner of the CI) still tells them apart. The first reading also joins the namespace (22 ms
+        // on a runner of Windows), the next ones do not: the cadence is measured from the second reading on
         let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(600), ..ReaderConfig::default() };
         // A reading of 400 ms: the next starts 600 ms after it started, not 600 ms after it ended (1000 ms)
         let reader = Reader::spawn_with(config.clone(), Slow { lasts: Duration::from_millis(400), handed: std::sync::Arc::default() });
-        let starts: Vec<u64> = (0..3).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
-        assert!(starts.windows(2).all(|pair| (590..900).contains(&(pair[1] - pair[0]))), "{starts:?}");
+        let starts: Vec<u64> = (0..4).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
+        assert!(starts[1..].windows(2).all(|pair| (590..900).contains(&(pair[1] - pair[0]))), "{starts:?}");
         drop(reader);
         // A reading of 900 ms, longer than the period: the next starts at once, not 600 ms after it ended (1500 ms)
         let reader = Reader::spawn_with(config, Slow { lasts: Duration::from_millis(900), handed: std::sync::Arc::default() });
-        let starts: Vec<u64> = (0..3).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
-        assert!(starts.windows(2).all(|pair| (890..1200).contains(&(pair[1] - pair[0]))), "{starts:?}");
+        let starts: Vec<u64> = (0..4).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
+        assert!(starts[1..].windows(2).all(|pair| (890..1200).contains(&(pair[1] - pair[0]))), "{starts:?}");
         drop(reader);
         let _ = std::fs::remove_dir_all(&base);
     }

@@ -25,9 +25,10 @@
 //! saves in a row write every wanderer once and let the zones run again, a load puts back the wanderers of the file and
 //! removes the others, and leaves paused the zones it did not pause, each wanderer at its place; a pause made by
 //! another client, and its end, show at the next reading; a zone added from the window opens onto the zones beside, a
-//! zone stopped once confirmed leaves the map, a load that names it creates it again and fills it; over Zenoh, where a network only reads, a drop on another
-//! zone is refused and why, a drop in its own zone sends its place still, the box lifts the walls still. Run by ctest
-//! (rust.cam, rust.cam.zenoh), which names the program in CAM_TOY_HOST; ignored by a plain `cargo test`.
+//! zone stopped once confirmed leaves the map, a load that names it creates it again and fills it; over Zenoh, where a
+//! network only reads, a drop on another zone is refused and why, a drop in its own zone sends its place still, the box
+//! lifts the walls still. Run by ctest (rust.cam, rust.cam.zenoh), which names the program in CAM_TOY_HOST; ignored by
+//! a plain `cargo test`.
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
@@ -218,7 +219,8 @@ fn a_wanderer_moved_to_zone_4_arrives_with_its_id_and_its_place_and_one_is_added
     let (left_at, (_, left_id, (x0, y0))) = seen.iter().rfind(|(_, found)| found.0 == "zone-1").cloned().expect("wanderer-2 in zone-1");
     let (came_at, (_, came_id, (x1, y1))) = seen.iter().find(|(_, found)| found.0 == "zone-4").cloned().expect("wanderer-2 in zone-4");
     assert_eq!(left_id, came_id);
-    let steps = came_at.saturating_sub(left_at) as f64 / 50.0 + 2.0;
+    // Six turns more: a reading is dated when it starts, and a loaded machine reads the place up to 300 ms later
+    let steps = came_at.saturating_sub(left_at) as f64 / 50.0 + 6.0;
     let distance = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
     assert!(distance <= 0.01 * steps + 0.001, "from ({x0}, {y0}) at {left_at} ms to ({x1}, {y1}) at {came_at} ms");
 
@@ -234,7 +236,8 @@ fn a_wanderer_moved_to_zone_4_arrives_with_its_id_and_its_place_and_one_is_added
         readings.extend(watcher.next(Duration::from_secs(1)));
     }
     let (walked_at, (x2, y2)) = walked(&readings).expect("wanderer-2 in zone-4, three turns after it came");
-    let steps = walked_at.saturating_sub(left_at) as f64 / 50.0 + 2.0;
+    // Six turns more: a reading is dated when it starts, and a loaded machine reads the place up to 300 ms later
+    let steps = walked_at.saturating_sub(left_at) as f64 / 50.0 + 6.0;
     let distance = ((x2 - x0).powi(2) + (y2 - y0).powi(2)).sqrt();
     assert!(distance <= 0.01 * steps + 0.001, "from ({x0}, {y0}) at {left_at} ms to ({x2}, {y2}) at {walked_at} ms");
 
@@ -341,7 +344,8 @@ fn a_wanderer_dropped_at_a_point_of_zone_4_lands_there_and_walks_on_from_there()
         readings.extend(watcher.next(Duration::from_secs(1)));
     }
     let (_, walked_at, (x2, y2)) = walked(&readings).expect("wanderer-2 in zone-4, three turns after it landed");
-    let steps = walked_at.saturating_sub(landed_at) as f64 / 50.0 + 2.0;
+    // Six turns more: a reading is dated when it starts, and a loaded machine reads the place up to 300 ms later
+    let steps = walked_at.saturating_sub(landed_at) as f64 / 50.0 + 6.0;
     let distance = ((x2 - place.0).powi(2) + (y2 - place.1).powi(2)).sqrt();
     assert!(distance <= 0.05 + 0.01 * steps, "from {place:?} at {landed_at} ms to ({x2}, {y2}) at {walked_at} ms");
 
@@ -354,8 +358,8 @@ fn a_wanderer_dropped_at_a_point_of_zone_4_lands_there_and_walks_on_from_there()
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// Drop wanderer-2 at a point of zone-1 far from where it walks, then follow it in the readings of the watcher: it jumps
-/// there in less than two seconds, the same agent in the same zone, and walks on from there.
+/// Drop wanderer-2 at a point of zone-1 far from where it walks, then follow it in the readings of the watcher: it
+/// jumps there in less than two seconds, the same agent in the same zone, and walks on from there.
 fn drop_in_its_own_zone(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToySurvey>) {
     // The point dropped at, far from where it walks: in the opposite quarter of zone-1
     let mut readings: Vec<ToyReading> = Vec::new();
@@ -409,7 +413,8 @@ fn drop_in_its_own_zone(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToyS
         readings.extend(watcher.next(Duration::from_secs(1)));
     }
     let (walked_at, (x2, y2)) = walked(&readings).expect("wanderer-2 in zone-1, three turns after it landed");
-    let steps = walked_at.saturating_sub(landed_at) as f64 / 50.0 + 2.0;
+    // Six turns more: a reading is dated when it starts, and a loaded machine reads the place up to 300 ms later
+    let steps = walked_at.saturating_sub(landed_at) as f64 / 50.0 + 6.0;
     let distance = ((x2 - place.0).powi(2) + (y2 - place.1).powi(2)).sqrt();
     assert!(distance <= 0.05 + 0.01 * steps, "from {place:?} at {landed_at} ms to ({x2}, {y2}) at {walked_at} ms");
 }
@@ -699,9 +704,12 @@ fn zones_and_states(client: &mut AdminClient) -> Vec<(String, Vec<(String, serde
 fn the_host_starts_from_a_scenario_file_with_its_zones_and_its_wanderers_in_place() {
     let folder = folder("cam-toy-start");
     let file = three_zones();
+    let started = Instant::now();
     let host = Host::start(&folder, &["--scenario", file.to_str().unwrap(), "toy-start"]);
     let mut client = client(&folder, "toy-start");
     let zones = zones_and_states(&mut client);
+    // The zones walk from before "ready": a step (0.01) per turn of 50 ms at most since the host was started, six more
+    let steps = started.elapsed().as_millis() as f64 / 50.0 + 6.0;
     let scenario: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let names: Vec<&str> = zones.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["zone-1", "zone-2", "zone-3"]);
@@ -710,10 +718,11 @@ fn the_host_starts_from_a_scenario_file_with_its_zones_and_its_wanderers_in_plac
         assert_eq!(agents.len(), expected.len(), "{zone}: {agents:?}");
         for ((name, state), expected) in agents.iter().zip(expected) {
             assert_eq!(name, expected["name"].as_str().unwrap());
-            // A few turns since the start, a step each: near where the file put it, its walls as the file says
+            // Near where the file put it, its walls as the file says
             let (x, y) = (state["x"].as_f64().unwrap(), state["y"].as_f64().unwrap());
             let (saved_x, saved_y) = (expected["saved_state"]["x"].as_f64().unwrap(), expected["saved_state"]["y"].as_f64().unwrap());
-            assert!(((x - saved_x).powi(2) + (y - saved_y).powi(2)).sqrt() < 0.1, "{name} at ({x}, {y}), saved at ({saved_x}, {saved_y})");
+            let distance = ((x - saved_x).powi(2) + (y - saved_y).powi(2)).sqrt();
+            assert!(distance <= 0.01 * steps, "{name} at ({x}, {y}), saved at ({saved_x}, {saved_y}), {steps} steps");
             assert_eq!(state["walls"], "open", "{name}");
         }
     }
