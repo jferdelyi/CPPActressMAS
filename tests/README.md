@@ -67,12 +67,13 @@ neither a broker nor Zenoh, so the network tests skip):
 
 | Job | Configuration | Tests |
 |---|---|---|
-| macOS | Apple clang, `core` preset (Debug) | every type |
+| macOS | one runner: Rust 1.100 and clippy on `tools/`, Apple clang, `core` preset (Debug), then the library for iOS (`ios` preset, arm64) | every type, `rust` among them; nothing runs for iOS |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
 | Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included) and `iso` |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) |
-| Rust tools | Linux, macOS and Windows, Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ admin host | `rust`: `cam`, `cam-console` (its window driven without a screen) and `cam-protocol` |
+| Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |
+| Android | NDK clang, arm64-v8a, `android` preset, warnings as errors | none: the libraries only |
 
 `.github/workflows/bench.yml`, started by hand, measures the C# benchmarks on a Linux runner, then runs the `perf`
 tests of the C++ against them on the same runner (`bench/README.md`).

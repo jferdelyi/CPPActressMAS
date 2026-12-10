@@ -13,15 +13,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Everything macOS asks of one runner: the macOS arm64 runners are scarce, and each job that waits for one may be
+  # given none (the job is then cancelled, the run fails)
   macos:
-    name: macOS, Apple clang, Debug
+    name: macOS, Apple clang, Debug, Rust tools, iOS
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
+      # The version of tools/Cargo.toml (rust-version), whatever the runner has
+      - name: Rust 1.100 and clippy
+        run: rustup toolchain install 1.100 --profile minimal --component clippy && rustup default 1.100
+      - name: Clippy
+        run: cargo clippy --locked --manifest-path tools/Cargo.toml --all-targets
+      # Every type of test, the Rust tools against the C++ hosts among them
       - name: Configure, build and test
         run: cmake --workflow --preset core
+      # The library only: the iOS SDK forbids the std::system of the tests (CMakePresets.json)
+      - name: Build the library for iOS
+        run: cmake --preset ios -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset ios
 
   linux:
     name: Linux ${{ matrix.arch }}, ${{ matrix.compiler }}, ${{ matrix.build_type }}
@@ -80,7 +91,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, system: Linux, preset: core }
-          - { os: macos-latest, system: macOS, preset: core }
           - { os: windows-latest, system: Windows, preset: msvc }
     steps:
       - uses: actions/checkout@v5
@@ -95,17 +105,6 @@ jobs:
         run: cmake --preset ${{ matrix.preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset ${{ matrix.preset }} --target cam_admin_host cam_toy_host
       - name: Test the tools against the C++ hosts
         run: ctest --preset ${{ matrix.preset }}-rust --output-on-failure
-
-  ios:
-    name: iOS arm64, Apple clang, library
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: true
-      # The library only: the iOS SDK forbids the std::system of the tests (CMakePresets.json)
-      - name: Configure and build
-        run: cmake --preset ios -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset ios
 
   android:
     name: Android arm64-v8a, NDK clang, libraries
