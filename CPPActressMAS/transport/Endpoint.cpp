@@ -59,6 +59,12 @@ namespace cam::transport {
 			m_epoch(random_epoch()) {
 	}
 
+	Endpoint::~Endpoint() {
+		if (m_transport) {
+			(void) detach();
+		}
+	}
+
 	const std::string& Endpoint::ns() const {
 		return m_transport ? m_transport->config().m_namespace : DEFAULT_NAMESPACE;
 	}

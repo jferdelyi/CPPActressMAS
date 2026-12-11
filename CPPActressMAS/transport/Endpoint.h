@@ -269,6 +269,11 @@ namespace cam::transport {
 		 **/
 		Endpoint(std::string p_environment_id, EndpointConfig p_config);
 
+		/**
+		 * Detach from the transport if still attached: the transport never keeps a destroyed endpoint.
+		 **/
+		~Endpoint();
+
 		// Delete copy constructor
 		Endpoint(const Endpoint&) = delete;
 

@@ -22,6 +22,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -176,6 +177,27 @@ TEST_SUITE("endpoint") {
 		REQUIRE_FALSE(l_third);
 		CHECK(l_third.error().m_code == ErrorCode::OutboxFull);
 		CHECK(l_sender.statistics().m_outbox_overflow == 1);
+		REQUIRE(l_sender.detach());
+	}
+
+	TEST_CASE("sending: an endpoint destroyed while attached leaves its transport") {
+		// Before, the transport kept a pointer to the destroyed endpoint and wrote in its freed inbox
+		auto l_transport = open_loopback();
+		Endpoint l_sender(PEER, EndpointConfig{.m_name = "peer"});
+		REQUIRE(l_sender.attach(l_transport));
+		auto l_gone = std::make_unique<Endpoint>(ME, EndpointConfig{.m_name = "me"});
+		REQUIRE(l_gone->attach(l_transport));
+		l_gone.reset();
+
+		// The same environment comes back: it is attached once, and gets each message once
+		Endpoint l_back(ME, EndpointConfig{.m_name = "me"});
+		REQUIRE(l_back.attach(l_transport));
+		REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
+		CHECK(l_sender.flush_outbox().empty());
+		const auto l_received = l_back.drain();
+		REQUIRE(l_received.size() == 1);
+		CHECK(l_received.front().m_sender_environment == PEER);
+		REQUIRE(l_back.detach());
 		REQUIRE(l_sender.detach());
 	}
 
