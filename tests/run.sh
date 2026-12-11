@@ -65,7 +65,7 @@ fi
 
 cd "$s_root"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
-cmake --preset "$l_preset"
+cmake --preset "$l_preset" -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 cmake --build --preset "$l_preset"
 if [ ${#l_selected[@]} -eq 0 ]; then
 	ctest --preset "$l_preset"

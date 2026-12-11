@@ -20,7 +20,8 @@ holds what the types share.
 - A behaviour comes with its test, in the same change.
 - Every problem found and fixed keeps a test that reproduces it, as a regression test.
 - No assertion inside an agent: agents record, the test checks after `start()`.
-- A build has no warning (`-Wall -Wextra -Wpedantic`), and no test leaves a sanitizer report.
+- A build has no warning (`-Wall -Wextra -Wpedantic`, `/W4` under MSVC), and no test leaves a sanitizer report: `run.sh`,
+  `run.ps1` and every job of the continuous integration treat a warning as an error (`CMAKE_COMPILE_WARNING_AS_ERROR`).
 - A test that passes on a regular expression runs its program behind `support/run_checked.cmake` (`CAM_RUN_CHECKED`):
   CTest ignores the exit code of such a test, the script reports an error exit code and the test fails on it.
 

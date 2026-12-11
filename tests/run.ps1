@@ -37,7 +37,7 @@ if ($Preset -like "*asan*") {
 	}
 	$env:PATH = "$l_bin;$env:PATH"
 }
-cmake --preset $Preset
+cmake --preset $Preset -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 cmake --build --preset $Preset --config $Configuration
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -29,7 +29,7 @@ jobs:
         run: cargo clippy --locked --manifest-path tools/Cargo.toml --all-targets
       # Every type of test, the Rust tools against the C++ hosts among them
       - name: Configure, build and test
-        run: cmake --workflow --preset core
+        run: cmake --preset core -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset core && ctest --preset core
       # The library only: the iOS SDK forbids the std::system of the tests (CMakePresets.json)
       - name: Build the library for iOS
         run: cmake --preset ios -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build --preset ios
@@ -77,7 +77,7 @@ jobs:
       - name: Reduce the mmap randomisation
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Configure
-        run: cmake --preset ${{ matrix.sanitizer }} -DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF
+        run: cmake --preset ${{ matrix.sanitizer }} -DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
       - name: Build
         run: cmake --build --preset ${{ matrix.sanitizer }}
       - name: Test
