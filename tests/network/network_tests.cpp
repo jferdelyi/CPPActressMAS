@@ -48,6 +48,7 @@
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
 #include "Recorder.hpp"
+#include "environment.hpp"
 #include "tcp_probe.hpp"
 #include "wait_until.hpp"
 
@@ -878,8 +879,8 @@ TEST_SUITE("mqtt") {
 }
 
 int main(int argc, char** argv) {
-	const char* l_host = std::getenv("CAM_MQTT_HOST");
-	const char* l_port = std::getenv("CAM_MQTT_PORT");
+	const auto l_host = cam::test::environment_variable("CAM_MQTT_HOST");
+	const auto l_port = cam::test::environment_variable("CAM_MQTT_PORT");
 	if (!l_host || !l_port) {
 		std::cout << "SKIP: CAM_MQTT_HOST and CAM_MQTT_PORT are not set; the MQTT tests need a broker\n";
 		return 77;
@@ -889,15 +890,15 @@ int main(int argc, char** argv) {
 		std::cout << "SKIP: this build has no MQTT transport (CAM_TRANSPORT_MQTT)\n";
 		return 77;
 	}
-	if (!cam::test::tcp_port_open(l_host, std::atoi(l_port), 2s)) {
-		std::cout << "SKIP: no broker answers on " << l_host << ":" << l_port << "\n";
+	if (!cam::test::tcp_port_open(*l_host, std::atoi(l_port->c_str()), 2s)) {
+		std::cout << "SKIP: no broker answers on " << *l_host << ":" << *l_port << "\n";
 		return 77;
 	}
-	g_url = std::string("mqtt://") + l_host + ":" + l_port;
-	g_host = l_host;
-	g_port = static_cast<std::uint16_t>(std::atoi(l_port));
-	if (const char* l_control = std::getenv("CAM_MQTT_BROKER_CONTROL"); l_control) {
-		g_broker_control = l_control;
+	g_url = "mqtt://" + *l_host + ":" + *l_port;
+	g_host = *l_host;
+	g_port = static_cast<std::uint16_t>(std::atoi(l_port->c_str()));
+	if (const auto l_control = cam::test::environment_variable("CAM_MQTT_BROKER_CONTROL"); l_control) {
+		g_broker_control = *l_control;
 	}
 	g_self = std::filesystem::absolute(argv[0]).string();
 	if (argc == 5 && std::string(argv[1]) == "--peer") {

@@ -181,6 +181,23 @@ namespace cam::transport {
 		void stop_sockets() {}
 #endif
 
+		// The folder given by CAM_LOCAL_DIR, empty when it is not set (MSVC deprecates std::getenv: _dupenv_s there)
+		std::string given_local_dir() {
+#if defined(_MSC_VER)
+			char* l_value = nullptr;
+			std::size_t l_size = 0;
+			if (_dupenv_s(&l_value, &l_size, "CAM_LOCAL_DIR") != 0 || l_value == nullptr) {
+				return {};
+			}
+			std::string l_folder(l_value);
+			std::free(l_value);
+			return l_folder;
+#else
+			const char* l_value = std::getenv("CAM_LOCAL_DIR");
+			return l_value != nullptr ? l_value : "";
+#endif
+		}
+
 	} // namespace
 
 	struct MachineBus::Link {
@@ -204,7 +221,7 @@ namespace cam::transport {
 	}
 
 	std::filesystem::path MachineBus::rendezvous_folder(const std::string& p_namespace) {
-		if (const char* l_folder = std::getenv("CAM_LOCAL_DIR"); l_folder && *l_folder) {
+		if (const std::string l_folder = given_local_dir(); !l_folder.empty()) {
 			return std::filesystem::path(l_folder) / p_namespace;
 		}
 #if defined(_WIN32)
@@ -232,8 +249,7 @@ namespace cam::transport {
 		// The folder is the user's alone, and no one else can replace it: the machine acts in the administration channel
 		// because only its user reaches this folder. The default parent is closed too; one given by CAM_LOCAL_DIR is
 		// checked, not changed
-		const char* const l_given = std::getenv("CAM_LOCAL_DIR");
-		if (!l_given || !*l_given) {
+		if (given_local_dir().empty()) {
 			std::filesystem::permissions(l_folder.parent_path(), std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
 		}
 		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);

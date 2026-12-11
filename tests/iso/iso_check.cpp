@@ -67,6 +67,8 @@
 #include <string>
 #include <vector>
 
+#include "environment.hpp"
+
 #if defined(_WIN32)
 #define CAM_POPEN _popen
 #define CAM_PCLOSE _pclose
@@ -1001,14 +1003,14 @@ namespace {
 
 	// The output of the program, kept in the folder of CAM_ISO_SAVE when it is set
 	void save_output(const std::string& p_oracle, const std::string& p_output) {
-		const char* l_folder = std::getenv("CAM_ISO_SAVE");
-		if (l_folder == nullptr || *l_folder == '\0') {
+		const auto l_folder = cam::test::environment_variable("CAM_ISO_SAVE");
+		if (!l_folder || l_folder->empty()) {
 			return;
 		}
-		const char* l_seed = std::getenv("CAM_SEED");
-		const std::string l_name = std::filesystem::path(p_oracle).stem().string() + (l_seed != nullptr && *l_seed != '\0' ? ".seed" + std::string(l_seed) : "") + ".out";
-		std::filesystem::create_directories(l_folder);
-		std::ofstream(std::filesystem::path(l_folder) / l_name, std::ios::binary) << p_output;
+		const auto l_seed = cam::test::environment_variable("CAM_SEED");
+		const std::string l_name = std::filesystem::path(p_oracle).stem().string() + (l_seed && !l_seed->empty() ? ".seed" + *l_seed : "") + ".out";
+		std::filesystem::create_directories(*l_folder);
+		std::ofstream(std::filesystem::path(*l_folder) / l_name, std::ios::binary) << p_output;
 	}
 
 } // namespace

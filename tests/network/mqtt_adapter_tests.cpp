@@ -40,6 +40,7 @@
 #include <adapter/mqtt/MqttAdapter.h>
 
 #include "Recorder.hpp"
+#include "environment.hpp"
 #include "tcp_probe.hpp"
 #include "wait_until.hpp"
 
@@ -331,18 +332,18 @@ TEST_CASE("an adapter whose broker does not answer is not attached") {
 }
 
 int main(int argc, char** argv) {
-	const char* l_host = std::getenv("CAM_MQTT_HOST");
-	const char* l_port = std::getenv("CAM_MQTT_PORT");
+	const auto l_host = cam::test::environment_variable("CAM_MQTT_HOST");
+	const auto l_port = cam::test::environment_variable("CAM_MQTT_PORT");
 	if (!l_host || !l_port) {
 		std::cout << "SKIP: CAM_MQTT_HOST and CAM_MQTT_PORT are not set; the MQTT tests need a broker\n";
 		return 77;
 	}
-	if (!cam::test::tcp_port_open(l_host, std::atoi(l_port), 2s)) {
-		std::cout << "SKIP: no broker answers on " << l_host << ":" << l_port << "\n";
+	if (!cam::test::tcp_port_open(*l_host, std::atoi(l_port->c_str()), 2s)) {
+		std::cout << "SKIP: no broker answers on " << *l_host << ":" << *l_port << "\n";
 		return 77;
 	}
-	g_host = l_host;
-	g_port = static_cast<std::uint16_t>(std::atoi(l_port));
+	g_host = *l_host;
+	g_port = static_cast<std::uint16_t>(std::atoi(l_port->c_str()));
 	std::random_device l_device;
 	g_prefix = "cam-test-adapter-" + std::to_string(l_device() % 1000000);
 	doctest::Context l_context(argc, argv);

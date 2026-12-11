@@ -37,6 +37,7 @@
 #include <string>
 #include <vector>
 
+#include "environment.hpp"
 #include "measure.hpp"
 
 namespace {
@@ -47,11 +48,11 @@ namespace {
 	};
 
 	std::optional<Reference> read_reference(const std::string& p_benchmark) {
-		const char* l_path = std::getenv("CAM_BENCH_REFERENCE");
-		if (!l_path || !*l_path) {
+		const auto l_path = cam::test::environment_variable("CAM_BENCH_REFERENCE");
+		if (!l_path || l_path->empty()) {
 			return std::nullopt;
 		}
-		std::ifstream l_file(l_path);
+		std::ifstream l_file(*l_path);
 		for (std::string l_line; std::getline(l_file, l_line);) {
 			if (l_line.empty() || l_line[0] == '#') {
 				continue;
@@ -75,8 +76,8 @@ int main(int argc, char** argv) {
 		return 2;
 	}
 	const std::string& l_benchmark = l_arguments[0];
-	const char* l_runs_override = std::getenv("CAM_BENCH_RUNS");
-	const int l_runs = l_runs_override && std::atoi(l_runs_override) >= 2 ? std::atoi(l_runs_override) : std::atoi(l_arguments[1].c_str());
+	const auto l_runs_override = cam::test::environment_variable("CAM_BENCH_RUNS");
+	const int l_runs = l_runs_override && std::atoi(l_runs_override->c_str()) >= 2 ? std::atoi(l_runs_override->c_str()) : std::atoi(l_arguments[1].c_str());
 	const auto l_reference = read_reference(l_benchmark);
 	if (!l_reference) {
 		std::cout << "SKIP no C# reference for " << l_benchmark << " (CAM_BENCH_REFERENCE, tests/bench/README.md)\n";
@@ -110,8 +111,8 @@ int main(int argc, char** argv) {
 	const double l_median = bench::median(l_values);
 	const bool l_lower_is_better = l_reference->m_metric == "ms";
 	const double l_speedup = l_lower_is_better ? l_reference->m_median / l_median : l_median / l_reference->m_median;
-	const char* l_minimum_text = std::getenv("CAM_BENCH_MIN_SPEEDUP");
-	const double l_minimum = l_minimum_text && *l_minimum_text ? std::atof(l_minimum_text) : 1.0;
+	const auto l_minimum_text = cam::test::environment_variable("CAM_BENCH_MIN_SPEEDUP");
+	const double l_minimum = l_minimum_text && !l_minimum_text->empty() ? std::atof(l_minimum_text->c_str()) : 1.0;
 	const bool l_faster = l_speedup > l_minimum;
 	std::cout << std::fixed << std::setprecision(3) << l_benchmark << ": C++ median " << l_median << " " << l_reference->m_metric
 			  << " over " << l_values.size() << " runs, C# median " << l_reference->m_median << ", C++ " << std::setprecision(2)

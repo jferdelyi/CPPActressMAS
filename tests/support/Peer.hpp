@@ -43,6 +43,7 @@
 #include <Environment.h>
 
 #include "Recorder.hpp"
+#include "environment.hpp"
 #include "wait_until.hpp"
 
 namespace cam::test::peer {
@@ -256,10 +257,10 @@ namespace cam::test::peer {
 		l_print();
 		(void) l_a.disconnect();
 		(void) l_b.disconnect();
-		if (const char* l_folder = std::getenv("CAM_LOCAL_DIR");
-			l_folder && std::filesystem::path(l_folder) == isolated_folder(static_cast<long>(CAM_PEER_GETPID()))) {
+		if (const auto l_folder = environment_variable("CAM_LOCAL_DIR");
+			l_folder && std::filesystem::path(*l_folder) == isolated_folder(static_cast<long>(CAM_PEER_GETPID()))) {
 			std::error_code l_ignored;
-			std::filesystem::remove_all(l_folder, l_ignored);  // a folder of its own: nobody else cleans it
+			std::filesystem::remove_all(*l_folder, l_ignored);  // a folder of its own: nobody else cleans it
 		}
 		std::cout << "bye" << std::endl;
 		return 0;

@@ -59,6 +59,7 @@
 
 #include "PeerProcess.hpp"
 #include "common.hpp"
+#include "environment.hpp"
 
 namespace {
 
@@ -297,13 +298,13 @@ int main(int argc, char** argv) {
 	}
 	l_settings.m_other_process = l_modes == 1;
 	if (l_settings.m_transport == "mqtt") {
-		const char* l_host = std::getenv("CAM_MQTT_HOST");
-		const char* l_port = std::getenv("CAM_MQTT_PORT");
+		const auto l_host = cam::test::environment_variable("CAM_MQTT_HOST");
+		const auto l_port = cam::test::environment_variable("CAM_MQTT_PORT");
 		if (l_settings.m_host.empty() && l_host) {
-			l_settings.m_host = l_host;
+			l_settings.m_host = *l_host;
 		}
 		if (l_settings.m_port == 0) {
-			l_settings.m_port = static_cast<std::uint16_t>(l_port ? std::atoi(l_port) : 1883);
+			l_settings.m_port = static_cast<std::uint16_t>(l_port ? std::atoi(l_port->c_str()) : 1883);
 		}
 	}
 	if (l_settings.m_transport == "zenoh" && l_settings.m_port == 0) {

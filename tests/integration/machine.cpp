@@ -50,6 +50,7 @@
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
 #include "Recorder.hpp"
+#include "environment.hpp"
 #include "wait_until.hpp"
 
 namespace {
@@ -218,8 +219,8 @@ namespace {
 	class ScopedVariable {
 	public:
 		ScopedVariable(std::string p_name, const std::string& p_value) : m_name(std::move(p_name)) {
-			if (const char* l_old = std::getenv(m_name.c_str())) {
-				m_old = l_old;
+			if (auto l_old = cam::test::environment_variable(m_name.c_str())) {
+				m_old = std::move(*l_old);
 			}
 			set(p_value);
 		}

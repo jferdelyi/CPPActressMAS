@@ -33,6 +33,8 @@
 #include <transport/codec/JsonCodec.h>
 #include <transport/codec/ProtobufCodec.h>
 
+#include "environment.hpp"
+
 namespace {
 
 	using namespace cam::transport;
@@ -499,7 +501,7 @@ TEST_SUITE("envelope_codec") {
 	}
 
 	TEST_CASE("binary vectors v1 of every codec") {
-		const bool l_write = std::getenv("CAM_WRITE_VECTORS") != nullptr;
+		const bool l_write = cam::test::environment_variable("CAM_WRITE_VECTORS").has_value();
 		for (const auto& l_name: codec_names()) {
 		const auto l_codec_pointer = make_codec(l_name);
 		const EnvelopeCodec& l_codec = *l_codec_pointer;

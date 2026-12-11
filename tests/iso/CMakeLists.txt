@@ -5,6 +5,7 @@ set(CAM_TEST_TYPE iso)
 
 # ---------------------------------------------------------------- the tools of the harness, and their own tests
 add_executable(cam_iso_check iso_check.cpp)
+target_link_libraries(cam_iso_check cam_test_support)
 set(CAM_ISO_FIXTURES ${CMAKE_CURRENT_LIST_DIR}/fixtures)
 
 # The comparison tool on fixtures: the same behaviour, then each kind of difference it must report. A case that expects

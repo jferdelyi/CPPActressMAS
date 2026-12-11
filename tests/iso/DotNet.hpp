@@ -36,6 +36,8 @@
 
 #include <Environment.h>
 
+#include "../support/environment.hpp"  // also built by the examples, which do not see tests/support
+
 /**
  * Number formatting and parsing of .NET, as the C# examples print and read numbers, so that a port prints the same text
  * as its original. Invariant culture, checked against tests/iso/vectors/format.txt (FormatVectors, .NET 10).
@@ -519,11 +521,11 @@ namespace cam::dotnet {
 	 **/
 	inline std::uint64_t cam_seed() {
 		static const std::uint64_t s_seed = [] {
-			const char* l_text = std::getenv("CAM_SEED");
-			if (l_text == nullptr) {
+			const auto l_text = cam::test::environment_variable("CAM_SEED");
+			if (!l_text) {
 				return std::uint64_t{0};
 			}
-			std::string_view l_view(l_text);
+			std::string_view l_view(*l_text);
 			const auto l_white = [](const char p_char) { return p_char == ' ' || (p_char >= '\t' && p_char <= '\r'); };
 			while (!l_view.empty() && l_white(l_view.front())) {
 				l_view.remove_prefix(1);
@@ -555,7 +557,7 @@ namespace cam::dotnet {
 		const std::scoped_lock l_lock(s_mutex);
 		const std::uint64_t l_instance = s_counts[std::string(p_site)]++;
 		const std::int32_t l_seed = site_seed(p_site, l_instance, cam_seed());
-		if (std::getenv("CAM_SEED") != nullptr) {
+		if (cam::test::environment_variable("CAM_SEED")) {
 			std::cerr << "#camrng " << p_site << " " << l_instance << " " << l_seed << std::endl;
 		}
 		return l_seed;
@@ -567,8 +569,8 @@ namespace cam::dotnet {
 	 * @return The generator
 	 **/
 	inline cam::RandomEngine random_engine() {
-		const char* l_text = std::getenv("CAM_RANDOM_ENGINE");
-		return l_text != nullptr && std::string_view(l_text) == "mt19937" ? cam::RandomEngine::Mt19937 : cam::RandomEngine::DotNet;
+		const auto l_text = cam::test::environment_variable("CAM_RANDOM_ENGINE");
+		return l_text == "mt19937" ? cam::RandomEngine::Mt19937 : cam::RandomEngine::DotNet;
 	}
 
 	/**
