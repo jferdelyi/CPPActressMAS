@@ -69,14 +69,16 @@ no agent. In its own zone, an agent of another type stays where it is, and a wan
 window that may only read: that is a message, not an action of the channel.
 
 To end the host, close its input: Ctrl-D (under Windows, Ctrl-Z then Enter). It stops its four environments and prints
-the wanderers of each zone and the messages its transport refused or lost; after the steps above without step 7:
+the wanderers of each zone, the messages its transport refused or lost, and its failed moves; after the steps above
+without step 7:
 ```text
-zone-1: 2 wanderers, rejected 0 lost 0
-zone-2: 4 wanderers, rejected 0 lost 0
-zone-3: 3 wanderers, rejected 0 lost 0
-zone-4: 4 wanderers, rejected 0 lost 0
+zone-1: 2 wanderers, rejected 0 lost 0, failed 0
+zone-2: 4 wanderers, rejected 0 lost 0, failed 0
+zone-3: 3 wanderers, rejected 0 lost 0, failed 0
+zone-4: 4 wanderers, rejected 0 lost 0, failed 0
 ```
-With step 7 the counts depend on the crossings; they still add up to 13, rejected 0 and lost 0.
+With step 7 the counts depend on the crossings; they add up to 13, rejected 0 and lost 0, save a wanderer that a zone
+had accepted just before it stopped: it never arrives, and that zone counts it as a failed move.
 
 ### Save and load a scenario
 

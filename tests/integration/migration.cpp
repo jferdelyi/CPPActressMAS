@@ -674,4 +674,73 @@ TEST_SUITE("migration") {
 		l_b.start();  // offer applied (accept sent to a departed environment), then A's offline presence
 		REQUIRE(l_b.disconnect());
 	}
+
+	TEST_CASE("stopping the origin during a move: the agent stays at the origin") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		l_a.register_agent_type<Hopper>("Hopper");
+		l_b.register_agent_type<Hopper>("Hopper");
+		REQUIRE(l_b.connect(l_transport, config("B")));
+		REQUIRE(l_a.connect(l_transport, config("A")));
+		l_a.add<Hopper>("h", l_b.get_id());
+		l_b.start();
+		l_a.start();
+		l_a.start();  // offer; then A runs no more turn, as a stopped environment
+		CHECK(l_a.agents_count() == 1);  // in transit, still in the collection of the origin
+		CHECK(l_b.agents_count() == 0);
+		REQUIRE(l_a.disconnect());  // the transit is abandoned: the agent is restored where it is
+		CHECK(l_a.agents_count() == 1);
+		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("stopping the destination after its acceptance: the agent is gone, and counted as failed at once") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		l_a.register_agent_type<Hopper>("Hopper");
+		l_b.register_agent_type<Hopper>("Hopper");
+		REQUIRE(l_b.connect(l_transport, config("B")));
+		REQUIRE(l_a.connect(l_transport, config("A")));
+		l_a.add<Hopper>("h", l_b.get_id());
+		l_b.start();
+		l_a.start();
+		l_a.start();  // offer
+		l_b.start();  // accept
+		l_b.stop();
+		l_b.start();  // ends on the stop: the copy waiting for its confirmation is dropped, and counted
+		CHECK(l_b.statistics().m_migrations_failed == 1);
+		l_a.start();  // commit: the origin lets the agent go
+		CHECK(l_a.agents_count() == 0);
+		CHECK(l_a.statistics().m_migrations_completed == 1);
+		CHECK(l_b.agents_count() == 0);
+		REQUIRE(l_b.disconnect());
+		REQUIRE(l_a.disconnect());
+	}
+
+	TEST_CASE("stopping the destination once the confirmation is in: the agent arrives") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		l_a.register_agent_type<Hopper>("Hopper");
+		l_b.register_agent_type<Hopper>("Hopper");
+		REQUIRE(l_b.connect(l_transport, config("B")));
+		REQUIRE(l_a.connect(l_transport, config("A")));
+		l_a.add<Hopper>("h", l_b.get_id());
+		l_b.start();
+		l_a.start();
+		l_a.start();  // offer
+		l_b.start();  // accept
+		l_a.start();  // commit
+		l_b.stop();
+		l_b.start();  // ends on the stop, the confirmation applied first
+		CHECK(l_b.agents_count() == 1);
+		CHECK(l_b.statistics().m_migrations_completed == 1);
+		CHECK(l_b.statistics().m_migrations_failed == 0);
+		REQUIRE(l_b.disconnect());
+		REQUIRE(l_a.disconnect());
+	}
 }

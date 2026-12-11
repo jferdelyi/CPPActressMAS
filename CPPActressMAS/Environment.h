@@ -741,7 +741,8 @@ namespace cam {
 		/**
 		 * Ends the simulation at its next turn boundary, from any thread, whether it runs turns or idles with no agent
 		 * (EnvironmentConfig::m_stop_if_empty); simulation_finished() is called as usual. A stop asked while no
-		 * simulation runs ends the next one at its first boundary.
+		 * simulation runs ends the next one at its first boundary. An agent arriving by migration whose confirmation has
+		 * not come by then is dropped, counted in Statistics::m_migrations_failed.
 		 **/
 		void stop();
 

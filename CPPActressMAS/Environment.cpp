@@ -629,6 +629,15 @@ void cam::Environment::run_turns(const int p_no_turns) {
 		m_agent_collection.set_simulation_running(false);
 		throw;
 	}
+	// Ended by stop(): a confirmation already received brings its agent in; an arrival still waiting for its own will
+	// never be applied, so it is dropped and counted now, not at the disconnect
+	if (m_stop_requested.load() && m_member.m_endpoint) {
+		m_member.apply_incoming();
+		for (std::size_t i = 0; i < m_arrivals.size(); i++) {
+			m_member.m_endpoint->count_migration_failed();
+		}
+		m_arrivals.clear();
+	}
 	// What the last boundary queued leaves before the end: the answers of the channel, the one to "stop" among them
 	if (m_member.m_endpoint) {
 		m_member.flush_outbox();
