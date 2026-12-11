@@ -710,14 +710,21 @@ TEST_CASE("a request by name that comes through the transport never reaches the 
 		CAPTURE(l_origin);
 		Endpoint l_client(l_origin == "none" ? std::string() : cam::generate_uuid(), EndpointConfig{.m_name = "client"});
 		REQUIRE(l_client.attach(l_loopback));
-		REQUIRE(cam::test::wait_until([&] {
+		// What the client got, said if the presence does not come: the kind of each envelope and its sender
+		std::string l_seen;
+		const bool l_present = cam::test::wait_until([&] {
 			for (const auto& l_received: l_client.drain()) {
+				l_seen += std::to_string(static_cast<int>(l_received.m_kind)) + "@" + l_received.m_sender_environment + " ";
 				if (l_received.m_kind == EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
 					return true;
 				}
 			}
 			return false;
-		}, 10s));
+		}, 10s);
+		const auto l_statistics = l_client.statistics();
+		INFO("received: " << l_seen << "; counters: received " << l_statistics.m_received << ", delivered "
+			 << l_statistics.m_delivered << ", inbox overflow " << l_statistics.m_inbox_overflow);
+		REQUIRE(l_present);
 		auto l_bytes = encode_content(MessageContent(std::make_shared<const json>(request("pause"))), ContentEncoding::Json);
 		REQUIRE(l_bytes);
 		Envelope l_envelope = l_client.make_envelope(EnvelopeKind::Message);
