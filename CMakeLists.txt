@@ -55,10 +55,12 @@ cmake_dependent_option(CAM_ADAPTER_MQTT "Build the MQTT adapter (needs CAM_TRANS
 option(CAM_ADAPTER_REST "Build the REST adapter (cpp-httplib fetched by the project)" OFF)
 
 # Warnings of the project, in every configuration, for the library, the tests, the benchmarks and the examples (GCC and
-# Clang; MSVC keeps /W4 in Release). Not for the dependencies built by the project.
+# Clang: -Wall -Wextra -Wpedantic; MSVC: /W4). Not for the dependencies built by the project.
 set(CAM_WARNING_OPTIONS)
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 	set(CAM_WARNING_OPTIONS -Wall -Wextra -Wpedantic)
+elseif (MSVC)
+	set(CAM_WARNING_OPTIONS /W4)
 endif()
 
 # Link-time optimization of Release: GCC runs its LTRANS jobs in parallel (-flto=auto), Clang takes -flto.
