@@ -170,6 +170,7 @@ cam_add_iso(RemoteMessages)
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_executable(cam_actressmas_relay ${CMAKE_CURRENT_LIST_DIR}/../support/actressmas_relay.cpp)
 	target_link_libraries(cam_actressmas_relay cam_test_support ${CAM_TEST_LIBRARY})
+	target_link_libraries(iso_RemoteMessages CPPActressMAS_actressmas)
 	add_test(NAME iso.RemoteMessages.actressmas
 		COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/rules/RemoteMessages.actressmas.rules ${CMAKE_CURRENT_LIST_DIR}/oracles/RemoteMessages.txt
 			-- $<TARGET_FILE:cam_actressmas_relay> -- $<TARGET_FILE:iso_RemoteMessages> 0 actressmas 127.0.0.1 {port}

@@ -24,6 +24,7 @@
 
 #include "../../util/Base64.h"
 #include "../../util/Identifier.h"
+#include "../Facade.h"
 #include "../codec/ContentCodec.h"
 #include "../codec/ProtobufCodec.h"
 
@@ -587,6 +588,18 @@ namespace cam::transport {
 	bool ActressMasTransport::is_connected() const {
 		const std::lock_guard<std::mutex> l_lock(m_mutex);
 		return m_open.load() && !m_reader_done;
+	}
+
+	void actressmas::enable() {
+		register_scheme("actressmas", [](ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) -> Result<std::shared_ptr<Transport>> {
+			ActressMasOptions l_options;
+			for (const auto& [l_key, l_value]: p_url.m_options) {
+				if (l_key == "container") {
+					l_options.m_container = l_value;
+				}
+			}
+			return std::shared_ptr<Transport>(std::make_shared<ActressMasTransport>(std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
+		});
 	}
 
 } // namespace cam::transport

@@ -16,8 +16,9 @@ include_directories(CPPActressMAS)
 
 # The core has no network dependency by default: each network transport joins the library behind its
 # option, with its own dependencies, and Environment::connect(url) selects the schemes
-# compiled in (CAM_TRANSPORT_* definitions, no registry). A source file added later joins the next build without a new
-# configuration (CONFIGURE_DEPENDS). The codec of the ActressMAS frames is in the core, its transport behind its option.
+# registered (transport/Facade.h, register_scheme): MQTT and Zenoh are compiled in, ActressMAS is a library of its own.
+# A source file added later joins the next build without a new configuration (CONFIGURE_DEPENDS). The codec of the
+# ActressMAS frames is in the core, its transport behind its option.
 file(GLOB SOURCES CONFIGURE_DEPENDS
 		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/*.h**
 		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/*.hpp
@@ -136,9 +137,9 @@ if (CAM_TRANSPORT_ZENOH)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/zenoh)
 	cam_add_transport(ZENOH CAM_TRANSPORT_ZENOH)
 endif()
+# The ActressMAS transport is a library of its own (CPPActressMAS_actressmas), registered by its user
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/actressmas)
-	cam_add_transport(ACTRESSMAS CAM_TRANSPORT_ACTRESSMAS)
 endif()
 # Adapters join the core the same way
 if (CAM_ADAPTER_MQTT)

@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -26,12 +27,14 @@
 
 /**
  * CPPActressMAS transport layer: the URLs of the transports. Environment::connect() builds one from the network of the
- * environment (NetworkConfig) and opens it here; open() also gives a transport by hand, for connect(transport). The
- * transports compiled in are chosen by the scheme of a URL (selected at configuration time, no registry):
+ * environment (NetworkConfig) and opens it here; open() also gives a transport by hand, for connect(transport). A
+ * transport is chosen by the scheme of a URL, among the schemes registered (register_scheme): loopback always, MQTT and
+ * Zenoh when compiled in, the others when their library registers them (ActressMAS: actressmas::enable()):
  *   loopback://[namespace]                               in-process transport, shared by the environments of the process that name it
  *   mqtt://host[:port][/namespace][?options]             MQTT broker (CAM_TRANSPORT_MQTT)
  *   mqtts://host[:port][/namespace][?options]            MQTT over TLS
  *   zenoh://[host:port][/namespace][?options]            Zenoh peer or router at host:port (CAM_TRANSPORT_ZENOH)
+ *   actressmas://host[:port]/container                   ActressMAS v3.1 server (CPPActressMAS_actressmas, enable())
  * Common options: ns=, codec=protobuf|compact|json (protobuf by default). MQTT: mqtt=3.1.1, user=, password=, ca=,
  * cert=, key=, verify=0.
  * Zenoh: mode=peer|client, listen=tcp/host:port (repeatable, comma separated), scouting=multicast.
@@ -41,8 +44,8 @@
 namespace cam::transport {
 
 	/**
-	 * Schemes of the transports compiled in this build.
-	 * @return The schemes ("loopback", "mqtt", "mqtts", "zenoh"...)
+	 * Schemes of the transports registered in this process.
+	 * @return The schemes, "loopback" first ("loopback", "mqtt", "mqtts", "zenoh", "actressmas"...)
 	 **/
 	[[nodiscard]] std::vector<std::string> schemes();
 
@@ -83,6 +86,20 @@ namespace cam::transport {
 	 * @return The parsed URL, or an error (unknown scheme, unknown option, invalid namespace)
 	 **/
 	[[nodiscard]] Result<ParsedUrl> parse_url(const std::string& p_url, TransportConfig p_config = {});
+
+	/**
+	 * What makes the transport of a scheme from its parsed URL: the transport, not open yet, or an error.
+	 **/
+	using TransportMaker = std::function<Result<std::shared_ptr<Transport>>(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec)>;
+
+	/**
+	 * Register the transport of a scheme, from any thread; a scheme registered again is replaced, so registering twice
+	 * is harmless. A URL of a scheme nobody registered is refused (NotSupported). A scheme other than the known ones
+	 * (loopback, mqtt, mqtts, zenoh, actressmas) takes host:port as its endpoint and its path as its namespace.
+	 * @param p_scheme The scheme, as written before "://"
+	 * @param p_make What makes its transport
+	 **/
+	void register_scheme(const std::string& p_scheme, TransportMaker p_make);
 
 	/**
 	 * Open a transport from a URL (one connection, one namespace), shared in the process: the URLs of the same

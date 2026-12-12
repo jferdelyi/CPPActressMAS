@@ -396,4 +396,14 @@ namespace cam::transport {
 		static void set_text(Envelope& p_envelope, const std::string& p_text);
 	};
 
+	namespace actressmas {
+
+		/**
+		 * Register the scheme actressmas:// (register_scheme): without it, an ActressMAS URL or network is refused
+		 * (NotSupported). Call it once before the first connect; calling it again is harmless.
+		 **/
+		void enable();
+
+	} // namespace actressmas
+
 } // namespace cam::transport

@@ -20,7 +20,7 @@ cam_apply_tsan_suppressions(network.zenoh)
 # only.
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_executable(cam_actressmas_tests actressmas_tests.cpp)
-	target_link_libraries(cam_actressmas_tests cam_test_support ${CAM_TEST_LIBRARY})
+	target_link_libraries(cam_actressmas_tests cam_test_support CPPActressMAS_actressmas)
 	add_test(NAME network.actressmas COMMAND cam_actressmas_tests)
 	set_tests_properties(network.actressmas PROPERTIES LABELS "network;actressmas" TIMEOUT 180)
 	cam_apply_tsan_suppressions(network.actressmas)

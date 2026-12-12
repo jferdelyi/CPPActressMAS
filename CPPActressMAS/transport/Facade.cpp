@@ -29,9 +29,6 @@
 #if CAM_TRANSPORT_ZENOH
 #include "zenoh/ZenohTransport.h"
 #endif
-#if CAM_TRANSPORT_ACTRESSMAS
-#include "actressmas/ActressMasTransport.h"
-#endif
 
 namespace cam::transport {
 
@@ -84,21 +81,114 @@ namespace cam::transport {
 			return p_scheme == "mqtt" || p_scheme == "mqtts";
 		}
 
+		Result<std::shared_ptr<Transport>> make_loopback(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) {
+			LoopbackOptions l_options;
+			l_options.m_machine = true;  // the environments of the other processes of the machine too
+			return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
+		}
+
+#if CAM_TRANSPORT_MQTT
+		Result<std::shared_ptr<Transport>> make_mqtt(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) {
+			MqttOptions l_options;
+			for (const auto& [l_key, l_value]: p_url.m_options) {
+				if (l_key == "mqtt") {
+					l_options.m_mqtt5 = l_value != "3.1.1";
+				}
+			}
+			return std::shared_ptr<Transport>(std::make_shared<MqttTransport>(std::move(p_url.m_config), l_options, std::move(p_codec)));
+		}
+#endif
+
+#if CAM_TRANSPORT_ZENOH
+		Result<std::shared_ptr<Transport>> make_zenoh(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) {
+			ZenohOptions l_options;
+			if (!p_url.m_config.m_endpoint.empty()) {
+				l_options.m_connect.push_back(p_url.m_config.m_endpoint);
+			}
+			for (const auto& [l_key, l_value]: p_url.m_options) {
+				if (l_key == "mode") {
+					l_options.m_mode = l_value;
+				} else if (l_key == "scouting") {
+					l_options.m_multicast_scouting = true;
+				} else if (l_key == "listen") {
+					for (auto& l_endpoint: split_list(l_value)) {
+						l_options.m_listen.push_back(std::move(l_endpoint));
+					}
+				} else if (l_key == "connect") {
+					for (auto& l_endpoint: split_list(l_value)) {
+						l_options.m_connect.push_back(std::move(l_endpoint));
+					}
+				}
+			}
+			return std::shared_ptr<Transport>(std::make_shared<ZenohTransport>(std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
+		}
+#endif
+
+		// The transports of the schemes: those compiled in the core, then those their library registers, in that order
+		struct Registry {
+			Registry() {
+				add("loopback", make_loopback);
+#if CAM_TRANSPORT_MQTT
+				add("mqtt", make_mqtt);
+				add("mqtts", make_mqtt);
+#endif
+#if CAM_TRANSPORT_ZENOH
+				add("zenoh", make_zenoh);
+#endif
+			}
+
+			// Under m_mutex once built
+			void add(const std::string& p_scheme, TransportMaker p_make) {
+				if (!m_makers.contains(p_scheme)) {
+					m_order.push_back(p_scheme);
+				}
+				m_makers[p_scheme] = std::move(p_make);
+			}
+
+			std::mutex m_mutex;
+			std::vector<std::string> m_order;
+			std::map<std::string, TransportMaker> m_makers;
+		};
+
+		Registry& registry() {
+			static Registry s_registry;
+			return s_registry;
+		}
+
+		// What makes the transport of a scheme; empty when nobody registered it
+		TransportMaker maker_of(const std::string& p_scheme) {
+			Registry& l_registry = registry();
+			const std::lock_guard<std::mutex> l_lock(l_registry.m_mutex);
+			const auto l_found = l_registry.m_makers.find(p_scheme);
+			return l_found == l_registry.m_makers.end() ? TransportMaker() : l_found->second;
+		}
+
+		// Why a scheme has no transport: the option or the call that brings it
+		std::string missing_transport(const std::string& p_scheme) {
+			if (is_mqtt(p_scheme)) {
+				return "this build has no MQTT transport (CAM_TRANSPORT_MQTT)";
+			}
+			if (p_scheme == "zenoh") {
+				return "this build has no Zenoh transport (CAM_TRANSPORT_ZENOH)";
+			}
+			if (p_scheme == "actressmas") {
+				return "no ActressMAS transport is enabled: call cam::transport::actressmas::enable()";
+			}
+			return "no transport is registered for the scheme " + p_scheme;
+		}
+
 	} // namespace
 
 	std::vector<std::string> schemes() {
-		std::vector<std::string> l_schemes = {"loopback"};
-#if CAM_TRANSPORT_MQTT
-		l_schemes.emplace_back("mqtt");
-		l_schemes.emplace_back("mqtts");
-#endif
-#if CAM_TRANSPORT_ZENOH
-		l_schemes.emplace_back("zenoh");
-#endif
-#if CAM_TRANSPORT_ACTRESSMAS
-		l_schemes.emplace_back("actressmas");
-#endif
-		return l_schemes;
+		Registry& l_registry = registry();
+		const std::lock_guard<std::mutex> l_lock(l_registry.m_mutex);
+		return l_registry.m_order;
+	}
+
+	void register_scheme(const std::string& p_scheme, TransportMaker p_make) {
+		Registry& l_registry = registry();
+		const std::lock_guard<std::mutex> l_lock(l_registry.m_mutex);
+		l_registry.add(p_scheme, std::move(p_make));
 	}
 
 	Result<ParsedUrl> parse_url(const std::string& p_url, TransportConfig p_config) {
@@ -168,6 +258,12 @@ namespace cam::transport {
 			}
 			p_config.m_endpoint = l_parsed.m_host + ":" + l_parsed.m_port;
 			l_parsed.m_options.emplace_back("container", l_path);
+		} else if (maker_of(l_parsed.m_scheme)) {
+			// A scheme its library registered: host:port is its endpoint, its path its namespace
+			p_config.m_endpoint = l_authority;
+			if (!l_path.empty()) {
+				p_config.m_namespace = l_path;
+			}
 		} else {
 			return make_error(ErrorCategory::State, ErrorCode::NotSupported, "unknown transport scheme: " + l_parsed.m_scheme);
 		}
@@ -220,62 +316,11 @@ namespace cam::transport {
 
 		// The transport of a parsed URL, not open yet; the URL gives up its configuration
 		Result<std::shared_ptr<Transport>> make_transport(ParsedUrl& p_url) {
-			const auto l_codec = make_codec(p_url.m_config.m_codec);  // one codec per transport, so per namespace
-			if (p_url.m_scheme == "loopback") {
-				LoopbackOptions l_options;
-				l_options.m_machine = true;  // the environments of the other processes of the machine too
-				return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), std::move(l_options), l_codec));
+			const TransportMaker l_make = maker_of(p_url.m_scheme);
+			if (!l_make) {
+				return make_error(ErrorCategory::State, ErrorCode::NotSupported, missing_transport(p_url.m_scheme));
 			}
-			if (is_mqtt(p_url.m_scheme)) {
-#if CAM_TRANSPORT_MQTT
-				MqttOptions l_options;
-				for (const auto& [l_key, l_value]: p_url.m_options) {
-					if (l_key == "mqtt") {
-						l_options.m_mqtt5 = l_value != "3.1.1";
-					}
-				}
-				return std::shared_ptr<Transport>(std::make_shared<MqttTransport>(std::move(p_url.m_config), l_options, l_codec));
-#else
-				return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no MQTT transport (CAM_TRANSPORT_MQTT)");
-#endif
-			}
-			if (p_url.m_scheme == "actressmas") {
-#if CAM_TRANSPORT_ACTRESSMAS
-				ActressMasOptions l_options;
-				for (const auto& [l_key, l_value]: p_url.m_options) {
-					if (l_key == "container") {
-						l_options.m_container = l_value;
-					}
-				}
-				return std::shared_ptr<Transport>(std::make_shared<ActressMasTransport>(std::move(p_url.m_config), std::move(l_options), l_codec));
-#else
-				return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no ActressMAS transport (CAM_TRANSPORT_ACTRESSMAS)");
-#endif
-			}
-#if CAM_TRANSPORT_ZENOH
-			ZenohOptions l_options;
-			if (!p_url.m_config.m_endpoint.empty()) {
-				l_options.m_connect.push_back(p_url.m_config.m_endpoint);
-			}
-			for (const auto& [l_key, l_value]: p_url.m_options) {
-				if (l_key == "mode") {
-					l_options.m_mode = l_value;
-				} else if (l_key == "scouting") {
-					l_options.m_multicast_scouting = true;
-				} else if (l_key == "listen") {
-					for (auto& l_endpoint: split_list(l_value)) {
-						l_options.m_listen.push_back(std::move(l_endpoint));
-					}
-				} else if (l_key == "connect") {
-					for (auto& l_endpoint: split_list(l_value)) {
-						l_options.m_connect.push_back(std::move(l_endpoint));
-					}
-				}
-			}
-			return std::shared_ptr<Transport>(std::make_shared<ZenohTransport>(std::move(p_url.m_config), std::move(l_options), l_codec));
-#else
-			return make_error(ErrorCategory::State, ErrorCode::NotSupported, "this build has no Zenoh transport (CAM_TRANSPORT_ZENOH)");
-#endif
+			return l_make(p_url, make_codec(p_url.m_config.m_codec));  // one codec per transport, so per namespace
 		}
 
 		// The transport of a parsed URL, open

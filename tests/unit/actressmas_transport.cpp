@@ -20,11 +20,13 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include <AgentId.h>
+#include <transport/Facade.h>
 #include <transport/actressmas/ActressMasTransport.h>
 #include <transport/codec/ContentCodec.h>
 
@@ -50,6 +52,17 @@ namespace {
 } // namespace
 
 TEST_SUITE("actressmas transport") {
+
+	TEST_CASE("enable() registers the scheme actressmas once, however many times it is called") {
+		cam::transport::actressmas::enable();
+		cam::transport::actressmas::enable();
+		const auto l_schemes = cam::transport::schemes();
+		CHECK(std::count(l_schemes.begin(), l_schemes.end(), "actressmas") == 1);
+		// Registered: a server that does not answer is a transport error, no longer a missing scheme
+		const auto l_unreachable = cam::transport::open("actressmas://127.0.0.1:1/Container1");
+		REQUIRE_FALSE(l_unreachable);
+		CHECK(l_unreachable.error().m_code != cam::transport::ErrorCode::NotSupported);
+	}
 
 	TEST_CASE("the identifier of a container is a canonical UUID derived from its name") {
 		const std::string l_container1 = ActressMasTransport::environment_id_of("Container1");

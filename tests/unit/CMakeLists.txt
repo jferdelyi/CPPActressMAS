@@ -16,11 +16,14 @@ target_compile_definitions(cam_transport_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_
 # the C# reads it. Built with the transport only.
 if (CAM_TRANSPORT_ACTRESSMAS)
 	cam_add_doctest(actressmas_transport cam_actressmas_transport_tests actressmas_transport.cpp)
+	target_link_libraries(cam_actressmas_transport_tests CPPActressMAS_actressmas)
 endif()
 
 # Environment::connect(): the network kept by the environment, the transports compiled in, a custom factory, the shared
 # loopback of a namespace, and the URLs the facade still reads.
 cam_add_doctest(connect cam_connect_tests connect.cpp)
+# The registry of the schemes: a transport joins the core by registering its scheme. Links no transport library.
+cam_add_doctest(transport_registry cam_transport_registry_tests transport_registry.cpp)
 
 # The network of an environment: defaults, the URL and the configuration of each protocol, the role of Zenoh, refusals.
 cam_add_doctest(network_config cam_network_config_tests network_config.cpp)

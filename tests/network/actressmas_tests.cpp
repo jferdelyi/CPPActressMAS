@@ -48,6 +48,9 @@ namespace {
 	using namespace cam::transport;
 	using Mode = cam::EnvironmentMasMode;
 
+	// The scheme actressmas:// of this program, before any test
+	[[maybe_unused]] const bool g_enabled = (actressmas::enable(), true);
+
 	cam::test::Recorder g_recorder;
 
 	constexpr int TURN_DELAY_MS = 20;
