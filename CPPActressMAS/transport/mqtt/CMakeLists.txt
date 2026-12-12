@@ -33,6 +33,11 @@ set(WITH_SRV OFF CACHE BOOL "" FORCE)
 set(WITH_SOCKS OFF CACHE BOOL "" FORCE)
 set(WITH_UNIX_SOCKETS OFF CACHE BOOL "" FORCE)
 set(WITH_DLT OFF CACHE BOOL "" FORCE)
+# libmosquitto 2.0.22 does not build against OpenSSL 4 (tls_mosq.c), the openssl formula of Homebrew since
+# 2026-11: on macOS, OpenSSL 3 of Homebrew when nothing else is given.
+if (APPLE AND NOT OPENSSL_ROOT_DIR AND NOT DEFINED ENV{OPENSSL_ROOT_DIR} AND IS_DIRECTORY /opt/homebrew/opt/openssl@3)
+	set(OPENSSL_ROOT_DIR /opt/homebrew/opt/openssl@3)
+endif()
 add_subdirectory(${libmosquitto_SOURCE_DIR} ${libmosquitto_BINARY_DIR} EXCLUDE_FROM_ALL)
 
 # Sources and dependencies taken by the core targets (root CMakeLists.txt, cam_add_transport). libmosquitto
