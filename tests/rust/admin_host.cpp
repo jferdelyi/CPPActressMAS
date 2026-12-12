@@ -213,8 +213,8 @@ int main(int argc, char** argv) {
 		for (auto& l_environment: l_created) {
 			l_environment.stop();
 		}
-		for (auto& l_simulation: l_created_simulations) {
-			l_simulation.join();
+		for (auto& l_created_simulation: l_created_simulations) {
+			l_created_simulation.join();
 		}
 	}
 	print_others(l_site.environments(), l_site.get_id());

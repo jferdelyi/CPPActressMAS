@@ -83,7 +83,7 @@ namespace cam::test {
 		 **/
 		[[nodiscard]] long count(const std::string& p_line) const {
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
-			return std::count(m_lines.begin(), m_lines.end(), p_line);
+			return static_cast<long>(std::count(m_lines.begin(), m_lines.end(), p_line));
 		}
 
 		/**

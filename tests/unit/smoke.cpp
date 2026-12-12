@@ -22,6 +22,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <set>
@@ -227,13 +228,16 @@ namespace {
 		int m_children = 0;
 	};
 
-	// Needs more than the default alignment of new; records whether it got it.
+	// Needs more than the default alignment of new; records whether it got it. Its fill makes its size a multiple of
+	// 64, so the compiler adds no padding of its own (MSVC warns of that padding, C4324).
 	struct alignas(64) Aligned final : cam::Agent {
 		explicit Aligned(const std::string& p_name) : Agent(p_name) {}
 		void setup() override {
 			g_recorder.record(reinterpret_cast<std::uintptr_t>(this) % 64 == 0 ? "aligned" : "misaligned");
 		}
+		std::byte m_fill[64 - sizeof(cam::Agent) % 64]{};
 	};
+	static_assert(sizeof(Aligned) % 64 == 0 && sizeof(Aligned) == sizeof(cam::Agent) + 64 - sizeof(cam::Agent) % 64);
 
 	// Environment that records its turn and simulation hooks.
 	struct HookedEnvironment final : cam::Environment {
