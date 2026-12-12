@@ -243,7 +243,7 @@ fn a_wanderer_moved_to_zone_4_arrives_with_its_id_and_its_place_and_one_is_added
 
     // A wanderer added to zone-2, with the name proposed
     click(&mut harness, "zone-2, 3 agents");
-    assert!(says(&harness, "wanderer-13"));
+    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-13")));
     click(&mut harness, "Ajouter un errant");
     assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-13, zone-2") && says(harness, "Ajouté : wanderer-13 (Wanderer) dans « zone-2 », id ")), "{:?}", elements(&harness));
 
@@ -267,7 +267,7 @@ fn from_a_network_that_only_reads_a_drop_is_refused_and_why_over_zenoh() {
     click(&mut harness, "Figer l'affichage");
     let (from, to) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "zone-4, 3 agents"));
     drag(&mut harness, from, to);
-    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
     click(&mut harness, "Figer l'affichage");
 
     // Nothing was sent: a second later, it walks in zone-1 still
@@ -451,7 +451,7 @@ fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_sent_its
     let mut harness = window(url, None);
     assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17494") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
     click(&mut harness, "zone-1, 3 agents");
-    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
     drop_in_its_own_zone(&mut harness, &watcher);
 
     drop(harness);
@@ -895,7 +895,7 @@ fn a_zone_added_from_the_window_opens_onto_its_neighbours_stopped_it_leaves_the_
     let label = elements(&harness).into_iter().map(|(said, _)| said).find(|said| said.starts_with("zone-5, ")).unwrap();
     click(&mut harness, &label);
     click(&mut harness, "Arrêter la zone…");
-    assert!(says(&harness, "« zone-5 » s'arrête avec ses agents ("), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "« zone-5 » s'arrête avec ses agents (")), "{:?}", elements(&harness));
     click(&mut harness, "Arrêter");
     assert!(draw_until(&mut harness, |harness| says(harness, "Arrêté : zone-5.") && !drawn(harness, "zone-5")), "{:?}", elements(&harness));
 
@@ -906,7 +906,7 @@ fn a_zone_added_from_the_window_opens_onto_its_neighbours_stopped_it_leaves_the_
     std::fs::write(&file, serde_json::to_string_pretty(&scenario).unwrap()).unwrap();
     file_named(&mut harness, &file);
     click(&mut harness, "Charger…");
-    assert!(says(&harness, "« zone-5 » n'existe pas ici : elle est créée d'abord, avec 1 agent."), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "« zone-5 » n'existe pas ici : elle est créée d'abord, avec 1 agent.")), "{:?}", elements(&harness));
     click(&mut harness, "Remplacer");
     assert!(draw_until(&mut harness, |harness| says(harness, "Scénario chargé : 2 agents dans 2 zones. Zone créée : « zone-5 ».")), "{:?}", elements(&harness));
     assert!(draw_until(&mut harness, |harness| says(harness, "back, zone-5") && says(harness, "keeper, zone-4")), "{:?}", elements(&harness));
@@ -1052,7 +1052,7 @@ fn from_a_network_that_only_reads_the_box_lifts_the_walls_still_over_zenoh() {
     let mut harness = window(url, None);
     assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17495") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
     click(&mut harness, "zone-1, 3 agents");
-    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
     lift_the_walls(&mut harness, &watcher);
 
     drop(harness);
