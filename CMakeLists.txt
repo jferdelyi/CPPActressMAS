@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
+# A static core reached through a transport library and directly: one copy on the link line where the linker allows
+# it (CMake 3.29 and later; the Apple linker warns about the duplicate otherwise)
+if (POLICY CMP0156)
+	cmake_policy(SET CMP0156 NEW)
+endif()
 project(CPPActressMAS)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -14,9 +19,9 @@ endforeach()
 include_directories(ThirdParty/json/single_include ThirdParty/ordered-map/include)
 include_directories(CPPActressMAS)
 
-# The core has no network dependency by default: each network transport joins the library behind its
-# option, with its own dependencies, and Environment::connect(url) selects the schemes
-# registered (transport/Facade.h, register_scheme): MQTT and Zenoh are compiled in, ActressMAS is a library of its own.
+# The core has no network dependency: each network transport and each adapter is a library of its own over the core,
+# behind its option, with its own dependencies, and Environment::connect(url) selects among the schemes registered
+# (transport/Facade.h, register_scheme; transport/all/Transports.h registers those of this build in one call).
 # A source file added later joins the next build without a new configuration (CONFIGURE_DEPENDS). The codec of the
 # ActressMAS frames is in the core, its transport behind its option.
 file(GLOB SOURCES CONFIGURE_DEPENDS
@@ -110,45 +115,23 @@ else()
 	set(CAM_CORE_TARGET CPPActressMASStatic)
 endif()
 
-# Network transports: each subdirectory declares its sources, include directories and libraries
-# (CAM_<NAME>_SOURCES, CAM_<NAME>_INCLUDES, CAM_<NAME>_LIBRARIES, CAM_<NAME>_DEFINITIONS) and the core targets
-# take them.
-set(CAM_CORE_TARGETS)
-foreach (l_target IN ITEMS CPPActressMASStatic CPPActressMAS)
-	if (TARGET ${l_target})
-		list(APPEND CAM_CORE_TARGETS ${l_target})
-	endif()
-endforeach()
-function(cam_add_transport p_name p_define)
-	foreach (l_target IN LISTS CAM_CORE_TARGETS)
-		target_sources(${l_target} PRIVATE ${CAM_${p_name}_SOURCES})
-		if (CAM_${p_name}_INCLUDES)
-			target_include_directories(${l_target} SYSTEM PRIVATE ${CAM_${p_name}_INCLUDES})
-		endif()
-		target_link_libraries(${l_target} PRIVATE ${CAM_${p_name}_LIBRARIES})
-		target_compile_definitions(${l_target} PRIVATE ${p_define}=1 ${CAM_${p_name}_DEFINITIONS})
-	endforeach()
-endfunction()
+# Network transports and adapters: each one a library of its own over the core (CAM_CORE_TARGET), which its user links
+# and registers (transport/all/Transports.h: cam::transports::enable_all(), library CPPActressMAS_transports)
 if (CAM_TRANSPORT_MQTT)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/mqtt)
-	cam_add_transport(MQTT CAM_TRANSPORT_MQTT)
 endif()
 if (CAM_TRANSPORT_ZENOH)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/zenoh)
-	cam_add_transport(ZENOH CAM_TRANSPORT_ZENOH)
 endif()
-# The ActressMAS transport is a library of its own (CPPActressMAS_actressmas), registered by its user
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/actressmas)
 endif()
-# Adapters join the core the same way
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/all)
 if (CAM_ADAPTER_MQTT)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/mqtt)
-	cam_add_transport(ADAPTER_MQTT CAM_ADAPTER_MQTT)
 endif()
 if (CAM_ADAPTER_REST)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/rest)
-	cam_add_transport(ADAPTER_REST CAM_ADAPTER_REST)
 endif()
 
 # Compatibility name of the former facade library: the facade is part of the core now.

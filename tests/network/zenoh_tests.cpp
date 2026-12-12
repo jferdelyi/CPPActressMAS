@@ -40,6 +40,7 @@
 #include <Client.h>
 #include <Environment.h>
 #include <transport/Facade.h>
+#include <transport/all/Transports.h>
 #include <util/Identifier.h>
 
 #include "MemoryAdapter.hpp"
@@ -1135,6 +1136,7 @@ TEST_SUITE("zenoh") {
 }
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	const auto l_schemes = cam::transport::schemes();
 	if (std::find(l_schemes.begin(), l_schemes.end(), "zenoh") == l_schemes.end()) {
 		std::cout << "SKIP: this build has no Zenoh transport (CAM_TRANSPORT_ZENOH)\n";

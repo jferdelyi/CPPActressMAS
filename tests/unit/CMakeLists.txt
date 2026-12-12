@@ -24,6 +24,9 @@ endif()
 cam_add_doctest(connect cam_connect_tests connect.cpp)
 # The registry of the schemes: a transport joins the core by registering its scheme. Links no transport library.
 cam_add_doctest(transport_registry cam_transport_registry_tests transport_registry.cpp)
+# The network transports of this build in one call (CPPActressMAS_transports, enable_all()).
+cam_add_doctest(transports cam_transports_tests transports.cpp)
+target_link_libraries(cam_transports_tests CPPActressMAS_transports)
 
 # The network of an environment: defaults, the URL and the configuration of each protocol, the role of Zenoh, refusals.
 cam_add_doctest(network_config cam_network_config_tests network_config.cpp)

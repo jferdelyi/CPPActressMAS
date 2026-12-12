@@ -79,11 +79,11 @@ apply_compile_options(Serialization)
 # The network examples connect their environments from a URL (Environment::connect): loopback without
 # argument, a network transport compiled in with a URL in argument.
 add_executable(Mobile ${CMAKE_CURRENT_LIST_DIR}/Mobiles/Mobile.cpp)
-target_link_libraries(Mobile ${CAM_CORE_TARGET})
+target_link_libraries(Mobile CPPActressMAS_transports)
 apply_compile_options(Mobile)
 
 add_executable(MobilePingPong ${CMAKE_CURRENT_LIST_DIR}/Mobiles/PingPong.cpp)
-target_link_libraries(MobilePingPong ${CAM_CORE_TARGET})
+target_link_libraries(MobilePingPong CPPActressMAS_transports)
 apply_compile_options(MobilePingPong)
 
 add_executable(Reactive ${CMAKE_CURRENT_LIST_DIR}/MAS/Reactive.cpp)
@@ -110,7 +110,7 @@ add_custom_command(TARGET GameOfLife POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/patterns.txt $<TARGET_FILE_DIR:GameOfLife>)
 
 add_executable(TransportRoundTrip ${CMAKE_CURRENT_LIST_DIR}/Features/TransportRoundTrip.cpp)
-target_link_libraries(TransportRoundTrip ${CAM_CORE_TARGET})
+target_link_libraries(TransportRoundTrip CPPActressMAS_transports)
 apply_compile_options(TransportRoundTrip)
 
 add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
@@ -122,19 +122,19 @@ target_link_libraries(AskReply ${CAM_CORE_TARGET})
 apply_compile_options(AskReply)
 
 add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
-target_link_libraries(AdminProbe ${CAM_CORE_TARGET})
+target_link_libraries(AdminProbe CPPActressMAS_transports)
 apply_compile_options(AdminProbe)
 
 # The host of the toy: wandering agents in four environments, drawn and moved by the window beside it (cam-toy)
 add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
-target_link_libraries(Wanderers ${CAM_CORE_TARGET})
+target_link_libraries(Wanderers CPPActressMAS_transports)
 apply_compile_options(Wanderers)
 
 # The MQTT adapter, with the client of libmosquitto that plays the stations (the headers and library of the transport)
 if (CAM_ADAPTER_MQTT)
     add_executable(MqttAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/MqttAdapter.cpp)
     target_include_directories(MqttAdapter SYSTEM PRIVATE ${CAM_MQTT_INCLUDES})
-    target_link_libraries(MqttAdapter ${CAM_CORE_TARGET} libmosquitto_static)
+    target_link_libraries(MqttAdapter CPPActressMAS_mqtt_adapter)
     apply_compile_options(MqttAdapter)
 endif()
 
@@ -142,6 +142,6 @@ endif()
 if (CAM_ADAPTER_REST)
     add_executable(RestAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/RestAdapter.cpp)
     target_include_directories(RestAdapter SYSTEM PRIVATE ${CAM_HTTPLIB_INCLUDES})
-    target_link_libraries(RestAdapter ${CAM_CORE_TARGET})
+    target_link_libraries(RestAdapter CPPActressMAS_rest_adapter)
     apply_compile_options(RestAdapter)
 endif()

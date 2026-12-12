@@ -32,6 +32,7 @@
 
 #include <Client.h>
 #include <Environment.h>
+#include <transport/all/Transports.h>
 
 namespace {
 
@@ -130,6 +131,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	if (argc > 1) {
 		cam::NetworkConfig l_network{.m_namespace = argv[1]};
 		if (argc > 2) {

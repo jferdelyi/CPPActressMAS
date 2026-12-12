@@ -28,12 +28,12 @@
 /**
  * CPPActressMAS transport layer: the URLs of the transports. Environment::connect() builds one from the network of the
  * environment (NetworkConfig) and opens it here; open() also gives a transport by hand, for connect(transport). A
- * transport is chosen by the scheme of a URL, among the schemes registered (register_scheme): loopback always, MQTT and
- * Zenoh when compiled in, the others when their library registers them (ActressMAS: actressmas::enable()):
+ * transport is chosen by the scheme of a URL, among the schemes registered (register_scheme): loopback always, the others
+ * when their library registers them (transports::enable_all(), all/Transports.h, registers every one of this build):
  *   loopback://[namespace]                               in-process transport, shared by the environments of the process that name it
- *   mqtt://host[:port][/namespace][?options]             MQTT broker (CAM_TRANSPORT_MQTT)
+ *   mqtt://host[:port][/namespace][?options]             MQTT broker (CPPActressMAS_mqtt, mqtt::enable())
  *   mqtts://host[:port][/namespace][?options]            MQTT over TLS
- *   zenoh://[host:port][/namespace][?options]            Zenoh peer or router at host:port (CAM_TRANSPORT_ZENOH)
+ *   zenoh://[host:port][/namespace][?options]            Zenoh peer or router at host:port (CPPActressMAS_zenoh, zenoh::enable())
  *   actressmas://host[:port]/container                   ActressMAS v3.1 server (CPPActressMAS_actressmas, enable())
  * Common options: ns=, codec=protobuf|compact|json (protobuf by default). MQTT: mqtt=3.1.1, user=, password=, ca=,
  * cert=, key=, verify=0.

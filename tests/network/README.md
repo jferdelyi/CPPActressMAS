@@ -1,7 +1,8 @@
 # Network tests
 
 The network transports, label `network` plus the transport (`mqtt` or `zenoh`). Each program skips with exit code 77
-(reported as skipped by CTest) when its transport is not compiled in or its server is missing; `-LE network` keeps a
+(reported as skipped by CTest) when its transport is not built or its server is missing (each program registers the transports of the
+build, `cam::transports::enable_all()`); `-LE network` keeps a
 run off the network.
 
 The helpers give each environment its network (`set_network`: protocol, host, port, namespace) and connect it through a

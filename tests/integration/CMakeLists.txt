@@ -28,6 +28,7 @@ cam_apply_tsan_suppressions(integration.machine.close)
 if (CAM_ADAPTER_REST)
 	cam_add_doctest(rest_adapter cam_rest_adapter_tests rest_adapter.cpp)
 	target_include_directories(cam_rest_adapter_tests SYSTEM PRIVATE ${CAM_HTTPLIB_INCLUDES})
+	target_link_libraries(cam_rest_adapter_tests CPPActressMAS_rest_adapter)
 	set_tests_properties(integration.rest_adapter PROPERTIES LABELS "integration;rest")
 endif()
 

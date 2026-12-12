@@ -44,6 +44,7 @@
 #include <Client.h>
 #include <Environment.h>
 #include <transport/Facade.h>
+#include <transport/all/Transports.h>
 
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
@@ -879,6 +880,7 @@ TEST_SUITE("mqtt") {
 }
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	const auto l_host = cam::test::environment_variable("CAM_MQTT_HOST");
 	const auto l_port = cam::test::environment_variable("CAM_MQTT_PORT");
 	if (!l_host || !l_port) {

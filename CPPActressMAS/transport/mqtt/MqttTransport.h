@@ -324,4 +324,14 @@ namespace cam::transport {
 		[[nodiscard]] std::uint64_t oversized() const { return m_oversized.load(); }
 	};
 
+	namespace mqtt {
+
+		/**
+		 * Register the schemes mqtt:// and mqtts:// (register_scheme): without it, an MQTT URL or network is refused
+		 * (NotSupported). Call it once before the first connect; calling it again is harmless.
+		 **/
+		void enable();
+
+	} // namespace mqtt
+
 } // namespace cam::transport

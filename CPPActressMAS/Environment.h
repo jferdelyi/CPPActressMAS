@@ -903,7 +903,7 @@ namespace cam {
 		 * of the process in its namespace ("default"): the environments of the process reach each other without connect;
 		 * an explicit connection replaces it. With Zenoh, the environment listens on the host and port of its network when
 		 * it can, and connects there otherwise. Without protocol this call refuses (InvalidConfiguration).
-		 * @return Success, or an error (nothing configured, transport not compiled in, broker unreachable...)
+		 * @return Success, or an error (nothing configured, transport not enabled, broker unreachable...)
 		 **/
 		transport::Result<void> connect();
 

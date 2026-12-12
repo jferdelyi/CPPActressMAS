@@ -5,10 +5,10 @@
 set(CAM_TEST_TYPE rust)
 
 add_executable(cam_admin_host admin_host.cpp)
-target_link_libraries(cam_admin_host ${CAM_TEST_LIBRARY})
+target_link_libraries(cam_admin_host CPPActressMAS_transports)
 # The host of the toy: the example Wanderers, built here too, so that the tests of the toy need no BUILD_EXAMPLES
 add_executable(cam_toy_host ${CMAKE_SOURCE_DIR}/Examples/Toy/Wanderers.cpp)
-target_link_libraries(cam_toy_host ${CAM_TEST_LIBRARY})
+target_link_libraries(cam_toy_host CPPActressMAS_transports)
 
 find_program(CAM_CARGO cargo)
 if (NOT CAM_CARGO)

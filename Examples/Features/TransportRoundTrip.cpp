@@ -35,6 +35,7 @@
 #include <thread>
 
 #include <Environment.h>
+#include <transport/all/Transports.h>
 
 namespace {
 
@@ -118,6 +119,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	const long l_round_trips = argc > 1 ? std::atol(argv[1]) : 1000;
 	const auto l_network = network_of(argc, argv, 2, "roundtrip");
 	if (!l_network) {

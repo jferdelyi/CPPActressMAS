@@ -46,6 +46,7 @@
 
 #include <Environment.h>
 #include <transport/Facade.h>
+#include <transport/all/Transports.h>
 #include <transport/loopback/LoopbackTransport.h>
 
 #if defined(_WIN32)
@@ -253,6 +254,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	Settings l_settings;
 	bool l_peer = false;
 	int l_idle_seconds = 0;

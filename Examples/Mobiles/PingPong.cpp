@@ -23,6 +23,7 @@
 
 #include <Environment.h>
 #include <transport/Facade.h>
+#include <transport/all/Transports.h>
 
 // Port of ActressMAS E20 RemoteMessages: a ping agent asks a pong agent of another environment for
 // information, by name over the network; the pong agent answers twice by id. Two environments of this
@@ -93,6 +94,7 @@ std::optional<cam::NetworkConfig> network_of(const int p_argc, char** p_argv, co
 }
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	// Without argument the two environments connect to the loopback of the process, available in every build.
 	// With a protocol they also connect to that network, the host and the port of the meeting point by default
 	// 127.0.0.1 and the port of the protocol, for example:

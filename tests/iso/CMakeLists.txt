@@ -164,13 +164,14 @@ cam_add_iso(PredatorPrey)
 cam_add_iso(PredatorPreyGui 0)
 # E20: one environment per container of the C#, on the loopback transport, stopped once the scenario is over
 cam_add_iso(RemoteMessages)
+# The port registers the network transports of this build (its harness, not the C#)
+target_link_libraries(iso_RemoteMessages CPPActressMAS_transports)
 # The same port over the ActressMAS transport: its two containers connect, each under its name, to the relay of the
 # tests (support/ActressMasRelay.hpp), which follows the rules of the ContainerServer of the C#, as to that server; a
 # remote sender is "name@container" as in the oracle, which stricter rules compare.
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_executable(cam_actressmas_relay ${CMAKE_CURRENT_LIST_DIR}/../support/actressmas_relay.cpp)
 	target_link_libraries(cam_actressmas_relay cam_test_support ${CAM_TEST_LIBRARY})
-	target_link_libraries(iso_RemoteMessages CPPActressMAS_actressmas)
 	add_test(NAME iso.RemoteMessages.actressmas
 		COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/rules/RemoteMessages.actressmas.rules ${CMAKE_CURRENT_LIST_DIR}/oracles/RemoteMessages.txt
 			-- $<TARGET_FILE:cam_actressmas_relay> -- $<TARGET_FILE:iso_RemoteMessages> 0 actressmas 127.0.0.1 {port}

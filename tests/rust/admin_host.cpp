@@ -38,6 +38,7 @@
 
 #include <Client.h>
 #include <Environment.h>
+#include <transport/all/Transports.h>
 
 namespace {
 
@@ -130,6 +131,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	const std::string l_last = argc > 2 ? argv[argc - 1] : "";
 	const bool l_client = l_last == "client";
 	const bool l_with_labo = l_last == "labo";

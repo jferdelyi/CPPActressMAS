@@ -1,4 +1,5 @@
-# REST adapter of CPPActressMAS, behind CAM_ADAPTER_REST (sources joined to the core library, docs/ADAPTERS.md).
+# REST adapter of CPPActressMAS, behind CAM_ADAPTER_REST: a library of its own over the core,
+# CPPActressMAS_rest_adapter (docs/ADAPTERS.md).
 #
 # cpp-httplib is fetched by the project from a pinned archive: 0.69.0, MIT, one header (httplib.h). Its own CMake is not
 # used (it would look for OpenSSL, zlib, Brotli and zstd by itself): HTTP only, no compression. The project publishes no
@@ -17,5 +18,8 @@ FetchContent_Declare(cpp_httplib
 FetchContent_MakeAvailable(cpp_httplib)
 
 set(CAM_HTTPLIB_INCLUDES ${cpp_httplib_SOURCE_DIR} PARENT_SCOPE)
-set(CAM_ADAPTER_REST_SOURCES ${CMAKE_CURRENT_LIST_DIR}/RestAdapter.cpp ${CMAKE_CURRENT_LIST_DIR}/RestAdapter.h PARENT_SCOPE)
-set(CAM_ADAPTER_REST_INCLUDES ${cpp_httplib_SOURCE_DIR} PARENT_SCOPE)
+add_library(CPPActressMAS_rest_adapter STATIC ${CMAKE_CURRENT_LIST_DIR}/RestAdapter.cpp ${CMAKE_CURRENT_LIST_DIR}/RestAdapter.h)
+target_link_libraries(CPPActressMAS_rest_adapter PUBLIC ${CAM_CORE_TARGET})
+target_include_directories(CPPActressMAS_rest_adapter SYSTEM PRIVATE ${cpp_httplib_SOURCE_DIR})
+target_compile_options(CPPActressMAS_rest_adapter PRIVATE ${CAM_WARNING_OPTIONS})
+target_compile_definitions(CPPActressMAS_rest_adapter PUBLIC CAM_ADAPTER_REST=1)

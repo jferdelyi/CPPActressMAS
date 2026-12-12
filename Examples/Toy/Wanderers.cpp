@@ -60,6 +60,7 @@
 #include <vector>
 
 #include <Environment.h>
+#include <transport/all/Transports.h>
 
 namespace {
 
@@ -418,6 +419,7 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
+	cam::transports::enable_all();  // the network transports of this build
 	std::vector<std::string> l_arguments(argv + 1, argv + argc);
 	int l_turns = 0;
 	std::optional<std::string> l_scenario;

@@ -36,6 +36,7 @@
 #include <Environment.h>
 #include <transport/Facade.h>
 #include <transport/actressmas/ActressMasTransport.h>
+#include <transport/all/Transports.h>
 #include <util/Identifier.h>
 
 #include "ActressMasRelay.hpp"
@@ -48,8 +49,8 @@ namespace {
 	using namespace cam::transport;
 	using Mode = cam::EnvironmentMasMode;
 
-	// The scheme actressmas:// of this program, before any test
-	[[maybe_unused]] const bool g_enabled = (actressmas::enable(), true);
+	// The network transports of this program, before any test
+	[[maybe_unused]] const bool g_enabled = (cam::transports::enable_all(), true);
 
 	cam::test::Recorder g_recorder;
 

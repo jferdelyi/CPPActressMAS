@@ -29,11 +29,12 @@ cam_add_bench(Churn)
 cam_add_bench(Envelope)
 
 # End-to-end transport benchmark: round trips through the directory between two environments, over the transports
-# compiled in the core (loopback always, mqtt and zenoh with their options): two nodes of this process, one shared
-# transport (--shared), or the pong in another process (--peer, --peer-command).
+# of this build (loopback always, mqtt and zenoh with their options): two nodes of this process, one shared transport
+# (--shared), or the pong in another process (--peer, --peer-command). Linked to the core of the transports
+# (CAM_CORE_TARGET, one registry of the schemes): the static core in the preset bench (BUILD_SHARED OFF).
 add_executable(bench_Transport ${CMAKE_CURRENT_LIST_DIR}/Transport.cpp)
 target_include_directories(bench_Transport PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../support)
-target_link_libraries(bench_Transport CPPActressMASStatic)
+target_link_libraries(bench_Transport CPPActressMAS_transports)
 
 # Smoke tests (label perf): the benchmarks run once and their invariant is checked, behind CAM_RUN_CHECKED (an error
 # exit code fails them). Not a measurement.

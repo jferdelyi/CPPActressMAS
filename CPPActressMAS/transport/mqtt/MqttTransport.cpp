@@ -30,6 +30,7 @@
 #include <mqtt_protocol.h>
 
 #include "../../util/Identifier.h"
+#include "../Facade.h"
 #include "../codec/ProtobufCodec.h"
 #include "MosquittoLibrary.h"
 
@@ -587,6 +588,20 @@ namespace cam::transport {
 
 	bool MqttTransport::is_connected() const {
 		return m_client && m_client->m_connected.load();
+	}
+
+	void mqtt::enable() {
+		const auto l_make = [](ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) -> Result<std::shared_ptr<Transport>> {
+			MqttOptions l_options;
+			for (const auto& [l_key, l_value]: p_url.m_options) {
+				if (l_key == "mqtt") {
+					l_options.m_mqtt5 = l_value != "3.1.1";
+				}
+			}
+			return std::shared_ptr<Transport>(std::make_shared<MqttTransport>(std::move(p_url.m_config), l_options, std::move(p_codec)));
+		};
+		register_scheme("mqtt", l_make);
+		register_scheme("mqtts", l_make);
 	}
 
 } // namespace cam::transport

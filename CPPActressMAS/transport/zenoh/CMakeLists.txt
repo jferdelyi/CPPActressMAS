@@ -1,4 +1,5 @@
-# Zenoh transport of CPPActressMAS, behind CAM_TRANSPORT_ZENOH (sources joined to the core library).
+# Zenoh transport of CPPActressMAS, behind CAM_TRANSPORT_ZENOH: a library of its own over the core, CPPActressMAS_zenoh,
+# which registers the scheme zenoh:// when its user calls cam::transport::zenoh::enable().
 #
 # zenoh-c and zenoh-cpp come from the system at one exact pinned version. On macOS the static zenoh-c
 # library is linked: the shared one installed here has a broken install name (ENV.md), and a static link keeps
@@ -20,12 +21,13 @@ else()
 	set(CAM_ZENOHC_TARGET zenohc::shared)
 endif()
 
-# The imported targets of the packages are local to this directory: the core targets are defined in the parent one.
+# The imported targets of the packages are local to this directory: the programs that drive Zenoh themselves (the
+# benchmarks) are defined in other ones.
 set_target_properties(zenohcxx PROPERTIES IMPORTED_GLOBAL TRUE)
 
-# Sources and dependencies taken by the core targets (root CMakeLists.txt, cam_add_transport). The zenoh-cpp
+add_library(CPPActressMAS_zenoh STATIC ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.h)
+# Over the same core as the tests and the examples (CAM_CORE_TARGET): one registry of the schemes. The zenoh-cpp
 # headers need ZENOHCXX_ZENOHC; only the transport source includes them.
-set(CAM_ZENOH_SOURCES ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.h PARENT_SCOPE)
-set(CAM_ZENOH_INCLUDES "" PARENT_SCOPE)
-set(CAM_ZENOH_LIBRARIES zenohcxx ${CAM_ZENOHC_TARGET} PARENT_SCOPE)
-set(CAM_ZENOH_DEFINITIONS ZENOHCXX_ZENOHC PARENT_SCOPE)
+target_link_libraries(CPPActressMAS_zenoh PUBLIC ${CAM_CORE_TARGET} PRIVATE zenohcxx ${CAM_ZENOHC_TARGET})
+target_compile_options(CPPActressMAS_zenoh PRIVATE ${CAM_WARNING_OPTIONS})
+target_compile_definitions(CPPActressMAS_zenoh PRIVATE ZENOHCXX_ZENOHC PUBLIC CAM_TRANSPORT_ZENOH=1)

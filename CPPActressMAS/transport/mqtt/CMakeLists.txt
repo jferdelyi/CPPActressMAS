@@ -1,4 +1,5 @@
-# MQTT transport of CPPActressMAS, behind CAM_TRANSPORT_MQTT (sources joined to the core library).
+# MQTT transport of CPPActressMAS, behind CAM_TRANSPORT_MQTT: a library of its own over the core, CPPActressMAS_mqtt,
+# which registers the schemes mqtt:// and mqtts:// when its user calls cam::transport::mqtt::enable().
 #
 # libmosquitto is built by the project from a pinned archive: Eclipse Mosquitto 2.0.22, client library
 # only (no broker, no clients, no cJSON, no C++ wrapper), static, threaded (the simulation thread publishes
@@ -40,9 +41,14 @@ if (APPLE AND NOT OPENSSL_ROOT_DIR AND NOT DEFINED ENV{OPENSSL_ROOT_DIR} AND IS_
 endif()
 add_subdirectory(${libmosquitto_SOURCE_DIR} ${libmosquitto_BINARY_DIR} EXCLUDE_FROM_ALL)
 
-# Sources and dependencies taken by the core targets (root CMakeLists.txt, cam_add_transport). libmosquitto
-# headers are a dependency: system headers, their warnings are not the project's.
-set(CAM_MQTT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.h
-	${CMAKE_CURRENT_LIST_DIR}/MosquittoLibrary.h PARENT_SCOPE)
+add_library(CPPActressMAS_mqtt STATIC ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.h
+	${CMAKE_CURRENT_LIST_DIR}/MosquittoLibrary.h)
+# Over the same core as the tests and the examples (CAM_CORE_TARGET): one registry of the schemes
+target_link_libraries(CPPActressMAS_mqtt PUBLIC ${CAM_CORE_TARGET} PRIVATE libmosquitto_static)
+target_compile_options(CPPActressMAS_mqtt PRIVATE ${CAM_WARNING_OPTIONS})
+# libmosquitto headers are a dependency: system headers, their warnings are not the project's. The MQTT adapter and
+# the programs that drive a broker themselves take them too.
 set(CAM_MQTT_INCLUDES ${libmosquitto_SOURCE_DIR}/include PARENT_SCOPE)
-set(CAM_MQTT_LIBRARIES libmosquitto_static PARENT_SCOPE)
+target_include_directories(CPPActressMAS_mqtt SYSTEM PRIVATE ${libmosquitto_SOURCE_DIR}/include)
+# Its users know it is there
+target_compile_definitions(CPPActressMAS_mqtt PUBLIC CAM_TRANSPORT_MQTT=1)

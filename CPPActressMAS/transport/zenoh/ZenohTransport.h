@@ -318,4 +318,14 @@ namespace cam::transport {
 		[[nodiscard]] std::uint64_t oversized() const { return m_oversized.load(); }
 	};
 
+	namespace zenoh {
+
+		/**
+		 * Register the scheme zenoh:// (register_scheme): without it, a Zenoh URL or network is refused (NotSupported).
+		 * Call it once before the first connect; calling it again is harmless.
+		 **/
+		void enable();
+
+	} // namespace zenoh
+
 } // namespace cam::transport

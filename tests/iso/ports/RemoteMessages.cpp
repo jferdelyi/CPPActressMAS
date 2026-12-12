@@ -41,9 +41,7 @@
 
 #include <DotNet.hpp>
 #include <Environment.h>
-#if CAM_TRANSPORT_ACTRESSMAS
-#include <transport/actressmas/ActressMasTransport.h>
-#endif
+#include <transport/all/Transports.h>
 
 // A container of the C#: an environment named after it, with the console of its process
 class Container final : public cam::Environment {
@@ -186,9 +184,7 @@ cam::NetworkConfig network_of(cam::NetworkConfig p_network, const std::string& p
 }
 
 int main(int argc, char** argv) {
-#if CAM_TRANSPORT_ACTRESSMAS
-	cam::transport::actressmas::enable();  // the harness, not the C#: the scheme actressmas:// of this build
-#endif
+	cam::transports::enable_all();  // the harness, not the C#: the network transports of this build
 	const int l_pause = argc > 1 ? std::atoi(argv[1]) : 0;
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "remote-messages"};
 	if (argc > 2) {

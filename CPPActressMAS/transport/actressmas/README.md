@@ -4,6 +4,7 @@ Talking to the ActressMAS v3.1 `ContainerServer` (C#), which is kept as it is: C
 simulation, `actressmas://host:port/<container>`.
 
 The transport is a library of its own: link `CPPActressMAS_actressmas` and call `cam::transport::actressmas::enable()`
+(or `cam::transports::enable_all()`, library `CPPActressMAS_transports`)
 once before the first connect, or `actressmas://` is refused (`NotSupported`). It links the core the tests and the
 examples link (`CAM_CORE_TARGET`): a program that links the other flavour of the core (shared or static) would have two
 registries.

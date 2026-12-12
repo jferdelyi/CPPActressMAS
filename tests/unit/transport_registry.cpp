@@ -15,8 +15,8 @@
  *                                                                        *
  **************************************************************************/
 // The registry of the schemes (transport/Facade.h): a transport joins the core by registering its scheme, a URL of a
-// scheme nobody registered is refused before anything opens. This program links no transport library: ActressMAS is
-// not registered here. Loopback only: no network.
+// scheme nobody registered is refused before anything opens. This program links no transport library: ActressMAS, MQTT
+// and Zenoh are not registered here. Loopback only: no network.
 
 #include <doctest/doctest.h>
 
@@ -48,6 +48,19 @@ namespace {
 } // namespace
 
 TEST_SUITE("transport registry") {
+
+	TEST_CASE("without their libraries, MQTT and Zenoh URLs are refused, and only the loopback is listed") {
+		CHECK(schemes() == std::vector<std::string>{"loopback"});
+		for (const auto& [l_url, l_call]: {std::pair{"mqtt://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
+				 std::pair{"mqtts://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
+				 std::pair{"zenoh://127.0.0.1:1/unit", "cam::transport::zenoh::enable()"}}) {
+			CAPTURE(l_url);
+			const auto l_refused = open(l_url);
+			REQUIRE_FALSE(l_refused);
+			CHECK(l_refused.error().m_code == ErrorCode::NotSupported);
+			CHECK(l_refused.error().m_message.find(l_call) != std::string::npos);
+		}
+	}
 
 	TEST_CASE("an ActressMAS URL without its library is refused, and the refusal names the call that brings it") {
 		CHECK(listed("actressmas") == 0);
