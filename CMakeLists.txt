@@ -16,8 +16,10 @@ foreach (l_header json/single_include/nlohmann/json.hpp ordered-map/include/tsl/
 		message(FATAL_ERROR "ThirdParty/${l_header} is missing: run git submodule update --init --depth 1")
 	endif()
 endforeach()
-include_directories(ThirdParty/json/single_include ThirdParty/ordered-map/include)
-include_directories(CPPActressMAS)
+# The headers of the core and of the libraries its headers include: requirements of the core targets, so that whatever
+# links the core (the transports, the examples, the tests) sees them, and nothing else does
+set(CAM_CORE_INCLUDE_DIRS ${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json/single_include
+	${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map/include)
 
 # The core has no network dependency: each network transport and each adapter is a library of its own over the core,
 # behind its option, with its own dependencies, and Environment::connect(url) selects among the schemes registered
@@ -77,6 +79,7 @@ endif()
 
 if (BUILD_STATIC)
 	add_library(CPPActressMASStatic STATIC ${SOURCES})
+	target_include_directories(CPPActressMASStatic PUBLIC ${CAM_CORE_INCLUDE_DIRS})
 	target_compile_options(CPPActressMASStatic PRIVATE ${CAM_WARNING_OPTIONS})
 	if (CMAKE_BUILD_TYPE STREQUAL "Release")
 		if (WIN32)
@@ -93,6 +96,7 @@ endif()
 
 if (BUILD_SHARED)
 	add_library(CPPActressMAS SHARED ${SOURCES})
+	target_include_directories(CPPActressMAS PUBLIC ${CAM_CORE_INCLUDE_DIRS})
 	target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
 	if (CMAKE_BUILD_TYPE STREQUAL "Release")
 		if (WIN32)
@@ -113,6 +117,20 @@ if (TARGET CPPActressMAS)
 	set(CAM_CORE_TARGET CPPActressMAS)
 else()
 	set(CAM_CORE_TARGET CPPActressMASStatic)
+endif()
+
+# The helpers of the tests (tests/support/): their headers, for the tests of every folder, and for the examples that
+# share the .NET helpers of the harness (DotNet.hpp) until they are rewritten without them; an interface builds nothing
+add_library(cam_test_support INTERFACE)
+add_library(CPPActressMAS::test_support ALIAS cam_test_support)
+target_include_directories(cam_test_support INTERFACE ${CMAKE_CURRENT_LIST_DIR}/tests/support)
+# doctest is a dependency: its warnings are not those of the project
+target_include_directories(cam_test_support SYSTEM INTERFACE ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/doctest)
+
+# What the tests of every folder share (tests/support/CamTests.cmake), before any folder of tests
+if (CAM_BUILD_TESTS)
+	enable_testing()
+	include(${CMAKE_CURRENT_LIST_DIR}/tests/support/CamTests.cmake)
 endif()
 
 # Network transports and adapters: each one a library of its own over the core (CAM_CORE_TARGET), which its user links
@@ -143,7 +161,6 @@ if (BUILD_EXAMPLES)
 endif()
 
 if (CAM_BUILD_TESTS)
-	enable_testing()
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/tests)
 endif()
 

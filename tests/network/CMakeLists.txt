@@ -30,7 +30,6 @@ endif()
 # takes them); needs a broker, as network.mqtt. Built with the adapter only.
 if (CAM_ADAPTER_MQTT)
 	add_executable(cam_mqtt_adapter_tests mqtt_adapter_tests.cpp)
-	target_include_directories(cam_mqtt_adapter_tests SYSTEM PRIVATE ${CAM_MQTT_INCLUDES})
 	target_link_libraries(cam_mqtt_adapter_tests cam_test_support CPPActressMAS_mqtt_adapter)
 	add_test(NAME network.mqtt_adapter COMMAND cam_mqtt_adapter_tests)
 	set_tests_properties(network.mqtt_adapter PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120)

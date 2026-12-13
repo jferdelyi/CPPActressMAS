@@ -49,7 +49,7 @@ Coverage of the library (Clang): `cmake --workflow --preset coverage` writes one
 Environment variables read by the tests:
 - `CAM_MQTT_HOST`, `CAM_MQTT_PORT`, `CAM_MQTT_BROKER_CONTROL`: the MQTT broker of `network.mqtt`, which skips without them,
   on every platform (so the MQTT transport is covered only with a broker).
-- `CAM_LOCAL_DIR`: the rendezvous folder of the loopback of the machine. CTest gives each test its own (`/tmp/cam-tests-<user>/<hash>`, `cam_isolate_machine_bus` in `CMakeLists.txt`): the tests run at once and would otherwise meet in the namespace `default`.
+- `CAM_LOCAL_DIR`: the rendezvous folder of the loopback of the machine. CTest gives each test its own (`/tmp/cam-tests-<user>/<hash>`, `cam_isolate_machine_bus` in `support/CamTests.cmake`): the tests run at once and would otherwise meet in the namespace `default`.
 - `CAM_SEED`: the base of the seeds of the oracle tests (0 by default, as their oracles; see `iso/README.md`).
 - `CAM_WRITE_VECTORS=1`: writes the binary vectors of the envelope codecs again (`unit/vectors/`).
 - `CAM_BENCH_REFERENCE`, `CAM_BENCH_RUNS`: the C# reference of the machine and the number of runs of the

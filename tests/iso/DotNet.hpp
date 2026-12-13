@@ -36,7 +36,7 @@
 
 #include <Environment.h>
 
-#include "../support/environment.hpp"  // also built by the examples, which do not see tests/support
+#include <environment.hpp>  // tests/support, by CPPActressMAS::test_support: the examples link it too
 
 /**
  * Number formatting and parsing of .NET, as the C# examples print and read numbers, so that a port prints the same text

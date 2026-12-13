@@ -56,7 +56,7 @@ target_include_directories(cam_dotnet_seed_tests PRIVATE ${CMAKE_CURRENT_LIST_DI
 # library, with the .NET helpers of DotNet.hpp. Floating point as the C# (-ffp-contract=off: no fused multiply-add).
 function(cam_add_iso_port p_project)
 	add_executable(iso_${p_project} ports/${p_project}.cpp)
-	target_link_libraries(iso_${p_project} ${CAM_TEST_LIBRARY})
+	target_link_libraries(iso_${p_project} ${CAM_TEST_LIBRARY} CPPActressMAS::test_support)
 	target_include_directories(iso_${p_project} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 	if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 		target_compile_options(iso_${p_project} PRIVATE -ffp-contract=off)
@@ -170,8 +170,6 @@ target_link_libraries(iso_RemoteMessages CPPActressMAS_transports)
 # tests (support/ActressMasRelay.hpp), which follows the rules of the ContainerServer of the C#, as to that server; a
 # remote sender is "name@container" as in the oracle, which stricter rules compare.
 if (CAM_TRANSPORT_ACTRESSMAS)
-	add_executable(cam_actressmas_relay ${CMAKE_CURRENT_LIST_DIR}/../support/actressmas_relay.cpp)
-	target_link_libraries(cam_actressmas_relay cam_test_support ${CAM_TEST_LIBRARY})
 	add_test(NAME iso.RemoteMessages.actressmas
 		COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/rules/RemoteMessages.actressmas.rules ${CMAKE_CURRENT_LIST_DIR}/oracles/RemoteMessages.txt
 			-- $<TARGET_FILE:cam_actressmas_relay> -- $<TARGET_FILE:iso_RemoteMessages> 0 actressmas 127.0.0.1 {port}
