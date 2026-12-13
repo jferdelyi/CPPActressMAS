@@ -28,8 +28,8 @@ jobs:
       - name: C# reference, ActressMAS v3.1 on this runner
         run: |
           mkdir -p "$HOME/csharp-ref"
-          bash tests/tools/csharp-ref/csharp-ref.sh "$HOME/csharp-ref" build net10
-          bash tests/tools/csharp-ref/csharp-ref.sh "$HOME/csharp-ref" benchref net10
+          bash Examples/tests/tools/csharp-ref/csharp-ref.sh "$HOME/csharp-ref" build net10
+          bash Examples/tests/tools/csharp-ref/csharp-ref.sh "$HOME/csharp-ref" benchref net10
           echo "CAM_BENCH_REFERENCE=$HOME/csharp-ref/logs/bench-reference-net10.txt" >> "$GITHUB_ENV"
       - name: Configure and build the benchmarks
         run: cmake --preset bench && cmake --build --preset bench

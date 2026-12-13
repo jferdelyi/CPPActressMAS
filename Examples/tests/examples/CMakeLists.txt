@@ -5,7 +5,7 @@ set(CAM_TEST_TYPE examples)
 
 # ---------------------------------------------------------------- approval
 add_executable(cam_approve approve.cpp)
-target_link_libraries(cam_approve cam_test_support)
+target_link_libraries(cam_approve CPPActressMAS::test_support)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/approval)
 
 # Runs an example, normalises its output (UUIDs, durations, optional line sort) and compares it with
@@ -44,7 +44,7 @@ function(cam_add_example_oracle p_example)
 	cmake_parse_arguments(PARSE_ARGV 1 l "" "NAME;ORACLE" "")
 	if (TARGET ${p_example})
 		add_test(NAME examples.${l_NAME}
-			COMMAND cam_iso_check ${CMAKE_SOURCE_DIR}/tests/iso/rules/${l_ORACLE}.rules ${CMAKE_SOURCE_DIR}/tests/iso/oracles/${l_ORACLE}.txt
+			COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/../iso/rules/${l_ORACLE}.rules ${CMAKE_CURRENT_LIST_DIR}/../iso/oracles/${l_ORACLE}.txt
 				-- $<TARGET_FILE:${p_example}> ${l_UNPARSED_ARGUMENTS}
 			WORKING_DIRECTORY $<TARGET_FILE_DIR:${p_example}>)
 		set_tests_properties(examples.${l_NAME} PROPERTIES LABELS examples TIMEOUT 300)
@@ -114,7 +114,7 @@ if (TARGET Wanderers)
 	cam_fail_on_sanitizer_report(examples.Wanderers)
 	# Started from the scenario of the example: its three zones and their wanderers, and no fourth zone
 	add_test(NAME examples.Wanderers.scenario
-		COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --turns 40 --scenario ${CMAKE_SOURCE_DIR}/Examples/Toy/three-zones.json toy-scenario-example)
+		COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --turns 40 --scenario ${CMAKE_CURRENT_LIST_DIR}/../../Toy/three-zones.json toy-scenario-example)
 	set_tests_properties(examples.Wanderers.scenario PROPERTIES LABELS examples
 		PASS_REGULAR_EXPRESSION "ready[^$]*zone-1: 2 wanderers[^$]*zone-2: 2 wanderers[^$]*zone-3: 2 wanderers" FAIL_REGULAR_EXPRESSION "zone-4" TIMEOUT 60)
 	cam_apply_tsan_suppressions(examples.Wanderers.scenario)
@@ -142,7 +142,7 @@ if (TARGET RestAdapter)
 	cam_fail_on_sanitizer_report(examples.RestAdapter)
 endif()
 
-# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+# Each test of this folder gets its own rendezvous folder of the machine bus (CamTests.cmake)
 if (COMMAND cam_isolate_machine_bus)
 	cam_isolate_machine_bus()
 endif()

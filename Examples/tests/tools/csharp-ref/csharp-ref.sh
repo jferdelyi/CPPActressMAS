@@ -238,9 +238,9 @@ do_e20cpp() {  # E20 RemoteMessages with C++ containers (the port of tests/iso o
                # The C# server relays each message on a thread of its pool: the two answers may come in either order, so
                # the received messages are compared as a multiset (RemoteMessages.actressmas.unordered.rules).
   local root bin check L f status=0
-  root="$(cd "$TOOLS/../../.." && pwd -P)"
-  bin="build/linux-gcc-debug/tests/iso/iso_RemoteMessages"
-  check="build/linux-gcc-debug/tests/iso/cam_iso_check tests/iso/rules/RemoteMessages.actressmas.unordered.rules tests/iso/oracles/RemoteMessages.txt --actual"
+  root="$(cd "$TOOLS/../../../.." && pwd -P)"
+  bin="build/linux-gcc-debug/Examples/tests/iso/iso_RemoteMessages"
+  check="build/linux-gcc-debug/Examples/tests/iso/cam_iso_check Examples/tests/iso/rules/RemoteMessages.actressmas.unordered.rules Examples/tests/iso/oracles/RemoteMessages.txt --actual"
   L="$W/logs/e20cpp"
   mkdir -p "$L"
   cpp() { podman run --rm --pull=never --network=host --name "cam-csref-e20cpp-$$-$RANDOM" -v "$root":/src -v "$W":/w -w /src \

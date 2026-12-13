@@ -1,9 +1,10 @@
-cmake_minimum_required(VERSION 3.22)
+# A folder of the root project, with its policies: a cmake_minimum_required here would reset them for this folder
+# (CMP0156: a static core reached twice would be linked twice), which the test structure.boundaries refuses
 project(CPPActressMASExamples)
 
 set(CMAKE_CXX_STANDARD 20)
 
-# Fonction pour appliquer les options de compilation
+# The compile options of an example
 function(apply_compile_options target)
     # Floating point as the C#: no fused multiply-add contraction, in every build type (R4, D82); GCC and Clang only
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
@@ -11,7 +12,7 @@ function(apply_compile_options target)
     endif()
     # Until the examples are rewritten without them (D98): the .NET helpers of the harness (tests/iso/DotNet.hpp), which
     # read the process environment with the helpers of the tests
-    target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/tests/iso)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/tests/iso)
     target_link_libraries(${target} CPPActressMAS::test_support)
     # The warnings of the project, in every configuration (CAM_WARNING_OPTIONS, root CMakeLists.txt)
     target_compile_options(${target} PRIVATE ${CAM_WARNING_OPTIONS})
@@ -30,118 +31,128 @@ function(apply_compile_options target)
     endif()
 endfunction()
 
-add_executable(Exemple1 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple1.cpp)
-target_link_libraries(Exemple1 ${CAM_CORE_TARGET})
-apply_compile_options(Exemple1)
+# The programs (BUILD_EXAMPLES). Without them, the tests of the behaviour of the C# (tests/iso) are built still: they
+# need only the core.
+if (BUILD_EXAMPLES)
+    add_executable(Exemple1 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple1.cpp)
+    target_link_libraries(Exemple1 ${CAM_CORE_TARGET})
+    apply_compile_options(Exemple1)
 
-add_executable(Exemple2 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple2.cpp)
-target_link_libraries(Exemple2 ${CAM_CORE_TARGET})
-apply_compile_options(Exemple2)
+    add_executable(Exemple2 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple2.cpp)
+    target_link_libraries(Exemple2 ${CAM_CORE_TARGET})
+    apply_compile_options(Exemple2)
 
-add_executable(Exemple3 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple3.cpp)
-target_link_libraries(Exemple3 ${CAM_CORE_TARGET})
-apply_compile_options(Exemple3)
+    add_executable(Exemple3 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple3.cpp)
+    target_link_libraries(Exemple3 ${CAM_CORE_TARGET})
+    apply_compile_options(Exemple3)
 
-add_executable(Exemple4 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple4.cpp)
-target_link_libraries(Exemple4 ${CAM_CORE_TARGET})
-apply_compile_options(Exemple4)
+    add_executable(Exemple4 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple4.cpp)
+    target_link_libraries(Exemple4 ${CAM_CORE_TARGET})
+    apply_compile_options(Exemple4)
 
-add_executable(Exemple5 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple5.cpp)
-target_link_libraries(Exemple5 ${CAM_CORE_TARGET})
-apply_compile_options(Exemple5)
+    add_executable(Exemple5 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple5.cpp)
+    target_link_libraries(Exemple5 ${CAM_CORE_TARGET})
+    apply_compile_options(Exemple5)
 
-add_executable(MultipleMessages ${CMAKE_CURRENT_LIST_DIR}/Simples/MultipleMessages.cpp)
-target_link_libraries(MultipleMessages ${CAM_CORE_TARGET})
-apply_compile_options(MultipleMessages)
+    add_executable(MultipleMessages ${CMAKE_CURRENT_LIST_DIR}/Simples/MultipleMessages.cpp)
+    target_link_libraries(MultipleMessages ${CAM_CORE_TARGET})
+    apply_compile_options(MultipleMessages)
 
-add_executable(SendingObjects ${CMAKE_CURRENT_LIST_DIR}/Simples/SendingObjects.cpp)
-target_link_libraries(SendingObjects ${CAM_CORE_TARGET})
-apply_compile_options(SendingObjects)
+    add_executable(SendingObjects ${CMAKE_CURRENT_LIST_DIR}/Simples/SendingObjects.cpp)
+    target_link_libraries(SendingObjects ${CAM_CORE_TARGET})
+    apply_compile_options(SendingObjects)
 
-add_executable(PingPong ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/PingPong.cpp)
-target_link_libraries(PingPong ${CAM_CORE_TARGET})
-apply_compile_options(PingPong)
+    add_executable(PingPong ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/PingPong.cpp)
+    target_link_libraries(PingPong ${CAM_CORE_TARGET})
+    apply_compile_options(PingPong)
 
-add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
-target_link_libraries(Skynet ${CAM_CORE_TARGET})
-apply_compile_options(Skynet)
+    add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
+    target_link_libraries(Skynet ${CAM_CORE_TARGET})
+    apply_compile_options(Skynet)
 
-add_executable(NumberGame ${CMAKE_CURRENT_LIST_DIR}/Observables/NumberGame.cpp)
-target_link_libraries(NumberGame ${CAM_CORE_TARGET})
-apply_compile_options(NumberGame)
+    add_executable(NumberGame ${CMAKE_CURRENT_LIST_DIR}/Observables/NumberGame.cpp)
+    target_link_libraries(NumberGame ${CAM_CORE_TARGET})
+    apply_compile_options(NumberGame)
 
-add_executable(ColorGame ${CMAKE_CURRENT_LIST_DIR}/Observables/ColorGame.cpp)
-target_link_libraries(ColorGame ${CAM_CORE_TARGET})
-apply_compile_options(ColorGame)
+    add_executable(ColorGame ${CMAKE_CURRENT_LIST_DIR}/Observables/ColorGame.cpp)
+    target_link_libraries(ColorGame ${CAM_CORE_TARGET})
+    apply_compile_options(ColorGame)
 
-add_executable(Serialization ${CMAKE_CURRENT_LIST_DIR}/Serialization/Serialization.cpp)
-target_link_libraries(Serialization ${CAM_CORE_TARGET})
-apply_compile_options(Serialization)
+    add_executable(Serialization ${CMAKE_CURRENT_LIST_DIR}/Serialization/Serialization.cpp)
+    target_link_libraries(Serialization ${CAM_CORE_TARGET})
+    apply_compile_options(Serialization)
 
-# The network examples connect their environments from a URL (Environment::connect): loopback without
-# argument, a network transport compiled in with a URL in argument.
-add_executable(Mobile ${CMAKE_CURRENT_LIST_DIR}/Mobiles/Mobile.cpp)
-target_link_libraries(Mobile CPPActressMAS_transports)
-apply_compile_options(Mobile)
+    # The network examples connect their environments from a URL (Environment::connect): loopback without
+    # argument, a network transport compiled in with a URL in argument.
+    add_executable(Mobile ${CMAKE_CURRENT_LIST_DIR}/Mobiles/Mobile.cpp)
+    target_link_libraries(Mobile CPPActressMAS_transports)
+    apply_compile_options(Mobile)
 
-add_executable(MobilePingPong ${CMAKE_CURRENT_LIST_DIR}/Mobiles/PingPong.cpp)
-target_link_libraries(MobilePingPong CPPActressMAS_transports)
-apply_compile_options(MobilePingPong)
+    add_executable(MobilePingPong ${CMAKE_CURRENT_LIST_DIR}/Mobiles/PingPong.cpp)
+    target_link_libraries(MobilePingPong CPPActressMAS_transports)
+    apply_compile_options(MobilePingPong)
 
-add_executable(Reactive ${CMAKE_CURRENT_LIST_DIR}/MAS/Reactive.cpp)
-target_link_libraries(Reactive ${CAM_CORE_TARGET})
-apply_compile_options(Reactive)
+    add_executable(Reactive ${CMAKE_CURRENT_LIST_DIR}/MAS/Reactive.cpp)
+    target_link_libraries(Reactive ${CAM_CORE_TARGET})
+    apply_compile_options(Reactive)
 
-add_executable(MechanismDesign ${CMAKE_CURRENT_LIST_DIR}/MechanismDesign/MechanismDesign.cpp)
-target_link_libraries(MechanismDesign ${CAM_CORE_TARGET})
-apply_compile_options(MechanismDesign)
+    add_executable(MechanismDesign ${CMAKE_CURRENT_LIST_DIR}/MechanismDesign/MechanismDesign.cpp)
+    target_link_libraries(MechanismDesign ${CAM_CORE_TARGET})
+    apply_compile_options(MechanismDesign)
 
-add_executable(PrisonerDilemma ${CMAKE_CURRENT_LIST_DIR}/PrisonerDilemma/PrisonerDilemma.cpp)
-target_link_libraries(PrisonerDilemma ${CAM_CORE_TARGET})
-apply_compile_options(PrisonerDilemma)
+    add_executable(PrisonerDilemma ${CMAKE_CURRENT_LIST_DIR}/PrisonerDilemma/PrisonerDilemma.cpp)
+    target_link_libraries(PrisonerDilemma ${CAM_CORE_TARGET})
+    apply_compile_options(PrisonerDilemma)
 
-add_executable(BDI ${CMAKE_CURRENT_LIST_DIR}/BDI/BDI.cpp)
-target_link_libraries(BDI ${CAM_CORE_TARGET})
-apply_compile_options(BDI)
+    add_executable(BDI ${CMAKE_CURRENT_LIST_DIR}/BDI/BDI.cpp)
+    target_link_libraries(BDI ${CAM_CORE_TARGET})
+    apply_compile_options(BDI)
 
-add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/GameOfLife.cpp)
-target_link_libraries(GameOfLife ${CAM_CORE_TARGET})
-apply_compile_options(GameOfLife)
-# The initial pattern is read from the working directory, as the C#: copied next to the executable
-add_custom_command(TARGET GameOfLife POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/patterns.txt $<TARGET_FILE_DIR:GameOfLife>)
+    add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/GameOfLife.cpp)
+    target_link_libraries(GameOfLife ${CAM_CORE_TARGET})
+    apply_compile_options(GameOfLife)
+    # The initial pattern is read from the working directory, as the C#: copied next to the executable
+    add_custom_command(TARGET GameOfLife POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/patterns.txt $<TARGET_FILE_DIR:GameOfLife>)
 
-add_executable(TransportRoundTrip ${CMAKE_CURRENT_LIST_DIR}/Features/TransportRoundTrip.cpp)
-target_link_libraries(TransportRoundTrip CPPActressMAS_transports)
-apply_compile_options(TransportRoundTrip)
+    add_executable(TransportRoundTrip ${CMAKE_CURRENT_LIST_DIR}/Features/TransportRoundTrip.cpp)
+    target_link_libraries(TransportRoundTrip CPPActressMAS_transports)
+    apply_compile_options(TransportRoundTrip)
 
-add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
-target_link_libraries(SharedText ${CAM_CORE_TARGET})
-apply_compile_options(SharedText)
+    add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
+    target_link_libraries(SharedText ${CAM_CORE_TARGET})
+    apply_compile_options(SharedText)
 
-add_executable(AskReply ${CMAKE_CURRENT_LIST_DIR}/Features/AskReply.cpp)
-target_link_libraries(AskReply ${CAM_CORE_TARGET})
-apply_compile_options(AskReply)
+    add_executable(AskReply ${CMAKE_CURRENT_LIST_DIR}/Features/AskReply.cpp)
+    target_link_libraries(AskReply ${CAM_CORE_TARGET})
+    apply_compile_options(AskReply)
 
-add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
-target_link_libraries(AdminProbe CPPActressMAS_transports)
-apply_compile_options(AdminProbe)
+    add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
+    target_link_libraries(AdminProbe CPPActressMAS_transports)
+    apply_compile_options(AdminProbe)
 
-# The host of the toy: wandering agents in four environments, drawn and moved by the window beside it (cam-toy)
-add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
-target_link_libraries(Wanderers CPPActressMAS_transports)
-apply_compile_options(Wanderers)
+    # The host of the toy: wandering agents in four environments, drawn and moved by the window beside it (cam-toy)
+    add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
+    target_link_libraries(Wanderers CPPActressMAS_transports)
+    apply_compile_options(Wanderers)
 
-# The MQTT adapter, with the client of libmosquitto that plays the stations (the headers and library of the transport)
-if (CAM_ADAPTER_MQTT)
-    add_executable(MqttAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/MqttAdapter.cpp)
-    target_link_libraries(MqttAdapter CPPActressMAS_mqtt_adapter)
-    apply_compile_options(MqttAdapter)
+    # The MQTT adapter, with the client of libmosquitto that plays the stations (the headers and library of the transport)
+    if (CAM_ADAPTER_MQTT)
+        add_executable(MqttAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/MqttAdapter.cpp)
+        target_link_libraries(MqttAdapter CPPActressMAS_mqtt_adapter)
+        apply_compile_options(MqttAdapter)
+    endif()
+
+    # The REST adapter, with the client of cpp-httplib that plays the stations, the operator and the tool
+    if (CAM_ADAPTER_REST)
+        add_executable(RestAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/RestAdapter.cpp)
+        target_link_libraries(RestAdapter CPPActressMAS_rest_adapter)
+        apply_compile_options(RestAdapter)
+    endif()
 endif()
 
-# The REST adapter, with the client of cpp-httplib that plays the stations, the operator and the tool
-if (CAM_ADAPTER_REST)
-    add_executable(RestAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/RestAdapter.cpp)
-    target_link_libraries(RestAdapter CPPActressMAS_rest_adapter)
-    apply_compile_options(RestAdapter)
+# The tests of the examples (tests/examples) and of the behaviour of the C# (tests/iso), with the harness of the C#
+# (tests/tools/csharp-ref)
+if (CAM_BUILD_TESTS)
+    add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/tests)
 endif()

@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! The Zenoh link (CPPActressMAS/transport/zenoh/ZenohTransport.cpp): a session in peer or client mode; the keys of the
+//! The Zenoh link (transports/transport/zenoh/ZenohTransport.cpp): a session in peer or client mode; the keys of the
 //! addresses; a liveliness token for the node of the client and one for its environment; the presence of the client
 //! served to whoever asks; the presences of the others asked when their token appears, their departure when it goes.
 //! As in the C++, only what another process sends is heard, and nothing is sent back to this one.

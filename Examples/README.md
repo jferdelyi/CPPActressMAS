@@ -18,6 +18,9 @@ in `build/<preset>/Examples/`). Each folder has its own README with the C# examp
 | [`Features/`](Features/README.md) | `TransportRoundTrip`, `SharedText` | Features of the C++ port without a C# original: round trips between environments, shared texts |
 | [`Toy/`](Toy/README.md) | `Wanderers`, and the window `cam-toy` (Rust) | A live demo of the tools, without a C# original: wandering agents in four environments, moved from one to another by drag and drop in a window |
 
+Their tests, and the tests that compare the ports of the C# examples with the C# originals, are in
+[`tests/`](tests/README.md).
+
 The examples run offline. `Mobile` and `MobilePingPong` put their environments on the loopback of the process by
 default (in memory, same process); a Zenoh or MQTT network can be given instead (`[protocol [host [port]]]`, see their
 sources). The inventory of the

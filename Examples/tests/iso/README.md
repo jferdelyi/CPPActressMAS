@@ -42,7 +42,7 @@ under its name to the relay of the tests (`tests/support/ActressMasRelay.hpp`), 
 server; its rules compare the remote sender as `name@container`, as the C# writes it. The C# server relays each message
 on a thread of its pool, so the two answers of the pong agent may come in either order:
 `iso.RemoteMessages.actressmas.unordered` has the relay swap them (`--swap`) and compares the messages received as a
-multiset. `tests/tools/csharp-ref/csharp-ref.sh e20cpp` runs the same port against the C# server itself.
+multiset. `Examples/tests/tools/csharp-ref/csharp-ref.sh e20cpp` runs the same port against the C# server itself.
 
 **A known divergence is paired, never tolerated wholesale.** `same NAME bag alias C <regex>` pairs a C++ tuple whose
 column C matches the regex with a C# tuple equal on every other column; any other difference still fails the test. No
@@ -61,5 +61,5 @@ does (`#camrng`).
 arithmetic rounds as the C# does.
 
 **Strength of the rules.** `CAM_ISO_SAVE=<folder> ctest --preset debug-iso` keeps the output of every port;
-`python3 -I tests/tools/iso-mutate.py build/debug/tests/iso/cam_iso_check tests/iso <folder>` then alters each output line by
-line and reports the alterations that still pass. A new or changed rule is measured this way before it is kept.
+`python3 -I Examples/tests/tools/iso-mutate.py build/debug/Examples/tests/iso/cam_iso_check Examples/tests/iso <folder>`
+then alters each output line by line and reports the alterations that still pass. A new or changed rule is measured this way before it is kept.

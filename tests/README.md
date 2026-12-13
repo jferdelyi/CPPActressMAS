@@ -8,13 +8,15 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | [`integration/`](integration/README.md) | `integration` | Several environments of one process, through the loopback transport: messages, directory, migration; and of two processes of one machine (`integration.machine`), with no service |
 | [`../transports/tests/network/`](../transports/tests/network/README.md) | `network`, plus `mqtt` or `zenoh` | The network transports; skipped without them or without their broker. With the transports, in `transports/tests/` (also their unit tests and the REST adapter) |
 | [`characterization/`](characterization/README.md) | `characterization` | The known defects, and the tests of the fixed ones, kept as regression tests |
-| [`iso/`](iso/README.md) | `iso`, plus `stat` | The behaviour of ActressMAS v3.1 (C#): its examples ported as they are, compared with the output of the C# originals; `stat` marks the 6 tests that compare distributions of runs |
-| [`examples/`](examples/README.md) | `examples` | The programs of `Examples/`, when they are built |
+| [`../Examples/tests/iso/`](../Examples/tests/iso/README.md) | `iso`, plus `stat` | The behaviour of ActressMAS v3.1 (C#): its examples ported as they are, compared with the output of the C# originals; `stat` marks the 6 tests that compare distributions of runs |
+| [`../Examples/tests/examples/`](../Examples/tests/examples/README.md) | `examples` | The programs of `Examples/`, when they are built |
 | [`rust/`](rust/README.md) | `rust` | The Rust tools of `tools/` against a C++ environment, through cargo; when cargo is found |
 | [`bench/`](bench/README.md) | `perf` | The benchmarks, run once (`bench` preset) |
+| `structure.boundaries` | `structure` | The folders of the future repositories (`transports/`, `Examples/`) see the core only through its targets (`support/check_boundaries.cmake`) |
 
-[`tools/`](tools/README.md) produces what the tests compare with (the C# oracles and vectors); [`support/`](support/README.md)
-holds what the types share.
+[`tools/`](tools/README.md) measures the coverage of the library by the tests (the tools that produce the C# oracles and
+vectors are in [`Examples/tests/`](../Examples/tests/README.md)); [`support/`](support/README.md) holds what the types
+share.
 
 **Rules of the suite.**
 - A behaviour comes with its test, in the same change.
@@ -50,7 +52,7 @@ Environment variables read by the tests:
 - `CAM_MQTT_HOST`, `CAM_MQTT_PORT`, `CAM_MQTT_BROKER_CONTROL`: the MQTT broker of `network.mqtt`, which skips without them,
   on every platform (so the MQTT transport is covered only with a broker).
 - `CAM_LOCAL_DIR`: the rendezvous folder of the loopback of the machine. CTest gives each test its own (`/tmp/cam-tests-<user>/<hash>`, `cam_isolate_machine_bus` in `support/CamTests.cmake`): the tests run at once and would otherwise meet in the namespace `default`.
-- `CAM_SEED`: the base of the seeds of the oracle tests (0 by default, as their oracles; see `iso/README.md`).
+- `CAM_SEED`: the base of the seeds of the oracle tests (0 by default, as their oracles; see `Examples/tests/iso/README.md`).
 - `CAM_WRITE_VECTORS=1`: writes the binary vectors of the envelope codecs again (`unit/vectors/`).
 - `CAM_BENCH_REFERENCE`, `CAM_BENCH_RUNS`: the C# reference of the machine and the number of runs of the
   `perf.vs_csharp` tests (`bench/README.md`).

@@ -5,7 +5,7 @@ set(CAM_TEST_TYPE iso)
 
 # ---------------------------------------------------------------- the tools of the harness, and their own tests
 add_executable(cam_iso_check iso_check.cpp)
-target_link_libraries(cam_iso_check cam_test_support)
+target_link_libraries(cam_iso_check CPPActressMAS::test_support)
 set(CAM_ISO_FIXTURES ${CMAKE_CURRENT_LIST_DIR}/fixtures)
 
 # The comparison tool on fixtures: the same behaviour, then each kind of difference it must report. A case that expects
@@ -71,7 +71,7 @@ foreach (l_project IN ITEMS Agents1 Agents2 Agents3 Agents4 Agents5 MultipleMess
 endforeach()
 # GameOfLife reads its initial pattern from the working directory, as the C#
 add_custom_command(TARGET iso_GameOfLife POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/Examples/GameOfLife/patterns.txt $<TARGET_FILE_DIR:iso_GameOfLife>)
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/../../GameOfLife/patterns.txt $<TARGET_FILE_DIR:iso_GameOfLife>)
 # LrtaStar reads its map from the working directory, as the C#: the map files of the C# example (data/README.md), when
 # they are in data/
 set(CAM_ISO_LRTA_MAPS ${CMAKE_CURRENT_LIST_DIR}/data/Pendulum.grx ${CMAKE_CURRENT_LIST_DIR}/data/Pendulum.grh)
@@ -292,7 +292,7 @@ endif()
 # fails it
 cam_fail_on_sanitizer_report(iso.shapley.two iso.shapley.three)
 
-# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+# Each test of this folder gets its own rendezvous folder of the machine bus (CamTests.cmake)
 if (COMMAND cam_isolate_machine_bus)
 	cam_isolate_machine_bus()
 endif()

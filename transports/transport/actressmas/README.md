@@ -16,6 +16,6 @@ registries.
 | `Socket.{h,cpp}` | Blocking TCP connection on POSIX sockets or Winsock, for one reading thread. |
 | `CMakeLists.txt` | The library `CPPActressMAS_actressmas` over the core (`CAM_CORE_TARGET`), and `ws2_32` on Windows. |
 
-The vectors captured from the C# are under `tests/unit/vectors/envelope/actressmas/v1/`. The tests run against a relay
-that follows the rules of the C# server (`tests/support/ActressMasRelay.hpp`); `tests/tools/csharp-ref/csharp-ref.sh
-e20cpp` runs the port of the E20 example against the C# server itself.
+The vectors captured from the C# are in the core, under `tests/unit/vectors/envelope/actressmas/v1/`. The tests run
+against a relay that follows the rules of the C# server (`tests/support/ActressMasRelay.hpp` of the core);
+`Examples/tests/tools/csharp-ref/csharp-ref.sh e20cpp` runs the port of the E20 example against the C# server itself.

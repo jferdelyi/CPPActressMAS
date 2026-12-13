@@ -19,8 +19,8 @@
 //
 // Usage: cam_bench_compare <benchmark> <runs> -- <command> [args...]
 //
-// The reference is the file named by CAM_BENCH_REFERENCE, written by tests/tools/csharp-ref (action benchref) on the
-// machine that runs the test; one line per benchmark, '#' starts a comment:
+// The reference is the file named by CAM_BENCH_REFERENCE, written by Examples/tests/tools/csharp-ref (action benchref)
+// on the machine that runs the test; one line per benchmark, '#' starts a comment:
 //   <benchmark> ms <median>          lower is better: each run prints "<time> ms"; the first run warms up and is dropped
 //   <benchmark> msg_per_ms <median>  higher is better: each trial prints "<messages> msg" then "<time> ms"; the first
 //                                    trial of each run warms up and is dropped, a run gives the mean msg/ms of the others

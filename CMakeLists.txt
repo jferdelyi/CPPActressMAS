@@ -143,7 +143,8 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/transports)
 add_library(cam_transport INTERFACE)
 target_link_libraries(cam_transport INTERFACE ${CAM_CORE_TARGET})
 
-if (BUILD_EXAMPLES)
+# The examples (BUILD_EXAMPLES), and their tests with the comparison with the C#, built with the tests
+if (BUILD_EXAMPLES OR CAM_BUILD_TESTS)
 	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/Examples)
 endif()
 

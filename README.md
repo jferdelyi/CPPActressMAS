@@ -94,7 +94,7 @@ It prints `[ping -> pong]: ping` and `[pong -> ping]: pong` three times each.
 | [Zenoh](https://github.com/eclipse-zenoh/zenoh) (Rust), [rumqttc](https://github.com/bytebeamio/rumqtt), [rustls](https://github.com/rustls/rustls) and their dependencies | 1.7.1, 0.25.1, 0.23.47 | cargo, pinned in `tools/Cargo.lock` | the tools only: a namespace reached through Zenoh or an MQTT broker, TLS of `mqtts://` | EPL-2.0 or Apache-2.0; Apache-2.0; Apache-2.0 or ISC or MIT |
 | Inter, JetBrains Mono, Lucide | 4.1, 2.304, 1.74.0 | files in `tools/cam-console/assets/fonts/` | the console and the toy: their text and their icons | SIL Open Font License 1.1; Lucide: ISC |
 
-The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, nothing else. The tests also use tools that are never linked: a Mosquitto 2 broker for the MQTT tests, and the .NET SDK, in containers, to produce the outputs of the C# originals the oracle tests compare with (`tests/tools/csharp-ref/`).
+The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, nothing else. The tests also use tools that are never linked: a Mosquitto 2 broker for the MQTT tests, and the .NET SDK, in containers, to produce the outputs of the C# originals the oracle tests compare with (`Examples/tests/tools/csharp-ref/`).
 
 **Build options**: `BUILD_EXAMPLES` (ON in the presets), `CAM_BUILD_TESTS` (ON when the project is the top-level project), `BUILD_BENCH` (ON in the `bench` preset only), `BUILD_STATIC` and `BUILD_SHARED` (ON), `CAM_TRANSPORT_MQTT` and `CAM_TRANSPORT_ZENOH` (OFF by default; ON in the `debug`, `release`, `asan` and `tsan` presets, OFF in `core` and `bench`). The presets of `CMakePresets.json` are `debug`, `release`, `core`, `asan`, `tsan`, `coverage` and `bench`, built in `build/<preset>`. Every target of the project is built with `-Wall -Wextra -Wpedantic` under GCC and Clang. The library (`CPPActressMAS`, `CPPActressMASStatic`) depends on no network library: each network transport and each adapter is a library of its own over it, behind its option (`CPPActressMAS_mqtt`, `CPPActressMAS_zenoh`, `CPPActressMAS_actressmas`, `CPPActressMAS_mqtt_adapter`, `CPPActressMAS_rest_adapter`), and `CPPActressMAS_transports` holds those of the build. A program links `CPPActressMAS_transports` and calls `cam::transports::enable_all()` ([`transport/all/Transports.h`](transports/transport/all/Transports.h)) before its first connect; `Environment::connect()` then selects a transport by the protocol of the network of the environment, and refuses one that is not registered (`NotSupported`). The former `cam_transport` target remains as an alias of the core.
 
@@ -207,7 +207,7 @@ tests/run.sh asan unit iso             # types under a sanitizer preset
 
 `Examples/Toy` is a live demo of the tools, without a C# original: wandering agents in four environments of a C++ host, drawn in a window (`cam-toy`, in Rust) and moved from one environment to another by drag and drop, or from the keyboard, or crossing by themselves once their walls are open ([Examples/Toy/README.md](Examples/Toy/README.md)).
 
-Every example project of ActressMAS v3.1 that runs agents (33 of them; the two servers of its remote example have no environment) is also ported line by line, its bugs included, in `tests/iso/ports/`: the `iso` tests run the ports and compare their output with the output of the C# originals ([tests/iso/README.md](tests/iso/README.md)).
+Every example project of ActressMAS v3.1 that runs agents (33 of them; the two servers of its remote example have no environment) is also ported line by line, its bugs included, in `Examples/tests/iso/ports/`: the `iso` tests run the ports and compare their output with the output of the C# originals ([Examples/tests/iso/README.md](Examples/tests/iso/README.md)).
 
 ## Tools
 
@@ -241,7 +241,7 @@ Against ActressMAS v3.1 measured on the same machine, the C++ is faster on every
 
 CPPActressMAS is distributed under the Eclipse Public License 2.0 ([LICENSE](LICENSE)).
 
-It is a C++ port of [ActressMAS](https://github.com/florinleon/ActressMas) by Florin Leon, distributed under the Apache License 2.0: the framework follows its behaviour, and the ports of `tests/iso/ports/` follow the code of its examples line by line.
+It is a C++ port of [ActressMAS](https://github.com/florinleon/ActressMas) by Florin Leon, distributed under the Apache License 2.0: the framework follows its behaviour, and the ports of `Examples/tests/iso/ports/` follow the code of its examples line by line.
 
 Its licence is in [LICENSE-ActressMAS](LICENSE-ActressMAS).
 

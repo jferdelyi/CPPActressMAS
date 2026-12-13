@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! The MQTT link (CPPActressMAS/transport/mqtt/MqttTransport.cpp): MQTT 5 through a broker, QoS 1, the keys of the
+//! The MQTT link (transports/transport/mqtt/MqttTransport.cpp): MQTT 5 through a broker, QoS 1, the keys of the
 //! addresses as topics. The presences of the node of the client and of its environment are retained by the broker; the
 //! presence offline of the node is its last will; a presence that goes offline is published, then its retained copy is
 //! cleared. The subscriptions leave out what the client publishes itself (no local).
