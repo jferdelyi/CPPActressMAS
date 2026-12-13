@@ -130,6 +130,11 @@ fn click(harness: &mut Harness<'_, ToyApp>, name: &str) {
     harness.run_steps(3);
 }
 
+/// A button drawn and not greyed.
+fn enabled(harness: &Harness<'_, ToyApp>, name: &str) -> bool {
+    harness.query_by_role_and_label(Role::Button, name).is_some_and(|button| !button.accesskit_node().is_disabled())
+}
+
 /// Drag with the pointer from a place to another, a frame for each step.
 fn drag(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
     harness.hover_at(from);
@@ -241,10 +246,12 @@ fn a_wanderer_moved_to_zone_4_arrives_with_its_id_and_its_place_and_one_is_added
     let distance = ((x2 - x0).powi(2) + (y2 - y0).powi(2)).sqrt();
     assert!(distance <= 0.01 * steps + 0.001, "from ({x0}, {y0}) at {left_at} ms to ({x2}, {y2}) at {walked_at} ms");
 
-    // A wanderer added to zone-2, with the name proposed
+    // A wanderer added to zone-2, with the name proposed; the panel frozen around the click, as a reading may move it
     click(&mut harness, "zone-2, 3 agents");
-    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-13")));
+    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-13") && enabled(harness, "Ajouter un errant")), "{:?}", elements(&harness));
+    click(&mut harness, "Figer l'affichage");
     click(&mut harness, "Ajouter un errant");
+    click(&mut harness, "Figer l'affichage");
     assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-13, zone-2") && says(harness, "Ajouté : wanderer-13 (Wanderer) dans « zone-2 », id ")), "{:?}", elements(&harness));
 
     drop(harness);
@@ -828,7 +835,7 @@ fn save_to(harness: &mut Harness<'_, ToyApp>, path: &Path) {
 fn load_from(harness: &mut Harness<'_, ToyApp>, path: &Path) {
     file_named(harness, path);
     click(harness, "Charger…");
-    assert!(says(harness, "Remplacer les agents de 4 zones ?"), "{:?}", elements(harness));
+    assert!(draw_until(harness, |harness| says(harness, "Remplacer les agents de 4 zones ?")), "{:?}", elements(harness));
     click(harness, "Remplacer");
     assert!(draw_until(harness, |harness| says(harness, "Scénario chargé : 12 agents dans 4 zones.")), "{:?}", elements(harness));
 }
@@ -891,12 +898,17 @@ fn a_zone_added_from_the_window_opens_onto_its_neighbours_stopped_it_leaves_the_
     };
     client.send(&zone_5, &id, &walls_message(false)).unwrap();
 
-    // Stopped once confirmed: it leaves the map
+    // Stopped once confirmed: it leaves the map. Its panel moves until it lists the faller and both its buttons act (a
+    // reason drawn between them goes once the zone tells its types): frozen then, around the click
+    assert!(draw_until(&mut harness, |harness| says(harness, "faller, zone-5")), "{:?}", elements(&harness));
     let label = elements(&harness).into_iter().map(|(said, _)| said).find(|said| said.starts_with("zone-5, ")).unwrap();
     click(&mut harness, &label);
+    assert!(draw_until(&mut harness, |harness| enabled(harness, "Ajouter un errant") && enabled(harness, "Arrêter la zone…")), "{:?}", elements(&harness));
+    click(&mut harness, "Figer l'affichage");
     click(&mut harness, "Arrêter la zone…");
     assert!(draw_until(&mut harness, |harness| says(harness, "« zone-5 » s'arrête avec ses agents (")), "{:?}", elements(&harness));
     click(&mut harness, "Arrêter");
+    click(&mut harness, "Figer l'affichage");
     assert!(draw_until(&mut harness, |harness| says(harness, "Arrêté : zone-5.") && !drawn(harness, "zone-5")), "{:?}", elements(&harness));
 
     // A load that names it creates it again, then fills it
