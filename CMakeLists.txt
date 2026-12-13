@@ -18,12 +18,13 @@ foreach (l_header json/single_include/nlohmann/json.hpp ordered-map/include/tsl/
 endforeach()
 # The headers of the core and of the libraries its headers include: requirements of the core targets, so that whatever
 # links the core (the transports, the examples, the tests) sees them, and nothing else does
-set(CAM_CORE_INCLUDE_DIRS ${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json/single_include
-	${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map/include)
+set(CAM_CORE_INCLUDE_DIRS ${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS
+	${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json/single_include ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map/include)
 
 # The core has no network dependency: each network transport and each adapter is a library of its own over the core,
-# behind its option, with its own dependencies, and Environment::connect(url) selects among the schemes registered
-# (transport/Facade.h, register_scheme; transport/all/Transports.h registers those of this build in one call).
+# behind its option, with its own dependencies (transports/), and Environment::connect(url) selects among the schemes
+# registered (transport/Facade.h, register_scheme; transport/all/Transports.h registers those of this build in one
+# call).
 # A source file added later joins the next build without a new configuration (CONFIGURE_DEPENDS). The codec of the
 # ActressMAS frames is in the core, its transport behind its option.
 file(GLOB SOURCES CONFIGURE_DEPENDS
@@ -133,24 +134,10 @@ if (CAM_BUILD_TESTS)
 	include(${CMAKE_CURRENT_LIST_DIR}/tests/support/CamTests.cmake)
 endif()
 
-# Network transports and adapters: each one a library of its own over the core (CAM_CORE_TARGET), which its user links
-# and registers (transport/all/Transports.h: cam::transports::enable_all(), library CPPActressMAS_transports)
-if (CAM_TRANSPORT_MQTT)
-	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/mqtt)
-endif()
-if (CAM_TRANSPORT_ZENOH)
-	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/zenoh)
-endif()
-if (CAM_TRANSPORT_ACTRESSMAS)
-	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/actressmas)
-endif()
-add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/all)
-if (CAM_ADAPTER_MQTT)
-	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/mqtt)
-endif()
-if (CAM_ADAPTER_REST)
-	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/adapter/rest)
-endif()
+# Network transports and adapters (transports/): each one a library of its own over the core (CAM_CORE_TARGET), which
+# its user links and registers (transport/all/Transports.h: cam::transports::enable_all(), library
+# CPPActressMAS_transports), and their tests
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/transports)
 
 # Compatibility name of the former facade library: the facade is part of the core now.
 add_library(cam_transport INTERFACE)

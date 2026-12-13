@@ -1,6 +1,6 @@
 # CPPActressMAS: shared parts of the network transports
 
-Helpers used by the network transports ([`mqtt/`](../mqtt/README.md), [`zenoh/`](../zenoh/README.md)), with no dependency.
+Helpers used by the network transports ([`mqtt/`](../../../transports/transport/mqtt/README.md), [`zenoh/`](../../../transports/transport/zenoh/README.md), in `transports/`), with no dependency.
 
 | File | Role |
 |---|---|

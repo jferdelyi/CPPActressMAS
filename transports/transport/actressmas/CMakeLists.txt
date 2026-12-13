@@ -9,6 +9,7 @@ add_library(CPPActressMAS_actressmas STATIC
 	${CMAKE_CURRENT_LIST_DIR}/Socket.cpp ${CMAKE_CURRENT_LIST_DIR}/Socket.h)
 # Over the same core as the tests and the examples (CAM_CORE_TARGET): one registry of the schemes
 target_link_libraries(CPPActressMAS_actressmas PUBLIC ${CAM_CORE_TARGET})
+target_include_directories(CPPActressMAS_actressmas PUBLIC ${CAM_TRANSPORTS_INCLUDE_DIR})
 target_compile_options(CPPActressMAS_actressmas PRIVATE ${CAM_WARNING_OPTIONS})
 # Its users know it is there
 target_compile_definitions(CPPActressMAS_actressmas PUBLIC CAM_TRANSPORT_ACTRESSMAS=1)

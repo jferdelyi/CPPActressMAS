@@ -11,7 +11,7 @@ registries.
 
 | File | Role |
 |---|---|
-| `ActressMasCodec.{h,cpp}` | Wire format of the `ContainerServer`: 38-byte frame, BinaryFormatter (MS-NRBF) subset, base64 (`util/Base64`), UTF-16LE. Part of the core whatever the option. |
+| `ActressMasCodec.{h,cpp}`, in the core (`CPPActressMAS/transport/actressmas/`) | Wire format of the `ContainerServer`: 38-byte frame, BinaryFormatter (MS-NRBF) subset, base64 (`util/Base64`), UTF-16LE. Part of the core whatever the option. |
 | `ActressMasTransport.{h,cpp}` | The client, in the library `CPPActressMAS_actressmas` (`CAM_TRANSPORT_ACTRESSMAS`), registered by `cam::transport::actressmas::enable()`: one TCP connection per container, the list of the server as presence, messages between agents as `name@container`, identifiers derived from the names for the containers and agents of the C#. |
 | `Socket.{h,cpp}` | Blocking TCP connection on POSIX sockets or Winsock, for one reading thread. |
 | `CMakeLists.txt` | The library `CPPActressMAS_actressmas` over the core (`CAM_CORE_TARGET`), and `ws2_32` on Windows. |

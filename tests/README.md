@@ -6,7 +6,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 |---|---|---|
 | [`unit/`](unit/README.md) | `unit` | The pieces of the library alone |
 | [`integration/`](integration/README.md) | `integration` | Several environments of one process, through the loopback transport: messages, directory, migration; and of two processes of one machine (`integration.machine`), with no service |
-| [`network/`](network/README.md) | `network`, plus `mqtt` or `zenoh` | The network transports; skipped without them or without their broker |
+| [`../transports/tests/network/`](../transports/tests/network/README.md) | `network`, plus `mqtt` or `zenoh` | The network transports; skipped without them or without their broker. With the transports, in `transports/tests/` (also their unit tests and the REST adapter) |
 | [`characterization/`](characterization/README.md) | `characterization` | The known defects, and the tests of the fixed ones, kept as regression tests |
 | [`iso/`](iso/README.md) | `iso`, plus `stat` | The behaviour of ActressMAS v3.1 (C#): its examples ported as they are, compared with the output of the C# originals; `stat` marks the 6 tests that compare distributions of runs |
 | [`examples/`](examples/README.md) | `examples` | The programs of `Examples/`, when they are built |

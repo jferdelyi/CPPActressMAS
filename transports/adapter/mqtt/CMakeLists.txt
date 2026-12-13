@@ -4,6 +4,7 @@
 
 add_library(CPPActressMAS_mqtt_adapter STATIC ${CMAKE_CURRENT_LIST_DIR}/MqttAdapter.cpp ${CMAKE_CURRENT_LIST_DIR}/MqttAdapter.h)
 target_link_libraries(CPPActressMAS_mqtt_adapter PUBLIC CPPActressMAS_mqtt libmosquitto_static)
+target_include_directories(CPPActressMAS_mqtt_adapter PUBLIC ${CAM_TRANSPORTS_INCLUDE_DIR})
 include(FetchContent)
 FetchContent_GetProperties(libmosquitto)
 target_include_directories(CPPActressMAS_mqtt_adapter SYSTEM PUBLIC ${libmosquitto_SOURCE_DIR}/include)

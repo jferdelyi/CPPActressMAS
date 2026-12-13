@@ -29,9 +29,9 @@
 #include <mosquitto.h>
 #include <mqtt_protocol.h>
 
-#include "../../util/Identifier.h"
-#include "../Facade.h"
-#include "../codec/ProtobufCodec.h"
+#include <util/Identifier.h>
+#include <transport/Facade.h>
+#include <transport/codec/ProtobufCodec.h>
 #include "MosquittoLibrary.h"
 
 namespace cam::transport {

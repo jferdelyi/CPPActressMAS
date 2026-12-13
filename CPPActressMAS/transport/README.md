@@ -2,9 +2,9 @@
 
 How environments talk to each other: an environment connected to its network owns an `Endpoint` attached to a `Transport`.
 The layer is part of the core library. A transport joins it by registering its scheme (`Facade.h`, `register_scheme`):
-each network transport is a library of its own over the core, behind its CMake option, with its own dependencies, and
-`cam::transports::enable_all()` (`all/Transports.h`, library `CPPActressMAS_transports`) registers those of the build
-in one call.
+each network transport is a library of its own over the core, behind its CMake option, with its own dependencies, in
+[`transports/`](../../transports/README.md), and `cam::transports::enable_all()` (`transport/all/Transports.h`, library
+`CPPActressMAS_transports`) registers those of the build in one call.
 
 | File | Role |
 |---|---|
@@ -19,10 +19,10 @@ in one call.
 | [`codec/`](codec/README.md) | Envelope codecs (`compact`, `protobuf` by default, `json`), the envelope schema, and the encoding of a message content at the network boundary. |
 | [`loopback/`](loopback/README.md) | Transport between the environments of one machine: in memory within a process, through local sockets between processes; always compiled in. |
 | [`network/`](network/README.md) | Parts shared by the network transports: presence cache, ordered worker thread. |
-| [`all/`](all/Transports.h) | `CPPActressMAS_transports`: `cam::transports::enable_all()` registers the network transports of the build. |
-| [`mqtt/`](mqtt/README.md) | MQTT transport, library `CPPActressMAS_mqtt` (`CAM_TRANSPORT_MQTT`, libmosquitto), registered by `cam::transport::mqtt::enable()`. |
-| [`zenoh/`](zenoh/README.md) | Zenoh transport, library `CPPActressMAS_zenoh` (`CAM_TRANSPORT_ZENOH`, zenoh-c and zenoh-cpp), registered by `cam::transport::zenoh::enable()`. |
-| [`actressmas/`](actressmas/README.md) | Wire format of the ActressMAS v3.1 `ContainerServer` (C#), and the transport that is its client: a library of its own, `CPPActressMAS_actressmas` (`CAM_TRANSPORT_ACTRESSMAS`), registered by `cam::transport::actressmas::enable()`. |
+| [`transports/transport/all/`](../../transports/transport/all/Transports.h) | `CPPActressMAS_transports`: `cam::transports::enable_all()` registers the network transports of the build. |
+| [`transports/transport/mqtt/`](../../transports/transport/mqtt/README.md) | MQTT transport, library `CPPActressMAS_mqtt` (`CAM_TRANSPORT_MQTT`, libmosquitto), registered by `cam::transport::mqtt::enable()`. |
+| [`transports/transport/zenoh/`](../../transports/transport/zenoh/README.md) | Zenoh transport, library `CPPActressMAS_zenoh` (`CAM_TRANSPORT_ZENOH`, zenoh-c and zenoh-cpp), registered by `cam::transport::zenoh::enable()`. |
+| `actressmas/` | `ActressMasCodec`: the wire format of the ActressMAS v3.1 `ContainerServer` (C#), in the core whatever the option; the transport that is its client is in [`transports/transport/actressmas/`](../../transports/transport/actressmas/README.md): a library of its own, `CPPActressMAS_actressmas` (`CAM_TRANSPORT_ACTRESSMAS`), registered by `cam::transport::actressmas::enable()`. |
 
 ## Notes
 - **Content**: a message keeps its typed content locally; it is encoded only when it leaves the process.

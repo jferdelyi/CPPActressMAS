@@ -22,7 +22,7 @@
 #include <span>
 #include <string>
 
-#include "../Types.h"
+#include <transport/Types.h>
 
 /**
  * CPPActressMAS transport layer.

@@ -29,5 +29,6 @@ add_library(CPPActressMAS_zenoh STATIC ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.
 # Over the same core as the tests and the examples (CAM_CORE_TARGET): one registry of the schemes. The zenoh-cpp
 # headers need ZENOHCXX_ZENOHC; only the transport source includes them.
 target_link_libraries(CPPActressMAS_zenoh PUBLIC ${CAM_CORE_TARGET} PRIVATE zenohcxx ${CAM_ZENOHC_TARGET})
+target_include_directories(CPPActressMAS_zenoh PUBLIC ${CAM_TRANSPORTS_INCLUDE_DIR})
 target_compile_options(CPPActressMAS_zenoh PRIVATE ${CAM_WARNING_OPTIONS})
 target_compile_definitions(CPPActressMAS_zenoh PRIVATE ZENOHCXX_ZENOHC PUBLIC CAM_TRANSPORT_ZENOH=1)

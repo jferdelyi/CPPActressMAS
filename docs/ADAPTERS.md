@@ -81,7 +81,7 @@ let in only those who may.
 
 ## The MQTT adapter
 
-`cam::MqttAdapter` ([`adapter/mqtt/MqttAdapter.h`](../CPPActressMAS/adapter/mqtt/MqttAdapter.h)), built with the option
+`cam::MqttAdapter` ([`adapter/mqtt/MqttAdapter.h`](../transports/adapter/mqtt/MqttAdapter.h)), built with the option
 `CAM_ADAPTER_MQTT`, on by default with the MQTT transport (it uses its libmosquitto), off without it: the library
 `CPPActressMAS_mqtt_adapter`, which a program links.
 
@@ -112,7 +112,7 @@ The example `MqttAdapter` (`Examples/Features`) plays a site of charging station
 
 ## The REST adapter
 
-`cam::RestAdapter` ([`adapter/rest/RestAdapter.h`](../CPPActressMAS/adapter/rest/RestAdapter.h)), built with the option
+`cam::RestAdapter` ([`adapter/rest/RestAdapter.h`](../transports/adapter/rest/RestAdapter.h)), built with the option
 `CAM_ADAPTER_REST` (cpp-httplib 0.69.0, one header, fetched by CMake), the library `CPPActressMAS_rest_adapter`, serves
 HTTP/1.1. It listens on `127.0.0.1` by
 default: the machine only, since version 1 has no rights.

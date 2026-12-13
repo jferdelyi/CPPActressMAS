@@ -25,7 +25,7 @@
 #include <utility>
 #include <vector>
 
-#include "../../Adapter.h"
+#include <Adapter.h>
 
 /**
  * CPPActressMAS.

@@ -45,6 +45,7 @@ add_library(CPPActressMAS_mqtt STATIC ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.cp
 	${CMAKE_CURRENT_LIST_DIR}/MosquittoLibrary.h)
 # Over the same core as the tests and the examples (CAM_CORE_TARGET): one registry of the schemes
 target_link_libraries(CPPActressMAS_mqtt PUBLIC ${CAM_CORE_TARGET} PRIVATE libmosquitto_static)
+target_include_directories(CPPActressMAS_mqtt PUBLIC ${CAM_TRANSPORTS_INCLUDE_DIR})
 target_compile_options(CPPActressMAS_mqtt PRIVATE ${CAM_WARNING_OPTIONS})
 # libmosquitto headers are a dependency: system headers, their warnings are not the project's. The MQTT adapter gives
 # them to the programs that drive a broker themselves.

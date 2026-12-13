@@ -3,14 +3,14 @@
 
 # MQTT: needs a broker, CAM_MQTT_HOST and CAM_MQTT_PORT in the environment.
 add_executable(cam_network_tests network_tests.cpp)
-target_link_libraries(cam_network_tests cam_test_support CPPActressMAS_transports)
+target_link_libraries(cam_network_tests CPPActressMAS::test_support CPPActressMAS_transports)
 add_test(NAME network.mqtt COMMAND cam_network_tests)
 set_tests_properties(network.mqtt PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120)
 cam_apply_tsan_suppressions(network.mqtt)
 
 # Zenoh: two peers of the process on 127.0.0.1, explicit endpoints, no multicast; opens sockets.
 add_executable(cam_zenoh_tests zenoh_tests.cpp)
-target_link_libraries(cam_zenoh_tests cam_test_support CPPActressMAS_transports)
+target_link_libraries(cam_zenoh_tests CPPActressMAS::test_support CPPActressMAS_transports)
 add_test(NAME network.zenoh COMMAND cam_zenoh_tests)
 set_tests_properties(network.zenoh PROPERTIES LABELS "network;zenoh" SKIP_RETURN_CODE 77 TIMEOUT 180)
 cam_apply_tsan_suppressions(network.zenoh)
@@ -20,7 +20,7 @@ cam_apply_tsan_suppressions(network.zenoh)
 # only.
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_executable(cam_actressmas_tests actressmas_tests.cpp)
-	target_link_libraries(cam_actressmas_tests cam_test_support CPPActressMAS_transports)
+	target_link_libraries(cam_actressmas_tests CPPActressMAS::test_support CPPActressMAS_transports)
 	add_test(NAME network.actressmas COMMAND cam_actressmas_tests)
 	set_tests_properties(network.actressmas PROPERTIES LABELS "network;actressmas" TIMEOUT 180)
 	cam_apply_tsan_suppressions(network.actressmas)
@@ -30,13 +30,13 @@ endif()
 # takes them); needs a broker, as network.mqtt. Built with the adapter only.
 if (CAM_ADAPTER_MQTT)
 	add_executable(cam_mqtt_adapter_tests mqtt_adapter_tests.cpp)
-	target_link_libraries(cam_mqtt_adapter_tests cam_test_support CPPActressMAS_mqtt_adapter)
+	target_link_libraries(cam_mqtt_adapter_tests CPPActressMAS::test_support CPPActressMAS_mqtt_adapter)
 	add_test(NAME network.mqtt_adapter COMMAND cam_mqtt_adapter_tests)
 	set_tests_properties(network.mqtt_adapter PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120)
 	cam_apply_tsan_suppressions(network.mqtt_adapter)
 endif()
 
-# Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
+# Each test of this folder gets its own rendezvous folder of the machine bus (CamTests.cmake)
 if (COMMAND cam_isolate_machine_bus)
 	cam_isolate_machine_bus()
 endif()

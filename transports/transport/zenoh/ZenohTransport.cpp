@@ -25,9 +25,9 @@
 
 #include <zenoh.hxx>
 
-#include "../../util/Identifier.h"
-#include "../Facade.h"
-#include "../codec/ProtobufCodec.h"
+#include <util/Identifier.h>
+#include <transport/Facade.h>
+#include <transport/codec/ProtobufCodec.h>
 
 #if defined(__SANITIZE_THREAD__)
 #define CAM_THREAD_SANITIZER 1

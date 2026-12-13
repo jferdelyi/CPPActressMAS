@@ -2,7 +2,6 @@
 #
 #   unit/              unit              the pieces of the library alone (doctest)
 #   integration/       integration       several environments of one process, through the loopback transport
-#   network/           network           the network transports (plus mqtt or zenoh), skipped without them
 #   characterization/  characterization  known defects, and the probes of the fixed ones kept as regression tests
 #   iso/               iso               the behaviour of ActressMAS v3.1 (C#), compared with the output of its examples
 #   examples/          examples          the programs of Examples/, when they are built
@@ -10,7 +9,8 @@
 #   bench/             perf              the benchmarks, run once (BUILD_BENCH, bench preset)
 #
 # One type runs with ctest -L <label>. tools/ produces the C# references (oracles, vectors); support/ holds what the
-# types share.
+# types share. The tests of the transports and the adapters (label network, and their unit and integration tests) are
+# in transports/tests/, with the same labels.
 
 # What every folder of tests shares (CAM_TEST_LIBRARY, cam_doctest_main, cam_add_doctest, the TSan suppressions,
 # CAM_RUN_CHECKED, the machine bus of each test) is in support/CamTests.cmake, included by the root CMakeLists.txt.
@@ -28,7 +28,6 @@ endif()
 # ---------------------------------------------------------------- one folder per type
 add_subdirectory(unit)
 add_subdirectory(integration)
-add_subdirectory(network)
 add_subdirectory(characterization)
 add_subdirectory(iso)
 add_subdirectory(examples)

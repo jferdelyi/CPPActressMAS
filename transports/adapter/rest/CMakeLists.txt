@@ -19,6 +19,7 @@ FetchContent_MakeAvailable(cpp_httplib)
 
 add_library(CPPActressMAS_rest_adapter STATIC ${CMAKE_CURRENT_LIST_DIR}/RestAdapter.cpp ${CMAKE_CURRENT_LIST_DIR}/RestAdapter.h)
 target_link_libraries(CPPActressMAS_rest_adapter PUBLIC ${CAM_CORE_TARGET})
+target_include_directories(CPPActressMAS_rest_adapter PUBLIC ${CAM_TRANSPORTS_INCLUDE_DIR})
 # Public: the programs that play its clients (the example, the tests) use cpp-httplib too
 target_include_directories(CPPActressMAS_rest_adapter SYSTEM PUBLIC ${cpp_httplib_SOURCE_DIR})
 target_compile_options(CPPActressMAS_rest_adapter PRIVATE ${CAM_WARNING_OPTIONS})

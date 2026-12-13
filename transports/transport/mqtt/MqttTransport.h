@@ -22,8 +22,8 @@
 #include <string>
 #include <vector>
 
-#include "../Endpoint.h"
-#include "../network/PresenceCache.h"
+#include <transport/Endpoint.h>
+#include <transport/network/PresenceCache.h>
 
 /**
  * CPPActressMAS transport layer: MQTT (libmosquitto, built by the project). This header has no libmosquitto
