@@ -156,11 +156,13 @@ TEST_CASE("step(n) on a running simulation holds it after n more turns") {
 		REQUIRE(cam::test::wait_until([&l_environment] { return l_environment.m_turns.load() > 10; }, 5s));
 		const int l_before = l_environment.m_turns.load();
 		l_environment.step(2);
+		// Read after step(): the turns that end between the first reading and step() are not counted against it
+		const int l_after = l_environment.m_turns.load();
 		CHECK(l_environment.is_paused());
 		const int l_held = held_turns(l_environment);
 		// The turn under way when step() was asked may finish too
 		CHECK(l_held - l_before >= 2);
-		CHECK(l_held - l_before <= 3);
+		CHECK(l_held - l_after <= 3);
 	}
 }
 
