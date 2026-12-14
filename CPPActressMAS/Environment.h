@@ -640,7 +640,7 @@ namespace cam {
 											 const transport::SendOptions& p_options = {}) const;
 
 		/**
-		 * Send a new message to all agents: the local ones except the sender, then,
+		 * Send a new message to all agents: the local ones except the sender, in the order of all_agents(), then,
 		 * with the network scope, every agent of the connected environments.
 		 * @param p_sender_id From
 		 * @param p_content The content (text, JSON value or bytes), moved into the message of the last local receiver
@@ -788,8 +788,10 @@ namespace cam {
 		get_agents_by_name(const std::string& p_name, bool p_first_only = false) const;
 
 		/**
-		 * Get all the agents, as AllAgents of the C# gives their names: in their order, the agents added and not inserted
-		 * yet last, the stopped or removed ones excluded.
+		 * Get all the agents, as AllAgents of the C# gives their names, the stopped or removed ones excluded. In Parallel
+		 * mode, the order of the ConcurrentDictionary of the C# (a hash of the names, then the number of processors as the
+		 * table grows), the agents added and not inserted yet among them; in the Sequential modes, the order of addition,
+		 * the agents added and not inserted yet last.
 		 * @return Their ids
 		 **/
 		[[nodiscard]] std::vector<AgentId> all_agents() const;
@@ -809,7 +811,8 @@ namespace cam {
 		[[nodiscard]] std::optional<std::string> get_agent_name(const AgentId& p_id) const;
 
 		/**
-		 * Get all agents by fragment name (the stopped or removed ones excluded).
+		 * Get all agents by fragment name (the stopped or removed ones excluded), in the order of all_agents(), as
+		 * FilteredAgents of the C#.
 		 * @param p_fragment_name the fragment name of agent
 		 * @param p_first_only if true the first found
 		 * @return All agents by fragment name
@@ -819,7 +822,8 @@ namespace cam {
 
 		/**
 		 * Returns the id of a randomly selected agent from the environment: one draw of the generator of this
-		 * environment over the agents in their order, as RandomAgent of the C# (the stopped or removed ones excluded).
+		 * environment over the agents in the order of all_agents(), as RandomAgent of the C# (the stopped or removed ones
+		 * excluded).
 		 * Any agent may come out, the one that calls included: a caller that wants another kind of agent draws again,
 		 * as the manager of the C# example E04 does.
 		 * @return The id, or nothing when no agent is left (the C# throws)

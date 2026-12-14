@@ -1,7 +1,7 @@
 # Unit tests: the pieces of the library alone, one doctest program each (label unit). Their data are under vectors/:
 # envelope/<codec>/v1, the binary vectors of the envelope codecs (CAM_WRITE_VECTORS=1 in the environment writes them
-# again), and rng/, the series of the seeded System.Random of .NET and the turn orders of the C#, produced by
-# tools/csharp-ref.
+# again), rng/, the series of the seeded System.Random of .NET and the turn orders of the C#, and order/, the order of a
+# ConcurrentDictionary of .NET, produced by tools/csharp-ref.
 set(CAM_TEST_TYPE unit)
 
 cam_add_doctest(smoke cam_tests smoke.cpp)
@@ -43,6 +43,10 @@ cam_add_doctest(observables cam_observables_tests observables.cpp)
 # Parallel mode; the setup alone at the first turn of an agent, or in the same turn as its first see and action.
 cam_add_doctest(turns cam_turns_tests turns.cpp)
 
+# The order of the agents of a Parallel environment, the one of the dictionary of the C#: all_agents, the filtered
+# agents, random_agent, the perception and the start of a turn; the Sequential modes keep the order of addition.
+cam_add_doctest(parallel_order cam_parallel_order_tests parallel_order.cpp)
+
 # Delivery and turn semantics: the order of the messages of one sender, agents and messages from another thread while
 # the environment runs, a shared read-only JSON content, and the turn loop of the C# manual.
 cam_add_doctest(delivery cam_delivery_tests delivery.cpp)
@@ -73,6 +77,11 @@ cam_add_doctest(adapter cam_adapter_tests adapter.cpp)
 # Generator of the seeded System.Random of .NET, against the series of the C#.
 cam_add_doctest(dotnet_random cam_dotnet_random_tests dotnet_random.cpp)
 target_compile_definitions(cam_dotnet_random_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")
+
+# Order of a ConcurrentDictionary of .NET (the agents of a parallel environment in the C#): the hashes and the orders
+# of vectors/order/, produced by tools/csharp-ref (OrderVectors) at four processor counts.
+cam_add_doctest(dotnet_concurrent_order cam_dotnet_concurrent_order_tests dotnet_concurrent_order.cpp)
+target_compile_definitions(cam_dotnet_concurrent_order_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")
 
 # Random order of the sequential modes: the turn orders of the C# with the .NET generator, portable Mt19937, seeds.
 cam_add_doctest(random_order cam_random_order_tests random_order.cpp)

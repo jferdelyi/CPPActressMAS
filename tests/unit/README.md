@@ -27,6 +27,8 @@ the simulation, so they record what happens (`support/Recorder.hpp`) and the tes
 | `unit.adapter` | `adapter.cpp` | The facade of the adapters (`cam::Adapter`), with an adapter in memory (`support/MemoryAdapter.hpp`): reached by id, name, fragment and among all, at the turn boundary on the thread of the environment; it pushes, asks and receives the reply to what it sent; no broadcast, not counted as an agent; an environment with an adapter alone stays idle and serves it; reached from another environment of the process, announced when attached during the simulation; detached, a name taken, an adapter that cannot open; closed at the end of its environment; attached to a client; the administration service asked by its name from an adapter (JSON and text), off, answering its own environment only and never a fragment; the name `cam-admin` refused to an agent and to an adapter; an ask by name with the local scope reaching an adapter; an environment without a network path serving its adapters and its service |
 | `unit.dotnet_random` | `dotnet_random.cpp` | The generator of the seeded `System.Random` of .NET, against the series of the C# |
 | `unit.random_order` | `random_order.cpp` | The random order of the sequential modes: the turn orders of the C#, portable Mt19937, seeds |
+| `unit.dotnet_concurrent_order` | `dotnet_concurrent_order.cpp` | The order of a `ConcurrentDictionary` of .NET: the string hash and the order of every scenario of the C# at four processor counts, the fall back to the randomized hash, the names the C# refuses (duplicates, invalid UTF-8) |
+| `unit.parallel_order` | `parallel_order.cpp` | The order of the agents of a Parallel environment, the one of the C#: `all_agents`, the filtered agents, `random_agent`, the perception and the start of a turn; the Sequential modes keep the order of addition |
 | `unit.message_parse` | `message_parse.cpp` | The text of a message as the C# reads it: `Parse`, `Parse1P`, `Format` with names |
 | `unit.agent_types` | `agent_types.cpp` | The catalogue of the agent types of the process: automatic names, `CAM_AGENT_TYPE`, conflicts, migration |
 
@@ -36,6 +38,8 @@ the simulation, so they record what happens (`support/Recorder.hpp`) and the tes
   rewrite of `v1`.
 - `rng/`: the series of the seeded `System.Random` of .NET and the turn orders of the C#, produced by
   `tools/csharp-ref` (`rng`, `trace`).
+- `order/`: the order of the agents of a parallel `EnvironmentMas` (its `ConcurrentDictionary`) and the string hash of
+  .NET, at `DOTNET_PROCESSOR_COUNT` 1, 4, 8 and 16, produced by `tools/csharp-ref` (`order`).
 
 ``` bash
 ctest --preset debug-unit

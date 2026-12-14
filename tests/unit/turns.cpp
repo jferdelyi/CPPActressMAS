@@ -122,8 +122,9 @@ TEST_SUITE("turns") {
 			l_messages = messages_of(p_aggregate);
 			l_what = p_aggregate.what();
 		}
-		CHECK(l_messages == std::vector<std::string>{"boom from t1", "boom from t2"});  // the order of the agents
-		CHECK(l_what == "One or more errors occurred in the agents of a Parallel turn (2): boom from t1");
+		// The order of the agents, the one of the dictionary of the C#: t2 t1 w2 w3 w1
+		CHECK(l_messages == std::vector<std::string>{"boom from t2", "boom from t1"});
+		CHECK(l_what == "One or more errors occurred in the agents of a Parallel turn (2): boom from t2");
 		for (const auto* l_name: {"w1", "t1", "w2", "t2", "w3"}) {
 			CHECK(g_recorder.count_of(std::string(l_name) + ":acted") == 1);  // every agent of the turn has run
 		}

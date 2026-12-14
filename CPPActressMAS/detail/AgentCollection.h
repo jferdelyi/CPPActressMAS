@@ -33,6 +33,7 @@
 
 #include "../Agent.h"
 #include "../util/DotnetRandom.h"
+#include "DotnetConcurrentOrder.h"
 #include "RecyclingAllocator.hpp"
 #include "TurnPool.h"
 
@@ -115,6 +116,96 @@ namespace cam {
 		 * Agents of the current Parallel turn (capacity kept from turn to turn).
 		 **/
 		std::vector<Agent*> m_turn_agents;
+
+		/**
+		 * Order of the agents of a Parallel environment, the one of the ConcurrentDictionary of the C# (null in the
+		 * Sequential modes): an agent enters it when it is added and leaves it when it stops or is removed, as the
+		 * dictionary of the C#; both are recorded as ranked events and applied, in the order of their ranks, by the next
+		 * reader.
+		 **/
+		std::unique_ptr<DotnetConcurrentOrder<AgentPointer>> m_parallel_order;
+
+		/**
+		 * An agent that entered or left the order, not applied to the table yet.
+		 **/
+		struct OrderEvent {
+			/**
+			 * Rank among all the events of the collection: the table replays them in this order.
+			 **/
+			std::uint64_t m_sequence = 0;
+
+			/**
+			 * dotnet_string_hash of the name of the agent, computed by the thread that records the event.
+			 **/
+			std::uint32_t m_hash = 0;
+
+			/**
+			 * The agent that enters, kept until the event is applied; null when it leaves.
+			 **/
+			AgentPointer m_entering;
+
+			/**
+			 * The agent that leaves (its identity only, never read).
+			 **/
+			const Agent* m_leaving = nullptr;
+
+			/**
+			 * Name of the agent, copied by the thread that records the event (the reader does not touch the agent).
+			 **/
+			std::string m_name;
+		};
+
+		/**
+		 * One part of the events of the order, filled by the threads that take it: adding or stopping agents from the
+		 * threads of a turn does not wait on one lock.
+		 **/
+		struct alignas(64) OrderShard {
+			/**
+			 * Guards m_events.
+			 **/
+			std::mutex m_mutex;
+
+			/**
+			 * Events of this part, in the order of their thread.
+			 **/
+			std::vector<OrderEvent> m_events;
+
+			/**
+			 * Their number, read without the lock.
+			 **/
+			std::atomic<std::size_t> m_size{0};
+		};
+
+		/**
+		 * Events of the order not applied yet, by part.
+		 **/
+		mutable std::array<OrderShard, PENDING_SHARDS> m_order_shards;
+
+		/**
+		 * Next rank of an event, alone on its cache line: every thread that adds or stops an agent takes one.
+		 **/
+		alignas(64) std::atomic<std::uint64_t> m_order_sequence{0};
+
+		/**
+		 * The events taken from the parts, kept with their capacity from one reading to the next.
+		 **/
+		mutable std::array<std::vector<OrderEvent>, PENDING_SHARDS> m_order_runs;
+
+		/**
+		 * The events of m_order_runs by rank, for one reading.
+		 **/
+		mutable std::vector<OrderEvent*> m_order_ranked;
+
+		/**
+		 * Guards m_parallel_order, m_order_runs and m_parallel_snapshot: the reader that applies the events and makes
+		 * the copy.
+		 **/
+		mutable std::mutex m_parallel_order_mutex;
+
+		/**
+		 * The agents of m_parallel_order in its order, made again at the first read after a change (null until then).
+		 **/
+		mutable std::shared_ptr<const std::vector<AgentPointer>> m_parallel_snapshot;
 
 		/**
 		 * Ids of the alive agents of the current SequentialRandom turn (capacity kept from turn to turn).
@@ -320,6 +411,51 @@ namespace cam {
 		 * @return Random agent id, or nothing when no agent is left
 		 **/
 		[[nodiscard]] std::optional<AgentId> random_agent() const;
+
+		/**
+		 * True for a Parallel environment, whose agents follow the order of the dictionary of the C#.
+		 * @return True if Parallel
+		 **/
+		[[nodiscard]] bool has_parallel_order() const { return m_parallel_order != nullptr; }
+
+		/**
+		 * The agents of a Parallel environment in the order of the dictionary of the C# (any thread): the agents added and
+		 * not inserted yet are among them, the stopped and removed ones are not (one may stop after the copy).
+		 * @return An immutable copy, shared until the next change
+		 **/
+		[[nodiscard]] std::shared_ptr<const std::vector<AgentPointer>> parallel_order() const;
+
+		/**
+		 * An agent enters the order of a Parallel environment (added, or arrived by migration); nothing otherwise.
+		 * @param p_agent The agent
+		 **/
+		void enter_parallel_order(const AgentPointer& p_agent);
+
+		/**
+		 * An agent leaves the order of a Parallel environment (stopped or removed); nothing if it is not in it.
+		 * @param p_agent The agent
+		 **/
+		void leave_parallel_order(const Agent& p_agent);
+
+		/**
+		 * Applies to the table the events recorded so far, in the order of their ranks (m_parallel_order_mutex held).
+		 * @param p_released Receives the agents that left the table, to release once the lock is left
+		 * @return The copy of the order made stale by them, to release once the lock is left (null if none)
+		 **/
+		std::shared_ptr<const std::vector<AgentPointer>> apply_order_events(std::vector<AgentPointer>& p_released) const;
+
+		/**
+		 * The inserted and living agents of a Parallel environment in the order of the C#, for a turn: they stay in the
+		 * collection until its end, so no copy of the order is made.
+		 * @param p_agents Filled with them
+		 **/
+		void parallel_turn_agents(std::vector<Agent*>& p_agents) const;
+
+		/**
+		 * Records an event of the order in the part of this thread.
+		 * @param p_event The event, its rank given here
+		 **/
+		void record_order_event(OrderEvent p_event);
 
 		/**
 		 * True if the agent is in the collection.
