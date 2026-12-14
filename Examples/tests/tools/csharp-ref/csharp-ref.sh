@@ -27,8 +27,11 @@
 #                        --linux gcc debug) and the C# server, compared with the oracle (WORKDIR/logs/e20cpp/)
 #             e20gui   : MasMobileGui without WinForms (ref/E20/MasMobileGui.Console), server and three containers; its
 #                        agent cannot move on .NET 8 (Agent.Move serializes a System.Type)
-#             e20oracles: WORKDIR/logs/oracles/RemoteMessages.txt and MasMobileConsole.txt from the captures of e20 and
-#                        of the latest e20mono (no container run): the console of each container in turn
+#             e20guimono: the same MasMobileGui under Mono (ref/mono/e20gui-mono.sh), where its agent moves: the original
+#                        agents and setup compiled by mcs against the shipped ActressMas.dll, the shipped MyServerConsole
+#             e20oracles: WORKDIR/logs/oracles/RemoteMessages.txt, MasMobileConsole.txt and MasMobileGui.txt from the
+#                        captures of e20, of the latest e20mono and of the latest e20guimono (no container run): the
+#                        console of each container in turn
 #   flavor  : net10 (default, image mcr.microsoft.com/dotnet/sdk:10.0) or net8 (image mcr.microsoft.com/dotnet/sdk:8.0)
 # Outputs : WORKDIR/logs/*.txt|*.log ; compare rng/trace outputs with ref/expected/*.txt from line 2 (line 1 = runtime banner).
 set -euo pipefail
@@ -309,8 +312,16 @@ do_e20gui() {  # E20 MasMobileGui without WinForms (ref/E20/MasMobileGui.Console
     wait; echo done"
   for f in server c1 c2 c3; do echo "== $f"; cat "$W/logs/e20gui/$f.txt"; done
 }
+do_e20guimono() {  # E20 MasMobileGui under Mono: compiled by mcs in the container, the shipped server, three containers
+  local run; run="$(date +%Y%m%d-%H%M%S)"; mkdir -p "$W/logs/e20guimono-$run"
+  podman run --rm --pull=never --network=host --name "cam-csref-e20guimono-$$" -e RUN="$run" -v "$W":/w \
+    docker.io/library/ubuntu:24.04 bash /w/ref/mono/e20gui-mono.sh > "$W/logs/e20guimono-$run/mono-side.txt" 2>&1
+  echo "logs: $W/logs/e20guimono-$run"
+  for f in mono-side server c1 c2 c3; do echo "== $f"; cat "$W/logs/e20guimono-$run/$f.txt" 2>/dev/null; done
+}
 do_e20oracles() {  # each oracle from its own capture, written as soon as that capture exists
   local mono; mono="$(compgen -G "$W/logs/e20mono-*" | sort | tail -1 || true)"
+  local gui; gui="$(compgen -G "$W/logs/e20guimono-*" | sort | tail -1 || true)"
   mkdir -p "$W/logs/oracles"
   if [ -f "$W/logs/e20/container1.txt" ]; then
     e20_oracle RemoteMessages "$W/logs/e20" "E20 Mobile Examples/RemoteMessages/ (agents and MasSetup unchanged in ref/E20/RemoteMessages.Console, the form replaced by the console)" \
@@ -324,6 +335,12 @@ do_e20oracles() {  # each oracle from its own capture, written as soon as that c
   else
     echo "MasMobileConsole: no capture in $W/logs/e20mono-* (action e20mono first)" >&2
   fi
+  if [ -n "$gui" ]; then
+    e20_oracle MasMobileGui "$gui" "E20 Mobile Examples/MasMobileGui/ (agents and MasSetup unchanged, compiled by mcs against the shipped ActressMas.dll of bin/; the form replaced by ref/E20/MasMobileGui.Console)" \
+      "Mono 6.8, the shipped MyServerConsole" c1:Container1 c2:Container2 c3:Container3
+  else
+    echo "MasMobileGui: no capture in $W/logs/e20guimono-* (action e20guimono first)" >&2
+  fi
 }
 e20_oracle() {  # name, capture folder, sources, runtime, then file:container for each process
   local name="$1" dir="$2" sources="$3" runtime="$4"; shift 4
@@ -331,7 +348,7 @@ e20_oracle() {  # name, capture folder, sources, runtime, then file:container fo
     echo "#cam oracle $name"
     echo "#cam csharp ActressMas $REF_COMMIT, Examples/$sources"
     echo "#cam runtime $runtime"
-    echo "#cam capture logs/$(basename "$dir") (csharp-ref.sh e20 or e20mono): one process per container, its console below"
+    echo "#cam capture logs/$(basename "$dir") (csharp-ref.sh e20, e20mono or e20guimono): one process per container, its console below"
     for part in "$@"; do
       echo "#cam container ${part#*:}"
       tr -d '\r' < "$dir/${part%%:*}.txt"
@@ -351,7 +368,7 @@ do_distrib() {  # outputs of some oracle projects at many seeds, for the distrib
 case "$ACTION" in
   build) do_build ;; rng) do_rng ;; trace) do_trace ;; order) do_order ;; format) do_format ;; bench) do_bench ;; benchref) do_benchref ;; e00) do_e00 ;; probe) do_probe ;; mono) do_mono ;;
   shimcheck) do_shimcheck ;; oracles) do_oracles ;; distrib) do_distrib ;;
-  e20build) do_e20build ;; capture) do_capture ;; e20) do_e20 ;; e20cpp) do_e20cpp ;; e20mono) do_e20mono ;; e20gui) do_e20gui ;; e20oracles) do_e20oracles ;;
+  e20build) do_e20build ;; capture) do_capture ;; e20) do_e20 ;; e20cpp) do_e20cpp ;; e20mono) do_e20mono ;; e20gui) do_e20gui ;; e20guimono) do_e20guimono ;; e20oracles) do_e20oracles ;;
   all) do_build; do_rng; do_trace; do_order; do_format; do_bench; do_e00; do_probe; do_shimcheck; do_oracles ;;
   *) echo "unknown action $ACTION" >&2; exit 2 ;;
 esac

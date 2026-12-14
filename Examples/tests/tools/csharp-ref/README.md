@@ -33,7 +33,8 @@ Examples/tests/tools/csharp-ref/csharp-ref.sh WORKDIR ACTION [net10|net8]
 | `distrib` | runs the projects of `CAM_DISTRIB` (PredatorPrey Reactive ContractNet Shapley by default) at the seeds 1 to `CAM_DISTRIB_SEEDS` (30) into `WORKDIR/logs/distrib/<Name>/seed<n>.txt`, the C# samples of the distribution tests (`tests/iso/iso_stats.cpp --extract`) |
 | `e20build`, `capture`, `e20`, `e20mono` | the ContainerServer harness of E20 (.NET 8 and Mono) |
 | `e20gui` | MasMobileGui without WinForms, server and three containers (.NET 8: the agent cannot move, `Agent.Move` serializes a `System.Type`) |
-| `e20oracles` | `logs/oracles/RemoteMessages.txt` and `MasMobileConsole.txt` from the captures of `e20` and `e20mono`, the console of each container in turn |
+| `e20guimono` | the same MasMobileGui under Mono, where its agent moves (`ref/mono/e20gui-mono.sh`): the original agents and setup compiled by `mcs` against the shipped `ActressMas.dll`, the shipped `MyServerConsole` |
+| `e20oracles` | `logs/oracles/RemoteMessages.txt`, `MasMobileConsole.txt` and `MasMobileGui.txt` from the captures of `e20`, `e20mono` and `e20guimono`, the console of each container in turn |
 
 `CAM_DOTNET=native` runs the `dotnet` of the host instead of a container, from `WORKDIR/ref` as well: the CI uses it
 for `build` and `benchref`, on a runner where the job installs .NET.
