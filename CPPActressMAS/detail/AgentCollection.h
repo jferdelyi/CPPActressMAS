@@ -159,7 +159,7 @@ namespace cam {
 		 * One part of the events of the order, filled by the threads that take it: adding or stopping agents from the
 		 * threads of a turn does not wait on one lock.
 		 **/
-		struct alignas(64) OrderShard {
+		struct OrderShard {
 			/**
 			 * Guards m_events.
 			 **/
@@ -182,9 +182,9 @@ namespace cam {
 		mutable std::array<OrderShard, PENDING_SHARDS> m_order_shards;
 
 		/**
-		 * Next rank of an event, alone on its cache line: every thread that adds or stops an agent takes one.
+		 * Next rank of an event: every thread that adds or stops an agent takes one.
 		 **/
-		alignas(64) std::atomic<std::uint64_t> m_order_sequence{0};
+		std::atomic<std::uint64_t> m_order_sequence{0};
 
 		/**
 		 * The events taken from the parts, kept with their capacity from one reading to the next.
