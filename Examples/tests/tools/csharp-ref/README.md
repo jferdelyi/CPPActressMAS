@@ -24,6 +24,7 @@ Examples/tests/tools/csharp-ref/csharp-ref.sh WORKDIR ACTION [net10|net8]
 |---|---|
 | `build` | builds every project of `ref/` but `BfProbe` and `E20` |
 | `rng`, `trace` | `RngVectors` and `TraceOrder`, to compare with `ref/expected/` from line 2 |
+| `order` | `OrderVectors` at `DOTNET_PROCESSOR_COUNT` 1, 4, 8 and 16: the order of a parallel `EnvironmentMas` (its `ConcurrentDictionary`), the vectors of `tests/unit/vectors/order/` in the core |
 | `bench` | the E30 benchmarks |
 | `benchref` | runs the E30 benchmarks, the sequential PingPong (`ref/PingPong.Seq`) and the PingPong by pairs (`ref/PingPong.Pairs`, parallel and sequential) and the models of Antelmi et al. (`ref/Abm`, 1 000 agents) `CAM_BENCH_RUNS` times (10 by default) and writes their medians into `WORKDIR/logs/bench-reference-<flavor>.txt`, the C# reference of the `perf.vs_csharp` tests on this machine (`tests/bench/README.md`) |
 | `e00` | the seven E00 examples |
