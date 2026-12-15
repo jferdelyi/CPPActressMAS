@@ -57,7 +57,8 @@ std::ostream& operator<<(std::ostream& p_stream, const MessageAction& p_message_
 class Random {
 public:
 	static int next(const int p_max, const time_t p_seed = std::time(nullptr)) {
-		static std::default_random_engine s_seeder(p_seed);
+		// The seed type of the engine is narrower than time_t on some platforms: the conversion is explicit
+		static std::default_random_engine s_seeder(static_cast<std::default_random_engine::result_type>(p_seed));
 		static std::mt19937 s_generator(s_seeder());
 		std::uniform_int_distribution l_dist(0, p_max - 1);
 		return l_dist(s_generator);
