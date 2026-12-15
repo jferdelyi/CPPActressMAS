@@ -72,23 +72,43 @@ elseif (MSVC)
 	set(CAM_WARNING_OPTIONS /W4)
 endif()
 
-# Link-time optimization of Release: GCC runs its LTRANS jobs in parallel (-flto=auto), Clang takes -flto.
-set(CAM_LTO_OPTION -flto)
-if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-	set(CAM_LTO_OPTION -flto=auto)
+# Release of the project: CMake's own optimization flags (CMAKE_CXX_FLAGS_RELEASE), link-time optimization where the
+# toolchain supports it, and code for the building machine only on request (the binaries of another machine may not run)
+option(CAM_NATIVE_ARCH "Compile the Release for the building machine (-march=native, GCC and Clang)" OFF)
+# Link-time optimization through CMake: /GL and /LTCG under MSVC, -flto=auto under GCC, -flto=thin under Clang, at
+# compile and at link time. Checked only where a Release can be built.
+set(l_ipo_supported NO)
+get_property(l_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if (l_multi_config OR CMAKE_BUILD_TYPE STREQUAL "Release")
+	include(CheckIPOSupported)
+	check_ipo_supported(RESULT l_ipo_supported OUTPUT l_ipo_output LANGUAGES CXX)
+	if (NOT l_ipo_supported)
+		message(STATUS "Link-time optimization not supported by this toolchain, Release without it: ${l_ipo_output}")
+	endif()
 endif()
+# In the cache, checked again at each configuration: what reads the configuration (the file API of CMake, the test
+# structure.release_flags) knows whether the Release gets link-time optimization
+set(CAM_IPO_SUPPORTED ${l_ipo_supported} CACHE INTERNAL "Link-time optimization supported by the toolchain")
+
+# The Release options of a target of the project (the libraries, the examples). Generator expressions and the
+# per-configuration property: the same in the multi-configuration generators (Visual Studio, Xcode, Ninja Multi-Config).
+# No link-time optimization in a static library: its objects would be compiler bitcode, which a program linked without
+# it cannot read (Clang and GNU ld); the program that links it optimizes at link time if it wants to.
+function(cam_release_options p_target)
+	get_target_property(l_type ${p_target} TYPE)
+	if (CAM_IPO_SUPPORTED AND NOT l_type STREQUAL "STATIC_LIBRARY")
+		set_property(TARGET ${p_target} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+	endif()
+	if (CAM_NATIVE_ARCH AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+		target_compile_options(${p_target} PRIVATE $<$<CONFIG:Release>:-march=native>)
+	endif()
+endfunction()
 
 if (BUILD_STATIC)
 	add_library(CPPActressMASStatic STATIC ${SOURCES})
 	target_include_directories(CPPActressMASStatic PUBLIC ${CAM_CORE_INCLUDE_DIRS})
 	target_compile_options(CPPActressMASStatic PRIVATE ${CAM_WARNING_OPTIONS})
-	if (CMAKE_BUILD_TYPE STREQUAL "Release")
-		if (WIN32)
-			target_compile_options(CPPActressMASStatic PRIVATE /O2 /W4 /LTCG)
-		else()
-			target_compile_options(CPPActressMASStatic PRIVATE -march=native -O3 ${CAM_LTO_OPTION})
-		endif()
-	endif()
+	cam_release_options(CPPActressMASStatic)
 	set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS)
 	if (WIN32)
 		target_link_libraries(CPPActressMASStatic PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
@@ -99,15 +119,7 @@ if (BUILD_SHARED)
 	add_library(CPPActressMAS SHARED ${SOURCES})
 	target_include_directories(CPPActressMAS PUBLIC ${CAM_CORE_INCLUDE_DIRS})
 	target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
-	if (CMAKE_BUILD_TYPE STREQUAL "Release")
-		if (WIN32)
-			target_compile_options(CPPActressMAS PRIVATE /O2 /W4 /LTCG)
-		else()
-			target_compile_options(CPPActressMAS PRIVATE -march=native -O3 ${CAM_LTO_OPTION})
-			# Objects compiled with -flto are LLVM bitcode under clang: GNU ld needs -flto at link time too.
-			target_link_options(CPPActressMAS PRIVATE ${CAM_LTO_OPTION})
-		endif()
-	endif()
+	cam_release_options(CPPActressMAS)
 	if (WIN32)
 		target_link_libraries(CPPActressMAS PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
 	endif()

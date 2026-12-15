@@ -16,19 +16,9 @@ function(apply_compile_options target)
     target_link_libraries(${target} CPPActressMAS::test_support)
     # The warnings of the project, in every configuration (CAM_WARNING_OPTIONS, root CMakeLists.txt)
     target_compile_options(${target} PRIVATE ${CAM_WARNING_OPTIONS})
-    if (CMAKE_BUILD_TYPE STREQUAL "Release")
-        if (WIN32)
-            target_compile_options(${target} PRIVATE /O2 /W4 /LTCG /arch:AVX2)
-        else()
-            target_compile_options(${target} PRIVATE -march=native -O3 ${CAM_LTO_OPTION})
-            # Objects compiled with -flto are LLVM bitcode under clang: GNU ld needs -flto at link time too (B18).
-            target_link_options(${target} PRIVATE ${CAM_LTO_OPTION})
-            # ld64 (Apple) option, rejected by GNU ld (B2).
-            if (APPLE)
-                target_link_options(${target} PRIVATE LINKER:-no_warn_duplicate_libraries)
-            endif()
-        endif()
-    endif()
+    # The Release options of the project (root CMakeLists.txt): link-time optimization through CMake, -march=native
+    # with CAM_NATIVE_ARCH only
+    cam_release_options(${target})
 endfunction()
 
 # The programs (BUILD_EXAMPLES). Without them, the tests of the behaviour of the C# (tests/iso) are built still: they

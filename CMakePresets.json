@@ -23,7 +23,7 @@
 		},
 		{
 			"name": "release",
-			"displayName": "Release (project flags: -march=native, -O3, -flto)",
+			"displayName": "Release (link-time optimization through CMake; -march=native with CAM_NATIVE_ARCH only)",
 			"inherits": "base",
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
 		},

@@ -30,6 +30,15 @@ add_test(NAME structure.boundaries
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -P ${CMAKE_CURRENT_LIST_DIR}/support/check_boundaries.cmake)
 set_tests_properties(structure.boundaries PROPERTIES LABELS structure TIMEOUT 60)
 
+# The Release options of the core as CMake writes them (support/check_release_flags.cmake): no -march=native unless
+# CAM_NATIVE_ARCH asks for it, link-time optimization where the toolchain supports it, in a multi-configuration
+# generator too; the core is configured in a scratch folder, nothing is built
+add_test(NAME structure.release_flags
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/release-flags
+		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_release_flags.cmake)
+set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT 300
+	SKIP_REGULAR_EXPRESSION "release flags: skipped")
+
 # ---------------------------------------------------------------- one folder per type
 add_subdirectory(unit)
 add_subdirectory(integration)
