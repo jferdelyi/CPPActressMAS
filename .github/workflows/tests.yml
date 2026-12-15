@@ -127,6 +127,24 @@ jobs:
       - name: Configure, build, and run the unit, integration and oracle tests
         shell: pwsh
         run: tests/run.ps1 unit integration iso
+      # The shared library and the examples, which link to it: the DLL exports the functions of the core
+      # (WINDOWS_EXPORT_ALL_SYMBOLS) and its import library is apart from the static one; two examples run over it
+      - name: Build the shared library and the examples, and run two of them
+        shell: pwsh
+        run: |
+          cmake -S . -B build/shared-msvc -DBUILD_SHARED=ON -DBUILD_EXAMPLES=ON -DCAM_BUILD_TESTS=OFF -DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF -DCAM_ADAPTER_REST=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/shared-msvc --config Debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $l_dll = Get-ChildItem -Path build/shared-msvc -Recurse -Filter CPPActressMAS.dll | Select-Object -First 1
+          if ($null -eq $l_dll) { Write-Error "CPPActressMAS.dll not found"; exit 1 }
+          $env:PATH = $l_dll.DirectoryName + ";" + $env:PATH
+          foreach ($l_name in @("Exemple1", "MultipleMessages")) {
+            $l_program = Get-ChildItem -Path build/shared-msvc -Recurse -Filter "$l_name.exe" | Select-Object -First 1
+            if ($null -eq $l_program) { Write-Error "$l_name.exe not found"; exit 1 }
+            & $l_program.FullName
+            if ($LASTEXITCODE -ne 0) { Write-Error "$l_name failed: $LASTEXITCODE"; exit $LASTEXITCODE }
+          }
       # The transport bench, built as the speed measure under Windows builds it (Release, static library), then run once,
       # short and untimed: its build by MSVC and its second process, started through cmd.exe, are checked here first
       - name: Build the transport bench and run it once

@@ -93,7 +93,7 @@
 		},
 		{
 			"name": "msvc",
-			"displayName": "Windows, MSVC, static library and tests, core only (the shared library exports no symbol yet)",
+			"displayName": "Windows, MSVC, static library and tests, core only (the CI builds the DLL and the examples apart)",
 			"inherits": "base",
 			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
 			"cacheVariables": {

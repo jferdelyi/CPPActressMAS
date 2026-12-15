@@ -112,9 +112,10 @@ ctest --test-dir build\msvc -C Debug --output-on-failure
 ```
 
 Notes:
-- The shared library exports no symbol yet, and the static one has the same file name as its import library: with
-  MSVC, build the static library only (`-DBUILD_SHARED=OFF`, as the `msvc` preset does). The examples link to the
-  shared library, so they are left out (`BUILD_EXAMPLES=OFF`).
+- The shared library exports all its functions (`WINDOWS_EXPORT_ALL_SYMBOLS`), and the static one is
+  `CPPActressMAS_static.lib`, apart from the import library of the DLL: both build. The `msvc` preset keeps the static
+  library alone (`-DBUILD_SHARED=OFF`) and leaves out the examples (`BUILD_EXAMPLES=OFF`); the continuous integration
+  builds the DLL and the examples in a step of their own, and runs two of them.
 - The Visual Studio generator is multi-configuration: `CMAKE_BUILD_TYPE` is empty, so give `--config` to the build
   and `-C` to CTest. The `asan`, `tsan`, `coverage` and `bench` presets pass GCC and Clang options: they do not apply
   to MSVC. Under MSVC, `msvc-asan` adds `/fsanitize=address` and leaves out what AddressSanitizer refuses (`/RTC1`,

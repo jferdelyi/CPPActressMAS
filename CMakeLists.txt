@@ -109,7 +109,12 @@ if (BUILD_STATIC)
 	target_include_directories(CPPActressMASStatic PUBLIC ${CAM_CORE_INCLUDE_DIRS})
 	target_compile_options(CPPActressMASStatic PRIVATE ${CAM_WARNING_OPTIONS})
 	cam_release_options(CPPActressMASStatic)
-	set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS)
+	# Its file: under MSVC, apart from the import library of the shared one, a .lib file too
+	if (MSVC)
+		set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS_static)
+	else()
+		set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS)
+	endif()
 	if (WIN32)
 		target_link_libraries(CPPActressMASStatic PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
 	endif()
@@ -120,6 +125,9 @@ if (BUILD_SHARED)
 	target_include_directories(CPPActressMAS PUBLIC ${CAM_CORE_INCLUDE_DIRS})
 	target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
 	cam_release_options(CPPActressMAS)
+	# Under Windows, a DLL exports nothing unless told: all its functions, none of its data (the core has no exported
+	# data: no static data member outside the inline ones)
+	set_target_properties(CPPActressMAS PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 	if (WIN32)
 		target_link_libraries(CPPActressMAS PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
 	endif()
