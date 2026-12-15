@@ -5,21 +5,44 @@ if (POLICY CMP0156)
 	cmake_policy(SET CMP0156 NEW)
 endif()
 project(CPPActressMAS)
+include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Installation of the core and of its CMake package (cmake --install; find_package(CPPActressMAS)). Not when the core is
+# part of another project, which installs what it wants.
+option(CAM_INSTALL "Install the core and its CMake package" ${PROJECT_IS_TOP_LEVEL})
+
 # Third-party libraries are git submodules (ThirdParty/README.md): stop with a clear message when they are not checked out
-foreach (l_header json/single_include/nlohmann/json.hpp ordered-map/include/tsl/ordered_map.h)
-	if (NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/${l_header})
-		message(FATAL_ERROR "ThirdParty/${l_header} is missing: run git submodule update --init --depth 1")
+foreach (l_file json/CMakeLists.txt ordered-map/CMakeLists.txt)
+	if (NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/${l_file})
+		message(FATAL_ERROR "ThirdParty/${l_file} is missing: run git submodule update --init --depth 1")
 	endif()
 endforeach()
-# The headers of the core and of the libraries its headers include: requirements of the core targets, so that whatever
-# links the core (the transports, the examples, the tests) sees them, and nothing else does
-set(CAM_CORE_INCLUDE_DIRS ${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS
-	${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json/single_include ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map/include)
+# nlohmann/json and tsl/ordered-map, which the headers of the core include: their own targets and packages, from the
+# submodules unless the project that includes the core has them already. Installed with the core, whose package finds
+# them; when the core is not installed, their installation rules are left out too (EXCLUDE_FROM_ALL).
+set(l_exclude)
+if (NOT CAM_INSTALL)
+	set(l_exclude EXCLUDE_FROM_ALL)
+endif()
+set(CAM_JSON_VERSION)
+if (NOT TARGET nlohmann_json::nlohmann_json)
+	set(JSON_Install ${CAM_INSTALL})
+	set(JSON_MultipleHeaders OFF)  # the amalgamated header
+	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json ${CMAKE_CURRENT_BINARY_DIR}/ThirdParty/json ${l_exclude})
+	get_directory_property(CAM_JSON_VERSION DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json
+		DEFINITION nlohmann_json_VERSION)
+endif()
+set(CAM_ORDERED_MAP_VERSION)
+if (NOT TARGET tsl::ordered_map)
+	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map ${CMAKE_CURRENT_BINARY_DIR}/ThirdParty/ordered-map
+		${l_exclude})
+	get_directory_property(CAM_ORDERED_MAP_VERSION DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map
+		DEFINITION tsl-ordered-map_VERSION)
+endif()
 
 # The core has no network dependency: each network transport and each adapter is a library of its own over the core,
 # behind its option, with its own dependencies (transports/), and Environment::connect(url) selects among the schemes
@@ -103,10 +126,13 @@ function(cam_release_options p_target)
 	endif()
 endfunction()
 
-# The core, shared or static (BUILD_SHARED_LIBS), under the same name in this project and in a project that adds it
+# The core, shared or static (BUILD_SHARED_LIBS). Its headers: #include <CPPActressMAS/Environment.h>; inside this tree,
+# #include <Environment.h> too, the form the examples and the tests still use.
 add_library(CPPActressMAS ${SOURCES})
 add_library(CPPActressMAS::CPPActressMAS ALIAS CPPActressMAS)
-target_include_directories(CPPActressMAS PUBLIC ${CAM_CORE_INCLUDE_DIRS})
+target_include_directories(CPPActressMAS PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>
+	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_link_libraries(CPPActressMAS PUBLIC nlohmann_json::nlohmann_json tsl::ordered_map)
 target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
 cam_release_options(CPPActressMAS)
 # Under Windows, a DLL exports nothing unless told: all its functions, none of its data (the core has no exported data:
@@ -114,6 +140,29 @@ cam_release_options(CPPActressMAS)
 set_target_properties(CPPActressMAS PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 if (WIN32)
 	target_link_libraries(CPPActressMAS PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
+endif()
+
+# Installation (CAM_INSTALL): the library, its headers, its package and the licences; nlohmann/json and tsl/ordered-map
+# install their own headers and packages
+if (CAM_INSTALL)
+	include(CMakePackageConfigHelpers)
+	set(l_package_dir ${CMAKE_INSTALL_LIBDIR}/cmake/CPPActressMAS)
+	install(TARGETS CPPActressMAS EXPORT CPPActressMASTargets
+		ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+		LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+		RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+	install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/CPPActressMAS
+		FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.proto" REGEX "/\\.[^/]*$" EXCLUDE)
+	install(FILES ${CMAKE_CURRENT_LIST_DIR}/LICENSE ${CMAKE_CURRENT_LIST_DIR}/LICENSE-ActressMAS
+		DESTINATION ${CMAKE_INSTALL_DOCDIR})
+	install(FILES ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/json/LICENSE.MIT DESTINATION ${CMAKE_INSTALL_DOCDIR}
+		RENAME LICENSE-nlohmann-json)
+	install(FILES ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map/LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR}
+		RENAME LICENSE-tsl-ordered-map)
+	install(EXPORT CPPActressMASTargets NAMESPACE CPPActressMAS:: DESTINATION ${l_package_dir})
+	configure_package_config_file(${CMAKE_CURRENT_LIST_DIR}/CPPActressMASConfig.cmake.in
+		${CMAKE_CURRENT_BINARY_DIR}/CPPActressMASConfig.cmake INSTALL_DESTINATION ${l_package_dir})
+	install(FILES ${CMAKE_CURRENT_BINARY_DIR}/CPPActressMASConfig.cmake DESTINATION ${l_package_dir})
 endif()
 
 # The helpers of the tests (tests/support/): their headers, for the tests of every folder, and for the examples that

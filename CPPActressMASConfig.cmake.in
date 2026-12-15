@@ -1,0 +1,11 @@
+# CMake package of the core of CPPActressMAS: find_package(CPPActressMAS) gives CPPActressMAS::CPPActressMAS, shared or
+# static as this installation built it, and finds nlohmann/json and tsl/ordered-map, which its headers include. The
+# transports are not part of it.
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(nlohmann_json @CAM_JSON_VERSION@)
+find_dependency(tsl-ordered-map @CAM_ORDERED_MAP_VERSION@)
+
+include("${CMAKE_CURRENT_LIST_DIR}/CPPActressMASTargets.cmake")
+check_required_components(CPPActressMAS)

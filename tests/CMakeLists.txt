@@ -39,6 +39,16 @@ add_test(NAME structure.release_flags
 set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT 300
 	SKIP_REGULAR_EXPRESSION "release flags: skipped")
 
+# The core serves a project outside CPPActressMAS (support/check_install.cmake): built static and shared in a scratch
+# folder, installed and found by find_package, then added as a subproject; a program built against it (with the
+# configuration and the flags of this build) and run each time
+add_test(NAME structure.install
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/install
+		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -DCAM_CONFIG=$<CONFIG>
+		"-DCAM_CXX_FLAGS=${CMAKE_CXX_FLAGS}" "-DCAM_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
+		"-DCAM_SHARED_LINKER_FLAGS=${CMAKE_SHARED_LINKER_FLAGS}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_install.cmake)
+set_tests_properties(structure.install PROPERTIES LABELS structure TIMEOUT 900)
+
 # ---------------------------------------------------------------- one folder per type
 add_subdirectory(unit)
 add_subdirectory(integration)

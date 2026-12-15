@@ -33,7 +33,7 @@ Two agents that exchange three pings and pongs, in a sequential environment of a
 #include <iostream>
 #include <string>
 
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 // Answers every message with "pong", to its sender
 class Pong final : public cam::Agent {
@@ -99,6 +99,15 @@ The core needs CMake 3.22 or later (3.25 for the presets) and a C++20 compiler, 
 **Build options**: `BUILD_EXAMPLES` (ON in the presets), `CAM_BUILD_TESTS` (ON when the project is the top-level project), `BUILD_BENCH` (ON in the `bench` preset only), `BUILD_SHARED_LIBS` (the core as a shared library, static otherwise; ON in the presets, OFF in `bench`), `CAM_TRANSPORT_MQTT` and `CAM_TRANSPORT_ZENOH` (OFF by default; ON in the `debug`, `release`, `asan` and `tsan` presets, OFF in `core` and `bench`). The presets of `CMakePresets.json` are `debug`, `release`, `core`, `asan`, `tsan`, `coverage` and `bench`, built in `build/<preset>`. Every target of the project is built with `-Wall -Wextra -Wpedantic` under GCC and Clang. The library (`CPPActressMAS::CPPActressMAS`) depends on no network library: each network transport and each adapter is a library of its own over it, behind its option (`CPPActressMAS_mqtt`, `CPPActressMAS_zenoh`, `CPPActressMAS_actressmas`, `CPPActressMAS_mqtt_adapter`, `CPPActressMAS_rest_adapter`), and `CPPActressMAS_transports` holds those of the build. A program links `CPPActressMAS_transports` and calls `cam::transports::enable_all()` ([`transport/all/Transports.h`](transports/transport/all/Transports.h)) before its first connect; `Environment::connect()` then selects a transport by the protocol of the network of the environment, and refuses one that is not registered (`NotSupported`). The former `cam_transport` target remains as an alias of the core.
 
 **Release**: CMake's own optimization flags, with link-time optimization where the toolchain supports it (through CMake: `/GL` and `/LTCG` under MSVC, `-flto=auto` under GCC, `-flto=thin` under Clang), in the multi-configuration generators too. The binaries run on any machine of their architecture; `-DCAM_NATIVE_ARCH=ON` compiles them for the building machine only (`-march=native`, GCC and Clang).
+
+**From another CMake project**: install the core (`cmake --install build/release --prefix <folder>`; `CAM_INSTALL`, ON when the project is the top-level project) and find it, or take the sources with `FetchContent` or `add_subdirectory`; the targets have the same names both ways:
+
+``` cmake
+find_package(CPPActressMAS CONFIG REQUIRED)  # CMAKE_PREFIX_PATH=<folder>
+target_link_libraries(my_program PRIVATE CPPActressMAS::CPPActressMAS)
+```
+
+The package holds the core alone, shared or static as it was built (`BUILD_SHARED_LIBS`): its library and its headers (`#include <CPPActressMAS/Environment.h>`). The packages of nlohmann/json and tsl/ordered-map, which its headers include, are installed with it and found by it; a project that has its own targets of them (`nlohmann_json::nlohmann_json`, `tsl::ordered_map`) before it adds the core keeps them. The transports and the adapters are not installed yet. Under MSVC, the shared library exports all its functions (`WINDOWS_EXPORT_ALL_SYMBOLS`).
 
 ## Using the library
 
