@@ -35,3 +35,7 @@
 /CMakeFiles/
 /CMakeCache.txt
 /tools/target/
+# Folders of the IDEs and of the system
+cmake-build-*/
+.idea/
+.DS_Store
