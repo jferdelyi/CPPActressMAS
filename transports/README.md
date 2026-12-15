@@ -6,7 +6,7 @@ own dependencies. A program links the library and registers it once before its f
 build. A URL of a scheme nobody registered is refused (`NotSupported`).
 
 This folder is meant to become a repository of its own: its CMake files see the core only through its targets
-(`CAM_CORE_TARGET`, `CPPActressMAS::test_support`) and the helpers of the tests (`tests/support/CamTests.cmake` of the
+(`CPPActressMAS::CPPActressMAS`, `CPPActressMAS::test_support`) and the helpers of the tests (`tests/support/CamTests.cmake` of the
 core). Its headers keep their include paths, `<transport/...>` and `<adapter/...>`. In its files, a path is written
 from `transports/` (`tests/network/`), and a path of the core says so (`tests/support/` of the core).
 

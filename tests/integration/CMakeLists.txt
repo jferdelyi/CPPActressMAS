@@ -13,7 +13,7 @@ cam_add_doctest(transparent_loopback cam_transparent_loopback_tests transparent_
 # The loopback across the processes of one machine: the program starts itself again as a peer (its own main), so the
 # test needs no service; the two processes meet in the rendezvous folder of the test.
 add_executable(cam_machine_tests machine.cpp)
-target_link_libraries(cam_machine_tests cam_test_support ${CAM_TEST_LIBRARY})
+target_link_libraries(cam_machine_tests cam_test_support CPPActressMAS::CPPActressMAS)
 # The end of an environment or a client runs alone: a busy machine delays the woken reader of the bus more than the
 # sleep it replaces
 set(CAM_MACHINE_CLOSE_CASE "the end of an environment or a client of the machine does not wait for the reader of the machine bus")

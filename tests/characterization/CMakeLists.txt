@@ -10,12 +10,12 @@
 set(CAM_TEST_TYPE characterization)
 
 add_executable(cam_known_defects known_defects.cpp)
-target_link_libraries(cam_known_defects cam_doctest_main ${CAM_TEST_LIBRARY})
+target_link_libraries(cam_known_defects cam_doctest_main CPPActressMAS::CPPActressMAS)
 add_test(NAME characterization.known_defects COMMAND cam_known_defects)
 set_tests_properties(characterization.known_defects PROPERTIES LABELS characterization TIMEOUT 600)
 
 add_executable(cam_probes probes.cpp)
-target_link_libraries(cam_probes ${CAM_TEST_LIBRARY} cam_test_support)
+target_link_libraries(cam_probes CPPActressMAS::CPPActressMAS cam_test_support)
 
 # A probe whose expected failure is a sanitizer signature; registered in the matching sanitizer build only.
 function(cam_add_crash_probe p_name p_sanitizer p_regex)

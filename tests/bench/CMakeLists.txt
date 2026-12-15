@@ -3,8 +3,9 @@
 # normally through the "bench" preset (-O3 -DNDEBUG, no -march=native, no -flto).
 # Examples/tests/iso/ports/ holds the faithful ports of the C# benchmarks; these are the measurement copies.
 
-if (NOT TARGET CPPActressMASStatic)
-	message(FATAL_ERROR "tests/bench/ links to CPPActressMASStatic: configure with -DBUILD_STATIC=ON")
+get_target_property(l_core_type CPPActressMAS TYPE)
+if (NOT l_core_type STREQUAL "STATIC_LIBRARY")
+	message(FATAL_ERROR "tests/bench/ measures the static core: configure with -DBUILD_SHARED_LIBS=OFF")
 endif()
 
 # The warnings of the project (CAM_WARNING_OPTIONS, root CMakeLists.txt)
@@ -13,7 +14,7 @@ add_compile_options(${CAM_WARNING_OPTIONS})
 function(cam_add_bench p_name)
 	add_executable(bench_${p_name} ${CMAKE_CURRENT_LIST_DIR}/${p_name}.cpp)
 	target_include_directories(bench_${p_name} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
-	target_link_libraries(bench_${p_name} CPPActressMASStatic)
+	target_link_libraries(bench_${p_name} CPPActressMAS::CPPActressMAS)
 endfunction()
 
 cam_add_bench(PingPong)
@@ -31,7 +32,7 @@ cam_add_bench(Envelope)
 # End-to-end transport benchmark: round trips through the directory between two environments, over the transports
 # of this build (loopback always, mqtt and zenoh with their options): two nodes of this process, one shared transport
 # (--shared), or the pong in another process (--peer, --peer-command). Linked to the core of the transports
-# (CAM_CORE_TARGET, one registry of the schemes): the static core in the preset bench (BUILD_SHARED OFF).
+# (one registry of the schemes): the static core, as the other benchmarks.
 add_executable(bench_Transport ${CMAKE_CURRENT_LIST_DIR}/Transport.cpp)
 target_include_directories(bench_Transport PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../support)
 target_link_libraries(bench_Transport CPPActressMAS_transports)

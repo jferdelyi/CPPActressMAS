@@ -4,10 +4,6 @@
 
 set(CAM_SANITIZER "" CACHE STRING "Sanitizer this build is instrumented with: asan, tsan or empty (selects the crash probes)")
 
-set(CAM_TEST_LIBRARY CPPActressMAS)
-if (NOT TARGET CPPActressMAS)
-	set(CAM_TEST_LIBRARY CPPActressMASStatic)
-endif()
 if (NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/../../ThirdParty/doctest/doctest/doctest.h)
 	message(FATAL_ERROR "ThirdParty/doctest is missing: run git submodule update --init --depth 1")
 endif()
@@ -47,7 +43,7 @@ endfunction()
 # <type>.<p_name>, label <type>.
 function(cam_add_doctest p_name p_target)
 	add_executable(${p_target} ${ARGN})
-	target_link_libraries(${p_target} cam_doctest_main ${CAM_TEST_LIBRARY})
+	target_link_libraries(${p_target} cam_doctest_main CPPActressMAS::CPPActressMAS)
 	add_test(NAME ${CAM_TEST_TYPE}.${p_name} COMMAND ${p_target})
 	set_tests_properties(${CAM_TEST_TYPE}.${p_name} PROPERTIES LABELS ${CAM_TEST_TYPE} TIMEOUT 300)
 	cam_apply_tsan_suppressions(${CAM_TEST_TYPE}.${p_name})

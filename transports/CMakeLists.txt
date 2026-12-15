@@ -1,6 +1,6 @@
 # The optional modules of CPPActressMAS: the network transports and the adapters, each one a library of its own over
 # the core, behind its option (root CMakeLists.txt), and their tests. Meant to become a repository of its own, it sees
-# the core only through its targets (CAM_CORE_TARGET, CPPActressMAS::test_support) and the helpers of the tests
+# the core only through its targets (CPPActressMAS::CPPActressMAS, CPPActressMAS::test_support) and the helpers of the tests
 # (CamTests.cmake). Its headers are included as <transport/...> and <adapter/...>, as when they were in the core.
 
 # The include root of these headers, public on each library

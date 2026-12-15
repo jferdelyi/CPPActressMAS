@@ -4,7 +4,7 @@ What the types of tests share; no test here. Its headers are the target `CPPActr
 
 | File | Role |
 |---|---|
-| `CamTests.cmake` | What every folder of tests shares, included by the root `CMakeLists.txt` when the tests are built: `cam_doctest_main`, `cam_add_doctest`, `CAM_TEST_LIBRARY`, the TSan suppressions, `CAM_RUN_CHECKED` and `cam_fail_on_sanitizer_report`, `cam_isolate_machine_bus` |
+| `CamTests.cmake` | What every folder of tests shares, included by the root `CMakeLists.txt` when the tests are built: `cam_doctest_main`, `cam_add_doctest`, the TSan suppressions, `CAM_RUN_CHECKED` and `cam_fail_on_sanitizer_report`, `cam_isolate_machine_bus` |
 | `doctest_main.cpp` | The `main` of every doctest program (`cam_doctest_main`) |
 | `Recorder.hpp` | A thread-safe recorder: agents never assert (the checks of doctest are not made for the threads of a Parallel turn, and an exception thrown by an agent stops the simulation), they record what happens and the test checks after `start()` |
 | `wait_until.hpp` | Bounded wait for a condition, for the tests that cross threads or the network |

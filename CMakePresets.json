@@ -8,6 +8,7 @@
 			"binaryDir": "${sourceDir}/build/$env{CAM_BUILD_PREFIX}${presetName}",
 			"cacheVariables": {
 				"BUILD_EXAMPLES": "ON",
+				"BUILD_SHARED_LIBS": "ON",
 				"CAM_TRANSPORT_MQTT": "ON",
 				"CAM_TRANSPORT_ZENOH": "ON",
 				"CAM_TRANSPORT_ACTRESSMAS": "ON",
@@ -84,7 +85,7 @@
 				"CMAKE_BUILD_TYPE": "None",
 				"CMAKE_CXX_FLAGS": "-O3 -DNDEBUG",
 				"BUILD_BENCH": "ON",
-				"BUILD_SHARED": "OFF",
+				"BUILD_SHARED_LIBS": "OFF",
 				"CAM_TRANSPORT_MQTT": "OFF",
 				"CAM_TRANSPORT_ZENOH": "OFF",
 				"CAM_TRANSPORT_ACTRESSMAS": "OFF",
@@ -97,7 +98,7 @@
 			"inherits": "base",
 			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
 			"cacheVariables": {
-				"BUILD_SHARED": "OFF",
+				"BUILD_SHARED_LIBS": "OFF",
 				"BUILD_EXAMPLES": "OFF",
 				"CAM_TRANSPORT_MQTT": "OFF",
 				"CAM_TRANSPORT_ZENOH": "OFF"
@@ -125,7 +126,7 @@
 				"CMAKE_OSX_ARCHITECTURES": "arm64",
 				"CMAKE_OSX_DEPLOYMENT_TARGET": "16.3",
 				"CMAKE_BUILD_TYPE": "Debug",
-				"BUILD_SHARED": "OFF",
+				"BUILD_SHARED_LIBS": "OFF",
 				"BUILD_EXAMPLES": "OFF",
 				"CAM_BUILD_TESTS": "OFF",
 				"CAM_TRANSPORT_MQTT": "OFF",

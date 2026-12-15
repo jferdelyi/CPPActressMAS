@@ -102,7 +102,7 @@ tests\run.ps1
 
 # With the MQTT transport
 vcpkg install openssl pthreads --triplet x64-windows
-cmake -S . -B build\msvc -DBUILD_SHARED=OFF -DCAM_TRANSPORT_MQTT=ON ^
+cmake -S . -B build\msvc -DBUILD_SHARED_LIBS=OFF -DCAM_TRANSPORT_MQTT=ON ^
   -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build\msvc --config Debug
 ctest --test-dir build\msvc -C Debug --output-on-failure
@@ -112,10 +112,10 @@ ctest --test-dir build\msvc -C Debug --output-on-failure
 ```
 
 Notes:
-- The shared library exports all its functions (`WINDOWS_EXPORT_ALL_SYMBOLS`), and the static one is
-  `CPPActressMAS_static.lib`, apart from the import library of the DLL: both build. The `msvc` preset keeps the static
-  library alone (`-DBUILD_SHARED=OFF`) and leaves out the examples (`BUILD_EXAMPLES=OFF`); the continuous integration
-  builds the DLL and the examples in a step of their own, and runs two of them.
+- The core is one library, static or shared (`BUILD_SHARED_LIBS`); as a DLL, it exports all its functions
+  (`WINDOWS_EXPORT_ALL_SYMBOLS`). The `msvc` preset builds it static (`-DBUILD_SHARED_LIBS=OFF`) and leaves out the
+  examples (`BUILD_EXAMPLES=OFF`); the continuous integration builds the DLL and the examples in a step of their own,
+  and runs two of them.
 - The Visual Studio generator is multi-configuration: `CMAKE_BUILD_TYPE` is empty, so give `--config` to the build
   and `-C` to CTest. The `asan`, `tsan`, `coverage` and `bench` presets pass GCC and Clang options: they do not apply
   to MSVC. Under MSVC, `msvc-asan` adds `/fsanitize=address` and leaves out what AddressSanitizer refuses (`/RTC1`,

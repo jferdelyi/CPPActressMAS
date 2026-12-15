@@ -25,51 +25,51 @@ endfunction()
 # need only the core.
 if (BUILD_EXAMPLES)
     add_executable(Exemple1 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple1.cpp)
-    target_link_libraries(Exemple1 ${CAM_CORE_TARGET})
+    target_link_libraries(Exemple1 CPPActressMAS::CPPActressMAS)
     apply_compile_options(Exemple1)
 
     add_executable(Exemple2 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple2.cpp)
-    target_link_libraries(Exemple2 ${CAM_CORE_TARGET})
+    target_link_libraries(Exemple2 CPPActressMAS::CPPActressMAS)
     apply_compile_options(Exemple2)
 
     add_executable(Exemple3 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple3.cpp)
-    target_link_libraries(Exemple3 ${CAM_CORE_TARGET})
+    target_link_libraries(Exemple3 CPPActressMAS::CPPActressMAS)
     apply_compile_options(Exemple3)
 
     add_executable(Exemple4 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple4.cpp)
-    target_link_libraries(Exemple4 ${CAM_CORE_TARGET})
+    target_link_libraries(Exemple4 CPPActressMAS::CPPActressMAS)
     apply_compile_options(Exemple4)
 
     add_executable(Exemple5 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple5.cpp)
-    target_link_libraries(Exemple5 ${CAM_CORE_TARGET})
+    target_link_libraries(Exemple5 CPPActressMAS::CPPActressMAS)
     apply_compile_options(Exemple5)
 
     add_executable(MultipleMessages ${CMAKE_CURRENT_LIST_DIR}/Simples/MultipleMessages.cpp)
-    target_link_libraries(MultipleMessages ${CAM_CORE_TARGET})
+    target_link_libraries(MultipleMessages CPPActressMAS::CPPActressMAS)
     apply_compile_options(MultipleMessages)
 
     add_executable(SendingObjects ${CMAKE_CURRENT_LIST_DIR}/Simples/SendingObjects.cpp)
-    target_link_libraries(SendingObjects ${CAM_CORE_TARGET})
+    target_link_libraries(SendingObjects CPPActressMAS::CPPActressMAS)
     apply_compile_options(SendingObjects)
 
     add_executable(PingPong ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/PingPong.cpp)
-    target_link_libraries(PingPong ${CAM_CORE_TARGET})
+    target_link_libraries(PingPong CPPActressMAS::CPPActressMAS)
     apply_compile_options(PingPong)
 
     add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
-    target_link_libraries(Skynet ${CAM_CORE_TARGET})
+    target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
     apply_compile_options(Skynet)
 
     add_executable(NumberGame ${CMAKE_CURRENT_LIST_DIR}/Observables/NumberGame.cpp)
-    target_link_libraries(NumberGame ${CAM_CORE_TARGET})
+    target_link_libraries(NumberGame CPPActressMAS::CPPActressMAS)
     apply_compile_options(NumberGame)
 
     add_executable(ColorGame ${CMAKE_CURRENT_LIST_DIR}/Observables/ColorGame.cpp)
-    target_link_libraries(ColorGame ${CAM_CORE_TARGET})
+    target_link_libraries(ColorGame CPPActressMAS::CPPActressMAS)
     apply_compile_options(ColorGame)
 
     add_executable(Serialization ${CMAKE_CURRENT_LIST_DIR}/Serialization/Serialization.cpp)
-    target_link_libraries(Serialization ${CAM_CORE_TARGET})
+    target_link_libraries(Serialization CPPActressMAS::CPPActressMAS)
     apply_compile_options(Serialization)
 
     # The network examples connect their environments from a URL (Environment::connect): loopback without
@@ -83,23 +83,23 @@ if (BUILD_EXAMPLES)
     apply_compile_options(MobilePingPong)
 
     add_executable(Reactive ${CMAKE_CURRENT_LIST_DIR}/MAS/Reactive.cpp)
-    target_link_libraries(Reactive ${CAM_CORE_TARGET})
+    target_link_libraries(Reactive CPPActressMAS::CPPActressMAS)
     apply_compile_options(Reactive)
 
     add_executable(MechanismDesign ${CMAKE_CURRENT_LIST_DIR}/MechanismDesign/MechanismDesign.cpp)
-    target_link_libraries(MechanismDesign ${CAM_CORE_TARGET})
+    target_link_libraries(MechanismDesign CPPActressMAS::CPPActressMAS)
     apply_compile_options(MechanismDesign)
 
     add_executable(PrisonerDilemma ${CMAKE_CURRENT_LIST_DIR}/PrisonerDilemma/PrisonerDilemma.cpp)
-    target_link_libraries(PrisonerDilemma ${CAM_CORE_TARGET})
+    target_link_libraries(PrisonerDilemma CPPActressMAS::CPPActressMAS)
     apply_compile_options(PrisonerDilemma)
 
     add_executable(BDI ${CMAKE_CURRENT_LIST_DIR}/BDI/BDI.cpp)
-    target_link_libraries(BDI ${CAM_CORE_TARGET})
+    target_link_libraries(BDI CPPActressMAS::CPPActressMAS)
     apply_compile_options(BDI)
 
     add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/GameOfLife.cpp)
-    target_link_libraries(GameOfLife ${CAM_CORE_TARGET})
+    target_link_libraries(GameOfLife CPPActressMAS::CPPActressMAS)
     apply_compile_options(GameOfLife)
     # The initial pattern is read from the working directory, as the C#: copied next to the executable
     add_custom_command(TARGET GameOfLife POST_BUILD
@@ -110,11 +110,11 @@ if (BUILD_EXAMPLES)
     apply_compile_options(TransportRoundTrip)
 
     add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
-    target_link_libraries(SharedText ${CAM_CORE_TARGET})
+    target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)
     apply_compile_options(SharedText)
 
     add_executable(AskReply ${CMAKE_CURRENT_LIST_DIR}/Features/AskReply.cpp)
-    target_link_libraries(AskReply ${CAM_CORE_TARGET})
+    target_link_libraries(AskReply CPPActressMAS::CPPActressMAS)
     apply_compile_options(AskReply)
 
     add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)

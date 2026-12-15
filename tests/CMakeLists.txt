@@ -11,7 +11,7 @@
 # in transports/tests/, those of the examples and of the behaviour of the C# (labels examples, iso) in Examples/tests/,
 # with the same labels.
 
-# What every folder of tests shares (CAM_TEST_LIBRARY, cam_doctest_main, cam_add_doctest, the TSan suppressions,
+# What every folder of tests shares (cam_doctest_main, cam_add_doctest, the TSan suppressions,
 # CAM_RUN_CHECKED, the machine bus of each test) is in support/CamTests.cmake, included by the root CMakeLists.txt.
 
 # Every program of the tests is built with the warnings of the project (CAM_WARNING_OPTIONS, root CMakeLists.txt)
@@ -21,7 +21,7 @@ add_compile_options(${CAM_WARNING_OPTIONS})
 # program: the iso tests of RemoteMessages run their port over it. It needs the core only.
 if (CAM_TRANSPORT_ACTRESSMAS)
 	add_executable(cam_actressmas_relay ${CMAKE_CURRENT_LIST_DIR}/support/actressmas_relay.cpp)
-	target_link_libraries(cam_actressmas_relay CPPActressMAS::test_support ${CAM_TEST_LIBRARY})
+	target_link_libraries(cam_actressmas_relay CPPActressMAS::test_support CPPActressMAS::CPPActressMAS)
 endif()
 
 # The folders of the future repositories (transports/, Examples/) see the core only through its targets: no CMake file

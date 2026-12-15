@@ -1,16 +1,17 @@
-# Checks the options CMake gives the libraries of the core in each configuration, without building anything:
+# Checks the options CMake gives the core in each configuration, without building anything:
 # cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator>
 #       -P check_release_flags.cmake
 #
 # The core is configured in CAM_WORK with a generator that writes the options as command lines (that of the build when
-# it is Ninja or a Makefile generator, Ninja otherwise), then again with CAM_NATIVE_ARCH, then with Ninja Multi-Config
-# when ninja is there. What CMake gives each library in each configuration is read through its file API (codemodel and
-# cache). The Visual Studio and Xcode generators are not checked: they turn link-time optimization into a setting of
-# the project (WholeProgramOptimization, LLVM_LTO), which the file API does not report; Ninja Multi-Config checks the
-# multi-configuration logic instead. Without any generator to check, the test says "skipped". In Release:
-# -march=native exactly when CAM_NATIVE_ARCH asks for it; link-time optimization for the shared library when the
-# toolchain supports it (CAM_IPO_SUPPORTED), never for the static one, whose objects a program linked without it could
-# not read. In every other configuration: neither.
+# it is Ninja or a Makefile generator, Ninja otherwise): static, shared, shared with CAM_NATIVE_ARCH; then shared with
+# Ninja Multi-Config when ninja is there. Each time, the codemodel of the file API of CMake must hold one library of the
+# core, CPPActressMAS, of the type BUILD_SHARED_LIBS asks for, and the options it gets in each configuration are read
+# there, with CAM_IPO_SUPPORTED from the cache. The Visual Studio and Xcode generators are not checked: they turn
+# link-time optimization into a setting of the project (WholeProgramOptimization, LLVM_LTO), which the file API does
+# not report; Ninja Multi-Config checks the multi-configuration logic instead. Without any generator to check, the test
+# says "skipped". In Release: -march=native exactly when CAM_NATIVE_ARCH asks for it; link-time optimization for the
+# shared library when the toolchain supports it, never for the static one, whose objects a program linked without it
+# could not read. In every other configuration: neither.
 cmake_minimum_required(VERSION 3.22)
 if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CXX OR NOT CAM_GENERATOR)
 	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> "
@@ -98,9 +99,10 @@ function(cam_target_options p_target_json p_output)
 	set(${p_output} "${l_options} " PARENT_SCOPE)
 endfunction()
 
-# Configures in p_folder with p_generator and the options that follow, then checks both libraries of the core in every
-# configuration of the codemodel; p_native says whether CAM_NATIVE_ARCH is on
-function(cam_step p_what p_folder p_generator p_native)
+# Configures in p_folder with p_generator and the options that follow, then checks the library of the core in every
+# configuration of the codemodel: one library, of the type p_type (STATIC_LIBRARY, SHARED_LIBRARY); p_native says
+# whether CAM_NATIVE_ARCH is on
+function(cam_step p_what p_folder p_generator p_type p_native)
 	cam_configure("${p_folder}" "${p_generator}" ${ARGN})
 	cam_reply("${p_folder}" l_codemodel l_cache)
 	cam_cache_value("${l_cache}" CAM_IPO_SUPPORTED l_ipo)
@@ -114,17 +116,24 @@ function(cam_step p_what p_folder p_generator p_native)
 		string(JSON l_config GET "${l_json}" configurations ${l_c} name)
 		string(JSON l_targets LENGTH "${l_json}" configurations ${l_c} targets)
 		math(EXPR l_last_target "${l_targets} - 1")
-		set(l_libraries)
+		set(l_libraries 0)
 		foreach (l_t RANGE ${l_last_target})
 			string(JSON l_name GET "${l_json}" configurations ${l_c} targets ${l_t} name)
-			if (NOT l_name MATCHES "^(CPPActressMAS|CPPActressMASStatic)$")
-				continue()
-			endif()
-			list(APPEND l_libraries ${l_name})
 			string(JSON l_file GET "${l_json}" configurations ${l_c} targets ${l_t} jsonFile)
 			file(READ "${l_reply}/${l_file}" l_target)
-			cam_target_options("${l_target}" l_options)
+			# A library of the core: a target compiled from its sources
+			string(FIND "${l_target}" "CPPActressMAS/Environment.cpp\"" l_core_source)
+			if (l_core_source EQUAL -1)
+				continue()
+			endif()
+			math(EXPR l_libraries "${l_libraries} + 1")
+			string(JSON l_type GET "${l_target}" type)
 			set(l_where "${p_what}, ${l_config}, ${l_name}")
+			if (NOT l_name STREQUAL "CPPActressMAS" OR NOT l_type STREQUAL p_type)
+				list(APPEND l_found "${l_where}: ${l_type}, the core expected as CPPActressMAS, ${p_type}")
+				continue()
+			endif()
+			cam_target_options("${l_target}" l_options)
 			if (l_options STREQUAL "")
 				list(APPEND l_found "${l_where}: no compile options found")
 				continue()
@@ -134,7 +143,7 @@ function(cam_step p_what p_folder p_generator p_native)
 			set(l_want_lto FALSE)
 			if (l_config STREQUAL "Release")
 				set(l_want_native ${p_native})
-				if (l_ipo AND l_name STREQUAL "CPPActressMAS")
+				if (l_ipo AND l_type STREQUAL "SHARED_LIBRARY")
 					set(l_want_lto TRUE)
 				endif()
 			endif()
@@ -154,9 +163,8 @@ function(cam_step p_what p_folder p_generator p_native)
 			endif()
 			math(EXPR l_count_checked "${l_count_checked} + 1")
 		endforeach()
-		list(LENGTH l_libraries l_library_count)
-		if (NOT l_library_count EQUAL 2)
-			list(APPEND l_found "${p_what}, ${l_config}: ${l_library_count} libraries of the core found, 2 expected")
+		if (NOT l_libraries EQUAL 1)
+			list(APPEND l_found "${p_what}, ${l_config}: ${l_libraries} libraries of the core found, 1 expected")
 		endif()
 	endforeach()
 	set(l_failures ${l_found} PARENT_SCOPE)
@@ -172,20 +180,23 @@ elseif (l_ninja)
 	set(l_single Ninja)
 endif()
 if (l_single)
-	cam_step("${l_single}" "${CAM_WORK}/single" "${l_single}" FALSE -DCMAKE_BUILD_TYPE=Release)
-	cam_step("${l_single}, CAM_NATIVE_ARCH" "${CAM_WORK}/native" "${l_single}" TRUE -DCMAKE_BUILD_TYPE=Release
-			-DCAM_NATIVE_ARCH=ON)
+	cam_step("${l_single}, static" "${CAM_WORK}/static" "${l_single}" STATIC_LIBRARY FALSE -DCMAKE_BUILD_TYPE=Release
+			-DBUILD_SHARED_LIBS=OFF)
+	cam_step("${l_single}, shared" "${CAM_WORK}/shared" "${l_single}" SHARED_LIBRARY FALSE -DCMAKE_BUILD_TYPE=Release
+			-DBUILD_SHARED_LIBS=ON)
+	cam_step("${l_single}, shared, CAM_NATIVE_ARCH" "${CAM_WORK}/native" "${l_single}" SHARED_LIBRARY TRUE
+			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DCAM_NATIVE_ARCH=ON)
 endif()
 if (l_ninja)
-	cam_step("Ninja Multi-Config" "${CAM_WORK}/multi-config" "Ninja Multi-Config" FALSE)
+	cam_step("Ninja Multi-Config, shared" "${CAM_WORK}/multi-config" "Ninja Multi-Config" SHARED_LIBRARY FALSE
+			-DBUILD_SHARED_LIBS=ON)
+endif()
+if (l_failures)
+	list(JOIN l_failures "\n" l_report)
+	message(FATAL_ERROR "release flags: wrong\n${l_report}")
 endif()
 if (l_checked EQUAL 0)
 	message(STATUS "release flags: skipped, no generator writing command lines (${CAM_GENERATOR}, no ninja)")
 	return()
 endif()
-
-if (l_failures)
-	list(JOIN l_failures "\n" l_report)
-	message(FATAL_ERROR "release flags: wrong\n${l_report}")
-endif()
-message(STATUS "release flags: ${l_checked} library configurations checked")
+message(STATUS "release flags: ${l_checked} configurations of the core checked")

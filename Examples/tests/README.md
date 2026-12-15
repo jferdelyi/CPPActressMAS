@@ -5,7 +5,7 @@ the C#. Built with the tests of the project (`CAM_BUILD_TESTS`), with the labels
 tests are built even without the programs of the examples (`BUILD_EXAMPLES=OFF`, as under MSVC).
 
 This folder is meant to go with the examples into a repository of their own: its CMake files see the core only through
-its targets (`CAM_CORE_TARGET`, `CPPActressMAS::test_support`) and the helpers of the tests (`tests/support/CamTests.cmake`
+its targets (`CPPActressMAS::CPPActressMAS`, `CPPActressMAS::test_support`) and the helpers of the tests (`tests/support/CamTests.cmake`
 of the core), which the test `structure.boundaries` checks. In its files, a path is written from `Examples/`, the root
 of that repository (`tests/iso/DotNet.hpp`); a command is written to run from the root of this repository, where
 `build/` is.

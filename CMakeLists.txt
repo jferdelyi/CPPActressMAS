@@ -49,8 +49,7 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
 		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/util/*.cpp
 )
 
-option(BUILD_STATIC "Enable building static library" ON)
-option(BUILD_SHARED "Enable building shared library" ON)
+option(BUILD_SHARED_LIBS "Build the core as a shared library (static otherwise)" OFF)
 option(BUILD_EXAMPLES "Enable building examples" OFF)
 option(BUILD_BENCH "Enable building benchmarks (tests/bench/, performance protocol)" OFF)
 option(CAM_BUILD_TESTS "Enable building tests (tests/, CTest)" ${PROJECT_IS_TOP_LEVEL})
@@ -104,40 +103,17 @@ function(cam_release_options p_target)
 	endif()
 endfunction()
 
-if (BUILD_STATIC)
-	add_library(CPPActressMASStatic STATIC ${SOURCES})
-	target_include_directories(CPPActressMASStatic PUBLIC ${CAM_CORE_INCLUDE_DIRS})
-	target_compile_options(CPPActressMASStatic PRIVATE ${CAM_WARNING_OPTIONS})
-	cam_release_options(CPPActressMASStatic)
-	# Its file: under MSVC, apart from the import library of the shared one, a .lib file too
-	if (MSVC)
-		set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS_static)
-	else()
-		set_target_properties(CPPActressMASStatic PROPERTIES OUTPUT_NAME CPPActressMAS)
-	endif()
-	if (WIN32)
-		target_link_libraries(CPPActressMASStatic PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
-	endif()
-endif()
-
-if (BUILD_SHARED)
-	add_library(CPPActressMAS SHARED ${SOURCES})
-	target_include_directories(CPPActressMAS PUBLIC ${CAM_CORE_INCLUDE_DIRS})
-	target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
-	cam_release_options(CPPActressMAS)
-	# Under Windows, a DLL exports nothing unless told: all its functions, none of its data (the core has no exported
-	# data: no static data member outside the inline ones)
-	set_target_properties(CPPActressMAS PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-	if (WIN32)
-		target_link_libraries(CPPActressMAS PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
-	endif()
-endif()
-
-# Core target the transports, the facade, the examples and the tests link to.
-if (TARGET CPPActressMAS)
-	set(CAM_CORE_TARGET CPPActressMAS)
-else()
-	set(CAM_CORE_TARGET CPPActressMASStatic)
+# The core, shared or static (BUILD_SHARED_LIBS), under the same name in this project and in a project that adds it
+add_library(CPPActressMAS ${SOURCES})
+add_library(CPPActressMAS::CPPActressMAS ALIAS CPPActressMAS)
+target_include_directories(CPPActressMAS PUBLIC ${CAM_CORE_INCLUDE_DIRS})
+target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
+cam_release_options(CPPActressMAS)
+# Under Windows, a DLL exports nothing unless told: all its functions, none of its data (the core has no exported data:
+# no static data member outside the inline ones)
+set_target_properties(CPPActressMAS PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if (WIN32)
+	target_link_libraries(CPPActressMAS PUBLIC ws2_32)  # the machine scope of the loopback: local sockets
 endif()
 
 # The helpers of the tests (tests/support/): their headers, for the tests of every folder, and for the examples that
@@ -154,14 +130,14 @@ if (CAM_BUILD_TESTS)
 	include(${CMAKE_CURRENT_LIST_DIR}/tests/support/CamTests.cmake)
 endif()
 
-# Network transports and adapters (transports/): each one a library of its own over the core (CAM_CORE_TARGET), which
+# Network transports and adapters (transports/): each one a library of its own over the core, which
 # its user links and registers (transport/all/Transports.h: cam::transports::enable_all(), library
 # CPPActressMAS_transports), and their tests
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/transports)
 
 # Compatibility name of the former facade library: the facade is part of the core now.
 add_library(cam_transport INTERFACE)
-target_link_libraries(cam_transport INTERFACE ${CAM_CORE_TARGET})
+target_link_libraries(cam_transport INTERFACE CPPActressMAS::CPPActressMAS)
 
 # The examples (BUILD_EXAMPLES), and their tests with the comparison with the C#, built with the tests
 if (BUILD_EXAMPLES OR CAM_BUILD_TESTS)
