@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // The network of an environment (NetworkConfig): its defaults, the URL and the configuration each protocol builds,
-// the role of Zenoh (listen on the meeting point, connect there otherwise), and the refusals. A factory of the
+// the role of Zenoh (listen on the meeting point, connect there otherwise), the refusals, and the names of the protocols. A factory of the
 // environment records what it receives and gives a loopback transport: no network, no broker.
 
 #include <doctest/doctest.h>
@@ -191,5 +191,17 @@ TEST_SUITE("network_config") {
 		cam::Environment l_same({.m_network = {.m_namespace = "unit-network-other"}});
 		REQUIRE(l_same.connect(l_transport));
 		REQUIRE(l_same.disconnect());
+	}
+
+	TEST_CASE("a protocol is read from its name, in lower case; any other name gives none") {
+		CHECK(cam::protocol_of("loopback") == Protocol::Loopback);
+		CHECK(cam::protocol_of("zenoh") == Protocol::Zenoh);
+		CHECK(cam::protocol_of("mqtt") == Protocol::Mqtt);
+		CHECK(cam::protocol_of("mqtts") == Protocol::Mqtts);
+		CHECK(cam::protocol_of("actressmas") == Protocol::ActressMas);
+		CHECK_FALSE(cam::protocol_of("Zenoh"));
+		CHECK_FALSE(cam::protocol_of("none"));
+		CHECK_FALSE(cam::protocol_of("mqtt "));
+		CHECK_FALSE(cam::protocol_of(""));
 	}
 }

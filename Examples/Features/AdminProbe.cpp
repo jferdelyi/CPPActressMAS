@@ -110,16 +110,6 @@ namespace {
 		return l_seen > 0 ? 0 : 1;
 	}
 
-	cam::Protocol protocol_of(const std::string& p_name) {
-		if (p_name == "zenoh") {
-			return cam::Protocol::Zenoh;
-		}
-		if (p_name == "mqtt") {
-			return cam::Protocol::Mqtt;
-		}
-		return cam::Protocol::Loopback;
-	}
-
 	// Waits for the environments of the namespace to be seen
 	void settle(const cam::Client& p_client, const std::size_t p_at_least) {
 		for (int i = 0; i < 50 && p_client.environments().size() < p_at_least; i++) {
@@ -135,7 +125,9 @@ int main(int argc, char** argv) {
 	if (argc > 1) {
 		cam::NetworkConfig l_network{.m_namespace = argv[1]};
 		if (argc > 2) {
-			l_network.m_protocol = protocol_of(argv[2]);
+			// zenoh or mqtt; any other name stays on the loopback of the machine
+			const auto l_protocol = cam::protocol_of(argv[2]);
+			l_network.m_protocol = l_protocol == cam::Protocol::Zenoh || l_protocol == cam::Protocol::Mqtt ? *l_protocol : cam::Protocol::Loopback;
 		}
 		if (argc > 3) {
 			l_network.m_host = argv[3];

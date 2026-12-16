@@ -166,13 +166,7 @@ namespace {
 				return cam::transport::open_unshared(p_url, std::move(p_config));
 			});
 		}
-		cam::Protocol l_protocol = cam::Protocol::Loopback;
-		if (p_settings.m_transport == "mqtt") {
-			l_protocol = cam::Protocol::Mqtt;
-		} else if (p_settings.m_transport == "zenoh") {
-			l_protocol = cam::Protocol::Zenoh;
-		}
-		const cam::NetworkConfig l_network{.m_protocol = l_protocol, .m_host = p_settings.m_host, .m_port = p_settings.m_port,
+		const cam::NetworkConfig l_network{.m_protocol = cam::protocol_of(p_settings.m_transport).value_or(cam::Protocol::Loopback), .m_host = p_settings.m_host, .m_port = p_settings.m_port,
 										   .m_namespace = "cam-bench"};
 		if (const auto l_result = p_environment.set_network(l_network); !l_result) {
 			return l_result;

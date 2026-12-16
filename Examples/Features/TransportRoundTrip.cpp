@@ -97,16 +97,12 @@ namespace {
 			return l_network;
 		}
 		const std::string l_protocol = p_argv[p_first];
-		for (const auto& [l_name, l_value]: {std::pair{"loopback", cam::Protocol::Loopback}, std::pair{"zenoh", cam::Protocol::Zenoh},
-											  std::pair{"mqtt", cam::Protocol::Mqtt}, std::pair{"mqtts", cam::Protocol::Mqtts}}) {
-			if (l_protocol == l_name) {
-				l_network.m_protocol = l_value;
-			}
-		}
-		if (l_network.m_protocol == cam::Protocol::None) {
+		const auto l_value = cam::protocol_of(l_protocol);
+		if (!l_value || *l_value == cam::Protocol::ActressMas) {
 			std::cerr << "Unknown protocol " << l_protocol << ": loopback, zenoh, mqtt or mqtts" << std::endl;
 			return std::nullopt;
 		}
+		l_network.m_protocol = *l_value;
 		if (p_argc > p_first + 1) {
 			l_network.m_host = p_argv[p_first + 1];
 		}

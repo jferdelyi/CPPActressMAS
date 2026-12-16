@@ -17,8 +17,12 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 /**
  * CPPActressMAS
@@ -37,6 +41,24 @@ namespace cam {
 		Mqtts,
 		ActressMas
 	};
+
+	/**
+	 * Read a protocol from its name, as a command line writes it: loopback, zenoh, mqtt, mqtts or actressmas, in lower
+	 * case. None has no name: it is the absence of a protocol.
+	 * @param p_name The name
+	 * @return The protocol, or none for any other name
+	 **/
+	[[nodiscard]] inline std::optional<Protocol> protocol_of(const std::string_view p_name) {
+		constexpr std::array<std::pair<std::string_view, Protocol>, 5> NAMES = {
+				{{"loopback", Protocol::Loopback}, {"zenoh", Protocol::Zenoh}, {"mqtt", Protocol::Mqtt}, {"mqtts", Protocol::Mqtts},
+				 {"actressmas", Protocol::ActressMas}}};
+		for (const auto& [l_name, l_protocol]: NAMES) {
+			if (p_name == l_name) {
+				return l_protocol;
+			}
+		}
+		return std::nullopt;
+	}
 
 	/**
 	 * Encoding of the envelopes on the wire, the same for every environment of a namespace.

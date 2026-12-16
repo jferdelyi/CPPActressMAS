@@ -163,18 +163,6 @@ void configure(Container& p_env, const std::string& p_home) {
 	}
 }
 
-// The protocol named on the command line
-std::optional<cam::Protocol> protocol_of(const std::string& p_name) {
-	for (const auto& [l_name, l_protocol]: {std::pair{"loopback", cam::Protocol::Loopback}, std::pair{"zenoh", cam::Protocol::Zenoh},
-											 std::pair{"mqtt", cam::Protocol::Mqtt}, std::pair{"mqtts", cam::Protocol::Mqtts},
-											 std::pair{"actressmas", cam::Protocol::ActressMas}}) {
-		if (p_name == l_name) {
-			return l_protocol;
-		}
-	}
-	return std::nullopt;
-}
-
 // The network of a container: an ActressMAS server takes the name of the container, as the C# Container does
 cam::NetworkConfig network_of(cam::NetworkConfig p_network, const std::string& p_container) {
 	if (p_network.m_protocol == cam::Protocol::ActressMas) {
@@ -188,7 +176,7 @@ int main(int argc, char** argv) {
 	const int l_pause = argc > 1 ? std::atoi(argv[1]) : 0;
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "remote-messages"};
 	if (argc > 2) {
-		const auto l_protocol = protocol_of(argv[2]);
+		const auto l_protocol = cam::protocol_of(argv[2]);
 		if (!l_protocol) {
 			cam::dotnet::write_line(std::string("Unknown protocol ") + argv[2] + ": loopback, zenoh, mqtt, mqtts or actressmas");
 			return 1;
