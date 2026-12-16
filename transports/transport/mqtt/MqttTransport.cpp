@@ -27,7 +27,6 @@
 #include <thread>
 
 #include <mosquitto.h>
-#include <mqtt_protocol.h>
 
 #include <CPPActressMAS/util/Clock.h>
 #include <CPPActressMAS/util/Identifier.h>

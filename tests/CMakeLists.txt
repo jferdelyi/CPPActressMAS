@@ -64,6 +64,23 @@ add_test(NAME structure.install
 		"-DCAM_SHARED_LINKER_FLAGS=${CMAKE_SHARED_LINKER_FLAGS}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_install.cmake)
 set_tests_properties(structure.install PROPERTIES LABELS structure TIMEOUT 900)
 
+# The MQTT transport builds against each OpenSSL that CAM_TEST_OPENSSL_ROOTS names in the environment, for example
+# OpenSSL 3 and 4 (support/check_openssl.cmake): configured in a scratch folder from the sources of libmosquitto and
+# cJSON this build fetched, the example MqttAdapter built each time with the warnings as errors; without the variable,
+# the check is skipped
+if (CAM_TRANSPORT_MQTT)
+	include(FetchContent)
+	FetchContent_GetProperties(libmosquitto)
+	FetchContent_GetProperties(cJSON)
+	add_test(NAME structure.openssl
+		COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/openssl
+			-DCAM_CC=${CMAKE_C_COMPILER} -DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}"
+			-DCAM_MOSQUITTO_SOURCE=${libmosquitto_SOURCE_DIR} -DCAM_CJSON_SOURCE=${cjson_SOURCE_DIR}
+			-P ${CMAKE_CURRENT_LIST_DIR}/support/check_openssl.cmake)
+	set_tests_properties(structure.openssl PROPERTIES LABELS structure TIMEOUT 1800
+		SKIP_REGULAR_EXPRESSION "openssl: skipped")
+endif()
+
 # ---------------------------------------------------------------- one folder per type
 add_subdirectory(unit)
 add_subdirectory(integration)

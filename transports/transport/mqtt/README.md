@@ -8,8 +8,8 @@ Built when `CAM_TRANSPORT_MQTT=ON` (OFF by default), as the library `CPPActressM
 |---|---|
 | `MqttTransport.{h,cpp}` | MQTT 5 transport on the libmosquitto C client: one connection per transport (node), its own loop thread, `TCP_NODELAY`, presence retained on the broker, waits bounded in time. |
 | `MosquittoLibrary.h` | libmosquitto initialised once per process, for the MQTT transport and the MQTT adapter alike |
-| `CMakeLists.txt` | Fetches libmosquitto 2.0.22 (`FetchContent`, pinned by SHA-256) and builds its static client library with TLS; builds the library `CPPActressMAS_mqtt` over the core; on macOS, takes OpenSSL 3 of Homebrew when no `OPENSSL_ROOT_DIR` is given (libmosquitto 2.0.22 does not build against OpenSSL 4). |
+| `CMakeLists.txt` | Fetches libmosquitto 2.1.4 and cJSON 1.7.19 (`FetchContent`, pinned by SHA-256) and builds the static client library of libmosquitto with TLS, against OpenSSL 3 or 4, and cJSON as a static library (CMake 3.24 or later); builds the library `CPPActressMAS_mqtt` over the core; on macOS, takes the OpenSSL of Homebrew when no `OPENSSL_ROOT_DIR` is given. |
 
 ## Notes
 - **Broker**: any MQTT 5 broker; the tests use a local Mosquitto with `set_tcp_nodelay true` (`network.mqtt`, skipped without `CAM_MQTT_HOST`).
-- **Dependencies**: libmosquitto (EPL-2.0 / EDL-1.0), OpenSSL for TLS.
+- **Dependencies**: libmosquitto (EPL-2.0 or EDL-1.0, that is BSD-3-Clause), cJSON (MIT), OpenSSL for TLS (Apache-2.0).

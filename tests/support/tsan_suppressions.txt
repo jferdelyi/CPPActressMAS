@@ -18,10 +18,11 @@ called_from_lib:libzenohc.so
 # on any other data stays visible.
 race:into_context
 
-# libmosquitto 2.0.22 marks its callbacks with the plain bool mosq->in_callback (written around every callback by the
-# network thread, lib/handle_suback.c:112 and the other handle_*.c) and packet__queue reads it (lib/packet_mosq.c:203)
-# when another thread publishes or subscribes: a data race on that flag, inside the library, both accesses in its own
-# code. To drop with a libmosquitto that makes the flag atomic.
+# libmosquitto counts the callbacks under way with the plain int mosq->callback_depth (2.1.4; the plain bool in_callback
+# before 2.1), changed around every callback by the network thread (lib/callbacks.c:256 for a SUBACK, :303 for a
+# disconnection, and the other callback__on_* functions), and packet__queue reads it (lib/packet_mosq.c:224) when
+# another thread publishes or subscribes: a data race on that counter, inside the library, both accesses in its own code.
+# To drop with a libmosquitto that makes the counter atomic (still a plain int on its develop branch on 2026-12-16).
 race:packet__queue
 # zenoh-c creates threads from its Rust runtime (std::thread); one of them ends without being joined, and
 # ThreadSanitizer reports it as a thread leak when the process exits. Seen on network.zenoh under the tsan preset on

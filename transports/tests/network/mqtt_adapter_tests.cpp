@@ -34,7 +34,6 @@
 #include <vector>
 
 #include <mosquitto.h>
-#include <mqtt_protocol.h>
 
 #include <CPPActressMAS/Environment.h>
 #include <adapter/mqtt/MqttAdapter.h>

@@ -25,7 +25,6 @@
 #include <thread>
 
 #include <mosquitto.h>
-#include <mqtt_protocol.h>
 
 #include "../../transport/mqtt/MosquittoLibrary.h"
 #include <CPPActressMAS/util/Identifier.h>
