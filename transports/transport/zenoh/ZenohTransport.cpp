@@ -25,6 +25,7 @@
 
 #include <zenoh.hxx>
 
+#include <CPPActressMAS/util/Clock.h>
 #include <CPPActressMAS/util/Identifier.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/codec/ProtobufCodec.h>
@@ -63,15 +64,6 @@ namespace cam::transport {
 #endif
 		}
 
-
-		Error transport_error(const std::string& p_message, const int p_native = 0) {
-			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, p_message, p_native);
-		}
-
-		std::uint64_t now_ms() {
-			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-					std::chrono::system_clock::now().time_since_epoch()).count());
-		}
 
 		// JSON5 array of strings for the endpoints of the configuration.
 		std::string json_array(const std::vector<std::string>& p_values) {
@@ -406,7 +398,7 @@ namespace cam::transport {
 		} catch (const ::zenoh::ZException& p_exception) {
 			m_node.reset();
 			m_worker.stop();
-			return transport_error(std::string("zenoh session failed: ") + p_exception.what(), p_exception.e);
+			return transport_failure(std::string("zenoh session failed: ") + p_exception.what(), p_exception.e);
 		}
 		// Open before the worker starts: the presence requests posted by the liveliness history above run now, and
 		// must not find the transport closed
@@ -432,7 +424,7 @@ namespace cam::transport {
 			m_node->m_shared.clear();
 			m_node->m_session.close();
 		} catch (const ::zenoh::ZException& p_exception) {
-			l_result = transport_error(std::string("zenoh close failed: ") + p_exception.what(), p_exception.e);
+			l_result = transport_failure(std::string("zenoh close failed: ") + p_exception.what(), p_exception.e);
 		}
 		wait_callbacks();
 		m_node.reset();
@@ -502,7 +494,7 @@ namespace cam::transport {
 			m_node->m_endpoints.emplace(l_environment, std::move(l_handles));
 		} catch (const ::zenoh::ZException& p_exception) {
 			m_registry.remove(p_endpoint);
-			return transport_error(std::string("zenoh declarations failed: ") + p_exception.what(), p_exception.e);
+			return transport_failure(std::string("zenoh declarations failed: ") + p_exception.what(), p_exception.e);
 		}
 		m_presence.replay(p_endpoint);
 		p_endpoint.push_event(TransportEvent::Connected);
@@ -525,7 +517,7 @@ namespace cam::transport {
 		try {
 			m_node->m_session.put(::zenoh::KeyExpr(p_key), ::zenoh::Bytes(std::move(p_bytes)), put_options());
 		} catch (const ::zenoh::ZException& p_exception) {
-			return transport_error(std::string("zenoh put failed: ") + p_exception.what(), p_exception.e);
+			return transport_failure(std::string("zenoh put failed: ") + p_exception.what(), p_exception.e);
 		}
 		return {};
 	}

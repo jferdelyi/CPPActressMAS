@@ -70,10 +70,6 @@ namespace cam::transport {
 		constexpr std::uint8_t FRAME_BYTE_1 = 0x01;
 		constexpr std::uint8_t FRAME_BYTE_2 = 0xFF;
 
-		Error invalid(std::string p_message) {
-			return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
-		}
-
 		/**
 		 * MS-NRBF writer of one class record and its string members, as BinaryFormatter lays them out.
 		 **/
@@ -197,7 +193,7 @@ namespace cam::transport {
 					return false;
 				}
 				if (p_count > m_in.size() - m_position) {
-					m_error = invalid("truncated BinaryFormatter stream");
+					m_error = invalid_envelope("truncated BinaryFormatter stream");
 					return false;
 				}
 				return true;
@@ -306,7 +302,7 @@ namespace cam::transport {
 			 **/
 			void fail(std::string p_message) {
 				if (!m_error) {
-					m_error = invalid(std::move(p_message));
+					m_error = invalid_envelope(std::move(p_message));
 				}
 			}
 
@@ -448,17 +444,17 @@ namespace cam::transport {
 
 	Result<std::size_t> ActressMasCodec::read_frame_size(const std::span<const std::uint8_t> p_header, const std::size_t p_max_bytes) {
 		if (p_header.size() < HEADER_SIZE) {
-			return invalid("truncated frame header");
+			return invalid_envelope("truncated frame header");
 		}
 		if (p_header[0] != FRAME_BYTE_1 || p_header[1] != FRAME_BYTE_2) {
-			return invalid("not an ActressMAS frame");
+			return invalid_envelope("not an ActressMAS frame");
 		}
 		std::size_t l_size = 0;
 		for (std::size_t i = 2; i < 6; i++) {
 			l_size = (l_size << 8) | p_header[i];
 		}
 		if (l_size < HEADER_SIZE) {
-			return invalid("frame shorter than its header");
+			return invalid_envelope("frame shorter than its header");
 		}
 		if (l_size > p_max_bytes) {
 			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "frame too large");
@@ -472,23 +468,23 @@ namespace cam::transport {
 			return l_size.error();
 		}
 		if (l_size.value() != p_frame.size()) {
-			return invalid("frame size does not match its header");
+			return invalid_envelope("frame size does not match its header");
 		}
 		const auto l_body = p_frame.subspan(HEADER_SIZE);
 		if (l_body.size() % 2 != 0) {
-			return invalid("frame body is not UTF-16");
+			return invalid_envelope("frame body is not UTF-16");
 		}
 		std::string l_base64;
 		l_base64.reserve(l_body.size() / 2);
 		for (std::size_t i = 0; i < l_body.size(); i += 2) {
 			if (l_body[i + 1] != 0 || l_body[i] >= 0x80) {
-				return invalid("frame body is not ASCII text");
+				return invalid_envelope("frame body is not ASCII text");
 			}
 			l_base64.push_back(static_cast<char>(l_body[i]));
 		}
 		const auto l_bytes = from_base64(l_base64);
 		if (!l_bytes) {
-			return invalid("frame body is not valid base64");
+			return invalid_envelope("frame body is not valid base64");
 		}
 		return read_container_nrbf(l_bytes.value());
 	}
@@ -500,7 +496,7 @@ namespace cam::transport {
 	Result<RemoteMessage> ActressMasCodec::decode_remote_message(const std::string_view p_base64) {
 		const auto l_bytes = from_base64(p_base64);
 		if (!l_bytes) {
-			return invalid("message content is not valid base64");
+			return invalid_envelope("message content is not valid base64");
 		}
 		return read_remote_nrbf(l_bytes.value());
 	}

@@ -29,10 +29,6 @@ namespace cam::transport {
 		constexpr std::uint8_t PAYLOAD_PRESENCE = 3;
 		constexpr std::uint8_t PAYLOAD_DIRECTORY = 4;
 
-		Error invalid(std::string p_message) {
-			return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
-		}
-
 		/**
 		 * Little-endian writer.
 		 **/
@@ -96,7 +92,7 @@ namespace cam::transport {
 					return false;
 				}
 				if (m_position + p_count > m_in.size()) {
-					m_error = invalid("truncated envelope");
+					m_error = invalid_envelope("truncated envelope");
 					return false;
 				}
 				return true;
@@ -174,7 +170,7 @@ namespace cam::transport {
 
 			void fail(std::string p_message) {
 				if (!m_error) {
-					m_error = invalid(std::move(p_message));
+					m_error = invalid_envelope(std::move(p_message));
 				}
 			}
 		};
@@ -400,7 +396,7 @@ namespace cam::transport {
 				return *l_reader.error();
 			}
 			if (!l_reader.finished()) {
-				return invalid("trailing bytes after envelope");
+				return invalid_envelope("trailing bytes after envelope");
 			}
 			if (const auto l_valid = validate_envelope(l_envelope, p_max_bytes); !l_valid) {
 				return l_valid.error();

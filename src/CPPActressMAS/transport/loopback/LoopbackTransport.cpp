@@ -17,6 +17,7 @@
 
 #include "LoopbackTransport.h"
 
+#include "../../util/Clock.h"
 #include "../../util/Identifier.h"
 #include "../codec/ProtobufCodec.h"
 #include "../network/PresenceCache.h"
@@ -24,11 +25,6 @@
 namespace cam::transport {
 
 	namespace {
-
-		std::uint64_t now_ms() {
-			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-					std::chrono::system_clock::now().time_since_epoch()).count());
-		}
 
 		// An envelope of another process: the codec of the namespace first, then the others (a process may use another
 		// codec in the same namespace)

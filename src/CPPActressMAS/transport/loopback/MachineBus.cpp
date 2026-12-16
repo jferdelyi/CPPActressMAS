@@ -92,7 +92,7 @@ namespace cam::transport {
 		// during a steady exchange
 		constexpr unsigned LISTENER_EVERY = 256;
 
-		Error invalid(const std::string& p_message) {
+		Error invalid_configuration(const std::string& p_message) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, p_message);
 		}
 
@@ -240,7 +240,7 @@ namespace cam::transport {
 		std::error_code l_error;
 		std::filesystem::create_directories(l_folder, l_error);
 		if (l_error) {
-			return invalid("cannot create the rendezvous folder " + l_folder.string() + ": " + l_error.message());
+			return invalid_configuration("cannot create the rendezvous folder " + l_folder.string() + ": " + l_error.message());
 		}
 #if defined(_WIN32)
 		// No effect under Windows, where the temporary folder of the user is already closed to the others
@@ -255,14 +255,14 @@ namespace cam::transport {
 		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
 		for (const auto& [l_path, l_parent]: {std::pair{l_folder.parent_path(), true}, std::pair{l_folder, false}}) {
 			if (const std::string l_why = unsafe_folder(l_path, l_parent); !l_why.empty()) {
-				return invalid("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
+				return invalid_configuration("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
 			}
 		}
 #endif
 		m_socket_path = l_folder / (m_node_id.substr(0, SOCKET_NAME_LENGTH) + ".sock");
 		sockaddr_un l_address{};
 		if (!make_address(m_socket_path, l_address)) {
-			return invalid("socket path too long for the machine bus: " + m_socket_path.string() + " (set CAM_LOCAL_DIR to a shorter folder)");
+			return invalid_configuration("socket path too long for the machine bus: " + m_socket_path.string() + " (set CAM_LOCAL_DIR to a shorter folder)");
 		}
 		if (!start_sockets()) {
 			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot start the sockets of the machine bus");

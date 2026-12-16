@@ -23,6 +23,7 @@
 #include <random>
 
 #include <CPPActressMAS/util/Base64.h>
+#include <CPPActressMAS/util/Clock.h>
 #include <CPPActressMAS/util/Identifier.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/codec/ContentCodec.h>
@@ -34,11 +35,6 @@ namespace cam::transport {
 
 		// A text that starts with it carries bytes, as their base64
 		constexpr std::string_view BYTES_PREFIX = "base64:";
-
-		std::uint64_t now_ms() {
-			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-					std::chrono::system_clock::now().time_since_epoch()).count());
-		}
 
 		std::uint32_t draw_epoch() {
 			std::random_device l_device;

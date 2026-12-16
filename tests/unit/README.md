@@ -14,6 +14,7 @@ the simulation, so they record what happens (`support/Recorder.hpp`) and the tes
 | `unit.recycling_allocator` | `recycling_allocator.cpp` | Blocks recycled per thread: reuse, release from another thread, threads that end, arrays |
 | `unit.message_pointer` | `message_pointer.cpp` | The pointer to a message with its counter inside: copies, assignments, moves, kept messages, release across threads |
 | `unit.agent_id` | `agent_id.cpp` | The identifier of an agent: size, capacity, literals, comparisons, hash, stream, JSON |
+| `unit.shared_helpers` | `shared_helpers.cpp` | The helpers the codecs, the transports and the environment share: the errors of an invalid envelope and of a failed transport, the clock |
 | `unit.identifier` | `identifier.cpp` | UUIDs and short agent identifiers, unique from several threads |
 | `unit.worker` | `worker.cpp` | The worker of the network transports: the jobs posted before its start run in order, a stop drops the pending ones |
 | `unit.removal` | `removal.cpp` | Removal of agents: deferred to the turn boundary during a turn, at once outside a turn |

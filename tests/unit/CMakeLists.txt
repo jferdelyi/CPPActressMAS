@@ -93,6 +93,10 @@ cam_add_doctest(message_parse cam_message_parse_tests message_parse.cpp)
 # Catalogue of the agent types of the process: automatic names, CAM_AGENT_TYPE, conflicts, migration.
 cam_add_doctest(agent_types cam_agent_types_tests agent_types.cpp)
 
+# The helpers the codecs, the transports and the environment share: the errors of an invalid envelope and of a failed
+# transport, the clock of the envelopes and of the presence.
+cam_add_doctest(shared_helpers cam_shared_helpers_tests shared_helpers.cpp)
+
 # Identifiers: version 4 UUIDs, short agent identifiers, uniqueness from several threads.
 cam_add_doctest(identifier cam_identifier_tests identifier.cpp)
 

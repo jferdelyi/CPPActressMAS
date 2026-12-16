@@ -659,4 +659,23 @@ namespace cam::transport {
 		return Error{p_category, p_code, std::move(p_message), p_native};
 	}
 
+	/**
+	 * Build the error of an envelope that cannot be encoded or decoded (Validation, InvalidEnvelope).
+	 * @param p_message The message
+	 * @return The error
+	 **/
+	inline Error invalid_envelope(std::string p_message) {
+		return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
+	}
+
+	/**
+	 * Build the error of a transport that failed (Transport, TransportFailure).
+	 * @param p_message The message
+	 * @param p_native The native code, if any
+	 * @return The error
+	 **/
+	inline Error transport_failure(std::string p_message, const int p_native = 0) {
+		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, std::move(p_message), p_native);
+	}
+
 } // namespace cam::transport

@@ -25,10 +25,6 @@ namespace cam::transport {
 
 	namespace {
 
-		Error invalid(std::string p_message) {
-			return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
-		}
-
 	} // namespace
 
 	// ---------------------------------------------------------------- codecs
@@ -54,10 +50,10 @@ namespace cam::transport {
 
 	Result<EnvelopeHeader> EnvelopeCodec::read_header(const std::span<const std::uint8_t> p_bytes) {
 		if (p_bytes.size() < ENVELOPE_HEADER_SIZE) {
-			return invalid("envelope shorter than its header");
+			return invalid_envelope("envelope shorter than its header");
 		}
 		if (p_bytes[0] != ENVELOPE_MAGIC) {
-			return invalid("bad envelope magic");
+			return invalid_envelope("bad envelope magic");
 		}
 		return EnvelopeHeader{p_bytes[1], p_bytes[2]};
 	}
@@ -74,55 +70,55 @@ namespace cam::transport {
 			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion, "unsupported envelope version");
 		}
 		if (static_cast<std::uint8_t>(p_envelope.m_kind) > static_cast<std::uint8_t>(EnvelopeKind::Reply)) {
-			return invalid("unknown envelope kind");
+			return invalid_envelope("unknown envelope kind");
 		}
 		if (static_cast<std::uint8_t>(p_envelope.m_stream_kind) > static_cast<std::uint8_t>(StreamKind::All)) {
-			return invalid("unknown stream kind");
+			return invalid_envelope("unknown stream kind");
 		}
 		if (static_cast<std::uint8_t>(p_envelope.m_target_kind) > static_cast<std::uint8_t>(TargetKind::Environment)) {
-			return invalid("unknown target kind");
+			return invalid_envelope("unknown target kind");
 		}
 		if (static_cast<std::uint8_t>(p_envelope.m_scope) > static_cast<std::uint8_t>(Scope::Network)) {
-			return invalid("unknown scope");
+			return invalid_envelope("unknown scope");
 		}
 		if (static_cast<std::uint8_t>(p_envelope.m_content_encoding) > static_cast<std::uint8_t>(ContentEncoding::Json)) {
-			return invalid("unknown content encoding");
+			return invalid_envelope("unknown content encoding");
 		}
 		if (!is_valid_identifier(p_envelope.m_sender_environment)) {
-			return invalid("invalid sender environment");
+			return invalid_envelope("invalid sender environment");
 		}
 		if (!p_envelope.m_origin_environment.empty() && !is_valid_identifier(p_envelope.m_origin_environment)) {
-			return invalid("invalid origin environment");
+			return invalid_envelope("invalid origin environment");
 		}
 		if (p_envelope.m_stream_kind == StreamKind::All) {
 			if (!p_envelope.m_stream_target.empty()) {
-				return invalid("stream target must be empty on the all stream");
+				return invalid_envelope("stream target must be empty on the all stream");
 			}
 		} else if (!is_valid_identifier(p_envelope.m_stream_target)) {
-			return invalid("invalid stream target");
+			return invalid_envelope("invalid stream target");
 		}
 		if (p_envelope.m_content.size() > p_max_content_bytes) {
 			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "content larger than the configured maximum");
 		}
 		if (p_envelope.m_kind == EnvelopeKind::Message) {
 			if (!is_valid_identifier(p_envelope.m_sender_agent)) {
-				return invalid("invalid sender agent");
+				return invalid_envelope("invalid sender agent");
 			}
 			switch (p_envelope.m_target_kind) {
 				case TargetKind::Id:
 					if (!is_valid_identifier(p_envelope.m_target_id)) {
-						return invalid("invalid target id");
+						return invalid_envelope("invalid target id");
 					}
 					break;
 				case TargetKind::Name:
 				case TargetKind::Fragment:
 					if (p_envelope.m_target_name.empty() || p_envelope.m_target_name.size() > ENVELOPE_MAX_STRING_BYTES) {
-						return invalid("invalid target name");
+						return invalid_envelope("invalid target name");
 					}
 					break;
 				case TargetKind::Environment:
 					if (!is_valid_identifier(p_envelope.m_target_id)) {
-						return invalid("invalid target environment");
+						return invalid_envelope("invalid target environment");
 					}
 					break;
 				case TargetKind::Broadcast:
@@ -130,16 +126,16 @@ namespace cam::transport {
 					break;
 			}
 			if (!std::holds_alternative<std::monostate>(p_envelope.m_payload)) {
-				return invalid("a message carries no typed payload");
+				return invalid_envelope("a message carries no typed payload");
 			}
 		} else if (p_envelope.m_kind == EnvelopeKind::AgentOffer) {
 			const auto* l_transfer = std::get_if<AgentTransfer>(&p_envelope.m_payload);
 			if (!l_transfer) {
-				return invalid("agent offer without transfer payload");
+				return invalid_envelope("agent offer without transfer payload");
 			}
 			if (!is_valid_identifier(l_transfer->m_transfer_id) || !is_valid_identifier(l_transfer->m_agent_id) ||
 				l_transfer->m_type_name.empty() || l_transfer->m_type_name.size() > ENVELOPE_MAX_STRING_BYTES) {
-				return invalid("invalid agent transfer");
+				return invalid_envelope("invalid agent transfer");
 			}
 			if (l_transfer->m_state.size() > p_max_content_bytes || l_transfer->m_observables.size() > p_max_content_bytes) {
 				return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "agent state larger than the configured maximum");
@@ -148,34 +144,34 @@ namespace cam::transport {
 				   p_envelope.m_kind == EnvelopeKind::AgentCommit || p_envelope.m_kind == EnvelopeKind::AgentAbort) {
 			const auto* l_control = std::get_if<AgentControl>(&p_envelope.m_payload);
 			if (!l_control) {
-				return invalid("agent control without control payload");
+				return invalid_envelope("agent control without control payload");
 			}
 			if (!is_valid_identifier(l_control->m_transfer_id) || !is_valid_identifier(l_control->m_agent_id)) {
-				return invalid("invalid agent control");
+				return invalid_envelope("invalid agent control");
 			}
 		} else if (p_envelope.m_kind == EnvelopeKind::Presence) {
 			const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload);
 			if (!l_presence) {
-				return invalid("presence without presence payload");
+				return invalid_envelope("presence without presence payload");
 			}
 			if (!is_valid_identifier(l_presence->m_node_id) || !is_valid_identifier(l_presence->m_environment_id) ||
 				!is_valid_namespace(l_presence->m_namespace) ||
 				static_cast<std::uint8_t>(l_presence->m_kind) > static_cast<std::uint8_t>(PresenceKind::Client)) {
-				return invalid("invalid presence");
+				return invalid_envelope("invalid presence");
 			}
 			for (const auto& [l_id, l_name]: l_presence->m_agents) {
 				if (!is_valid_identifier(l_id)) {
-					return invalid("invalid agent id in presence");
+					return invalid_envelope("invalid agent id in presence");
 				}
 			}
 		} else if (p_envelope.m_kind == EnvelopeKind::Directory) {
 			const auto* l_event = std::get_if<DirectoryEvent>(&p_envelope.m_payload);
 			if (!l_event) {
-				return invalid("directory event without payload");
+				return invalid_envelope("directory event without payload");
 			}
 			if (static_cast<std::uint8_t>(l_event->m_event) > static_cast<std::uint8_t>(DirectoryEventKind::AgentMoved) ||
 				!is_valid_identifier(l_event->m_agent_id) || !is_valid_identifier(l_event->m_environment_id)) {
-				return invalid("invalid directory event");
+				return invalid_envelope("invalid directory event");
 			}
 		}
 		return {};

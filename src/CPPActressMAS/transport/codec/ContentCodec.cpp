@@ -21,10 +21,6 @@ namespace cam::transport {
 
 	namespace {
 
-		Error invalid(std::string p_message) {
-			return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
-		}
-
 		bool is_json_encoding(const ContentEncoding p_encoding) {
 			switch (p_encoding) {
 				case ContentEncoding::BjData:
@@ -77,7 +73,7 @@ namespace cam::transport {
 			case 2: {  // JSON value: the binary encoding of the options, MessagePack by default
 				const auto l_encoding = p_options.m_encoding.value_or(ContentEncoding::MessagePack);
 				if (!is_json_encoding(l_encoding)) {
-					return invalid("a JSON content cannot travel with the Raw or Text encoding");
+					return invalid_envelope("a JSON content cannot travel with the Raw or Text encoding");
 				}
 				return l_encoding;
 			}
@@ -96,7 +92,7 @@ namespace cam::transport {
 		}
 		if (const auto* l_json = std::get_if<std::shared_ptr<const json>>(&p_content)) {
 			if (!is_json_encoding(p_encoding)) {
-				return invalid("a JSON content cannot travel with the Raw or Text encoding");
+				return invalid_envelope("a JSON content cannot travel with the Raw or Text encoding");
 			}
 			return encode_json(*l_json ? **l_json : json(), p_encoding);
 		}
@@ -119,7 +115,7 @@ namespace cam::transport {
 				break;
 		}
 		if (!is_json_encoding(p_encoding)) {
-			return invalid("unknown content encoding");
+			return invalid_envelope("unknown content encoding");
 		}
 		if (p_bytes.empty()) {
 			return MessageContent(std::make_shared<const json>());
@@ -127,7 +123,7 @@ namespace cam::transport {
 		try {
 			return MessageContent(std::make_shared<const json>(decode_json(p_bytes, p_encoding)));
 		} catch (const json::exception& p_exception) {
-			return invalid(std::string("content does not match its encoding: ") + p_exception.what());
+			return invalid_envelope(std::string("content does not match its encoding: ") + p_exception.what());
 		}
 	}
 

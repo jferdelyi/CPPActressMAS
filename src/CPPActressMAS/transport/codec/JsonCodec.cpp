@@ -29,10 +29,6 @@ namespace cam::transport {
 
 		using json = nlohmann::json;
 
-		Error invalid(std::string p_message) {
-			return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
-		}
-
 		// ---------------------------------------------------------------- enums as strings (names of envelope.proto)
 
 		constexpr std::array KINDS = {"message", "agent_offer", "agent_accept", "agent_reject", "agent_commit",
@@ -54,7 +50,7 @@ namespace cam::transport {
 		std::uint8_t enum_value(const std::array<const char*, N>& p_names, const json& p_json, const char* p_what, std::optional<Error>& p_error) {
 			if (!p_json.is_string()) {
 				if (!p_error) {
-					p_error = invalid(std::string(p_what) + " is not a string");
+					p_error = invalid_envelope(std::string(p_what) + " is not a string");
 				}
 				return 255;
 			}
@@ -174,7 +170,7 @@ namespace cam::transport {
 
 			void fail(std::string p_message) {
 				if (!m_error) {
-					m_error = invalid(std::move(p_message));
+					m_error = invalid_envelope(std::move(p_message));
 				}
 			}
 
@@ -275,7 +271,7 @@ namespace cam::transport {
 
 		Result<Envelope> envelope_from_json(const json& p_json, const std::size_t p_max_bytes, const int p_depth) {
 			if (!p_json.is_object()) {
-				return invalid("envelope is not a JSON object");
+				return invalid_envelope("envelope is not a JSON object");
 			}
 			Reader l_reader(p_max_bytes);
 			Envelope l_envelope;
@@ -314,7 +310,7 @@ namespace cam::transport {
 			}
 			if (const json* l_object = l_reader.object(p_json, "transfer")) {
 				if (p_depth > 0) {
-					return invalid("nested agent transfer");
+					return invalid_envelope("nested agent transfer");
 				}
 				AgentTransfer l_transfer;
 				l_transfer.m_transfer_id = l_reader.text(*l_object, "transfer_id");
@@ -325,15 +321,15 @@ namespace cam::transport {
 				l_transfer.m_state = l_reader.bytes(*l_object, "state");
 				if (const auto l_queue = l_object->find("queue"); l_queue != l_object->end() && !l_queue->is_null()) {
 					if (!l_queue->is_array()) {
-						return invalid("queue is not an array");
+						return invalid_envelope("queue is not an array");
 					}
 					if (l_queue->size() > ENVELOPE_MAX_LIST_ITEMS) {
-						return invalid("too many queued envelopes");
+						return invalid_envelope("too many queued envelopes");
 					}
 					for (const auto& l_queued: *l_queue) {
 						auto l_decoded = envelope_from_json(l_queued, p_max_bytes, p_depth + 1);
 						if (!l_decoded) {
-							return invalid("invalid queued envelope: " + l_decoded.error().m_message);
+							return invalid_envelope("invalid queued envelope: " + l_decoded.error().m_message);
 						}
 						l_transfer.m_queue.push_back(std::move(l_decoded.value()));
 					}
@@ -364,14 +360,14 @@ namespace cam::transport {
 				}
 				if (const auto l_agents = l_presence_object->find("agents"); l_agents != l_presence_object->end() && !l_agents->is_null()) {
 					if (!l_agents->is_array()) {
-						return invalid("agents is not an array");
+						return invalid_envelope("agents is not an array");
 					}
 					if (l_agents->size() > ENVELOPE_MAX_LIST_ITEMS) {
-						return invalid("too many agents in presence");
+						return invalid_envelope("too many agents in presence");
 					}
 					for (const auto& l_agent: *l_agents) {
 						if (!l_agent.is_object()) {
-							return invalid("agent entry is not an object");
+							return invalid_envelope("agent entry is not an object");
 						}
 						l_presence.m_agents.emplace_back(l_reader.text(l_agent, "id"), l_reader.text(l_agent, "name"));
 					}
@@ -423,7 +419,7 @@ namespace cam::transport {
 		try {
 			l_json = json::parse(p_bytes.begin() + ENVELOPE_HEADER_SIZE, p_bytes.end());
 		} catch (const json::exception& p_exception) {
-			return invalid(std::string("envelope is not valid JSON: ") + p_exception.what());
+			return invalid_envelope(std::string("envelope is not valid JSON: ") + p_exception.what());
 		}
 		return envelope_from_json(l_json, p_max_bytes, 0);
 	}

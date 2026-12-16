@@ -29,6 +29,7 @@
 #include <mosquitto.h>
 #include <mqtt_protocol.h>
 
+#include <CPPActressMAS/util/Clock.h>
 #include <CPPActressMAS/util/Identifier.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/codec/ProtobufCodec.h>
@@ -40,22 +41,13 @@ namespace cam::transport {
 
 		constexpr int QOS = 1;
 
-		Error transport_error(const std::string& p_message, const int p_native = 0) {
-			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, p_message, p_native);
-		}
-
 		// A libmosquitto return code, with the system error when the library only says "errno".
 		Error library_error(const std::string& p_what, const int p_rc) {
 			std::string l_message = p_what + ": " + mosquitto_strerror(p_rc);
 			if (p_rc == MOSQ_ERR_ERRNO) {
 				l_message += std::string(" (") + std::strerror(errno) + ")";
 			}
-			return transport_error(l_message, p_rc);
-		}
-
-		std::uint64_t now_ms() {
-			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-					std::chrono::system_clock::now().time_since_epoch()).count());
+			return transport_failure(l_message, p_rc);
 		}
 
 		// "tcp://host:port" or "ssl://host:port", as the facade builds it; a bracketed IPv6 host is accepted.
@@ -256,7 +248,7 @@ namespace cam::transport {
 			if (const auto l_refused = m_client->m_refused.find(l_mid); l_refused != m_client->m_refused.end()) {
 				const int l_reason = l_refused->second;
 				m_client->m_refused.erase(l_refused);
-				return transport_error(std::string("subscription refused by the broker: ") + mosquitto_reason_string(l_reason), l_reason);
+				return transport_failure(std::string("subscription refused by the broker: ") + mosquitto_reason_string(l_reason), l_reason);
 			}
 		}
 		return {};
@@ -418,7 +410,7 @@ namespace cam::transport {
 		m_client->m_handle = mosquitto_new(m_client_id.c_str(), false, this);  // clean start false: the session survives a gap
 		if (!m_client->m_handle) {
 			m_client.reset();
-			return transport_error("mqtt client creation failed", errno);
+			return transport_failure("mqtt client creation failed", errno);
 		}
 		struct mosquitto* l_handle = m_client->m_handle;
 		mosquitto_int_option(l_handle, MOSQ_OPT_PROTOCOL_VERSION, m_options.m_mqtt5 ? MQTT_PROTOCOL_V5 : MQTT_PROTOCOL_V311);
@@ -476,7 +468,7 @@ namespace cam::transport {
 				const int l_reason = m_client->m_connack_reason;
 				l_lock.unlock();
 				shutdown();
-				return transport_error(std::string("connection refused by the broker: ") +
+				return transport_failure(std::string("connection refused by the broker: ") +
 									   (m_options.m_mqtt5 ? mosquitto_reason_string(l_reason) : mosquitto_connack_string(l_reason)), l_reason);
 			}
 		}

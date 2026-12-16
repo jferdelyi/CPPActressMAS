@@ -42,10 +42,6 @@ namespace cam::transport {
 			constexpr std::uint64_t EVENT = 1, EVENT_AGENT_ID = 2, EVENT_AGENT_NAME = 3, EVENT_ENVIRONMENT_ID = 4, PREVIOUS_ENVIRONMENT_ID = 5;
 		} // namespace field
 
-		Error invalid(std::string p_message) {
-			return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
-		}
-
 		// An enum value out of the byte range is kept out of range (255) so that validation refuses it.
 		std::uint8_t enum_byte(const std::uint64_t p_value) {
 			return p_value > 255 ? static_cast<std::uint8_t>(255) : static_cast<std::uint8_t>(p_value);
@@ -135,7 +131,7 @@ namespace cam::transport {
 
 			void fail(std::string p_message) {
 				if (!m_error) {
-					m_error = invalid(std::move(p_message));
+					m_error = invalid_envelope(std::move(p_message));
 				}
 			}
 
@@ -369,7 +365,7 @@ namespace cam::transport {
 
 		Result<AgentTransfer> read_transfer(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes, const int p_depth) {
 			if (p_depth > 0) {
-				return invalid("nested agent transfer");
+				return invalid_envelope("nested agent transfer");
 			}
 			AgentTransfer l_transfer;
 			Reader l_reader(p_bytes);
@@ -393,7 +389,7 @@ namespace cam::transport {
 						}
 						auto l_decoded = read_envelope(l_nested, p_max_bytes, p_depth + 1);
 						if (!l_decoded) {
-							return invalid("invalid queued envelope: " + l_decoded.error().m_message);
+							return invalid_envelope("invalid queued envelope: " + l_decoded.error().m_message);
 						}
 						l_transfer.m_queue.push_back(std::move(l_decoded.value()));
 						break;

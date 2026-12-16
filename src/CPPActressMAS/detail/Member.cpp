@@ -23,6 +23,7 @@
 #include "Admin.h"
 #include "../transport/codec/ContentCodec.h"
 #include "../transport/Facade.h"
+#include "../util/Clock.h"
 #include "../util/Identifier.h"
 
 namespace {
@@ -33,11 +34,6 @@ namespace {
 
 	// The name of the sender of a message sent from outside the agents: unknown
 	const std::string s_no_name;
-
-	std::uint64_t now_ms() {
-		return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-				std::chrono::system_clock::now().time_since_epoch()).count());
-	}
 
 	// The port of the meeting point of a network: its own, or the one of its protocol.
 	std::string port_of(const cam::NetworkConfig& p_network) {

@@ -88,10 +88,6 @@ namespace cam::transport {
 #endif
 		}
 
-		Error socket_error(const std::string& p_message) {
-			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, p_message);
-		}
-
 	} // namespace
 
 	TcpConnection::TcpConnection() :
@@ -107,7 +103,7 @@ namespace cam::transport {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "connection already open");
 		}
 		if (!start_sockets()) {
-			return socket_error("the sockets of the system could not start");
+			return transport_failure("the sockets of the system could not start");
 		}
 		addrinfo l_hints{};
 		l_hints.ai_family = AF_UNSPEC;
@@ -115,7 +111,7 @@ namespace cam::transport {
 		addrinfo* l_addresses = nullptr;
 		const std::string l_port = std::to_string(p_port);
 		if (getaddrinfo(p_host.c_str(), l_port.c_str(), &l_hints, &l_addresses) != 0 || !l_addresses) {
-			return socket_error("unknown host " + p_host);
+			return transport_failure("unknown host " + p_host);
 		}
 		bool l_timed_out = false;
 		for (const addrinfo* l_address = l_addresses; l_address && !is_open(); l_address = l_address->ai_next) {
@@ -165,7 +161,7 @@ namespace cam::transport {
 			if (l_timed_out) {
 				return make_error(ErrorCategory::Transport, ErrorCode::Timeout, "no answer from " + p_host + ":" + l_port);
 			}
-			return socket_error("connection to " + p_host + ":" + l_port + " refused");
+			return transport_failure("connection to " + p_host + ":" + l_port + " refused");
 		}
 		return {};
 	}
