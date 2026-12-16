@@ -1,6 +1,7 @@
 # CPPActressMAS: loopback transport
 
-The transport of the environments of one machine, always compiled in, with no dependency.
+The transport of the environments of one machine, always compiled in, with no dependency. Internal: neither installed
+nor included outside the core and its tests; an environment reaches it by the scheme `loopback`, without configuration.
 
 | File | Role |
 |---|---|

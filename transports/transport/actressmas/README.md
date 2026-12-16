@@ -10,7 +10,7 @@ once before the first connect, or `actressmas://` is refused (`NotSupported`). I
 
 | File | Role |
 |---|---|
-| `ActressMasCodec.{h,cpp}`, in the core (`src/CPPActressMAS/transport/actressmas/`) | Wire format of the `ContainerServer`: 38-byte frame, BinaryFormatter (MS-NRBF) subset, base64 (`util/Base64`), UTF-16LE. Part of the core whatever the option. |
+| `ActressMasCodec.{h,cpp}`, in the core (`include/CPPActressMAS/transport/actressmas/`, its source in `src/CPPActressMAS/transport/actressmas/`) | Wire format of the `ContainerServer`: 38-byte frame, BinaryFormatter (MS-NRBF) subset, base64 (`util/Base64`), UTF-16LE. Part of the core whatever the option. |
 | `ActressMasTransport.{h,cpp}` | The client, in the library `CPPActressMAS_actressmas` (`CAM_TRANSPORT_ACTRESSMAS`), registered by `cam::transport::actressmas::enable()`: one TCP connection per container, the list of the server as presence, messages between agents as `name@container`, identifiers derived from the names for the containers and agents of the C#. |
 | `Socket.{h,cpp}` | Blocking TCP connection on POSIX sockets or Winsock, for one reading thread. |
 | `CMakeLists.txt` | The library `CPPActressMAS_actressmas` over the core (`CPPActressMAS::CPPActressMAS`), and `ws2_32` on Windows. |

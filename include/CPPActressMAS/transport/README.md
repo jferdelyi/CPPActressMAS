@@ -17,7 +17,7 @@ each network transport is a library of its own over the core, behind its CMake o
 | Folder | Role |
 |---|---|
 | [`codec/`](codec/README.md) | Envelope codecs (`compact`, `protobuf` by default, `json`), the envelope schema, and the encoding of a message content at the network boundary. |
-| [`loopback/`](loopback/README.md) | Transport between the environments of one machine: in memory within a process, through local sockets between processes; always compiled in. |
+| [`loopback/`](../../../src/CPPActressMAS/transport/loopback/README.md), internal | Transport between the environments of one machine, reached by the scheme `loopback`: in memory within a process, through local sockets between processes; always compiled in. |
 | [`network/`](network/README.md) | Parts shared by the network transports: presence cache, ordered worker thread. |
 | [`transports/transport/all/`](../../../transports/transport/all/Transports.h) | `CPPActressMAS_transports`: `cam::transports::enable_all()` registers the network transports of the build. |
 | [`transports/transport/mqtt/`](../../../transports/transport/mqtt/README.md) | MQTT transport, library `CPPActressMAS_mqtt` (`CAM_TRANSPORT_MQTT`, libmosquitto), registered by `cam::transport::mqtt::enable()`. |

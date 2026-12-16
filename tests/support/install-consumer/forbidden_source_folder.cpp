@@ -18,4 +18,4 @@
 // Must not compile (support/check_install.cmake): the folder of the sources of the core is not in the include paths,
 // whether the core is installed or added as a subproject.
 
-#include <src/CPPActressMAS/Environment.h>
+#include <src/CPPActressMAS/detail/Admin.h>

@@ -3,7 +3,8 @@
 #
 # transports/ and Examples/ will leave this repository (one repository each). A CMake file of theirs that names
 # CMAKE_SOURCE_DIR, or a path of theirs that climbs out of their folder (a CMake path or a quoted #include with ".."),
-# reaches the core by a path, and would break once they are apart: each one is reported, and the check fails. While
+# reaches the core by a path, and would break once they are apart; one that names cam_core_internal reaches the internal
+# headers of the core, which a project outside it never sees: each one is reported, and the check fails. While
 # they are folders of this project, none calls cmake_minimum_required, which would reset the policies of the root
 # CMakeLists.txt for its folder (CMP0156: a static core reached twice would be linked twice, the Apple linker warns).
 if (NOT CAM_ROOT)
@@ -42,6 +43,9 @@ foreach (l_name IN ITEMS transports Examples)
 		file(RELATIVE_PATH l_shown "${CAM_ROOT}" "${l_file}")
 		if (l_text MATCHES "CMAKE_SOURCE_DIR")
 			list(APPEND l_crossings "${l_shown}: names CMAKE_SOURCE_DIR")
+		endif()
+		if (l_text MATCHES "cam_core_internal")
+			list(APPEND l_crossings "${l_shown}: names cam_core_internal, the internal headers of the core")
 		endif()
 		if (l_text MATCHES "cmake_minimum_required\\(")
 			list(APPEND l_crossings "${l_shown}: calls cmake_minimum_required, which resets the policies of the root")

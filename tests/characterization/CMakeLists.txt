@@ -10,7 +10,7 @@
 set(CAM_TEST_TYPE characterization)
 
 add_executable(cam_known_defects known_defects.cpp)
-target_link_libraries(cam_known_defects cam_doctest_main CPPActressMAS::CPPActressMAS)
+target_link_libraries(cam_known_defects cam_doctest_main CPPActressMAS::CPPActressMAS cam_core_internal)
 add_test(NAME characterization.known_defects COMMAND cam_known_defects)
 set_tests_properties(characterization.known_defects PROPERTIES LABELS characterization TIMEOUT 600)
 

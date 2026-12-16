@@ -17,7 +17,7 @@ endif()
 add_executable(install_consumer ${CMAKE_CURRENT_LIST_DIR}/main.cpp)
 target_link_libraries(install_consumer PRIVATE CPPActressMAS::CPPActressMAS)
 
-foreach (l_name IN ITEMS flat_header source_folder)
+foreach (l_name IN ITEMS flat_header source_folder private_header)
 	add_library(forbidden_${l_name} OBJECT EXCLUDE_FROM_ALL ${CMAKE_CURRENT_LIST_DIR}/forbidden_${l_name}.cpp)
 	target_link_libraries(forbidden_${l_name} PRIVATE CPPActressMAS::CPPActressMAS)
 endforeach()

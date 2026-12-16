@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Coverage of the library by the tests: merges the profiles that the coverage preset writes (one per process, test
-# preset coverage), then reports the lines, functions, regions and branches of src/CPPActressMAS/ that the tests ran.
+# preset coverage), then reports the lines, functions, regions and branches of the core (include/CPPActressMAS/ and
+# src/CPPActressMAS/) that the tests ran.
 #
 # Usage: tests/tools/coverage.sh [--functions] [build folder]
 #   build folder  build/$CAM_BUILD_PREFIX coverage by default (cmake --workflow --preset coverage fills it)
@@ -52,7 +53,8 @@ done
 l_sources=()
 while IFS= read -r l_source; do
 	l_sources+=("${s_root}/${l_source}")
-done < <(cd "${s_root}" && git ls-files 'src/CPPActressMAS/*.cpp' 'src/CPPActressMAS/*.h' 'src/CPPActressMAS/*.hpp')
+done < <(cd "${s_root}" && git ls-files 'include/CPPActressMAS/*.h' 'include/CPPActressMAS/*.hpp' \
+	'src/CPPActressMAS/*.cpp' 'src/CPPActressMAS/*.h' 'src/CPPActressMAS/*.hpp')
 if [ "${l_functions}" = 1 ]; then
 	${l_cov} report "${l_arguments[@]}" -instr-profile="${l_build}/coverage.profdata" -show-functions "${l_sources[@]}"
 else

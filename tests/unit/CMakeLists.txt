@@ -111,6 +111,12 @@ set_tests_properties(unit.run_checked_passes PROPERTIES LABELS unit PASS_REGULAR
 add_test(NAME unit.run_checked_reports_exit_code COMMAND ${CAM_RUN_CHECKED} ${CMAKE_COMMAND} -E false)
 set_tests_properties(unit.run_checked_reports_exit_code PROPERTIES LABELS unit PASS_REGULAR_EXPRESSION "cam: exit code 1" TIMEOUT 60)
 
+# The tests that reach internal headers of the core (the loopback transport, the compact and json codecs)
+foreach (l_target IN ITEMS cam_transport_tests cam_connect_tests cam_transport_registry_tests cam_network_config_tests
+		cam_admin_tests cam_agent_types_tests)
+	target_link_libraries(${l_target} cam_core_internal)
+endforeach()
+
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)
 	cam_isolate_machine_bus()

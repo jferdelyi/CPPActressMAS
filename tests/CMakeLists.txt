@@ -46,17 +46,18 @@ add_test(NAME structure.release_flags
 set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT 300
 	SKIP_REGULAR_EXPRESSION "release flags: skipped")
 
-# Each header of the core compiles alone, as a project outside CPPActressMAS includes it, without the transitive includes
-# of the standard library under libc++ (support/check_headers.cmake); nothing is linked
+# The core is split into its public headers (include/CPPActressMAS) and its sources (src/CPPActressMAS), and each header
+# compiles alone, as a project outside CPPActressMAS includes it, a public one without the internal headers, without
+# the transitive includes of the standard library under libc++ (support/check_headers.cmake); nothing is linked
 add_test(NAME structure.headers
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/headers
 		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_headers.cmake)
 set_tests_properties(structure.headers PROPERTIES LABELS structure TIMEOUT 600)
 
 # The core serves a project outside CPPActressMAS (support/check_install.cmake): built static and shared in a scratch
-# folder, installed and found by find_package, then added as a subproject; a program built against it (with the
-# configuration and the flags of this build) and run each time; an include of the core other than <CPPActressMAS/...>
-# must not compile
+# folder, installed (the headers of include/CPPActressMAS, no other) and found by find_package, then added as a
+# subproject; a program built against it (with the configuration and the flags of this build) and run each time; an
+# include of the core other than <CPPActressMAS/...>, or of an internal header, must not compile
 add_test(NAME structure.install
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/install
 		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -DCAM_CONFIG=$<CONFIG>

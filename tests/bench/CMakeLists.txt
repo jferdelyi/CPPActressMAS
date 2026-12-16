@@ -35,7 +35,7 @@ cam_add_bench(Envelope)
 # (one registry of the schemes): the static core, as the other benchmarks.
 add_executable(bench_Transport ${CMAKE_CURRENT_LIST_DIR}/Transport.cpp)
 target_include_directories(bench_Transport PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../support)
-target_link_libraries(bench_Transport CPPActressMAS_transports)
+target_link_libraries(bench_Transport CPPActressMAS_transports cam_core_internal)
 
 # Smoke tests (label perf): the benchmarks run once and their invariant is checked, behind CAM_RUN_CHECKED (an error
 # exit code fails them). Not a measurement.

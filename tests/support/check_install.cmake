@@ -3,12 +3,14 @@
 #       [-DCAM_CONFIG=<configuration>] [-DCAM_CXX_FLAGS=<flags>] [-DCAM_EXE_LINKER_FLAGS=<flags>]
 #       [-DCAM_SHARED_LINKER_FLAGS=<flags>] -P check_install.cmake
 #
-# The core alone is built in CAM_WORK, static then shared (BUILD_SHARED_LIBS), and installed; the project of
-# support/install-consumer finds each installation by find_package(CPPActressMAS), with nlohmann/json and
+# The core alone is built in CAM_WORK, static then shared (BUILD_SHARED_LIBS), and installed: its installed headers
+# must be those of include/CPPActressMAS, no more (the internal headers of src/CPPActressMAS stay out), no less. The
+# project of support/install-consumer finds each installation by find_package(CPPActressMAS), with nlohmann/json and
 # tsl/ordered-map installed beside it, is built and run: its agent sends a message to itself and must receive it. Then
 # the consumer adds the sources of the core as a subproject (add_subdirectory, as FetchContent does), is built and run,
-# and its installation must hold nothing. Each time, a flat include (<Environment.h>) and an include through the folder
-# of the sources must not compile: a subproject installs nothing of the core nor of its dependencies. Everything
+# and its installation must hold nothing. Each time, a flat include (<Environment.h>), an include through the folder
+# of the sources and an include of an internal header must not compile: a subproject installs nothing of the core nor
+# of its dependencies. Everything
 # is compiled and linked with the flags of the build (a core built under a sanitizer is linked by programs built under
 # it too).
 cmake_minimum_required(VERSION 3.22)
@@ -17,6 +19,7 @@ if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CXX OR NOT CAM_GENERATOR)
 			"-DCAM_GENERATOR=<generator> [-DCAM_CONFIG=<configuration>] [-DCAM_CXX_FLAGS=<flags>] "
 			"[-DCAM_EXE_LINKER_FLAGS=<flags>] [-DCAM_SHARED_LINKER_FLAGS=<flags>] -P check_install.cmake")
 endif()
+get_filename_component(CAM_ROOT "${CAM_ROOT}" ABSOLUTE)
 if (NOT CAM_CONFIG)
 	set(CAM_CONFIG Debug)
 endif()
@@ -51,9 +54,9 @@ function(cam_consumer p_what p_build p_path)
 	else()
 		cam_run("run the consumer (${p_what})" "${l_program}")
 	endif()
-	# The headers are reached as <CPPActressMAS/...> only: a flat include, or one through the folder of the sources,
-	# must find no file
-	foreach (l_name IN ITEMS flat_header source_folder)
+	# The headers are reached as <CPPActressMAS/...> only: a flat include, one through the folder of the sources, or one
+	# of an internal header, must find no file
+	foreach (l_name IN ITEMS flat_header source_folder private_header)
 		execute_process(COMMAND ${CMAKE_COMMAND} --build "${p_build}" --config ${CAM_CONFIG} --target forbidden_${l_name}
 				RESULT_VARIABLE l_result OUTPUT_VARIABLE l_output ERROR_VARIABLE l_error)
 		if (l_result EQUAL 0)
@@ -99,6 +102,21 @@ foreach (l_kind STATIC SHARED)
 	endif()
 	if (NOT EXISTS "${l_prefix}/include/CPPActressMAS/Environment.h")
 		message(FATAL_ERROR "install: no include/CPPActressMAS/Environment.h under ${l_prefix}")
+	endif()
+	# The installed headers are the public ones, those of include/CPPActressMAS
+	file(GLOB_RECURSE l_installed_headers RELATIVE "${l_prefix}/include/CPPActressMAS"
+			"${l_prefix}/include/CPPActressMAS/*")
+	file(GLOB_RECURSE l_public_headers RELATIVE "${CAM_ROOT}/include/CPPActressMAS" "${CAM_ROOT}/include/CPPActressMAS/*.h"
+			"${CAM_ROOT}/include/CPPActressMAS/*.hpp" "${CAM_ROOT}/include/CPPActressMAS/*.proto")
+	set(l_extra ${l_installed_headers})
+	list(REMOVE_ITEM l_extra ${l_public_headers})
+	set(l_missing ${l_public_headers})
+	list(REMOVE_ITEM l_missing ${l_installed_headers})
+	if (l_extra OR l_missing OR NOT l_public_headers)
+		list(JOIN l_extra ", " l_extra)
+		list(JOIN l_missing ", " l_missing)
+		message(FATAL_ERROR "install: the installed headers are not those of include/CPPActressMAS (${l_kind} core); "
+				"installed but not public: ${l_extra}; public but not installed: ${l_missing}")
 	endif()
 	cam_consumer("${l_kind} core installed" "${CAM_WORK}/consumer-${l_kind}" "${l_prefix}/bin"
 			"-DCMAKE_PREFIX_PATH=${l_prefix}")
