@@ -15,6 +15,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | `structure.boundaries` | `structure` | The folders of the future repositories (`transports/`, `Examples/`) see the core only through its targets (`support/check_boundaries.cmake`) |
 | `structure.text_files` | `structure` | The files that git tracks have LF line endings, and only a script is executable (`support/check_text_files.cmake`; skipped outside a git checkout) |
 | `structure.release_flags` | `structure` | The Release options of the core as CMake writes them: no `-march=native` unless `CAM_NATIVE_ARCH` asks for it, link-time optimization where the toolchain supports it (`support/check_release_flags.cmake`) |
+| `structure.headers` | `structure` | Each header of the core compiles alone, as a project outside CPPActressMAS includes it, without the transitive includes of the standard library under libc++ (`support/check_headers.cmake`, `support/header-check/`) |
 | `structure.install` | `structure` | The core installed static and shared, found by `find_package`, then added as a subproject; a program built against it each time, and an include other than `<CPPActressMAS/…>` refused (`support/check_install.cmake`, `support/install-consumer/`) |
 
 [`tools/`](tools/README.md) measures the coverage of the library by the tests (the tools that produce the C# oracles and

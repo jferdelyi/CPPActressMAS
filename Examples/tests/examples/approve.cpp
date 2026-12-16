@@ -25,6 +25,7 @@
 // With --update the expected file is (re)written instead of compared. The expected files pin the
 // current C++ behaviour; they are not an oracle of the C# reference.
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
