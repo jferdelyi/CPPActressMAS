@@ -36,8 +36,8 @@
 #include <thread>
 #include <vector>
 
-#include <Client.h>
-#include <Environment.h>
+#include <CPPActressMAS/Client.h>
+#include <CPPActressMAS/Environment.h>
 #include <transport/all/Transports.h>
 
 namespace {

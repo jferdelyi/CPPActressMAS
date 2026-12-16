@@ -27,11 +27,11 @@
 #include <utility>
 #include <vector>
 
-#include <Environment.h>
-#include <transport/Endpoint.h>
-#include <transport/codec/EnvelopeCodec.h>
-#include <transport/loopback/LoopbackTransport.h>
-#include <util/Identifier.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 #include "Recorder.hpp"
 

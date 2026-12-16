@@ -25,8 +25,8 @@
 #include <string>
 #include <vector>
 
-#include <Environment.h>
-#include <transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 namespace {
 

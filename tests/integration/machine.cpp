@@ -41,10 +41,10 @@
 #include <unistd.h>
 #endif
 
-#include <Client.h>
-#include <Environment.h>
-#include <transport/Facade.h>
-#include <transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/Client.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 #include "MemoryAdapter.hpp"
 #include "Peer.hpp"

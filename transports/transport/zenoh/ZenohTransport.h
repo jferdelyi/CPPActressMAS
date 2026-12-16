@@ -22,9 +22,9 @@
 #include <string>
 #include <vector>
 
-#include <transport/Endpoint.h>
-#include <transport/network/PresenceCache.h>
-#include <transport/network/Worker.h>
+#include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/transport/network/PresenceCache.h>
+#include <CPPActressMAS/transport/network/Worker.h>
 
 /**
  * CPPActressMAS transport layer: Zenoh (zenoh-c and zenoh-cpp 1.7). This header has no Zenoh include:

@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-#include <detail/DotnetConcurrentOrder.h>
+#include <CPPActressMAS/detail/DotnetConcurrentOrder.h>
 
 namespace {
 

@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-#include <Adapter.h>
+#include <CPPActressMAS/Adapter.h>
 
 namespace cam::test {
 

@@ -31,8 +31,8 @@
 #include <string>
 #include <thread>
 
-#include <Client.h>
-#include <Environment.h>
+#include <CPPActressMAS/Client.h>
+#include <CPPActressMAS/Environment.h>
 
 #include "MemoryAdapter.hpp"
 #include "wait_until.hpp"

@@ -34,7 +34,7 @@
 #include <utility>
 #include <vector>
 
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 #include <environment.hpp>  // tests/support, by CPPActressMAS::test_support: the examples link it too
 

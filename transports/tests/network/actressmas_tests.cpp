@@ -33,11 +33,11 @@
 #include <thread>
 #include <vector>
 
-#include <Environment.h>
-#include <transport/Facade.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <transport/actressmas/ActressMasTransport.h>
 #include <transport/all/Transports.h>
-#include <util/Identifier.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 #include "ActressMasRelay.hpp"
 #include "Recorder.hpp"

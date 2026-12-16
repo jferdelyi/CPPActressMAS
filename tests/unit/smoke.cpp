@@ -28,8 +28,8 @@
 #include <set>
 #include <type_traits>
 
-#include <Environment.h>
-#include <transport/codec/ContentCodec.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
 
 #include "Recorder.hpp"
 

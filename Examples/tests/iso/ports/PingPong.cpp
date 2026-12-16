@@ -29,7 +29,7 @@
 #include <string>
 
 #include <DotNet.hpp>
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 struct Global {
 	static inline std::atomic<std::int64_t> s_no_messages{0};

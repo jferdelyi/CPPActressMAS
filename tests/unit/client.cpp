@@ -30,12 +30,12 @@
 #include <thread>
 #include <vector>
 
-#include <Client.h>
-#include <Environment.h>
-#include <transport/Endpoint.h>
-#include <transport/Facade.h>
-#include <transport/codec/ContentCodec.h>
-#include <util/Identifier.h>
+#include <CPPActressMAS/Client.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/transport/Facade.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 #include "MemoryAdapter.hpp"
 #include "Recorder.hpp"

@@ -22,11 +22,11 @@
 #include <chrono>
 #include <random>
 
-#include <util/Base64.h>
-#include <util/Identifier.h>
-#include <transport/Facade.h>
-#include <transport/codec/ContentCodec.h>
-#include <transport/codec/ProtobufCodec.h>
+#include <CPPActressMAS/util/Base64.h>
+#include <CPPActressMAS/util/Identifier.h>
+#include <CPPActressMAS/transport/Facade.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
+#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
 
 namespace cam::transport {
 

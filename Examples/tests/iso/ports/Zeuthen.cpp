@@ -29,8 +29,8 @@
 #include <string>
 
 #include <DotNet.hpp>
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 // The C# keeps the utility functions in the memory of the environment, a dictionary of any objects; the global data of
 // the C++ environment is JSON, so the functions stay in this table, under the same names

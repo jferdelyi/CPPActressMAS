@@ -39,8 +39,8 @@
 #define CAM_PEER_GETPID getpid
 #endif
 
-#include <Client.h>
-#include <Environment.h>
+#include <CPPActressMAS/Client.h>
+#include <CPPActressMAS/Environment.h>
 
 #include "Recorder.hpp"
 #include "environment.hpp"

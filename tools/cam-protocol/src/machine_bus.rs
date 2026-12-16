@@ -16,7 +16,7 @@
  **************************************************************************/
 
 //! The machine bus: the processes of one machine that share a namespace, linked by Unix domain sockets, under Windows
-//! too (CPPActressMAS/transport/loopback/MachineBus.cpp). Each process listens on its socket in a rendezvous folder, one per
+//! too (src/CPPActressMAS/transport/loopback/MachineBus.cpp). Each process listens on its socket in a rendezvous folder, one per
 //! user and namespace, and connects to the sockets already there: direct links, no relay, no daemon. Every frame goes
 //! to every linked process; each one keeps what is addressed to it.
 //!

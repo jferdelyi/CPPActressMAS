@@ -22,8 +22,8 @@
 #include <queue>
 #include <thread>
 
-#include <Environment.h>
-#include <transport/Facade.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <transport/all/Transports.h>
 
 // Port of ActressMAS E20 MasMobileConsole: a mobile agent visits every other environment, asks the

@@ -29,9 +29,9 @@
 #include <string>
 #include <vector>
 
-#include <AggregateException.h>
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/AggregateException.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 #include "Recorder.hpp"
 

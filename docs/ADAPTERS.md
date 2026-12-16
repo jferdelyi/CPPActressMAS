@@ -20,7 +20,7 @@ Three gestures cross an adapter:
 
 ## The interface
 
-An adapter derives from `cam::Adapter` ([`Adapter.h`](../CPPActressMAS/Adapter.h)):
+An adapter derives from `cam::Adapter` ([`Adapter.h`](../src/CPPActressMAS/Adapter.h)):
 
 ``` cpp
 class Adapter {

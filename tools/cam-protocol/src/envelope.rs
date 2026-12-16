@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! The envelope: what travels between environments (CPPActressMAS/transport/Envelope.h, codec/envelope.proto).
+//! The envelope: what travels between environments (src/CPPActressMAS/transport/Envelope.h, codec/envelope.proto).
 
 use crate::error::{Error, Result};
 

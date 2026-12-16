@@ -27,8 +27,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include <AgentId.h>
-#include <util/Identifier.h>
+#include <CPPActressMAS/AgentId.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 TEST_SUITE("unit") {
 

@@ -17,8 +17,8 @@
 
 #include <iostream>
 
-#include <Environment.h>
-#include <Agent.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/Agent.h>
 
 static constexpr int CHILD_COUNT = 10;
 static constexpr int AGENT_COUNT = 10000;

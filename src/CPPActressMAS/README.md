@@ -5,7 +5,7 @@ only the classes the user handles and has no network dependency; their internals
 the memory) live in [`detail/`](detail/README.md), the communication between environments in
 [`transport/`](transport/README.md) and the helpers that are not objects of the library in [`util/`](util/README.md).
 The network transports and the adapters to external buses are libraries of their own, in
-[`../transports/`](../transports/README.md).
+[`../transports/`](../../transports/README.md).
 
 | File | Role |
 |---|---|
@@ -17,7 +17,7 @@ The network transports and the adapters to external buses are libraries of their
 | `Message.{h,cpp}` | A message: sender, receiver and a typed content (text, JSON value or bytes), read with `kind`, `as_text`, `as_json`, `as_bytes`; `MessagePointer`, the pointer that shares it, its counter inside the message; `Text`, an optional immutable text shared by the messages that carry it (read as text). |
 | `NetworkConfig.h` | The network of an environment (`EnvironmentConfig::m_network`): its protocol (`None` keeps it on the loopback of the process), the meeting point of every protocol (`m_host`, `127.0.0.1`, and `m_port`, the port of the protocol when 0), its namespace (`default`), the codec, the MQTT version, credentials and TLS files, the ActressMAS container. With Zenoh, the environment listens on the meeting point when it can and connects there otherwise. |
 | `Client.{h,cpp}` | A client (`cam::Client`): a program that talks to agents and environments without hosting any (a tool, a console, a gateway); a member of the space with a thread of its own, not an environment: joined to a namespace at construction, left at destruction, announced as a client (no list of environments shows it, no handler is called for it, neither an administration request nor an agent on the move reaches it); `ask`, `ask_by_name`, `ask_environment`, `environments()`, `attach` and `detach` of adapters. |
-| `Adapter.h` | The facade of the adapters (`cam::Adapter`, `cam::AdapterContext`): a bridge between an environment and an external bus, with the id and the name of an agent but no turns; the bus pushes and asks through the context, the agents act on the bus by sending to the adapter (`docs/ADAPTERS.md`). The MQTT adapter is in [`transports/adapter/mqtt/`](../transports/adapter/mqtt/MqttAdapter.h), the REST adapter in [`transports/adapter/rest/`](../transports/adapter/rest/RestAdapter.h). |
+| `Adapter.h` | The facade of the adapters (`cam::Adapter`, `cam::AdapterContext`): a bridge between an environment and an external bus, with the id and the name of an agent but no turns; the bus pushes and asks through the context, the agents act on the bus by sending to the adapter (`docs/ADAPTERS.md`). The MQTT adapter is in [`transports/adapter/mqtt/`](../../transports/adapter/mqtt/MqttAdapter.h), the REST adapter in [`transports/adapter/rest/`](../../transports/adapter/rest/RestAdapter.h). |
 | `AdminRights.h` | The roles of the administration channel (`cam::AdminRole`: none, read, act) and the role of each origin of a request (`cam::AdminRights`, `EnvironmentConfig::m_admin_rights`): by default the machine acts, the network reads. |
 
 ## Notes

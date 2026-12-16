@@ -48,7 +48,8 @@ set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT
 
 # The core serves a project outside CPPActressMAS (support/check_install.cmake): built static and shared in a scratch
 # folder, installed and found by find_package, then added as a subproject; a program built against it (with the
-# configuration and the flags of this build) and run each time
+# configuration and the flags of this build) and run each time; an include of the core other than <CPPActressMAS/...>
+# must not compile
 add_test(NAME structure.install
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/install
 		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -DCAM_CONFIG=$<CONFIG>

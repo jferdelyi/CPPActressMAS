@@ -37,7 +37,7 @@
 #include <sys/resource.h>
 #endif
 
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 #include "Recorder.hpp"
 #include "wait_until.hpp"

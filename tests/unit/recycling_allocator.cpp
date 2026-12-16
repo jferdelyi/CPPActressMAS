@@ -26,7 +26,7 @@
 #include <thread>
 #include <vector>
 
-#include <detail/RecyclingAllocator.hpp>
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 
 namespace {
 

@@ -44,10 +44,10 @@
 #include <string>
 #include <thread>
 
-#include <Environment.h>
-#include <transport/Facade.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <transport/all/Transports.h>
-#include <transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX

@@ -17,7 +17,7 @@
 
 #include <iostream>
 
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 // An agent saves its state (save_state), sends it in a message, and the receiver builds a copy of it
 // from that state (load_state). The copy is a new agent: it gets a new id and runs setup() again.

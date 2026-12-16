@@ -27,8 +27,8 @@
 #include <thread>
 
 #include <DotNet.hpp>
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 class MyAgent final : public cam::Agent {
 	private:

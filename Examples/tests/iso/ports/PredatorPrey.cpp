@@ -33,8 +33,8 @@
 #include <vector>
 
 #include <DotNet.hpp>
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 struct Settings {
 	static constexpr int s_grid_size = 50;  // 20

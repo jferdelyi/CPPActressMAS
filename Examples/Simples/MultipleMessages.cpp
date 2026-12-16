@@ -30,8 +30,8 @@
 #include <string>
 
 #include <DotNet.hpp>
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 class ManagerAgent final : public cam::Agent {
 	public:

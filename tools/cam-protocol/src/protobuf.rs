@@ -16,7 +16,7 @@
  **************************************************************************/
 
 //! The protobuf envelope codec (codec id 2, the default): the 4-byte header, then one Envelope message in the proto3
-//! wire format, written and read by hand as in CPPActressMAS/transport/codec/ProtobufCodec.cpp.
+//! wire format, written and read by hand as in src/CPPActressMAS/transport/codec/ProtobufCodec.cpp.
 
 use crate::envelope::{
     AgentControl, AgentEntry, AgentTransfer, ContentEncoding, DirectoryEvent, DirectoryEventKind, Envelope, EnvelopeKind, MAX_LIST_ITEMS,

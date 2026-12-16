@@ -21,8 +21,8 @@
 #include <optional>
 #include <thread>
 
-#include <Environment.h>
-#include <transport/Facade.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <transport/all/Transports.h>
 
 // Port of ActressMAS E20 RemoteMessages: a ping agent asks a pong agent of another environment for

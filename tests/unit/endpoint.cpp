@@ -27,10 +27,10 @@
 #include <thread>
 #include <vector>
 
-#include <transport/codec/CompactCodec.h>
-#include <transport/codec/ProtobufCodec.h>
-#include <transport/loopback/LoopbackTransport.h>
-#include <transport/network/PresenceCache.h>
+#include <CPPActressMAS/transport/codec/CompactCodec.h>
+#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/transport/network/PresenceCache.h>
 
 #include "wait_until.hpp"
 

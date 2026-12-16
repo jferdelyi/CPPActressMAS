@@ -4,7 +4,7 @@ What a program in another language speaks to join a namespace of CPPActressMAS: 
 and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
 Zenoh and MQTT carry the same envelopes between machines. The administration channel rides on it
 ([`ADMIN.md`](ADMIN.md)). Two implementations: the C++ library
-(`CPPActressMAS/transport/`) and the Rust library of the tools ([`tools/cam-protocol`](../tools/cam-protocol/README.md)),
+(`src/CPPActressMAS/transport/`) and the Rust library of the tools ([`tools/cam-protocol`](../tools/cam-protocol/README.md)),
 tested against the same vectors and against each other.
 
 ## The envelope
@@ -19,7 +19,7 @@ Everything that travels is an envelope: a 4-byte header, then the envelope writt
 | 3 | reserved, 0 |
 
 A namespace uses one codec (URL option `codec=`). The protobuf codec writes one `Envelope` message of
-[`envelope.proto`](../CPPActressMAS/transport/codec/envelope.proto) in the proto3 wire format: defaults are omitted, a
+[`envelope.proto`](../src/CPPActressMAS/transport/codec/envelope.proto) in the proto3 wire format: defaults are omitted, a
 nested message is always written, unknown fields are skipped, the last occurrence of a field wins. The C++ writes the
 fields in their number order, except `sender_name` (24), written last; a decoder must not depend on the order.
 

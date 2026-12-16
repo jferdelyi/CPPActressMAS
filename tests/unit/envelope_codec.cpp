@@ -28,10 +28,10 @@
 #include <string>
 #include <vector>
 
-#include <transport/codec/CompactCodec.h>
-#include <transport/codec/EnvelopeCodec.h>
-#include <transport/codec/JsonCodec.h>
-#include <transport/codec/ProtobufCodec.h>
+#include <CPPActressMAS/transport/codec/CompactCodec.h>
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
+#include <CPPActressMAS/transport/codec/JsonCodec.h>
+#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
 
 #include "environment.hpp"
 

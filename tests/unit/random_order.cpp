@@ -28,8 +28,8 @@
 #include <string>
 #include <vector>
 
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 namespace {
 

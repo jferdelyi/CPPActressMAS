@@ -7,7 +7,8 @@
 # support/install-consumer finds each installation by find_package(CPPActressMAS), with nlohmann/json and
 # tsl/ordered-map installed beside it, is built and run: its agent sends a message to itself and must receive it. Then
 # the consumer adds the sources of the core as a subproject (add_subdirectory, as FetchContent does), is built and run,
-# and its installation must hold nothing: a subproject installs nothing of the core nor of its dependencies. Everything
+# and its installation must hold nothing. Each time, a flat include (<Environment.h>) and an include through the folder
+# of the sources must not compile: a subproject installs nothing of the core nor of its dependencies. Everything
 # is compiled and linked with the flags of the build (a core built under a sanitizer is linked by programs built under
 # it too).
 cmake_minimum_required(VERSION 3.22)
@@ -50,6 +51,19 @@ function(cam_consumer p_what p_build p_path)
 	else()
 		cam_run("run the consumer (${p_what})" "${l_program}")
 	endif()
+	# The headers are reached as <CPPActressMAS/...> only: a flat include, or one through the folder of the sources,
+	# must find no file
+	foreach (l_name IN ITEMS flat_header source_folder)
+		execute_process(COMMAND ${CMAKE_COMMAND} --build "${p_build}" --config ${CAM_CONFIG} --target forbidden_${l_name}
+				RESULT_VARIABLE l_result OUTPUT_VARIABLE l_output ERROR_VARIABLE l_error)
+		if (l_result EQUAL 0)
+			message(FATAL_ERROR "install: forbidden_${l_name}.cpp compiles against the core (${p_what})")
+		endif()
+		if (NOT "${l_output}${l_error}" MATCHES "file not found|No such file or directory|Cannot open include file")
+			message(FATAL_ERROR "install: forbidden_${l_name}.cpp failed for another reason than a missing header "
+					"(${p_what})\n${l_output}${l_error}")
+		endif()
+	endforeach()
 endfunction()
 
 file(REMOVE_RECURSE "${CAM_WORK}")

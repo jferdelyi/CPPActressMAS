@@ -30,7 +30,7 @@
 #include <vector>
 
 #include <DotNet.hpp>
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 struct Game {
 	// Symmetric normal-form game payoff matrix A, where A[i,j] is the payoff of pure strategy i against pure strategy j.

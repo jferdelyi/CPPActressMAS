@@ -51,25 +51,25 @@ endif()
 # A source file added later joins the next build without a new configuration (CONFIGURE_DEPENDS). The codec of the
 # ActressMAS frames is in the core, its transport behind its option.
 file(GLOB SOURCES CONFIGURE_DEPENDS
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/*.h**
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/*.hpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/*.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/*.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/*.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/actressmas/ActressMasCodec.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/actressmas/ActressMasCodec.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/codec/*.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/codec/*.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/loopback/*.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/loopback/*.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/network/*.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/transport/network/*.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/detail/*.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/detail/*.hpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/detail/*.cpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/util/*.h
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/util/*.hpp
-		${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/util/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/*.hpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/actressmas/ActressMasCodec.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/actressmas/ActressMasCodec.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/codec/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/codec/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/loopback/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/loopback/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/network/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/transport/network/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/detail/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/detail/*.hpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/detail/*.cpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/util/*.h
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/util/*.hpp
+		${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/util/*.cpp
 )
 
 option(BUILD_SHARED_LIBS "Build the core as a shared library (static otherwise)" OFF)
@@ -126,12 +126,12 @@ function(cam_release_options p_target)
 	endif()
 endfunction()
 
-# The core, shared or static (BUILD_SHARED_LIBS). Its headers: #include <CPPActressMAS/Environment.h>; inside this tree,
-# #include <Environment.h> too, the form the examples and the tests still use.
+# The core, shared or static (BUILD_SHARED_LIBS). Its headers, in this tree as once installed:
+# #include <CPPActressMAS/Environment.h> (src/ is the only include folder of the tree).
 add_library(CPPActressMAS ${SOURCES})
 add_library(CPPActressMAS::CPPActressMAS ALIAS CPPActressMAS)
-target_include_directories(CPPActressMAS PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>
-	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_include_directories(CPPActressMAS PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
+	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(CPPActressMAS PUBLIC nlohmann_json::nlohmann_json tsl::ordered_map)
 target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
 cam_release_options(CPPActressMAS)
@@ -151,7 +151,7 @@ if (CAM_INSTALL)
 		ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 		LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 		RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-	install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/CPPActressMAS/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/CPPActressMAS
+	install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/src/CPPActressMAS/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/CPPActressMAS
 		FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.proto" REGEX "/\\.[^/]*$" EXCLUDE)
 	install(FILES ${CMAKE_CURRENT_LIST_DIR}/LICENSE ${CMAKE_CURRENT_LIST_DIR}/LICENSE-ActressMAS
 		DESTINATION ${CMAKE_INSTALL_DOCDIR})

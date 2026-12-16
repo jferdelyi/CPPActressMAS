@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-#include <transport/codec/EnvelopeCodec.h>
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
 namespace {
 

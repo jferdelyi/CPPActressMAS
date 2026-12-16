@@ -43,7 +43,7 @@
 #include <unistd.h>
 #endif
 
-#include <transport/actressmas/ActressMasCodec.h>
+#include <CPPActressMAS/transport/actressmas/ActressMasCodec.h>
 
 namespace cam::test {
 

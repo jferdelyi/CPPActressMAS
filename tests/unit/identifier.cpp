@@ -30,9 +30,9 @@
 
 #include <tsl/ordered_map.h>
 
-#include <Environment.h>
-#include <transport/Types.h>
-#include <util/Identifier.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Types.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 namespace {
 

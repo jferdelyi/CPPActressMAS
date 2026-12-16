@@ -41,9 +41,9 @@
 #include <thread>
 #include <vector>
 
-#include <Client.h>
-#include <Environment.h>
-#include <transport/Facade.h>
+#include <CPPActressMAS/Client.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <transport/all/Transports.h>
 
 #include "Peer.hpp"

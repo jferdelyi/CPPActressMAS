@@ -35,8 +35,8 @@
 #include <vector>
 
 #include <DotNet.hpp>
-#include <Environment.h>
-#include <util/DotnetRandom.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 // As String.Split(char[] separators, StringSplitOptions.RemoveEmptyEntries)
 std::vector<std::string> split_remove_empty(const std::string& p_text, const std::string& p_separators) {

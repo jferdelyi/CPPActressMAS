@@ -25,10 +25,10 @@
 #include <string>
 #include <vector>
 
-#include <AgentId.h>
-#include <transport/Facade.h>
+#include <CPPActressMAS/AgentId.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <transport/actressmas/ActressMasTransport.h>
-#include <transport/codec/ContentCodec.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
 
 namespace {
 

@@ -29,9 +29,9 @@
 #include <utility>
 #include <vector>
 
-#include <transport/Endpoint.h>
-#include <transport/network/PresenceCache.h>
-#include <transport/actressmas/ActressMasCodec.h>
+#include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/transport/network/PresenceCache.h>
+#include <CPPActressMAS/transport/actressmas/ActressMasCodec.h>
 #include "Socket.h"
 
 /**

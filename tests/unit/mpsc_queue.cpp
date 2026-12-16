@@ -25,7 +25,7 @@
 #include <thread>
 #include <vector>
 
-#include <detail/MPSCQueue.hpp>
+#include <CPPActressMAS/detail/MPSCQueue.hpp>
 
 TEST_SUITE("unit") {
 

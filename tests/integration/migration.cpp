@@ -26,8 +26,8 @@
 #include <map>
 #include <thread>
 
-#include <Environment.h>
-#include <transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 #include "Recorder.hpp"
 

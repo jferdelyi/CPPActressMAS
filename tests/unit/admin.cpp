@@ -34,13 +34,13 @@
 #include <thread>
 #include <vector>
 
-#include <AgentTypes.h>
-#include <Environment.h>
-#include <transport/Facade.h>
-#include <transport/Transport.h>
-#include <transport/codec/ContentCodec.h>
-#include <transport/loopback/LoopbackTransport.h>
-#include <util/Identifier.h>
+#include <CPPActressMAS/AgentTypes.h>
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
+#include <CPPActressMAS/transport/Transport.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 #include "MemoryAdapter.hpp"
 #include "wait_until.hpp"

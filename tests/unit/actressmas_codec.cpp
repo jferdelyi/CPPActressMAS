@@ -27,7 +27,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <transport/actressmas/ActressMasCodec.h>
+#include <CPPActressMAS/transport/actressmas/ActressMasCodec.h>
 
 namespace {
 

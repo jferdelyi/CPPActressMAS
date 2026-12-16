@@ -17,7 +17,7 @@
 
 #include <iostream>
 
-#include <Environment.h>
+#include <CPPActressMAS/Environment.h>
 
 static constexpr int MESSAGE_COUNT_MAX = 100 * 1000 * 10000;
 static constexpr int AGENT_COUNT = 10;
