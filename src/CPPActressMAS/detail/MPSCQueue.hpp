@@ -20,7 +20,7 @@
 #include <atomic>
 #include <new>
 
-#include "RecyclingAllocator.hpp"
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 
 /**
  * CPPActressMAS

@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "ProtobufCodec.h"
+#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
 
 namespace cam::transport {
 

@@ -15,12 +15,12 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Client.h"
+#include <CPPActressMAS/Client.h>
 
 #include <utility>
 
-#include "detail/Admin.h"
-#include "transport/codec/ContentCodec.h"
+#include <CPPActressMAS/detail/Admin.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
 
 namespace {
 

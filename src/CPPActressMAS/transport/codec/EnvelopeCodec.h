@@ -24,7 +24,7 @@
 #include <string_view>
 #include <vector>
 
-#include "../Envelope.h"
+#include <CPPActressMAS/transport/Envelope.h>
 
 /**
  * CPPActressMAS transport layer: interchangeable envelope codec. Every encoded envelope starts

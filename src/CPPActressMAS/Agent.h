@@ -27,9 +27,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Message.h"
-#include "detail/MPSCQueue.hpp"
-#include "transport/Types.h"
+#include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/detail/MPSCQueue.hpp>
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS

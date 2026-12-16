@@ -15,11 +15,11 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Message.h"
+#include <CPPActressMAS/Message.h>
 
 #include <stdexcept>
 
-#include "detail/RecyclingAllocator.hpp"
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 
 namespace {
 

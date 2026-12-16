@@ -27,9 +27,9 @@
 #include <utility>
 #include <vector>
 
-#include "Adapter.h"
-#include "NetworkConfig.h"
-#include "detail/Member.h"
+#include <CPPActressMAS/Adapter.h>
+#include <CPPActressMAS/NetworkConfig.h>
+#include <CPPActressMAS/detail/Member.h>
 
 /**
  * CPPActressMAS.

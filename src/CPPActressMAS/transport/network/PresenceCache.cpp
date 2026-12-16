@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "PresenceCache.h"
+#include <CPPActressMAS/transport/network/PresenceCache.h>
 
 #include <algorithm>
 

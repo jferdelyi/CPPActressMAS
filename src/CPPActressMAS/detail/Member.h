@@ -37,11 +37,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include "../Adapter.h"
-#include "../AdminRights.h"
-#include "../Message.h"
-#include "../NetworkConfig.h"
-#include "../transport/Endpoint.h"
+#include <CPPActressMAS/Adapter.h>
+#include <CPPActressMAS/AdminRights.h>
+#include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/NetworkConfig.h>
+#include <CPPActressMAS/transport/Endpoint.h>
 
 /**
  * CPPActressMAS

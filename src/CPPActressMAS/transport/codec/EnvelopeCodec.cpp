@@ -15,11 +15,11 @@
  *                                                                        *
  **************************************************************************/
 
-#include "EnvelopeCodec.h"
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
-#include "CompactCodec.h"
-#include "JsonCodec.h"
-#include "ProtobufCodec.h"
+#include <CPPActressMAS/transport/codec/CompactCodec.h>
+#include <CPPActressMAS/transport/codec/JsonCodec.h>
+#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
 
 namespace cam::transport {
 

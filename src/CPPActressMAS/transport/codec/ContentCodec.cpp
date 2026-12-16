@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "ContentCodec.h"
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
 
 namespace cam::transport {
 

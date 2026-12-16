@@ -25,7 +25,7 @@
 #include <string_view>
 #include <variant>
 
-#include "../Message.h"
+#include <CPPActressMAS/Message.h>
 
 /**
  * CPPActressMAS transport layer: basic types shared by the core, the codecs and the transports.

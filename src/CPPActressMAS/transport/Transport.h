@@ -23,8 +23,8 @@
 #include <string>
 #include <vector>
 
-#include "Envelope.h"
-#include "codec/EnvelopeCodec.h"
+#include <CPPActressMAS/transport/Envelope.h>
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
 /**
  * CPPActressMAS transport layer: the interface every transport implements. The core never includes a

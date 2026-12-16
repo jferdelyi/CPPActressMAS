@@ -38,17 +38,17 @@
 
 using json = nlohmann::json;
 
-#include "Adapter.h"
-#include "AdminRights.h"
-#include "Agent.h"
-#include "AggregateException.h"
-#include "AgentTypes.h"
-#include "Message.h"
-#include "NetworkConfig.h"
-#include "detail/AgentCollection.h"
-#include "detail/Member.h"
-#include "detail/RecyclingAllocator.hpp"
-#include "transport/Endpoint.h"
+#include <CPPActressMAS/Adapter.h>
+#include <CPPActressMAS/AdminRights.h>
+#include <CPPActressMAS/Agent.h>
+#include <CPPActressMAS/AggregateException.h>
+#include <CPPActressMAS/AgentTypes.h>
+#include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/NetworkConfig.h>
+#include <CPPActressMAS/detail/AgentCollection.h>
+#include <CPPActressMAS/detail/Member.h>
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
+#include <CPPActressMAS/transport/Endpoint.h>
 
 /**
  * CPPActressMAS

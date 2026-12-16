@@ -28,8 +28,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "AgentId.h"
-#include "detail/RecyclingAllocator.hpp"
+#include <CPPActressMAS/AgentId.h>
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 
 using json = nlohmann::json;
 

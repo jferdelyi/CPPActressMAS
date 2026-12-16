@@ -24,7 +24,7 @@
 #include <variant>
 #include <vector>
 
-#include "Types.h"
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS transport layer: the envelope carried between environments. The structure is the

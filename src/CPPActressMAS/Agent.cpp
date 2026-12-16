@@ -15,14 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Agent.h"
+#include <CPPActressMAS/Agent.h>
 
 #include <algorithm>
 #include <thread>
 
-#include "Environment.h"
-#include "detail/RecyclingAllocator.hpp"
-#include "util/Identifier.h"
+#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
+#include <CPPActressMAS/util/Identifier.h>
 
 namespace {
 

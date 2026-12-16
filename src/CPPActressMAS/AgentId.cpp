@@ -15,13 +15,13 @@
  *                                                                        *
  **************************************************************************/
 
-#include "AgentId.h"
+#include <CPPActressMAS/AgentId.h>
 
 #include <stdexcept>
 
 #include <nlohmann/json.hpp>
 
-#include "util/Identifier.h"
+#include <CPPActressMAS/util/Identifier.h>
 
 cam::AgentId::AgentId(const std::string_view p_id) {
 	if (p_id.size() > CAPACITY) {

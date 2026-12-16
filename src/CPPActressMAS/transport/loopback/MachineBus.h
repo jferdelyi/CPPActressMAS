@@ -29,7 +29,7 @@
 #include <utility>
 #include <vector>
 
-#include "../Types.h"
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS transport layer.

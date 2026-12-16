@@ -26,7 +26,7 @@
 #include <typeinfo>
 #include <vector>
 
-#include "Agent.h"
+#include <CPPActressMAS/Agent.h>
 
 /**
  * CPPActressMAS

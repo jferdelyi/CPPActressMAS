@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Environment.h"
+#include <CPPActressMAS/Environment.h>
 
 #include <algorithm>
 #include <limits>
@@ -24,12 +24,12 @@
 #include <stdexcept>
 #include <thread>
 
-#include "Agent.h"
-#include "detail/Admin.h"
-#include "detail/RecyclingAllocator.hpp"
-#include "transport/codec/ContentCodec.h"
-#include "transport/Facade.h"
-#include "util/Identifier.h"
+#include <CPPActressMAS/Agent.h>
+#include <CPPActressMAS/detail/Admin.h>
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
+#include <CPPActressMAS/transport/Facade.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 namespace {
 

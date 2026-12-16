@@ -21,9 +21,9 @@
 #include <future>
 #include <string>
 
-#include "AgentId.h"
-#include "Message.h"
-#include "transport/Types.h"
+#include <CPPActressMAS/AgentId.h>
+#include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS.

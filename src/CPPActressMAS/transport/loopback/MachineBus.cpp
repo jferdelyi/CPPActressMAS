@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "MachineBus.h"
+#include <CPPActressMAS/transport/loopback/MachineBus.h>
 
 #include <algorithm>
 #include <cerrno>

@@ -23,8 +23,8 @@
 #include <mutex>
 #include <optional>
 
-#include "../Endpoint.h"
-#include "MachineBus.h"
+#include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/transport/loopback/MachineBus.h>
 
 /**
  * CPPActressMAS transport layer.

@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-#include "../Endpoint.h"
+#include <CPPActressMAS/transport/Endpoint.h>
 
 /**
  * CPPActressMAS transport layer.

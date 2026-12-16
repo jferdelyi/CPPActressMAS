@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "ActressMasCodec.h"
+#include <CPPActressMAS/transport/actressmas/ActressMasCodec.h>
 
 #include <array>
 #include <bit>
@@ -24,7 +24,7 @@
 #include <map>
 #include <optional>
 
-#include "../../util/Base64.h"
+#include <CPPActressMAS/util/Base64.h>
 
 namespace cam::transport {
 

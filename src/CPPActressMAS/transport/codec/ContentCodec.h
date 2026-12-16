@@ -20,8 +20,8 @@
 #include <span>
 #include <vector>
 
-#include "../../Message.h"
-#include "../Types.h"
+#include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS transport layer: encoding of a message content at the network boundary. A local message

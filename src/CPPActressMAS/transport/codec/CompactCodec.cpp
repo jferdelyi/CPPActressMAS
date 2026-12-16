@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "CompactCodec.h"
+#include <CPPActressMAS/transport/codec/CompactCodec.h>
 
 #include <cstring>
 

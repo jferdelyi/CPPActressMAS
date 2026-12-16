@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Admin.h"
+#include <CPPActressMAS/detail/Admin.h>
 
 #include <algorithm>
 #include <array>
@@ -25,7 +25,7 @@
 #include <string_view>
 #include <typeindex>
 
-#include "../AgentTypes.h"
+#include <CPPActressMAS/AgentTypes.h>
 
 std::optional<json> cam::Admin::check(const json& p_request) {
 	if (!p_request.is_object()) {

@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Worker.h"
+#include <CPPActressMAS/transport/network/Worker.h>
 
 namespace cam::transport {
 

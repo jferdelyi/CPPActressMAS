@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "AgentTypes.h"
+#include <CPPActressMAS/AgentTypes.h>
 
 #include <algorithm>
 #include <cstdlib>

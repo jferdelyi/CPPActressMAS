@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "TurnPool.h"
+#include <CPPActressMAS/detail/TurnPool.h>
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
@@ -23,8 +23,8 @@
 
 #include <algorithm>
 
-#include "../Agent.h"
-#include "../AggregateException.h"
+#include <CPPActressMAS/Agent.h>
+#include <CPPActressMAS/AggregateException.h>
 
 namespace {
 

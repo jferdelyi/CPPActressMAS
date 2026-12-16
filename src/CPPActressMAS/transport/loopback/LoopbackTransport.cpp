@@ -15,12 +15,12 @@
  *                                                                        *
  **************************************************************************/
 
-#include "LoopbackTransport.h"
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
-#include "../../util/Clock.h"
-#include "../../util/Identifier.h"
-#include "../codec/ProtobufCodec.h"
-#include "../network/PresenceCache.h"
+#include <CPPActressMAS/util/Clock.h>
+#include <CPPActressMAS/util/Identifier.h>
+#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
+#include <CPPActressMAS/transport/network/PresenceCache.h>
 
 namespace cam::transport {
 

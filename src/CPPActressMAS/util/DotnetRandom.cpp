@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "DotnetRandom.h"
+#include <CPPActressMAS/util/DotnetRandom.h>
 
 #include <cstdlib>
 #include <limits>

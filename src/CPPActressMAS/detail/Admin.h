@@ -25,9 +25,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "../AdminRights.h"
-#include "../Agent.h"
-#include "../transport/Types.h"
+#include <CPPActressMAS/AdminRights.h>
+#include <CPPActressMAS/Agent.h>
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS.

@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "EnvelopeCodec.h"
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
 /**
  * CPPActressMAS transport layer.

@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "DotnetConcurrentOrder.h"
+#include <CPPActressMAS/detail/DotnetConcurrentOrder.h>
 
 #include <array>
 #include <bit>

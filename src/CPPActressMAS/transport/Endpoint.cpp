@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Endpoint.h"
+#include <CPPActressMAS/transport/Endpoint.h>
 
 #include <algorithm>
 #include <random>

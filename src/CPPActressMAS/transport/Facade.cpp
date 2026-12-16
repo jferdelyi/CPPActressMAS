@@ -15,14 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Facade.h"
+#include <CPPActressMAS/transport/Facade.h>
 
 #include <algorithm>
 #include <map>
 #include <mutex>
 
-#include "codec/EnvelopeCodec.h"
-#include "loopback/LoopbackTransport.h"
+#include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
+#include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 namespace cam::transport {
 

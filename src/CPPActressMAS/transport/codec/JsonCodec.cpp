@@ -15,13 +15,13 @@
  *                                                                        *
  **************************************************************************/
 
-#include "JsonCodec.h"
+#include <CPPActressMAS/transport/codec/JsonCodec.h>
 
 #include <array>
 
 #include <nlohmann/json.hpp>
 
-#include "../../util/Base64.h"
+#include <CPPActressMAS/util/Base64.h>
 
 namespace cam::transport {
 

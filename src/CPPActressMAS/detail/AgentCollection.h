@@ -31,11 +31,11 @@
 
 #include <tsl/ordered_map.h>
 
-#include "../Agent.h"
-#include "../util/DotnetRandom.h"
-#include "DotnetConcurrentOrder.h"
-#include "RecyclingAllocator.hpp"
-#include "TurnPool.h"
+#include <CPPActressMAS/Agent.h>
+#include <CPPActressMAS/util/DotnetRandom.h>
+#include <CPPActressMAS/detail/DotnetConcurrentOrder.h>
+#include <CPPActressMAS/detail/RecyclingAllocator.hpp>
+#include <CPPActressMAS/detail/TurnPool.h>
 
 /**
  * CPPActressMAS

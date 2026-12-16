@@ -16,7 +16,7 @@
  **************************************************************************/
 
 
-#include "AggregateException.h"
+#include <CPPActressMAS/AggregateException.h>
 
 #include <string>
 

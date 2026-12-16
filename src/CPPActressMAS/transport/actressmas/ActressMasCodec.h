@@ -23,7 +23,7 @@
 #include <string_view>
 #include <vector>
 
-#include "../Types.h"
+#include <CPPActressMAS/transport/Types.h>
 
 /**
  * CPPActressMAS transport layer.

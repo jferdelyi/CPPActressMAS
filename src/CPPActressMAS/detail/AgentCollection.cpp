@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-#include "AgentCollection.h"
+#include <CPPActressMAS/detail/AgentCollection.h>
 
 #include <algorithm>
 #include <cassert>
@@ -24,7 +24,7 @@
 #include <random>
 #include <thread>
 
-#include "../Environment.h"
+#include <CPPActressMAS/Environment.h>
 
 namespace {
 

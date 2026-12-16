@@ -15,16 +15,16 @@
  *                                                                        *
  **************************************************************************/
 
-#include "Member.h"
+#include <CPPActressMAS/detail/Member.h>
 
 #include <algorithm>
 #include <stdexcept>
 
-#include "Admin.h"
-#include "../transport/codec/ContentCodec.h"
-#include "../transport/Facade.h"
-#include "../util/Clock.h"
-#include "../util/Identifier.h"
+#include <CPPActressMAS/detail/Admin.h>
+#include <CPPActressMAS/transport/codec/ContentCodec.h>
+#include <CPPActressMAS/transport/Facade.h>
+#include <CPPActressMAS/util/Clock.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 namespace {
 
