@@ -458,13 +458,6 @@ namespace cam {
 		void record_order_event(OrderEvent p_event);
 
 		/**
-		 * True if the agent is in the collection.
-		 * @param p_agent The agent
-		 * @return True if it is
-		 **/
-		[[nodiscard]] bool contains(const AgentPointer& p_agent) const;
-
-		/**
 		 * Return true if the agent exists.
 		 * @param p_id The agent id
 		 * @return True if exists
@@ -523,28 +516,6 @@ namespace cam {
 		 * @return The changes (empty unless tracked)
 		 **/
 		BufferChanges process_buffers(bool p_track_changes = false);
-
-		/**
-		 * Get all ids.
-		 * @param p_alive_only if true then return only alive agents
-		 * @return All ids
-		 **/
-		[[nodiscard]] std::vector<AgentId> get_ids(bool p_alive_only = true);
-
-		/**
-		 * Return a vector (p_number length) of random index.
-		 * Fisher-Yates shuffle.
-		 * @param p_number Number of value in the returned vector
-		 **/
-		std::vector<int> random_permutation(size_t p_number) const;
-
-		/**
-		 * Return random number from the generator of this environment.
-		 * @param p_min min value
-		 * @param p_max max value
-		 * @return random value between min and max, both included
-		 **/
-		size_t get_random_value(const size_t& p_min, const size_t& p_max) const;
 
 		// Delete copy constructor
 		AgentCollection(const AgentCollection&) = delete;

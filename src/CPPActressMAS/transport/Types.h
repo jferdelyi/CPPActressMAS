@@ -313,11 +313,6 @@ namespace cam::transport {
 		std::uint32_t m_forward_grace_turns = 10;
 
 		/**
-		 * Reserved: not used today.
-		 **/
-		std::uint32_t m_pending_agent_turns = 10;
-
-		/**
 		 * Publications of one flush at the turn boundary (0: no limit).
 		 **/
 		std::size_t m_flush_max_messages = 0;

@@ -216,10 +216,6 @@ std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
 	return l_alive[next_index(l_alive.size())];
 }
 
-bool cam::AgentCollection::contains(const AgentPointer& p_agent) const {
-	return m_agents.contains(p_agent->get_id());
-}
-
 bool cam::AgentCollection::contains(const AgentId& p_id) const {
 	return m_agents.contains(p_id);
 }
@@ -472,25 +468,6 @@ cam::Agent* cam::AgentCollection::find(const AgentId& p_id) const {
 	return l_it == m_agents.end() ? nullptr : l_it->second.get();
 }
 
-std::vector<cam::AgentId> cam::AgentCollection::get_ids(const bool p_alive_only) {
-	std::vector<AgentId> l_result;
-	l_result.reserve(m_agents.size());
-
-	for (auto& [l_id, l_agent]: m_agents) {
-		if (!p_alive_only || !l_agent->is_dead()) {
-			l_result.push_back(l_id);
-		}
-	}
-
-	return l_result;
-}
-
-std::vector<int> cam::AgentCollection::random_permutation(const size_t p_number) const {
-	std::vector<int> l_numbers;
-	random_permutation(p_number, l_numbers);
-	return l_numbers;
-}
-
 void cam::AgentCollection::random_permutation(const size_t p_number, std::vector<int>& p_numbers) const {
 	p_numbers.resize(p_number);
 	for (size_t l_index = 0; l_index < p_number; l_index++) {
@@ -524,9 +501,4 @@ size_t cam::AgentCollection::next_index(const size_t p_bound) const {
 		}
 	}
 	return static_cast<size_t>(l_product >> 32);
-}
-
-size_t cam::AgentCollection::get_random_value(const size_t& p_min, const size_t& p_max) const {
-	const std::lock_guard<std::mutex> l_lock(m_random_mutex);
-	return p_min + next_index(p_max - p_min + 1);
 }
