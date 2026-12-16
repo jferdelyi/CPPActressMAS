@@ -36,6 +36,7 @@ namespace cam::transport {
 		// A text that starts with it carries bytes, as their base64
 		constexpr std::string_view BYTES_PREFIX = "base64:";
 
+		// A random epoch of the transport, never 0
 		std::uint32_t draw_epoch() {
 			std::random_device l_device;
 			const std::uint32_t l_epoch = l_device();
@@ -106,6 +107,7 @@ namespace cam::transport {
 			return p_port > 0 && p_port < 65536;
 		}
 
+		// The error of what the ActressMAS server cannot carry
 		Error not_supported(const std::string& p_message) {
 			return make_error(ErrorCategory::Routing, ErrorCode::NotSupported, p_message);
 		}

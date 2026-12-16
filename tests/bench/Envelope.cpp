@@ -30,19 +30,18 @@
 
 namespace {
 
-	using namespace cam::transport;
 
-	Envelope sample(const std::size_t p_content_size) {
-		Envelope l_envelope;
-		l_envelope.m_kind = EnvelopeKind::Message;
+	cam::transport::Envelope sample(const std::size_t p_content_size) {
+		cam::transport::Envelope l_envelope;
+		l_envelope.m_kind = cam::transport::EnvelopeKind::Message;
 		l_envelope.m_sender_environment = "0f3c9d6e-1a2b-4c3d-8e9f-a0b1c2d3e4f5";
 		l_envelope.m_epoch = 0x01020304;
-		l_envelope.m_stream_kind = StreamKind::In;
+		l_envelope.m_stream_kind = cam::transport::StreamKind::In;
 		l_envelope.m_stream_target = "9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b";
 		l_envelope.m_sequence = 123456;
 		l_envelope.m_conversation_id = "66666666-7777-4888-9999-aaaaaaaaaaaa";
 		l_envelope.m_sender_agent = "11111111-2222-4333-8444-555555555555";
-		l_envelope.m_target_kind = TargetKind::Id;
+		l_envelope.m_target_kind = cam::transport::TargetKind::Id;
 		l_envelope.m_target_id = "66666666-7777-4888-9999-aaaaaaaaaaaa";
 		l_envelope.m_content_encoding = cam::ContentEncoding::Raw;
 		l_envelope.m_content.resize(p_content_size);
@@ -53,13 +52,13 @@ namespace {
 	}
 
 	// Something the optimiser cannot drop.
-	std::size_t touch(const Envelope& p_envelope) {
+	std::size_t touch(const cam::transport::Envelope& p_envelope) {
 		return p_envelope.m_sender_environment.size() + p_envelope.m_target_id.size() + p_envelope.m_content.size() +
 			   static_cast<std::size_t>(p_envelope.m_sequence & 1);
 	}
 
-	void measure(const EnvelopeCodec& p_codec, const std::size_t p_content_size, const long p_count) {
-		const Envelope l_envelope = sample(p_content_size);
+	void measure(const cam::transport::EnvelopeCodec& p_codec, const std::size_t p_content_size, const long p_count) {
+		const cam::transport::Envelope l_envelope = sample(p_content_size);
 		const auto l_first = p_codec.encode(l_envelope);
 		if (!l_first) {
 			std::cerr << p_codec.name() << ": encode failed: " << l_first.error().m_message << '\n';
@@ -98,11 +97,11 @@ int main(int argc, char** argv) {
 			return 2;
 		}
 	}
-	for (const auto& l_name: codec_names()) {
+	for (const auto& l_name: cam::transport::codec_names()) {
 		if (!l_only.empty() && l_only != l_name) {
 			continue;
 		}
-		const auto l_codec = make_codec(l_name);
+		const auto l_codec = cam::transport::make_codec(l_name);
 		for (const std::size_t l_size: {std::size_t(0), std::size_t(64), std::size_t(1024)}) {
 			measure(*l_codec, l_size, l_count);
 		}

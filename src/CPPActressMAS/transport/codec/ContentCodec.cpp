@@ -21,6 +21,7 @@ namespace cam::transport {
 
 	namespace {
 
+		// True for the binary encodings of JSON that nlohmann/json reads and writes
 		bool is_json_encoding(const ContentEncoding p_encoding) {
 			switch (p_encoding) {
 				case ContentEncoding::BjData:
@@ -37,6 +38,7 @@ namespace cam::transport {
 			}
 		}
 
+		// A JSON value in one of those encodings
 		std::vector<std::uint8_t> encode_json(const json& p_value, const ContentEncoding p_encoding) {
 			switch (p_encoding) {
 				case ContentEncoding::BjData: return json::to_bjdata(p_value);
@@ -52,6 +54,7 @@ namespace cam::transport {
 			}
 		}
 
+		// A JSON value from one of those encodings
 		json decode_json(const std::span<const std::uint8_t> p_bytes, const ContentEncoding p_encoding) {
 			switch (p_encoding) {
 				case ContentEncoding::BjData: return json::from_bjdata(p_bytes.begin(), p_bytes.end());

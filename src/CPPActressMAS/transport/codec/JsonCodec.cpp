@@ -40,6 +40,7 @@ namespace cam::transport {
 		constexpr std::array EVENTS = {"agent_added", "agent_removed", "agent_moved"};
 		constexpr std::array PRESENCE_KINDS = {"environment", "client"};
 
+		// The name of a value of an enumeration, from the table of its names
 		template<std::size_t N>
 		std::string enum_name(const std::array<const char*, N>& p_names, const std::uint8_t p_value) {
 			return p_value < N ? p_names[p_value] : std::to_string(p_value);  // out of range: the number, refused on reading
@@ -67,6 +68,7 @@ namespace cam::transport {
 
 		json envelope_to_json(const Envelope& p_envelope);
 
+		// The payload of an envelope as JSON; null without payload
 		json payload_to_json(const Envelope& p_envelope) {
 			if (const auto* l_transfer = std::get_if<AgentTransfer>(&p_envelope.m_payload)) {
 				json l_queue = json::array();
@@ -107,6 +109,7 @@ namespace cam::transport {
 			return nullptr;
 		}
 
+		// An envelope as JSON, its payload included
 		json envelope_to_json(const Envelope& p_envelope) {
 			json l_json = {{"version_major", p_envelope.m_version_major},
 						   {"version_minor", p_envelope.m_version_minor},
@@ -166,14 +169,17 @@ namespace cam::transport {
 		public:
 			explicit Reader(const std::size_t p_max_bytes) : m_max_bytes(p_max_bytes) {}
 
+			// The first failure, if any.
 			[[nodiscard]] const std::optional<Error>& error() const { return m_error; }
 
+			// Keeps the first failure: an invalid envelope.
 			void fail(std::string p_message) {
 				if (!m_error) {
 					m_error = invalid_envelope(std::move(p_message));
 				}
 			}
 
+			// The string of a key; empty when absent or null.
 			std::string text(const json& p_object, const char* p_key) {
 				const auto l_it = p_object.find(p_key);
 				if (l_it == p_object.end() || l_it->is_null()) {
@@ -193,6 +199,7 @@ namespace cam::transport {
 				return l_text;
 			}
 
+			// The unsigned integer of a key; 0 when absent or null.
 			std::uint64_t uint(const json& p_object, const char* p_key) {
 				const auto l_it = p_object.find(p_key);
 				if (l_it == p_object.end() || l_it->is_null()) {
@@ -205,11 +212,13 @@ namespace cam::transport {
 				return l_it->get<std::uint64_t>();
 			}
 
+			// The integer of a key as one byte; 255, refused later, when larger.
 			std::uint8_t byte(const json& p_object, const char* p_key) {
 				const std::uint64_t l_value = uint(p_object, p_key);
 				return l_value > 255 ? static_cast<std::uint8_t>(255) : static_cast<std::uint8_t>(l_value);
 			}
 
+			// The boolean of a key; false when absent or null.
 			bool boolean(const json& p_object, const char* p_key) {
 				const auto l_it = p_object.find(p_key);
 				if (l_it == p_object.end() || l_it->is_null()) {
@@ -222,6 +231,7 @@ namespace cam::transport {
 				return l_it->get<bool>();
 			}
 
+			// The value of the enumeration named by a key; 0 when absent or null.
 			template<std::size_t N>
 			std::uint8_t enumeration(const json& p_object, const char* p_key, const std::array<const char*, N>& p_names) {
 				const auto l_it = p_object.find(p_key);
@@ -231,6 +241,7 @@ namespace cam::transport {
 				return enum_value(p_names, *l_it, p_key, m_error);
 			}
 
+			// The bytes of a key, written in base64; none when absent or null.
 			std::vector<std::uint8_t> bytes(const json& p_object, const char* p_key) {
 				const auto l_it = p_object.find(p_key);
 				if (l_it == p_object.end() || l_it->is_null()) {
@@ -254,6 +265,7 @@ namespace cam::transport {
 				return std::move(*l_bytes);
 			}
 
+			// The object of a key; null when absent or null.
 			const json* object(const json& p_object, const char* p_key) {
 				const auto l_it = p_object.find(p_key);
 				if (l_it == p_object.end() || l_it->is_null()) {
@@ -269,6 +281,7 @@ namespace cam::transport {
 
 		Result<Envelope> envelope_from_json(const json& p_json, std::size_t p_max_bytes, int p_depth);
 
+		// Reads an envelope from JSON; p_depth counts the transfers it is queued in
 		Result<Envelope> envelope_from_json(const json& p_json, const std::size_t p_max_bytes, const int p_depth) {
 			if (!p_json.is_object()) {
 				return invalid_envelope("envelope is not a JSON object");

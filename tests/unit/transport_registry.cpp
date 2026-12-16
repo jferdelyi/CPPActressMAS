@@ -32,16 +32,15 @@
 
 namespace {
 
-	using namespace cam::transport;
 
 	// A transport for a scheme of the tests: the loopback, with the configuration of its URL
-	Result<std::shared_ptr<Transport>> make_test_transport(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) {
-		return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), LoopbackOptions{}, std::move(p_codec)));
+	cam::transport::Result<std::shared_ptr<cam::transport::Transport>> make_test_transport(cam::transport::ParsedUrl& p_url, std::shared_ptr<const cam::transport::EnvelopeCodec> p_codec) {
+		return std::shared_ptr<cam::transport::Transport>(std::make_shared<cam::transport::LoopbackTransport>(std::move(p_url.m_config), cam::transport::LoopbackOptions{}, std::move(p_codec)));
 	}
 
 	// How many times a scheme is listed
 	long listed(const std::string& p_scheme) {
-		const auto l_schemes = schemes();
+		const auto l_schemes = cam::transport::schemes();
 		return static_cast<long>(std::count(l_schemes.begin(), l_schemes.end(), p_scheme));
 	}
 
@@ -50,39 +49,39 @@ namespace {
 TEST_SUITE("transport registry") {
 
 	TEST_CASE("without their libraries, MQTT and Zenoh URLs are refused, and only the loopback is listed") {
-		CHECK(schemes() == std::vector<std::string>{"loopback"});
+		CHECK(cam::transport::schemes() == std::vector<std::string>{"loopback"});
 		for (const auto& [l_url, l_call]: {std::pair{"mqtt://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
 				 std::pair{"mqtts://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
 				 std::pair{"zenoh://127.0.0.1:1/unit", "cam::transport::zenoh::enable()"}}) {
 			CAPTURE(l_url);
-			const auto l_refused = open(l_url);
+			const auto l_refused = cam::transport::open(l_url);
 			REQUIRE_FALSE(l_refused);
-			CHECK(l_refused.error().m_code == ErrorCode::NotSupported);
+			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotSupported);
 			CHECK(l_refused.error().m_message.find(l_call) != std::string::npos);
 		}
 	}
 
 	TEST_CASE("an ActressMAS URL without its library is refused, and the refusal names the call that brings it") {
 		CHECK(listed("actressmas") == 0);
-		const auto l_refused = open("actressmas://127.0.0.1:1/Container1");
+		const auto l_refused = cam::transport::open("actressmas://127.0.0.1:1/Container1");
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == ErrorCode::NotSupported);
+		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotSupported);
 		CHECK(l_refused.error().m_message.find("cam::transport::actressmas::enable()") != std::string::npos);
 		// Through the network of an environment, the same refusal
 		cam::Environment l_env({.m_network = {.m_protocol = cam::Protocol::ActressMas, .m_port = 1, .m_container = "Container1"}});
 		const auto l_connected = l_env.connect();
 		REQUIRE_FALSE(l_connected);
-		CHECK(l_connected.error().m_code == ErrorCode::NotSupported);
+		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::NotSupported);
 		CHECK_FALSE(l_env.is_connected());
 	}
 
 	TEST_CASE("a registered scheme opens its transport, and an environment connects to it") {
 		CHECK(listed("unit-registry") == 0);
-		REQUIRE_FALSE(open("unit-registry://nowhere/unit-registry"));
+		REQUIRE_FALSE(cam::transport::open("unit-registry://nowhere/unit-registry"));
 		register_scheme("unit-registry", make_test_transport);
 		CHECK(listed("unit-registry") == 1);
-		CHECK(schemes().front() == "loopback");
-		const auto l_transport = open("unit-registry://nowhere/unit-registry");
+		CHECK(cam::transport::schemes().front() == "loopback");
+		const auto l_transport = cam::transport::open("unit-registry://nowhere/unit-registry");
 		REQUIRE(l_transport);
 		CHECK(l_transport.value()->config().m_namespace == "unit-registry");  // its path is its namespace
 		cam::Environment l_env({.m_network = {.m_namespace = "unit-registry"}});
@@ -104,7 +103,7 @@ TEST_SUITE("transport registry") {
 				for (int l_round = 0; l_round < 50; l_round++) {
 					register_scheme("unit-shared", make_test_transport);
 					register_scheme("unit-thread-" + std::to_string(l_thread), make_test_transport);
-					(void) schemes();
+					(void) cam::transport::schemes();
 				}
 			});
 		}

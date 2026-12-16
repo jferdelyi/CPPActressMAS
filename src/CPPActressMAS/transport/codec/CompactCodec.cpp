@@ -42,25 +42,30 @@ namespace cam::transport {
 		public:
 			explicit Writer(std::vector<std::uint8_t>& p_out) : m_out(p_out) {}
 
+			// One byte.
 			void u8(const std::uint8_t p_value) { m_out.push_back(p_value); }
 
+			// Four bytes, low first.
 			void u32(const std::uint32_t p_value) {
 				for (int i = 0; i < 4; i++) {
 					m_out.push_back(static_cast<std::uint8_t>(p_value >> (8 * i)));
 				}
 			}
 
+			// Eight bytes, low first.
 			void u64(const std::uint64_t p_value) {
 				for (int i = 0; i < 8; i++) {
 					m_out.push_back(static_cast<std::uint8_t>(p_value >> (8 * i)));
 				}
 			}
 
+			// A byte array after its size on four bytes.
 			void bytes(const std::vector<std::uint8_t>& p_bytes) {
 				u32(static_cast<std::uint32_t>(p_bytes.size()));
 				m_out.insert(m_out.end(), p_bytes.begin(), p_bytes.end());
 			}
 
+			// A string after its size on four bytes.
 			void text(const std::string& p_text) {
 				u32(static_cast<std::uint32_t>(p_text.size()));
 				m_out.insert(m_out.end(), p_text.begin(), p_text.end());
@@ -87,6 +92,7 @@ namespace cam::transport {
 			 **/
 			std::optional<Error> m_error;
 
+			// True if p_count bytes remain; a truncated envelope otherwise.
 			bool need(const std::size_t p_count) {
 				if (m_error) {
 					return false;
@@ -101,9 +107,12 @@ namespace cam::transport {
 		public:
 			explicit Reader(const std::span<const std::uint8_t> p_in, const std::size_t p_offset) : m_in(p_in), m_position(p_offset) {}
 
+			// The first failure, if any.
 			[[nodiscard]] const std::optional<Error>& error() const { return m_error; }
+			// True when every byte was read.
 			[[nodiscard]] bool finished() const { return m_position == m_in.size(); }
 
+			// One byte; 0 after a failure, as every read.
 			std::uint8_t u8() {
 				if (!need(1)) {
 					return 0;
@@ -111,6 +120,7 @@ namespace cam::transport {
 				return m_in[m_position++];
 			}
 
+			// Four bytes, low first.
 			std::uint32_t u32() {
 				if (!need(4)) {
 					return 0;
@@ -122,6 +132,7 @@ namespace cam::transport {
 				return l_value;
 			}
 
+			// Eight bytes, low first.
 			std::uint64_t u64() {
 				if (!need(8)) {
 					return 0;
@@ -133,6 +144,7 @@ namespace cam::transport {
 				return l_value;
 			}
 
+			// A byte array after its size, at most p_max bytes.
 			std::vector<std::uint8_t> bytes(const std::size_t p_max) {
 				const std::uint32_t l_size = u32();
 				if (m_error) {
@@ -151,6 +163,7 @@ namespace cam::transport {
 				return l_result;
 			}
 
+			// A string after its size, at most ENVELOPE_MAX_STRING_BYTES.
 			std::string text() {
 				const std::uint32_t l_size = u32();
 				if (m_error) {
@@ -168,6 +181,7 @@ namespace cam::transport {
 				return l_result;
 			}
 
+			// Keeps the first failure: an invalid envelope.
 			void fail(std::string p_message) {
 				if (!m_error) {
 					m_error = invalid_envelope(std::move(p_message));
@@ -177,6 +191,7 @@ namespace cam::transport {
 
 		void write_envelope_body(Writer& p_writer, const Envelope& p_envelope, const CompactCodec& p_codec);
 
+		// Writes the payload of an envelope: its tag, then its fields
 		void write_payload(Writer& p_writer, const Envelope& p_envelope, const CompactCodec& p_codec) {
 			if (const auto* l_transfer = std::get_if<AgentTransfer>(&p_envelope.m_payload)) {
 				p_writer.u8(PAYLOAD_TRANSFER);
@@ -234,6 +249,7 @@ namespace cam::transport {
 			}
 		}
 
+		// Writes an envelope after its header
 		void write_envelope_body(Writer& p_writer, const Envelope& p_envelope, const CompactCodec& p_codec) {
 			p_writer.u8(p_envelope.m_version_minor);
 			p_writer.u8(static_cast<std::uint8_t>(p_envelope.m_kind));
@@ -261,6 +277,7 @@ namespace cam::transport {
 
 		Result<Envelope> read_envelope(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes, const CompactCodec& p_codec, int p_depth);
 
+		// Reads the payload of an envelope from its tag; a reading error is kept by the reader
 		void read_payload(Reader& p_reader, Envelope& p_envelope, const std::size_t p_max_bytes, const CompactCodec& p_codec, const int p_depth) {
 			const std::uint8_t l_tag = p_reader.u8();
 			switch (l_tag) {
@@ -355,6 +372,7 @@ namespace cam::transport {
 			}
 		}
 
+		// Reads an envelope, header included; p_depth counts the transfers it is queued in
 		Result<Envelope> read_envelope(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes,
 									   const CompactCodec& p_codec, const int p_depth) {
 			const auto l_header = EnvelopeCodec::read_header(p_bytes);

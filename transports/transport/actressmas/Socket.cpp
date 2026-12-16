@@ -44,6 +44,7 @@ namespace cam::transport {
 		constexpr NativeSocket NO_SOCKET = -1;
 #endif
 
+		// The native socket kept in an integer
 		NativeSocket native(const std::intptr_t p_socket) {
 			return static_cast<NativeSocket>(p_socket);
 		}
@@ -61,6 +62,7 @@ namespace cam::transport {
 #endif
 		}
 
+		// Closes a socket
 		void close_native(const NativeSocket p_socket) {
 #if defined(_WIN32)
 			closesocket(p_socket);
@@ -69,6 +71,7 @@ namespace cam::transport {
 #endif
 		}
 
+		// Makes a socket blocking or not
 		void set_blocking(const NativeSocket p_socket, const bool p_blocking) {
 #if defined(_WIN32)
 			u_long l_non_blocking = p_blocking ? 0 : 1;

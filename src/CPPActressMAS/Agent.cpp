@@ -144,15 +144,18 @@ void cam::Agent::receive(MessagePointer&& p_message) {
 
 namespace {
 
+	// The bytes of a message as its content; none without bytes
 	cam::MessageContent bytes_content(const uint8_t* p_message, const size_t& p_length) {
 		return p_message ? std::vector<std::uint8_t>(p_message, p_message + p_length) : std::vector<std::uint8_t>();
 	}
 
+	// A JSON value as the content of a message, shared read-only by its receivers
 	cam::MessageContent json_content(const json& p_message) {
 		// The block of the value and its counter is recycled per thread
 		return std::shared_ptr<const json>(std::allocate_shared<json>(cam::RecyclingAllocator<json>(), p_message));
 	}
 
+	// A text as the content of a message; empty without text
 	cam::MessageContent text_content(const char* p_text) {
 		return std::string(p_text ? p_text : "");
 	}

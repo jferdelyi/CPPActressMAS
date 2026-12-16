@@ -23,6 +23,7 @@ namespace cam {
 
 		constexpr std::string_view ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+		// The value of a character of the alphabet; -1 for any other character
 		int value_of(const char p_char) {
 			if (p_char >= 'A' && p_char <= 'Z') {
 				return p_char - 'A';

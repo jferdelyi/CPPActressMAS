@@ -62,6 +62,7 @@ namespace {
 		}
 	}
 
+	// Answers with a status and a JSON body {"error": ...}
 	void set_error(httplib::Response& p_response, const int p_status, const std::string& p_error) {
 		p_response.status = p_status;
 		p_response.set_content(json{{"error", p_error}}.dump(), "application/json");

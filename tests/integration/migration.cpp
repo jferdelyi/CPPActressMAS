@@ -33,7 +33,6 @@
 
 namespace {
 
-	using namespace cam::transport;
 	using namespace std::chrono_literals;
 	using Mode = cam::EnvironmentMasMode;
 
@@ -43,7 +42,7 @@ namespace {
 		return reinterpret_cast<const std::uint8_t*>(p_text.data());
 	}
 
-	std::string code(const Result<void>& p_result) {
+	std::string code(const cam::transport::Result<void>& p_result) {
 		return p_result ? "ok" : to_string(p_result.error().m_code);
 	}
 
@@ -65,9 +64,9 @@ namespace {
 				m_label(std::move(p_label)) {
 			g_labels[get_id()] = m_label;
 		}
-		void on_environment_joined(const EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
-		void on_delivery_failure(const Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
+		void on_delivery_failure(const cam::transport::Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
 	private:
 		std::string m_label;
 	};
@@ -235,22 +234,22 @@ namespace {
 		bool m_done = false;
 	};
 
-	std::shared_ptr<LoopbackTransport> open_loopback(LoopbackOptions p_options = {}) {
-		auto l_transport = std::make_shared<LoopbackTransport>(TransportConfig{}, std::move(p_options));
+	std::shared_ptr<cam::transport::LoopbackTransport> open_loopback(cam::transport::LoopbackOptions p_options = {}) {
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{}, std::move(p_options));
 		REQUIRE(l_transport->open());
 		return l_transport;
 	}
 
-	EndpointConfig config(const std::string& p_name, const std::chrono::milliseconds p_migration_timeout = 5000ms,
+	cam::transport::EndpointConfig config(const std::string& p_name, const std::chrono::milliseconds p_migration_timeout = 5000ms,
 						  const std::chrono::milliseconds p_accept_hold = 15000ms) {
-		EndpointConfig l_config;
+		cam::transport::EndpointConfig l_config;
 		l_config.m_name = p_name;
 		l_config.m_migration_timeout = p_migration_timeout;
 		l_config.m_accept_hold_timeout = p_accept_hold;
 		return l_config;
 	}
 
-	bool is_kind(const Envelope& p_envelope, const EnvelopeKind p_kind) {
+	bool is_kind(const cam::transport::Envelope& p_envelope, const cam::transport::EnvelopeKind p_kind) {
 		return p_envelope.m_kind == p_kind;
 	}
 
@@ -418,8 +417,8 @@ TEST_SUITE("migration") {
 
 	TEST_CASE("lost acceptance: the origin times out, aborts and restores; the destination discards") {
 		g_recorder.clear();
-		LoopbackOptions l_options;
-		l_options.m_drop_if = [](const Envelope& p_envelope) { return is_kind(p_envelope, EnvelopeKind::AgentAccept); };
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept); };
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
@@ -449,8 +448,8 @@ TEST_SUITE("migration") {
 
 	TEST_CASE("late acceptance: ignored and counted, the agent stays at the origin") {
 		g_recorder.clear();
-		LoopbackOptions l_options;
-		l_options.m_hold_if = [](const Envelope& p_envelope) { return is_kind(p_envelope, EnvelopeKind::AgentAccept); };
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_hold_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept); };
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
@@ -478,8 +477,8 @@ TEST_SUITE("migration") {
 
 	TEST_CASE("lost confirmation: the known loss window, counted on both sides") {
 		g_recorder.clear();
-		LoopbackOptions l_options;
-		l_options.m_drop_if = [](const Envelope& p_envelope) { return is_kind(p_envelope, EnvelopeKind::AgentCommit); };
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit); };
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");

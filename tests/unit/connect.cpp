@@ -31,7 +31,6 @@
 
 namespace {
 
-	using namespace cam::transport;
 	using cam::Protocol;
 
 	// Counts its turns and its end
@@ -78,8 +77,8 @@ TEST_SUITE("connect") {
 			try {
 				l_env.start();
 				FAIL("start() should have thrown");
-			} catch (const TransportError& p_error) {
-				CHECK(p_error.m_error.m_code == ErrorCode::InvalidConfiguration);
+			} catch (const cam::transport::TransportError& p_error) {
+				CHECK(p_error.m_error.m_code == cam::transport::ErrorCode::InvalidConfiguration);
 			}
 		}
 		CHECK(l_env.m_turns == 0);
@@ -102,7 +101,7 @@ TEST_SUITE("connect") {
 		CHECK_FALSE(l_env.is_connected());
 		const auto l_result = l_env.connect();
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		CHECK_FALSE(l_env.is_connected());
 	}
 
@@ -114,7 +113,7 @@ TEST_SUITE("connect") {
 		CHECK(l_env.is_connected());
 		const auto l_again = l_env.connect();
 		REQUIRE_FALSE(l_again);
-		CHECK(l_again.error().m_code == ErrorCode::AlreadyConnected);
+		CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
 		REQUIRE(l_env.disconnect());
 		CHECK_FALSE(l_env.is_connected());
 		CHECK(l_env.get_network().m_namespace == "unit-connect-kept");  // still there for a later connect()
@@ -151,29 +150,29 @@ TEST_SUITE("connect") {
 	}
 
 	TEST_CASE("open shares a loopback namespace, open_unshared never does") {
-		const auto l_first = open("loopback://unit-connect-unshared");
-		const auto l_second = open("loopback://unit-connect-unshared");
+		const auto l_first = cam::transport::open("loopback://unit-connect-unshared");
+		const auto l_second = cam::transport::open("loopback://unit-connect-unshared");
 		REQUIRE(l_first);
 		REQUIRE(l_second);
 		CHECK(l_first.value() == l_second.value());
-		const auto l_own = open_unshared("loopback://unit-connect-unshared");
-		const auto l_other = open_unshared("loopback://unit-connect-unshared");
+		const auto l_own = cam::transport::open_unshared("loopback://unit-connect-unshared");
+		const auto l_other = cam::transport::open_unshared("loopback://unit-connect-unshared");
 		REQUIRE(l_own);
 		REQUIRE(l_other);
 		CHECK(l_own.value() != l_first.value());
 		CHECK(l_own.value() != l_other.value());
 		CHECK(l_own.value()->node_id() != l_other.value()->node_id());  // two nodes in one process
 		// An unshared transport is not in the table: the next open still returns the shared one
-		const auto l_third = open("loopback://unit-connect-unshared");
+		const auto l_third = cam::transport::open("loopback://unit-connect-unshared");
 		REQUIRE(l_third);
 		CHECK(l_third.value() == l_first.value());
 		// It reads its URL like open: the same refusals, before anything opens
-		const auto l_unknown = open_unshared("carrier-pigeon://nowhere");
+		const auto l_unknown = cam::transport::open_unshared("carrier-pigeon://nowhere");
 		REQUIRE_FALSE(l_unknown);
-		CHECK(l_unknown.error().m_code == ErrorCode::NotSupported);
-		const auto l_malformed = open_unshared("loopback://unit-connect-bad?colour=red");
+		CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::NotSupported);
+		const auto l_malformed = cam::transport::open_unshared("loopback://unit-connect-bad?colour=red");
 		REQUIRE_FALSE(l_malformed);
-		CHECK(l_malformed.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_malformed.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		for (const auto* l_transport: {&l_first, &l_own, &l_other}) {
 			REQUIRE(l_transport->value()->close(std::chrono::milliseconds(1000)));
 		}
@@ -182,49 +181,49 @@ TEST_SUITE("connect") {
 	TEST_CASE("a shared transport closes with its last holder, and the next open makes a new one") {
 		std::string l_node;
 		{
-			const auto l_first = open("loopback://unit-connect-last");
-			const auto l_second = open("loopback://unit-connect-last");
+			const auto l_first = cam::transport::open("loopback://unit-connect-last");
+			const auto l_second = cam::transport::open("loopback://unit-connect-last");
 			REQUIRE(l_first);
 			REQUIRE(l_second);
 			l_node = l_first.value()->node_id();
 			CHECK(l_second.value()->node_id() == l_node);
 		}
-		const auto l_next = open("loopback://unit-connect-last");
+		const auto l_next = cam::transport::open("loopback://unit-connect-last");
 		REQUIRE(l_next);
 		CHECK(l_next.value()->node_id() != l_node);
 		REQUIRE(l_next.value()->close(std::chrono::milliseconds(1000)));
 	}
 
 	TEST_CASE("a transport not compiled in is refused before anything opens") {
-		const auto l_schemes = schemes();
+		const auto l_schemes = cam::transport::schemes();
 		CHECK(std::find(l_schemes.begin(), l_schemes.end(), "loopback") != l_schemes.end());
 		for (const auto& [l_scheme, l_protocol]: {std::pair{"mqtt", Protocol::Mqtt}, std::pair{"zenoh", Protocol::Zenoh}}) {
 			if (std::find(l_schemes.begin(), l_schemes.end(), l_scheme) == l_schemes.end()) {
 				cam::Environment l_env({.m_turns = 1, .m_network = {.m_protocol = l_protocol, .m_port = 1}});
 				const auto l_missing = l_env.connect();
 				REQUIRE_FALSE(l_missing);
-				CHECK(l_missing.error().m_code == ErrorCode::NotSupported);
+				CHECK(l_missing.error().m_code == cam::transport::ErrorCode::NotSupported);
 				CHECK_FALSE(l_env.is_connected());
 			}
 		}
 	}
 
 	TEST_CASE("the facade refuses an unknown scheme or a malformed URL before anything opens") {
-		const auto l_unknown = open("carrier-pigeon://nowhere");
+		const auto l_unknown = cam::transport::open("carrier-pigeon://nowhere");
 		REQUIRE_FALSE(l_unknown);
-		CHECK(l_unknown.error().m_code == ErrorCode::NotSupported);
+		CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::NotSupported);
 		// Every scheme is parsed before its transport is looked for: the MQTT and Zenoh URLs below never reach a socket
 		for (const char* l_url: {"no-scheme", "://no-scheme", "mqtt://", "mqtt://127.0.0.1:1/unit?mqtt=4", "zenoh://?mode=router",
 								 "zenoh://?scouting=gossip", "loopback://unit-connect-bad?colour=red", "loopback://unit-connect-bad?ns=a+b",
 								 "mqtt://127.0.0.1:1/unit?listen=tcp/127.0.0.1:1"}) {
 			CAPTURE(l_url);
-			const auto l_result = open(l_url);
+			const auto l_result = cam::transport::open(l_url);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == ErrorCode::InvalidConfiguration);
+			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		}
-		const auto l_codec = open("loopback://unit-connect-bad?codec=morse");
+		const auto l_codec = cam::transport::open("loopback://unit-connect-bad?codec=morse");
 		REQUIRE_FALSE(l_codec);
-		CHECK(l_codec.error().m_code == ErrorCode::UnsupportedCodec);
+		CHECK(l_codec.error().m_code == cam::transport::ErrorCode::UnsupportedCodec);
 	}
 
 	TEST_CASE("a loopback namespace keeps the codec of the transport that opened it") {
@@ -233,7 +232,7 @@ TEST_SUITE("connect") {
 		REQUIRE(l_a.connect());
 		const auto l_other = l_b.connect();
 		REQUIRE_FALSE(l_other);
-		CHECK(l_other.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_other.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		REQUIRE(l_b.set_network(loopback("unit-connect-codec", cam::Codec::Json)));
 		REQUIRE(l_b.connect());  // the same codec shares the transport
 		REQUIRE(l_a.disconnect());
@@ -242,13 +241,13 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("a custom factory replaces a transport and falls back on the default for the others") {
 		int l_calls = 0;
-		auto l_shared = std::make_shared<LoopbackTransport>(TransportConfig{.m_namespace = "unit-connect-fake"});
+		auto l_shared = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = "unit-connect-fake"});
 		REQUIRE(l_shared->open());
 		cam::Environment l_env({.m_turns = 1, .m_network = loopback("unit-connect-fake")});
-		l_env.set_transport_factory([&](const std::string& p_url, TransportConfig p_config) -> Result<std::shared_ptr<Transport>> {
+		l_env.set_transport_factory([&](const std::string& p_url, cam::transport::TransportConfig p_config) -> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
 			l_calls++;
 			if (p_url == "loopback://" && p_config.m_namespace == "unit-connect-fake") {
-				return std::shared_ptr<Transport>(l_shared);
+				return std::shared_ptr<cam::transport::Transport>(l_shared);
 			}
 			return open(p_url, std::move(p_config));
 		});

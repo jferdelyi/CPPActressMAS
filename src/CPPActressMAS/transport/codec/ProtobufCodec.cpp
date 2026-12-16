@@ -57,11 +57,13 @@ namespace cam::transport {
 			 **/
 			std::vector<std::uint8_t>& m_out;
 
+			// The key of a field: its number and its wire type.
 			void tag(const std::uint64_t p_field, const std::uint64_t p_wire_type) { varint((p_field << 3) | p_wire_type); }
 
 		public:
 			explicit Writer(std::vector<std::uint8_t>& p_out) : m_out(p_out) {}
 
+			// An unsigned integer, 7 bits per byte, low bits first.
 			void varint(std::uint64_t p_value) {
 				while (p_value >= 0x80) {
 					m_out.push_back(static_cast<std::uint8_t>(p_value | 0x80));
@@ -70,6 +72,7 @@ namespace cam::transport {
 				m_out.push_back(static_cast<std::uint8_t>(p_value));
 			}
 
+			// An integer field; not written when 0, the proto3 default.
 			void uint(const std::uint64_t p_field, const std::uint64_t p_value) {
 				if (p_value != 0) {
 					tag(p_field, WIRE_VARINT);
@@ -77,8 +80,10 @@ namespace cam::transport {
 				}
 			}
 
+			// A boolean field; not written when false.
 			void boolean(const std::uint64_t p_field, const bool p_value) { uint(p_field, p_value ? 1 : 0); }
 
+			// A string field; not written when empty.
 			void text(const std::uint64_t p_field, const std::string& p_text) {
 				if (!p_text.empty()) {
 					tag(p_field, WIRE_LEN);
@@ -87,6 +92,7 @@ namespace cam::transport {
 				}
 			}
 
+			// A bytes field; not written when empty.
 			void bytes(const std::uint64_t p_field, const std::vector<std::uint8_t>& p_bytes) {
 				if (!p_bytes.empty()) {
 					tag(p_field, WIRE_LEN);
@@ -126,21 +132,26 @@ namespace cam::transport {
 		public:
 			explicit Reader(const std::span<const std::uint8_t> p_in) : m_in(p_in) {}
 
+			// The first failure, if any.
 			[[nodiscard]] const std::optional<Error>& error() const { return m_error; }
+			// True at the end of the message or after a failure.
 			[[nodiscard]] bool finished() const { return m_error.has_value() || m_position >= m_in.size(); }
 
+			// Keeps the first failure: an invalid envelope.
 			void fail(std::string p_message) {
 				if (!m_error) {
 					m_error = invalid_envelope(std::move(p_message));
 				}
 			}
 
+			// Keeps the first failure: a string or a byte array too large.
 			void fail_size(std::string p_message) {
 				if (!m_error) {
 					m_error = make_error(ErrorCategory::Validation, ErrorCode::TooLarge, std::move(p_message));
 				}
 			}
 
+			// An unsigned integer of at most 10 bytes; 0 after a failure.
 			std::uint64_t varint() {
 				std::uint64_t l_value = 0;
 				for (int l_shift = 0; l_shift < 64; l_shift += 7) {
@@ -191,6 +202,7 @@ namespace cam::transport {
 				return l_result;
 			}
 
+			// A string field, at most ENVELOPE_MAX_STRING_BYTES.
 			std::string text(const std::uint64_t p_wire_type) {
 				if (p_wire_type != WIRE_LEN) {
 					fail("string field with a wrong wire type");
@@ -207,6 +219,7 @@ namespace cam::transport {
 				return std::string(l_bytes.begin(), l_bytes.end());
 			}
 
+			// A bytes field, at most p_max bytes.
 			std::vector<std::uint8_t> bytes(const std::uint64_t p_wire_type, const std::size_t p_max) {
 				if (p_wire_type != WIRE_LEN) {
 					fail("bytes field with a wrong wire type");
@@ -223,6 +236,7 @@ namespace cam::transport {
 				return std::vector<std::uint8_t>(l_bytes.begin(), l_bytes.end());
 			}
 
+			// The bytes of a nested message, read by another reader.
 			std::span<const std::uint8_t> message(const std::uint64_t p_wire_type) {
 				if (p_wire_type != WIRE_LEN) {
 					fail("message field with a wrong wire type");
@@ -231,6 +245,7 @@ namespace cam::transport {
 				return length_delimited();
 			}
 
+			// An integer field.
 			std::uint64_t uint(const std::uint64_t p_wire_type) {
 				if (p_wire_type != WIRE_VARINT) {
 					fail("integer field with a wrong wire type");
@@ -251,6 +266,7 @@ namespace cam::transport {
 			}
 
 		private:
+			// Skips p_count bytes of a fixed-size field.
 			void advance(const std::size_t p_count) {
 				if (p_count > m_in.size() - m_position) {
 					fail("truncated field");
@@ -264,6 +280,7 @@ namespace cam::transport {
 
 		void write_envelope(Writer& p_writer, const Envelope& p_envelope);
 
+		// The fields of a transfer, its queued envelopes included
 		std::vector<std::uint8_t> encode_transfer(const AgentTransfer& p_transfer) {
 			std::vector<std::uint8_t> l_out;
 			Writer l_writer(l_out);
@@ -284,6 +301,7 @@ namespace cam::transport {
 			return l_out;
 		}
 
+		// The fields of the answer to a transfer
 		std::vector<std::uint8_t> encode_control(const AgentControl& p_control) {
 			std::vector<std::uint8_t> l_out;
 			Writer l_writer(l_out);
@@ -294,6 +312,7 @@ namespace cam::transport {
 			return l_out;
 		}
 
+		// The fields of a presence
 		std::vector<std::uint8_t> encode_presence(const Presence& p_presence) {
 			std::vector<std::uint8_t> l_out;
 			Writer l_writer(l_out);
@@ -316,6 +335,7 @@ namespace cam::transport {
 			return l_out;
 		}
 
+		// The fields of an event of the directory
 		std::vector<std::uint8_t> encode_directory(const DirectoryEvent& p_event) {
 			std::vector<std::uint8_t> l_out;
 			Writer l_writer(l_out);
@@ -327,6 +347,7 @@ namespace cam::transport {
 			return l_out;
 		}
 
+		// Writes the fields of an envelope, its payload included
 		void write_envelope(Writer& p_writer, const Envelope& p_envelope) {
 			p_writer.uint(field::VERSION_MAJOR, p_envelope.m_version_major);
 			p_writer.uint(field::VERSION_MINOR, p_envelope.m_version_minor);
@@ -363,6 +384,7 @@ namespace cam::transport {
 
 		Result<Envelope> read_envelope(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes, int p_depth);
 
+		// Reads a transfer; its queued envelopes cannot hold another transfer
 		Result<AgentTransfer> read_transfer(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes, const int p_depth) {
 			if (p_depth > 0) {
 				return invalid_envelope("nested agent transfer");
@@ -405,6 +427,7 @@ namespace cam::transport {
 			return l_transfer;
 		}
 
+		// Reads the answer to a transfer
 		Result<AgentControl> read_control(const std::span<const std::uint8_t> p_bytes) {
 			AgentControl l_control;
 			Reader l_reader(p_bytes);
@@ -424,6 +447,7 @@ namespace cam::transport {
 			return l_control;
 		}
 
+		// Reads a presence
 		Result<Presence> read_presence(const std::span<const std::uint8_t> p_bytes) {
 			Presence l_presence;
 			l_presence.m_online = false;  // proto3 default
@@ -479,6 +503,7 @@ namespace cam::transport {
 			return l_presence;
 		}
 
+		// Reads an event of the directory
 		Result<DirectoryEvent> read_directory(const std::span<const std::uint8_t> p_bytes) {
 			DirectoryEvent l_event;
 			Reader l_reader(p_bytes);

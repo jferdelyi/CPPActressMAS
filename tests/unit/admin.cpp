@@ -48,7 +48,6 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using namespace cam::transport;
 	using cam::ContentEncoding;
 	using cam::MessageContent;
 	using Mode = cam::EnvironmentMasMode;
@@ -82,23 +81,23 @@ namespace {
 	};
 
 	// The loopback of the process, told as a network: what arrives through it comes from the network for the channel.
-	struct NetworkLike final : Transport {
+	struct NetworkLike final : cam::transport::Transport {
 		explicit NetworkLike(std::shared_ptr<Transport> p_inner) : m_inner(std::move(p_inner)) {}
-		Result<void> open() override { return m_inner->open(); }
-		Result<void> close(const std::chrono::milliseconds p_timeout) override { return m_inner->close(p_timeout); }
-		Result<void> attach(Endpoint& p_endpoint) override { return m_inner->attach(p_endpoint); }
-		Result<void> detach(Endpoint& p_endpoint) override { return m_inner->detach(p_endpoint); }
-		Result<void> publish(const Endpoint& p_sender, const Address& p_address, const Envelope& p_envelope) override {
+		cam::transport::Result<void> open() override { return m_inner->open(); }
+		cam::transport::Result<void> close(const std::chrono::milliseconds p_timeout) override { return m_inner->close(p_timeout); }
+		cam::transport::Result<void> attach(cam::transport::Endpoint& p_endpoint) override { return m_inner->attach(p_endpoint); }
+		cam::transport::Result<void> detach(cam::transport::Endpoint& p_endpoint) override { return m_inner->detach(p_endpoint); }
+		cam::transport::Result<void> publish(const cam::transport::Endpoint& p_sender, const cam::transport::Address& p_address, const cam::transport::Envelope& p_envelope) override {
 			return m_inner->publish(p_sender, p_address, p_envelope);
 		}
-		[[nodiscard]] Capabilities capabilities() const override {
-			Capabilities l_capabilities = m_inner->capabilities();
+		[[nodiscard]] cam::transport::Capabilities capabilities() const override {
+			cam::transport::Capabilities l_capabilities = m_inner->capabilities();
 			l_capabilities.m_machine_only = false;
 			return l_capabilities;
 		}
-		[[nodiscard]] const TransportConfig& config() const override { return m_inner->config(); }
+		[[nodiscard]] const cam::transport::TransportConfig& config() const override { return m_inner->config(); }
 		[[nodiscard]] const std::string& node_id() const override { return m_inner->node_id(); }
-		[[nodiscard]] std::shared_ptr<const EnvelopeCodec> codec() const override { return m_inner->codec(); }
+		[[nodiscard]] std::shared_ptr<const cam::transport::EnvelopeCodec> codec() const override { return m_inner->codec(); }
 		[[nodiscard]] const char* name() const override { return "network-test"; }
 		std::shared_ptr<Transport> m_inner;
 	};
@@ -292,10 +291,10 @@ TEST_CASE("an environment unknown, or the tool itself, is refused at once") {
 	const Started l_tool_started(l_tool);
 	auto l_unknown = l_tool.ask_environment(cam::generate_uuid(), request("environment"), 5s);
 	REQUIRE(l_unknown.wait_for(0s) == std::future_status::ready);
-	CHECK(l_unknown.get().error().m_code == ErrorCode::UnknownDestination);
+	CHECK(l_unknown.get().error().m_code == cam::transport::ErrorCode::UnknownDestination);
 	auto l_itself = l_tool.ask_environment(l_tool.get_id(), request("environment"), 5s);
 	REQUIRE(l_itself.wait_for(0s) == std::future_status::ready);
-	CHECK(l_itself.get().error().m_code == ErrorCode::InvalidTarget);
+	CHECK(l_itself.get().error().m_code == cam::transport::ErrorCode::InvalidTarget);
 }
 
 TEST_CASE("an environment with the administration off answers that it is off") {
@@ -317,12 +316,12 @@ TEST_CASE("the answer takes the content encoding of the request") {
 	const auto l_loopback = cam::transport::open("loopback://admin-codec");
 	REQUIRE(l_loopback);
 	const std::string l_client_id = cam::generate_uuid();
-	Endpoint l_client(l_client_id, EndpointConfig{.m_name = "client"});
+	cam::transport::Endpoint l_client(l_client_id, cam::transport::EndpointConfig{.m_name = "client"});
 	REQUIRE(l_client.attach(l_loopback.value()));
 	// The presence of the observed environment says it is on the loopback
 	REQUIRE(cam::test::wait_until([&] {
 		for (const auto& l_received: l_client.drain()) {
-			if (l_received.m_kind == EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
+			if (l_received.m_kind == cam::transport::EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
 				return true;
 			}
 		}
@@ -333,20 +332,20 @@ TEST_CASE("the answer takes the content encoding of the request") {
 		CAPTURE(static_cast<int>(l_encoding));
 		const MessageContent l_content = l_encoding == ContentEncoding::Text ? MessageContent(l_request.dump())
 																			  : MessageContent(std::make_shared<const json>(l_request));
-		auto l_bytes = encode_content(l_content, l_encoding);
+		auto l_bytes = cam::transport::encode_content(l_content, l_encoding);
 		REQUIRE(l_bytes);
-		Envelope l_envelope = l_client.make_envelope(EnvelopeKind::Message);
+		cam::transport::Envelope l_envelope = l_client.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_envelope.m_sender_agent = cam::AgentId::generate().str();  // the reply address
-		l_envelope.m_target_kind = TargetKind::Environment;
+		l_envelope.m_target_kind = cam::transport::TargetKind::Environment;
 		l_envelope.m_target_id = l_observed.get_id();
 		l_envelope.m_content_encoding = l_encoding;
 		l_envelope.m_content = std::move(l_bytes.value());
-		REQUIRE(l_client.enqueue(l_client.address(AddressKind::EnvIn, l_observed.get_id()), std::move(l_envelope)));
+		REQUIRE(l_client.enqueue(l_client.address(cam::transport::AddressKind::EnvIn, l_observed.get_id()), std::move(l_envelope)));
 		(void) l_client.flush_outbox();
-		std::optional<Envelope> l_answer;
+		std::optional<cam::transport::Envelope> l_answer;
 		CHECK(cam::test::wait_until([&] {
 			for (auto& l_received: l_client.drain()) {
-				if (l_received.m_kind == EnvelopeKind::Message) {
+				if (l_received.m_kind == cam::transport::EnvelopeKind::Message) {
 					l_answer = std::move(l_received);
 				}
 			}
@@ -355,7 +354,7 @@ TEST_CASE("the answer takes the content encoding of the request") {
 		REQUIRE(l_answer);
 		CHECK(l_answer->m_content_encoding == l_encoding);
 		CHECK(l_answer->m_sender_agent == "cam-admin");
-		const auto l_decoded = decode_content(l_answer->m_content, l_answer->m_content_encoding);
+		const auto l_decoded = cam::transport::decode_content(l_answer->m_content, l_answer->m_content_encoding);
 		REQUIRE(l_decoded);
 		const json l_value = l_encoding == ContentEncoding::Text ? json::parse(std::get<std::string>(l_decoded.value()))
 																  : *std::get<std::shared_ptr<const json>>(l_decoded.value());
@@ -610,7 +609,7 @@ TEST_CASE("a request through a network reads, and acts only when the network is 
 	for (const bool l_network_acts: {false, true}) {
 		CAPTURE(l_network_acts);
 		const std::string l_namespace = l_network_acts ? "admin-network-acts" : "admin-network";
-		auto l_loopback = std::make_shared<cam::transport::LoopbackTransport>(TransportConfig{.m_namespace = l_namespace});
+		auto l_loopback = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = l_namespace});
 		REQUIRE(l_loopback->open());
 		cam::EnvironmentConfig l_config = config(l_namespace);
 		if (l_network_acts) {
@@ -699,7 +698,7 @@ TEST_CASE("an adapter reads by default, and acts once attached with the role act
 
 TEST_CASE("a request by name that comes through the transport never reaches the service, whatever origin it names") {
 	// The same transport for the environment and the client: the envelopes go from one to the other without a codec
-	auto l_loopback = std::make_shared<cam::transport::LoopbackTransport>(TransportConfig{.m_namespace = "admin-by-name"});
+	auto l_loopback = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = "admin-by-name"});
 	REQUIRE(l_loopback->open());
 	cam::Environment l_observed(config("admin-by-name"));
 	l_observed.add<Thermometer>("thermometer");
@@ -708,14 +707,14 @@ TEST_CASE("a request by name that comes through the transport never reaches the 
 	// An endpoint of the test plays a client of the same process; the origin it names: its own, this environment, none
 	for (const std::string l_origin: {"own", "this environment", "none"}) {
 		CAPTURE(l_origin);
-		Endpoint l_client(l_origin == "none" ? std::string() : cam::generate_uuid(), EndpointConfig{.m_name = "client"});
+		cam::transport::Endpoint l_client(l_origin == "none" ? std::string() : cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "client"});
 		REQUIRE(l_client.attach(l_loopback));
 		// What the client got, said if the presence does not come: the kind of each envelope and its sender
 		std::string l_seen;
 		const bool l_present = cam::test::wait_until([&] {
 			for (const auto& l_received: l_client.drain()) {
 				l_seen += std::to_string(static_cast<int>(l_received.m_kind)) + "@" + l_received.m_sender_environment + " ";
-				if (l_received.m_kind == EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
+				if (l_received.m_kind == cam::transport::EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
 					return true;
 				}
 			}
@@ -725,23 +724,23 @@ TEST_CASE("a request by name that comes through the transport never reaches the 
 		INFO("received: " << l_seen << "; counters: received " << l_statistics.m_received << ", delivered "
 			 << l_statistics.m_delivered << ", inbox overflow " << l_statistics.m_inbox_overflow);
 		REQUIRE(l_present);
-		auto l_bytes = encode_content(MessageContent(std::make_shared<const json>(request("pause"))), ContentEncoding::Json);
+		auto l_bytes = cam::transport::encode_content(MessageContent(std::make_shared<const json>(request("pause"))), ContentEncoding::Json);
 		REQUIRE(l_bytes);
-		Envelope l_envelope = l_client.make_envelope(EnvelopeKind::Message);
+		cam::transport::Envelope l_envelope = l_client.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_envelope.m_sender_agent = cam::AgentId::generate().str();
 		if (l_origin == "this environment") {
 			l_envelope.m_origin_environment = l_observed.get_id();
 		}
-		l_envelope.m_target_kind = TargetKind::Name;
+		l_envelope.m_target_kind = cam::transport::TargetKind::Name;
 		l_envelope.m_target_name = "cam-admin";
 		l_envelope.m_content_encoding = ContentEncoding::Json;
 		l_envelope.m_content = std::move(l_bytes.value());
-		REQUIRE(l_client.enqueue(l_client.address(AddressKind::EnvIn, l_observed.get_id()), std::move(l_envelope)));
+		REQUIRE(l_client.enqueue(l_client.address(cam::transport::AddressKind::EnvIn, l_observed.get_id()), std::move(l_envelope)));
 		(void) l_client.flush_outbox();
 		std::this_thread::sleep_for(500ms);
 		bool l_answered = false;
 		for (const auto& l_received: l_client.drain()) {
-			l_answered = l_answered || l_received.m_kind == EnvelopeKind::Message;
+			l_answered = l_answered || l_received.m_kind == cam::transport::EnvelopeKind::Message;
 		}
 		CHECK_FALSE(l_answered);
 		CHECK_FALSE(l_observed.is_paused());
@@ -755,30 +754,30 @@ TEST_CASE("an agent named as the administration service is refused when it arriv
 	// An endpoint of the test plays another implementation of the protocol that offers such an agent
 	const auto l_loopback = cam::transport::open("loopback://admin-reserved");
 	REQUIRE(l_loopback);
-	Endpoint l_peer(cam::generate_uuid(), EndpointConfig{.m_name = "peer"});
+	cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
 	REQUIRE(l_peer.attach(l_loopback.value()));
 	REQUIRE(cam::test::wait_until([&] {
 		for (const auto& l_received: l_peer.drain()) {
-			if (l_received.m_kind == EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
+			if (l_received.m_kind == cam::transport::EnvelopeKind::Presence && l_received.m_sender_environment == l_observed.get_id()) {
 				return true;
 			}
 		}
 		return false;
 	}, 10s));
-	AgentTransfer l_transfer;
+	cam::transport::AgentTransfer l_transfer;
 	l_transfer.m_transfer_id = cam::generate_uuid();
 	l_transfer.m_type_name = "Thermometer";
 	l_transfer.m_agent_id = cam::AgentId::generate().str();
 	l_transfer.m_agent_name = "cam-admin";
-	Envelope l_offer = l_peer.make_envelope(EnvelopeKind::AgentOffer);
+	cam::transport::Envelope l_offer = l_peer.make_envelope(cam::transport::EnvelopeKind::AgentOffer);
 	l_offer.m_payload = std::move(l_transfer);
-	REQUIRE(l_peer.enqueue(l_peer.address(AddressKind::EnvAgent, l_observed.get_id()), std::move(l_offer)));
+	REQUIRE(l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvAgent, l_observed.get_id()), std::move(l_offer)));
 	(void) l_peer.flush_outbox();
-	std::optional<AgentControl> l_reply;
+	std::optional<cam::transport::AgentControl> l_reply;
 	CHECK(cam::test::wait_until([&] {
 		for (auto& l_received: l_peer.drain()) {
-			if (l_received.m_kind == EnvelopeKind::AgentReject) {
-				l_reply = std::get<AgentControl>(l_received.m_payload);
+			if (l_received.m_kind == cam::transport::EnvelopeKind::AgentReject) {
+				l_reply = std::get<cam::transport::AgentControl>(l_received.m_payload);
 			}
 		}
 		return l_reply.has_value();

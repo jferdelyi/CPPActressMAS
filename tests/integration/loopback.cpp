@@ -37,7 +37,6 @@
 
 namespace {
 
-	using namespace cam::transport;
 	using Mode = cam::EnvironmentMasMode;
 
 	cam::test::Recorder g_recorder;
@@ -173,30 +172,30 @@ namespace {
 
 	// Broadcasts once, from its second turn, with the given scope.
 	struct Broadcaster final : cam::Agent {
-		Broadcaster(const std::string& p_name, const Scope p_scope) : Agent(p_name), m_scope(p_scope) {}
+		Broadcaster(const std::string& p_name, const cam::transport::Scope p_scope) : Agent(p_name), m_scope(p_scope) {}
 		void default_action() override {
 			if (m_done) {
 				return;
 			}
 			m_done = true;
-			const auto l_result = broadcast(raw("all"), 3, SendOptions{.m_scope = m_scope});
+			const auto l_result = broadcast(raw("all"), 3, cam::transport::SendOptions{.m_scope = m_scope});
 			g_recorder.record(get_name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
 		}
 	private:
-		Scope m_scope;
+		cam::transport::Scope m_scope;
 		bool m_done = false;
 	};
 
 	// Sends once by name (or fragment) with the given scope and first_only flag.
 	struct Namer final : cam::Agent {
-		Namer(const std::string& p_name, std::string p_target, const bool p_fragment, const bool p_first_only, const Scope p_scope) :
+		Namer(const std::string& p_name, std::string p_target, const bool p_fragment, const bool p_first_only, const cam::transport::Scope p_scope) :
 				Agent(p_name), m_target(std::move(p_target)), m_fragment(p_fragment), m_first_only(p_first_only), m_scope(p_scope) {}
 		void default_action() override {
 			if (m_done) {
 				return;
 			}
 			m_done = true;
-			const SendOptions l_options{.m_scope = m_scope};
+			const cam::transport::SendOptions l_options{.m_scope = m_scope};
 			const auto l_result = m_fragment ? send_by_fragment_name(m_target, raw("hi"), 2, m_first_only, l_options)
 											 : send_by_name(m_target, raw("hi"), 2, m_first_only, l_options);
 			g_recorder.record(get_name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
@@ -205,16 +204,16 @@ namespace {
 		std::string m_target;
 		bool m_fragment;
 		bool m_first_only;
-		Scope m_scope;
+		cam::transport::Scope m_scope;
 		bool m_done = false;
 	};
 
 	// Environment recording its transport hooks.
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label) : Environment(1, Mode::Sequential), m_label(std::move(p_label)) {}
-		void on_environment_joined(const EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
-		void on_delivery_failure(const Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
+		void on_delivery_failure(const cam::transport::Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
 	private:
 		std::string m_label;
 	};
@@ -223,7 +222,7 @@ namespace {
 	// and replace none of them.
 	struct HomonymEnvironment final : cam::Environment {
 		HomonymEnvironment() : Environment(1, Mode::Sequential) {}
-		void apply_envelope(Envelope&&, Endpoint&) { g_recorder.record("homonym:apply_envelope"); }
+		void apply_envelope(cam::transport::Envelope&&, cam::transport::Endpoint&) { g_recorder.record("homonym:apply_envelope"); }
 		void list_present_agents(std::vector<std::pair<std::string, std::string>>&) const { g_recorder.record("homonym:list_present_agents"); }
 		void before_detach() { g_recorder.record("homonym:before_detach"); }
 	};
@@ -240,20 +239,20 @@ namespace {
 		std::string m_target;
 	};
 
-	std::shared_ptr<LoopbackTransport> open_loopback(LoopbackOptions p_options = {}, std::shared_ptr<const EnvelopeCodec> p_codec = nullptr) {
-		auto l_transport = std::make_shared<LoopbackTransport>(TransportConfig{}, std::move(p_options), std::move(p_codec));
+	std::shared_ptr<cam::transport::LoopbackTransport> open_loopback(cam::transport::LoopbackOptions p_options = {}, std::shared_ptr<const cam::transport::EnvelopeCodec> p_codec = nullptr) {
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{}, std::move(p_options), std::move(p_codec));
 		REQUIRE(l_transport->open());
 		return l_transport;
 	}
 
 	// These tests count turns: a generous flush budget keeps every envelope in its turn on a slow build (the json codec
 	// takes about 25 ms per envelope under gcc ASan with its fake stacks, against a budget of 50 ms by default).
-	EndpointConfig named(const std::string& p_name) {
-		return EndpointConfig{.m_name = p_name, .m_flush_max_time = std::chrono::seconds(60)};
+	cam::transport::EndpointConfig named(const std::string& p_name) {
+		return cam::transport::EndpointConfig{.m_name = p_name, .m_flush_max_time = std::chrono::seconds(60)};
 	}
 
 	// Two environments, a receiver in B, a sender in A: the message crosses the transport.
-	void unicast_scenario(const std::shared_ptr<LoopbackTransport>& p_transport) {
+	void unicast_scenario(const std::shared_ptr<cam::transport::LoopbackTransport>& p_transport) {
 		g_recorder.clear();
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
@@ -307,17 +306,17 @@ TEST_SUITE("loopback") {
 		auto l_transport = open_loopback();
 		TestEnvironment l_a("A");
 		REQUIRE(l_a.connect(l_transport, named("A")));
-		Endpoint l_x(l_peer, named("X"));
+		cam::transport::Endpoint l_x(l_peer, named("X"));
 		REQUIRE(l_x.attach(l_transport));
 		const auto l_presence = [&](const bool p_online, const std::string& p_name, const std::uint64_t p_sequence) {
-			Envelope l_envelope;
-			l_envelope.m_kind = EnvelopeKind::Presence;
+			cam::transport::Envelope l_envelope;
+			l_envelope.m_kind = cam::transport::EnvelopeKind::Presence;
 			l_envelope.m_sender_environment = l_peer;
 			l_envelope.m_epoch = 1;
-			l_envelope.m_stream_kind = StreamKind::Presence;
+			l_envelope.m_stream_kind = cam::transport::StreamKind::Presence;
 			l_envelope.m_stream_target = l_peer;
 			l_envelope.m_sequence = p_sequence;
-			Presence l_payload;
+			cam::transport::Presence l_payload;
 			l_payload.m_node_id = l_transport->node_id();
 			l_payload.m_environment_id = l_peer;
 			l_payload.m_environment_name = p_name;
@@ -326,7 +325,7 @@ TEST_SUITE("loopback") {
 			l_envelope.m_payload = std::move(l_payload);
 			return l_envelope;
 		};
-		const Address l_address{AddressKind::EnvPresence, "default", l_peer};
+		const cam::transport::Address l_address{cam::transport::AddressKind::EnvPresence, "default", l_peer};
 		REQUIRE(l_transport->publish(l_x, l_address, l_presence(true, "X", 1)));
 		l_a.start();
 		CHECK(g_recorder.contains("A:joined:X"));
@@ -347,18 +346,18 @@ TEST_SUITE("loopback") {
 		CHECK_FALSE(l_env.is_connected());
 		CHECK(l_env.environments().empty());
 		CHECK(l_env.statistics().m_sent == 0);
-		CHECK(is_canonical_uuid(l_env.get_id()));  // the id exists offline
+		CHECK(cam::transport::is_canonical_uuid(l_env.get_id()));  // the id exists offline
 
 		const auto l_twice = l_env.disconnect();
 		REQUIRE_FALSE(l_twice);
-		CHECK(l_twice.error().m_code == ErrorCode::NotConnected);
+		CHECK(l_twice.error().m_code == cam::transport::ErrorCode::NotConnected);
 
 		REQUIRE(l_env.connect(l_transport, named("solo")));
 		CHECK(l_env.is_connected());
 		const auto l_again = l_env.connect(l_transport);
 		REQUIRE_FALSE(l_again);
-		CHECK(l_again.error().m_code == ErrorCode::AlreadyConnected);
-		CHECK_FALSE(l_env.connect(std::shared_ptr<Transport>()));  // a null transport is refused
+		CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
+		CHECK_FALSE(l_env.connect(std::shared_ptr<cam::transport::Transport>()));  // a null transport is refused
 		REQUIRE(l_env.disconnect());
 		CHECK_FALSE(l_env.is_connected());
 
@@ -378,7 +377,7 @@ TEST_SUITE("loopback") {
 		cam::Environment l_env(1, Mode::Sequential);
 		const auto l_refused = l_env.connect(l_transport, named("closed"));
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == ErrorCode::NotConnected);
+		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotConnected);
 		CHECK_FALSE(l_env.is_connected());
 		REQUIRE(l_transport->open());
 		CHECK(l_env.connect(l_transport, named("reopened")));
@@ -411,17 +410,17 @@ TEST_SUITE("loopback") {
 	}
 
 	TEST_CASE("unicast by id across two environments, serializing with every codec") {
-		for (const auto& l_name: codec_names()) {
+		for (const auto& l_name: cam::transport::codec_names()) {
 			CAPTURE(l_name);
 			g_recorder.clear();
-			unicast_scenario(open_loopback(LoopbackOptions{.m_serialize = true}, make_codec(l_name)));
+			unicast_scenario(open_loopback(cam::transport::LoopbackOptions{.m_serialize = true}, cam::transport::make_codec(l_name)));
 		}
 	}
 
 	TEST_CASE("a long sender name crosses the transport with the environment of the sender") {
 		// A name longer than any short string, and the environment of the remote sender: both must come through
 		const std::string l_long_name(40, 's');
-		const auto l_scenario = [&l_long_name](const std::shared_ptr<LoopbackTransport>& p_transport) {
+		const auto l_scenario = [&l_long_name](const std::shared_ptr<cam::transport::LoopbackTransport>& p_transport) {
 			g_recorder.clear();
 			TestEnvironment l_a("A");
 			TestEnvironment l_b("B");
@@ -438,21 +437,21 @@ TEST_SUITE("loopback") {
 			REQUIRE(l_a.disconnect());
 		};
 		l_scenario(open_loopback());
-		for (const auto& l_name: codec_names()) {
+		for (const auto& l_name: cam::transport::codec_names()) {
 			CAPTURE(l_name);
-			l_scenario(open_loopback(LoopbackOptions{.m_serialize = true}, make_codec(l_name)));
+			l_scenario(open_loopback(cam::transport::LoopbackOptions{.m_serialize = true}, cam::transport::make_codec(l_name)));
 		}
 	}
 
 	TEST_CASE("the messages of one sender cross the transport in the order they were sent, in memory and through every codec") {
 		std::vector<std::string> l_codecs{""};
-		for (const auto& l_name: codec_names()) {
+		for (const auto& l_name: cam::transport::codec_names()) {
 			l_codecs.emplace_back(l_name);
 		}
 		for (const auto& l_codec: l_codecs) {
 			CAPTURE(l_codec);
 			g_recorder.clear();
-			auto l_transport = l_codec.empty() ? open_loopback() : open_loopback(LoopbackOptions{.m_serialize = true}, make_codec(l_codec));
+			auto l_transport = l_codec.empty() ? open_loopback() : open_loopback(cam::transport::LoopbackOptions{.m_serialize = true}, cam::transport::make_codec(l_codec));
 			TestEnvironment l_a("A");
 			TestEnvironment l_b("B");
 			const cam::AgentId l_receiver = l_b.add<Receiver>("r");
@@ -480,10 +479,10 @@ TEST_SUITE("loopback") {
 	}
 
 	TEST_CASE("a text content arrives as text through every codec") {
-		for (const auto& l_name: codec_names()) {
+		for (const auto& l_name: cam::transport::codec_names()) {
 			CAPTURE(l_name);
 			g_recorder.clear();
-			auto l_transport = open_loopback(LoopbackOptions{.m_serialize = true}, make_codec(l_name));
+			auto l_transport = open_loopback(cam::transport::LoopbackOptions{.m_serialize = true}, cam::transport::make_codec(l_name));
 			TestEnvironment l_a("A");
 			TestEnvironment l_b("B");
 			const cam::AgentId l_receiver = l_b.add<TypedReceiver>("r");
@@ -507,13 +506,13 @@ TEST_SUITE("loopback") {
 		TestEnvironment l_a("A");
 		const auto l_offline = l_a.send("ext", "nobody", raw("x"), 1);
 		REQUIRE_FALSE(l_offline);
-		CHECK(l_offline.error().m_code == ErrorCode::UnknownDestination);
+		CHECK(l_offline.error().m_code == cam::transport::ErrorCode::UnknownDestination);
 
 		auto l_transport = open_loopback();
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		const auto l_online = l_a.send("ext", "nobody", raw("x"), 1);
 		REQUIRE_FALSE(l_online);
-		CHECK(l_online.error().m_code == ErrorCode::UnknownDestination);
+		CHECK(l_online.error().m_code == cam::transport::ErrorCode::UnknownDestination);
 		CHECK(l_a.statistics().m_unknown_destination == 1);
 
 		// A local agent is always reached directly, connected or not.
@@ -529,20 +528,20 @@ TEST_SUITE("loopback") {
 		g_recorder.clear();
 		cam::Environment l_env(1, Mode::Sequential);
 		l_env.add<Receiver>("r");
-		const auto l_result = l_env.broadcast("ext", raw("x"), 1, SendOptions{.m_scope = Scope::Network});
+		const auto l_result = l_env.broadcast("ext", raw("x"), 1, cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == ErrorCode::NotConnected);
+		CHECK(l_result.error().m_code == cam::transport::ErrorCode::NotConnected);
 		l_env.start();
-		const auto l_by_name = l_env.send_by_name("ext", "r", raw("y"), 1, false, true, SendOptions{.m_scope = Scope::Network});
+		const auto l_by_name = l_env.send_by_name("ext", "r", raw("y"), 1, false, true, cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});
 		REQUIRE_FALSE(l_by_name);
-		CHECK(l_by_name.error().m_code == ErrorCode::NotConnected);
+		CHECK(l_by_name.error().m_code == cam::transport::ErrorCode::NotConnected);
 		l_env.start();
 		CHECK(g_recorder.contains("r:y"));
 	}
 
 	TEST_CASE("broadcast: network scope reaches every agent of the other environment, local scope does not") {
 		auto l_transport = open_loopback();
-		for (const Scope l_scope: {Scope::Network, Scope::Local}) {
+		for (const cam::transport::Scope l_scope: {cam::transport::Scope::Network, cam::transport::Scope::Local}) {
 			g_recorder.clear();
 			CAPTURE(static_cast<int>(l_scope));
 			TestEnvironment l_a("A");
@@ -561,8 +560,8 @@ TEST_SUITE("loopback") {
 			l_b.start();  // rb1, rb2 handle it (network scope only)
 			CHECK(g_recorder.count_of("ra:all") == 1);
 			CHECK(g_recorder.count_of("bc:all") == 0);
-			CHECK(g_recorder.count_of("rb1:all") == (l_scope == Scope::Network ? 1 : 0));
-			CHECK(g_recorder.count_of("rb2:all") == (l_scope == Scope::Network ? 1 : 0));
+			CHECK(g_recorder.count_of("rb1:all") == (l_scope == cam::transport::Scope::Network ? 1 : 0));
+			CHECK(g_recorder.count_of("rb2:all") == (l_scope == cam::transport::Scope::Network ? 1 : 0));
 			REQUIRE(l_a.disconnect());
 			REQUIRE(l_b.disconnect());
 		}
@@ -578,9 +577,9 @@ TEST_SUITE("loopback") {
 		l_b.add<Receiver>("worker");
 		l_b.add<Receiver>("worker");
 		l_b.add<Receiver>("other");
-		l_a.add<Namer>("n1", "worker", false, true, Scope::Network);
-		l_a.add<Namer>("n2", "work", true, false, Scope::Network);
-		l_a.add<Namer>("n3", "other", false, false, Scope::Local);
+		l_a.add<Namer>("n1", "worker", false, true, cam::transport::Scope::Network);
+		l_a.add<Namer>("n2", "work", true, false, cam::transport::Scope::Network);
+		l_a.add<Namer>("n3", "other", false, false, cam::transport::Scope::Local);
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		l_b.start();
@@ -616,7 +615,7 @@ TEST_SUITE("loopback") {
 		l_a.start();  // A forgets r
 		const auto l_gone = l_a.send("ext", l_receiver, raw("2"), 1);
 		REQUIRE_FALSE(l_gone);
-		CHECK(l_gone.error().m_code == ErrorCode::UnknownDestination);
+		CHECK(l_gone.error().m_code == cam::transport::ErrorCode::UnknownDestination);
 
 		// An agent that stops itself is removed at the boundary and announced as well.
 		struct Quitter final : cam::Agent {
@@ -643,16 +642,16 @@ TEST_SUITE("loopback") {
 		l_b.start();  // r inserted
 
 		// A peer sends to r, first with a 36-character sender identifier, then with a short one
-		Endpoint l_peer(cam::generate_uuid(), EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		const auto l_send = [&](const std::string& p_sender, const std::string& p_text) {
-			Envelope l_envelope = l_peer.make_envelope(EnvelopeKind::Message);
+			cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
 			l_envelope.m_sender_agent = p_sender;
-			l_envelope.m_target_kind = TargetKind::Id;
+			l_envelope.m_target_kind = cam::transport::TargetKind::Id;
 			l_envelope.m_target_id = l_receiver.str();
 			l_envelope.m_content_encoding = cam::ContentEncoding::Text;
 			l_envelope.m_content.assign(p_text.begin(), p_text.end());
-			REQUIRE(l_peer.enqueue(Address{AddressKind::EnvIn, l_peer.ns(), l_b.get_id()}, std::move(l_envelope)));
+			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvIn, l_peer.ns(), l_b.get_id()}, std::move(l_envelope)));
 			CHECK(l_peer.flush_outbox().empty());
 		};
 		const auto l_rejected = l_b.statistics().m_rejected;
@@ -670,7 +669,7 @@ TEST_SUITE("loopback") {
 
 	TEST_CASE("duplicates injected by the transport are delivered once") {
 		g_recorder.clear();
-		auto l_transport = open_loopback(LoopbackOptions{.m_duplicate_every_n = 1});
+		auto l_transport = open_loopback(cam::transport::LoopbackOptions{.m_duplicate_every_n = 1});
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
 		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
@@ -690,15 +689,15 @@ TEST_SUITE("loopback") {
 	TEST_CASE("a message dropped by the transport is counted as lost by the receiver") {
 		// The flow starts at the first sequence seen: a loss is only visible after a first message.
 		g_recorder.clear();
-		LoopbackOptions l_options;
-		l_options.m_drop_if = [](const Envelope& p_envelope) {
-			return p_envelope.m_kind == EnvelopeKind::Message && p_envelope.m_content == std::vector<std::uint8_t>{'m', '2'};
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) {
+			return p_envelope.m_kind == cam::transport::EnvelopeKind::Message && p_envelope.m_content == std::vector<std::uint8_t>{'m', '2'};
 		};
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
 		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
-		EndpointConfig l_config = named("B");
+		cam::transport::EndpointConfig l_config = named("B");
 		l_config.m_reorder_turns = 2;
 		REQUIRE(l_b.connect(l_transport, l_config));
 		REQUIRE(l_a.connect(l_transport, named("A")));
@@ -770,7 +769,7 @@ TEST_SUITE("loopback") {
 		TestEnvironment l_c("C");
 		l_b.add<Receiver>("rb");
 		l_c.add<Receiver>("rc");
-		l_a.add<Broadcaster>("bc", Scope::Network);
+		l_a.add<Broadcaster>("bc", cam::transport::Scope::Network);
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		REQUIRE(l_c.connect(l_transport, named("C")));

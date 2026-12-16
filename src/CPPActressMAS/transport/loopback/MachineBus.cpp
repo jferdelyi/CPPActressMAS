@@ -49,11 +49,15 @@ namespace cam::transport {
 		using poll_entry = WSAPOLLFD;
 		constexpr short READABLE = POLLRDNORM;
 
+		// Closes a socket
 		void close_native(const native_socket p_socket) { ::closesocket(p_socket); }
+		// Ends both directions of a socket
 		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SD_BOTH); }
+		// Waits for the sockets of p_entries, at most p_timeout_ms
 		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
 			return ::WSAPoll(p_entries, static_cast<ULONG>(p_count), p_timeout_ms);
 		}
+		// Makes a socket nonblocking; false when it fails
 		bool set_nonblocking_native(const native_socket p_socket) {
 			u_long l_one = 1;
 			return ::ioctlsocket(p_socket, FIONBIO, &l_one) == 0;
@@ -64,18 +68,24 @@ namespace cam::transport {
 		using poll_entry = pollfd;
 		constexpr short READABLE = POLLIN;
 
+		// Closes a socket
 		void close_native(const native_socket p_socket) { ::close(p_socket); }
+		// Ends both directions of a socket
 		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SHUT_RDWR); }
+		// Waits for the sockets of p_entries, at most p_timeout_ms
 		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
 			return ::poll(p_entries, static_cast<nfds_t>(p_count), p_timeout_ms);
 		}
+		// Makes a socket nonblocking; false when it fails
 		bool set_nonblocking_native(const native_socket p_socket) {
 			const int l_flags = ::fcntl(p_socket, F_GETFL, 0);
 			return l_flags >= 0 && ::fcntl(p_socket, F_SETFL, l_flags | O_NONBLOCK) == 0;
 		}
 #endif
 
+		// A socket as the handle the bus keeps
 		std::uintptr_t to_handle(const native_socket p_socket) { return static_cast<std::uintptr_t>(p_socket); }
+		// The socket of a handle the bus keeps
 		native_socket to_native(const std::uintptr_t p_handle) { return static_cast<native_socket>(p_handle); }
 
 		// The first frame of a link: the node id of its sender, as target, and no payload
@@ -92,6 +102,7 @@ namespace cam::transport {
 		// during a steady exchange
 		constexpr unsigned LISTENER_EVERY = 256;
 
+		// The error of a rendezvous that cannot be used
 		Error invalid_configuration(const std::string& p_message) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, p_message);
 		}
@@ -175,9 +186,12 @@ namespace cam::transport {
 			WSADATA l_data;
 			return ::WSAStartup(MAKEWORD(2, 2), &l_data) == 0;
 		}
+		// Stops Winsock, started by start_sockets
 		void stop_sockets() { ::WSACleanup(); }
 #else
+		// No socket library to start outside Windows
 		bool start_sockets() { return true; }
+		// Nothing to stop outside Windows
 		void stop_sockets() {}
 #endif
 

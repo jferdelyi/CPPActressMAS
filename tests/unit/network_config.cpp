@@ -30,28 +30,27 @@
 
 namespace {
 
-	using namespace cam::transport;
 	using cam::Protocol;
 
 	// Records every URL and configuration the environment gives it, refuses the URLs that contain m_refused, and gives
 	// a loopback transport in the namespace of the configuration otherwise.
 	struct Recording {
 		std::vector<std::string> m_urls;
-		std::vector<TransportConfig> m_configs;
+		std::vector<cam::transport::TransportConfig> m_configs;
 		std::string m_refused;
 
 		cam::Environment::TransportFactory factory() {
-			return [this](const std::string& p_url, TransportConfig p_config) -> Result<std::shared_ptr<Transport>> {
+			return [this](const std::string& p_url, cam::transport::TransportConfig p_config) -> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
 				m_urls.push_back(p_url);
 				m_configs.push_back(p_config);
 				if (!m_refused.empty() && p_url.find(m_refused) != std::string::npos) {
-					return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "refused by the test");
+					return make_error(cam::transport::ErrorCategory::Transport, cam::transport::ErrorCode::TransportFailure, "refused by the test");
 				}
-				auto l_transport = std::make_shared<LoopbackTransport>(std::move(p_config));
+				auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(std::move(p_config));
 				if (const auto l_opened = l_transport->open(); !l_opened) {
 					return l_opened.error();
 				}
-				return std::shared_ptr<Transport>(l_transport);
+				return std::shared_ptr<cam::transport::Transport>(l_transport);
 			};
 		}
 	};
@@ -111,7 +110,7 @@ TEST_SUITE("network_config") {
 		REQUIRE(l_env.connect());
 		REQUIRE(l_recording.m_urls.size() == 1);
 		CHECK(l_recording.m_urls.front() == "mqtts://broker.local:8883?mqtt=3.1.1");
-		const TransportConfig& l_config = l_recording.m_configs.front();
+		const cam::transport::TransportConfig& l_config = l_recording.m_configs.front();
 		CHECK(l_config.m_username == "user");
 		CHECK(l_config.m_password == "secret");
 		CHECK(l_config.m_ca_file == "ca.pem");
@@ -137,7 +136,7 @@ TEST_SUITE("network_config") {
 		l_alone.set_transport_factory(l_refusing.factory());
 		const auto l_result = l_alone.connect();
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == ErrorCode::TransportFailure);
+		CHECK(l_result.error().m_code == cam::transport::ErrorCode::TransportFailure);
 		CHECK(l_result.error().m_message.find("listening on 127.0.0.1:17470") != std::string::npos);
 		CHECK(l_refusing.m_urls.size() == 2);
 	}
@@ -146,13 +145,13 @@ TEST_SUITE("network_config") {
 		cam::Environment l_env;
 		const auto l_none = l_env.connect();
 		REQUIRE_FALSE(l_none);
-		CHECK(l_none.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_none.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		Recording l_recording;
 		cam::Environment l_actressmas({.m_network = {.m_protocol = Protocol::ActressMas}});
 		l_actressmas.set_transport_factory(l_recording.factory());
 		const auto l_no_container = l_actressmas.connect();
 		REQUIRE_FALSE(l_no_container);
-		CHECK(l_no_container.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_no_container.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		CHECK(l_recording.m_urls.empty());
 	}
 
@@ -161,7 +160,7 @@ TEST_SUITE("network_config") {
 		cam::Environment l_env;
 		const auto l_result = l_env.set_network({.m_namespace = "UPPER"});
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		CHECK(l_env.get_network().m_namespace == "default");
 	}
 
@@ -170,7 +169,7 @@ TEST_SUITE("network_config") {
 		REQUIRE(l_env.connect());
 		const auto l_connected = l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"});
 		REQUIRE_FALSE(l_connected);
-		CHECK(l_connected.error().m_code == ErrorCode::AlreadyConnected);
+		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
 		CHECK(l_env.get_network().m_namespace == "unit-network-set");
 		REQUIRE(l_env.disconnect());
 		REQUIRE(l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"}));
@@ -181,12 +180,12 @@ TEST_SUITE("network_config") {
 	}
 
 	TEST_CASE("a transport of another namespace than the one of the environment is refused") {
-		auto l_transport = std::make_shared<LoopbackTransport>(TransportConfig{.m_namespace = "unit-network-other"});
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = "unit-network-other"});
 		REQUIRE(l_transport->open());
 		cam::Environment l_default;
 		const auto l_refused = l_default.connect(l_transport);
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == ErrorCode::InvalidConfiguration);
+		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		CHECK_FALSE(l_default.is_connected());
 		cam::Environment l_same({.m_network = {.m_namespace = "unit-network-other"}});
 		REQUIRE(l_same.connect(l_transport));

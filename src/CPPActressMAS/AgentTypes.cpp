@@ -43,6 +43,7 @@ namespace {
 		std::unordered_map<std::string, std::type_index> m_by_name;
 	};
 
+	// The catalogue of the program, built at its first use
 	Catalogue& the_catalogue() {
 		static Catalogue s_catalogue;
 		return s_catalogue;

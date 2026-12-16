@@ -85,10 +85,12 @@ namespace cam::transport {
 			 **/
 			std::int32_t m_next_id = FIRST_STRING_ID;
 
+			// One byte.
 			void write_byte(const std::uint8_t p_value) {
 				m_out.push_back(p_value);
 			}
 
+			// A 32-bit integer, low byte first.
 			void write_int32(const std::int32_t p_value) {
 				const auto l_value = static_cast<std::uint32_t>(p_value);
 				for (int i = 0; i < 4; i++) {
@@ -188,6 +190,7 @@ namespace cam::transport {
 			 **/
 			std::map<std::int32_t, std::string> m_strings;
 
+			// True if p_count bytes remain; a truncated stream otherwise.
 			bool need(const std::size_t p_count) {
 				if (m_error) {
 					return false;
@@ -199,6 +202,7 @@ namespace cam::transport {
 				return true;
 			}
 
+			// An integer of p_size bytes, low byte first.
 			std::uint64_t read_little_endian(const int p_size) {
 				if (!need(static_cast<std::size_t>(p_size))) {
 					return 0;
@@ -210,10 +214,12 @@ namespace cam::transport {
 				return l_value;
 			}
 
+			// A 32-bit integer, low byte first.
 			std::int32_t read_int32() {
 				return static_cast<std::int32_t>(static_cast<std::uint32_t>(read_little_endian(4)));
 			}
 
+			// A string after its length in UTF-8 bytes, 7 bits per byte, low bits first (2.1.1.6).
 			std::string read_length_prefixed() {
 				std::uint32_t l_length = 0;
 				for (int i = 0; i < 5; i++) {
@@ -240,6 +246,7 @@ namespace cam::transport {
 				return {};
 			}
 
+			// A string record: its object id, then its value, kept for the references.
 			std::string read_object_string() {
 				const std::int32_t l_id = read_int32();
 				std::string l_value = read_length_prefixed();
@@ -249,6 +256,7 @@ namespace cam::transport {
 				return l_value;
 			}
 
+			// The string an object id refers to, read before.
 			std::string read_reference() {
 				const std::int32_t l_id = read_int32();
 				if (m_error) {

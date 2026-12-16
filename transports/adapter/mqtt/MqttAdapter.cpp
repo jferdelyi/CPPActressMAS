@@ -56,6 +56,7 @@ namespace {
 		return p_reply.kind() == cam::ContentKind::Json ? payload_text(p_reply.as_json()) : p_reply.to_string();
 	}
 
+	// True if a topic matches a subscription filter (wildcards + and #)
 	bool matches(const std::string& p_filter, const std::string& p_topic) {
 		bool l_result = false;
 		return mosquitto_topic_matches_sub(p_filter.c_str(), p_topic.c_str(), &l_result) == MOSQ_ERR_SUCCESS && l_result;

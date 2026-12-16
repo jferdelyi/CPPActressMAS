@@ -1,4 +1,3 @@
-
 /**************************************************************************
  *                                                                        *
  *  Description: CPPActressMas multi-agent framework                      *

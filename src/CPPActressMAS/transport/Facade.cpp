@@ -28,6 +28,7 @@ namespace cam::transport {
 
 	namespace {
 
+		// The error of a URL that cannot be read
 		Error invalid_url(const std::string& p_message) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, p_message);
 		}
@@ -71,10 +72,12 @@ namespace cam::transport {
 			return l_values;
 		}
 
+		// True for the schemes of MQTT, with or without TLS
 		bool is_mqtt(const std::string& p_scheme) {
 			return p_scheme == "mqtt" || p_scheme == "mqtts";
 		}
 
+		// The loopback of a URL, which reaches the other processes of the machine too
 		Result<std::shared_ptr<Transport>> make_loopback(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) {
 			LoopbackOptions l_options;
 			l_options.m_machine = true;  // the environments of the other processes of the machine too
@@ -100,6 +103,7 @@ namespace cam::transport {
 			std::map<std::string, TransportMaker> m_makers;
 		};
 
+		// The registry of the schemes of the program, built at its first use
 		Registry& registry() {
 			static Registry s_registry;
 			return s_registry;

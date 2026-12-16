@@ -77,6 +77,7 @@ namespace cam::transport {
 			return l_result + "]";
 		}
 
+		// The bytes of a Zenoh payload
 		std::vector<std::uint8_t> to_vector(const ::zenoh::Bytes& p_bytes) {
 			return p_bytes.as_vector();
 		}

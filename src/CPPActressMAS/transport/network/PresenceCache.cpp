@@ -23,6 +23,7 @@ namespace cam::transport {
 
 	namespace {
 
+		// Removes an agent from the agents of a presence
 		void remove_agent(Presence& p_presence, const std::string& p_agent_id) {
 			p_presence.m_agents.erase(std::remove_if(p_presence.m_agents.begin(), p_presence.m_agents.end(),
 													  [&](const auto& p_agent) { return p_agent.first == p_agent_id; }),

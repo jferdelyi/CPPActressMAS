@@ -29,12 +29,14 @@ namespace cam::transport {
 		 **/
 		const std::string DEFAULT_NAMESPACE = "default";
 
+		// A random epoch of an endpoint, never 0
 		std::uint32_t random_epoch() {
 			std::random_device l_device;
 			std::uint32_t l_epoch = l_device();
 			return l_epoch == 0 ? 1 : l_epoch;
 		}
 
+		// Rank of a kind in the order of sending: transfers first, then presence and directory, then the rest
 		int kind_rank(const EnvelopeKind p_kind) {
 			switch (p_kind) {
 				case EnvelopeKind::AgentOffer:
