@@ -30,6 +30,13 @@ add_test(NAME structure.boundaries
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -P ${CMAKE_CURRENT_LIST_DIR}/support/check_boundaries.cmake)
 set_tests_properties(structure.boundaries PROPERTIES LABELS structure TIMEOUT 60)
 
+# The files that git tracks have LF line endings, and only a script is executable (support/check_text_files.cmake);
+# outside a git checkout, the check is skipped
+add_test(NAME structure.text_files
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -P ${CMAKE_CURRENT_LIST_DIR}/support/check_text_files.cmake)
+set_tests_properties(structure.text_files PROPERTIES LABELS structure TIMEOUT 60
+	SKIP_REGULAR_EXPRESSION "text files: skipped")
+
 # The Release options of the core as CMake writes them (support/check_release_flags.cmake): no -march=native unless
 # CAM_NATIVE_ARCH asks for it, link-time optimization where the toolchain supports it, in a multi-configuration
 # generator too; the core is configured in a scratch folder, nothing is built
