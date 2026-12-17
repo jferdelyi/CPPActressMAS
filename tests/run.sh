@@ -4,7 +4,8 @@
 #
 # Usage: tests/run.sh [--linux [--compiler gcc|clang]] [preset] [type...]
 #   preset    debug (default), release, core, asan, tsan, coverage or bench (CMakePresets.json)
-#   type      unit, integration, network, characterization, iso, examples, rust or perf (the CTest labels, tests/README.md)
+#   type      unit, integration, network, characterization, iso, examples, rust, perf or structure (the CTest labels,
+#             tests/README.md)
 #   --linux   runs the same in a Linux container of the Podman machine: connection CAM_PODMAN_CONNECTION (cam by
 #             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh by default), build folder
 #             build/linux-<compiler>-<preset>
@@ -17,7 +18,7 @@
 set -euo pipefail
 
 readonly s_root="$(cd "$(dirname "$0")/.." && pwd)"
-readonly s_types="unit integration network characterization iso examples rust perf"
+readonly s_types="unit integration network characterization iso examples rust perf structure"
 
 l_linux=0
 l_compiler=gcc
@@ -26,7 +27,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 		--linux) l_linux=1 ;;
 		--compiler) l_compiler="${2:?--compiler needs gcc or clang}"; shift ;;
-		-h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "unknown option: $1" >&2; exit 2 ;;
 		*) l_arguments+=("$1") ;;
 	esac

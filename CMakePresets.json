@@ -186,6 +186,7 @@
 		{ "name": "type-iso", "hidden": true, "inherits": "base", "filter": { "include": { "label": "^iso$" } } },
 		{ "name": "type-examples", "hidden": true, "inherits": "base", "filter": { "include": { "label": "^examples$" } } },
 		{ "name": "type-rust", "hidden": true, "inherits": "base", "filter": { "include": { "label": "^rust$" } } },
+		{ "name": "type-structure", "hidden": true, "inherits": "base", "filter": { "include": { "label": "^structure$" } } },
 		{ "name": "debug", "configurePreset": "debug", "inherits": "parallel" },
 		{ "name": "release", "configurePreset": "release", "inherits": "parallel" },
 		{ "name": "core", "configurePreset": "core", "inherits": "parallel" },
@@ -208,6 +209,7 @@
 		{ "name": "debug-iso", "configurePreset": "debug", "inherits": "type-iso" },
 		{ "name": "debug-examples", "configurePreset": "debug", "inherits": "type-examples" },
 		{ "name": "debug-rust", "configurePreset": "debug", "inherits": "type-rust" },
+		{ "name": "debug-structure", "configurePreset": "debug", "inherits": "type-structure" },
 		{ "name": "release-unit", "configurePreset": "release", "inherits": "type-unit" },
 		{ "name": "release-integration", "configurePreset": "release", "inherits": "type-integration" },
 		{ "name": "release-network", "configurePreset": "release", "inherits": "type-network" },
@@ -215,6 +217,7 @@
 		{ "name": "release-iso", "configurePreset": "release", "inherits": "type-iso" },
 		{ "name": "release-examples", "configurePreset": "release", "inherits": "type-examples" },
 		{ "name": "release-rust", "configurePreset": "release", "inherits": "type-rust" },
+		{ "name": "release-structure", "configurePreset": "release", "inherits": "type-structure" },
 		{ "name": "core-unit", "configurePreset": "core", "inherits": "type-unit" },
 		{ "name": "core-integration", "configurePreset": "core", "inherits": "type-integration" },
 		{ "name": "core-network", "configurePreset": "core", "inherits": "type-network" },
@@ -222,6 +225,7 @@
 		{ "name": "core-iso", "configurePreset": "core", "inherits": "type-iso" },
 		{ "name": "core-examples", "configurePreset": "core", "inherits": "type-examples" },
 		{ "name": "core-rust", "configurePreset": "core", "inherits": "type-rust" },
+		{ "name": "core-structure", "configurePreset": "core", "inherits": "type-structure" },
 		{ "name": "asan-unit", "configurePreset": "asan", "inherits": "type-unit" },
 		{ "name": "asan-integration", "configurePreset": "asan", "inherits": "type-integration" },
 		{ "name": "asan-network", "configurePreset": "asan", "inherits": "type-network" },
@@ -229,6 +233,7 @@
 		{ "name": "asan-iso", "configurePreset": "asan", "inherits": "type-iso" },
 		{ "name": "asan-examples", "configurePreset": "asan", "inherits": "type-examples" },
 		{ "name": "asan-rust", "configurePreset": "asan", "inherits": "type-rust" },
+		{ "name": "asan-structure", "configurePreset": "asan", "inherits": "type-structure" },
 		{ "name": "tsan-unit", "configurePreset": "tsan", "inherits": "type-unit" },
 		{ "name": "tsan-integration", "configurePreset": "tsan", "inherits": "type-integration" },
 		{ "name": "tsan-network", "configurePreset": "tsan", "inherits": "type-network" },
@@ -236,12 +241,14 @@
 		{ "name": "tsan-iso", "configurePreset": "tsan", "inherits": "type-iso" },
 		{ "name": "tsan-examples", "configurePreset": "tsan", "inherits": "type-examples" },
 		{ "name": "tsan-rust", "configurePreset": "tsan", "inherits": "type-rust" },
+		{ "name": "tsan-structure", "configurePreset": "tsan", "inherits": "type-structure" },
 		{ "name": "msvc-unit", "configurePreset": "msvc", "inherits": "type-unit", "configuration": "Debug" },
 		{ "name": "msvc-integration", "configurePreset": "msvc", "inherits": "type-integration", "configuration": "Debug" },
 		{ "name": "msvc-network", "configurePreset": "msvc", "inherits": "type-network", "configuration": "Debug" },
 		{ "name": "msvc-characterization", "configurePreset": "msvc", "inherits": "type-characterization", "configuration": "Debug" },
 		{ "name": "msvc-iso", "configurePreset": "msvc", "inherits": "type-iso", "configuration": "Debug" },
-		{ "name": "msvc-rust", "configurePreset": "msvc", "inherits": "type-rust", "configuration": "Debug" }
+		{ "name": "msvc-rust", "configurePreset": "msvc", "inherits": "type-rust", "configuration": "Debug" },
+		{ "name": "msvc-structure", "configurePreset": "msvc", "inherits": "type-structure", "configuration": "Debug" }
 	],
 	"workflowPresets": [
 		{ "name": "debug", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug" } ] },
@@ -261,6 +268,7 @@
 		{ "name": "characterization", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-characterization" } ] },
 		{ "name": "iso", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-iso" } ] },
 		{ "name": "examples", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-examples" } ] },
-		{ "name": "rust", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-rust" } ] }
+		{ "name": "rust", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-rust" } ] },
+		{ "name": "structure", "steps": [ { "type": "configure", "name": "debug" }, { "type": "build", "name": "debug" }, { "type": "test", "name": "debug-structure" } ] }
 	]
 }

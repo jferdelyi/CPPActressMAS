@@ -37,6 +37,12 @@ add_test(NAME structure.text_files
 set_tests_properties(structure.text_files PROPERTIES LABELS structure TIMEOUT 60
 	SKIP_REGULAR_EXPRESSION "text files: skipped")
 
+# The scripts that run the tests (run.sh, run.ps1) know every type of test of README.md (support/check_test_types.cmake)
+add_test(NAME structure.test_types
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/..
+	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_test_types.cmake)
+set_tests_properties(structure.test_types PROPERTIES LABELS structure TIMEOUT 60)
+
 # The Release options of the core as CMake writes them (support/check_release_flags.cmake): no -march=native unless
 # CAM_NATIVE_ARCH asks for it, link-time optimization where the toolchain supports it, in a multi-configuration
 # generator too; the core is configured in a scratch folder, nothing is built

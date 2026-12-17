@@ -14,6 +14,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | [`bench/`](bench/README.md) | `perf` | The benchmarks, run once (`bench` preset) |
 | `structure.boundaries` | `structure` | The folders of the future repositories (`transports/`, `Examples/`) see the core only through its public targets (`support/check_boundaries.cmake`) |
 | `structure.text_files` | `structure` | The files that git tracks have LF line endings, and only a script is executable (`support/check_text_files.cmake`; skipped outside a git checkout) |
+| `structure.test_types` | `structure` | The scripts and the presets that run the tests know every type of this table: `run.sh` all of them; `run.ps1` and the presets of `CMakePresets.json` (`type-<type>`, the workflow `<type>`, `<preset>-<type>`) all but `perf`, which the `bench` preset runs (`support/check_test_types.cmake`) |
 | `structure.release_flags` | `structure` | The Release options of the core as CMake writes them: no `-march=native` unless `CAM_NATIVE_ARCH` asks for it, link-time optimization where the toolchain supports it (`support/check_release_flags.cmake`) |
 | `structure.headers` | `structure` | The core is split into its public headers (`include/CPPActressMAS`) and its sources (`src/CPPActressMAS`); each header compiles alone, as a project outside CPPActressMAS includes it, a public one without the internal headers, without the transitive includes of the standard library under libc++ (`support/check_headers.cmake`, `support/header-check/`) |
 | `structure.install` | `structure` | The core installed static and shared (the headers of `include/CPPActressMAS`, no other), found by `find_package`, then added as a subproject; a program built against it each time, and an include other than `<CPPActressMAS/…>`, or of an internal header, refused (`support/check_install.cmake`, `support/install-consumer/`) |
@@ -39,7 +40,7 @@ The presets need CMake 3.25 or later.
 | Command | What it does |
 |---|---|
 | `cmake --workflow --preset debug` | Configures, builds and runs every test of a preset: `debug`, `release`, `core` (no network transport), `asan` (AddressSanitizer and UBSan), `tsan` (ThreadSanitizer), `coverage`, `bench`, `msvc` (Windows), `msvc-asan` (Windows, AddressSanitizer); `ios` and `android` configure and build the library only, without tests (Xcode for `ios`, the Android NDK of `ANDROID_NDK_HOME` for `android`) |
-| `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples`, `rust` |
+| `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples`, `rust`, `structure` |
 | `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` for `msvc`) |
 | `tests/run.sh [preset] [type...]` | macOS and Linux: configures, builds and runs the types given (all of them by default) |
 | `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>` |
