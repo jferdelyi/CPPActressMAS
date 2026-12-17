@@ -21,6 +21,7 @@
 #include <stdexcept>
 
 #include <CPPActressMAS/detail/Admin.h>
+#include <CPPActressMAS/detail/TestHooks.h>
 #include <CPPActressMAS/transport/codec/ContentCodec.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/util/Clock.h>
@@ -1011,6 +1012,9 @@ void cam::Member::serve_adapters() {
 		}
 		if (l_messages.empty()) {
 			continue;
+		}
+		if (const test_hooks::AdapterHook l_hook = test_hooks::before_serve()) {
+			l_hook(l_slot->m_name);  // a test detaches the adapter here
 		}
 		const std::lock_guard<std::mutex> l_serving(l_slot->m_serve_mutex);
 		if (l_slot->m_closed) {

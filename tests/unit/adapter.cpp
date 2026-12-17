@@ -33,6 +33,7 @@
 
 #include <CPPActressMAS/Client.h>
 #include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/detail/TestHooks.h>
 
 #include "MemoryAdapter.hpp"
 #include "wait_until.hpp"
@@ -109,6 +110,18 @@ namespace {
 		}
 		return l_texts;
 	}
+
+	// The environment whose adapter the hook before serving detaches, and whether it did.
+	cam::Environment* g_detaching = nullptr;
+	std::atomic<bool> g_detached{false};
+
+	// Sets the function called before an adapter is served, and removes it when the test case ends, passed or failed.
+	struct BeforeServe {
+		explicit BeforeServe(const cam::test_hooks::AdapterHook p_hook) { cam::test_hooks::set_before_serve(p_hook); }
+		BeforeServe(const BeforeServe&) = delete;
+		BeforeServe& operator=(const BeforeServe&) = delete;
+		~BeforeServe() { cam::test_hooks::set_before_serve(nullptr); }
+	};
 
 } // namespace
 
@@ -242,6 +255,25 @@ TEST_CASE("a detached adapter is closed and unreachable; a name taken and an ada
 	}, 5s));
 	std::this_thread::sleep_for(100ms);
 	CHECK(l_bus->received().size() == 1);
+}
+
+TEST_CASE("an adapter detached while its messages are being served receives none of them") {
+	CountingEnvironment l_environment;
+	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
+	const auto l_id = l_environment.attach(l_bus);
+	REQUIRE(l_id);
+	// On the serving thread, once the messages of the adapter left its inbox and before it is locked to receive them
+	g_detaching = &l_environment;
+	g_detached = false;
+	const BeforeServe l_hook([](const std::string& p_name) {
+		g_detached = static_cast<bool>(g_detaching->detach(p_name));
+	});
+	const Started l_started(l_environment);
+	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("while detached")));
+	REQUIRE(cam::test::wait_until([] { return g_detached.load(); }, 5s));
+	CHECK(l_bus->m_closed.load() == 1);
+	std::this_thread::sleep_for(100ms);
+	CHECK(l_bus->received().empty());
 }
 
 TEST_CASE("the end of the environment closes its adapters") {
