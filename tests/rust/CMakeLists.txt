@@ -30,6 +30,11 @@ add_test(NAME rust.cam COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAK
 set_tests_properties(rust.cam PROPERTIES LABELS rust TIMEOUT 600
 	ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_TOY_HOST=$<TARGET_FILE:cam_toy_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
 cam_apply_tsan_suppressions(rust.cam)
+# Its deadline counts the build of the whole workspace (Zenoh included) before the tests: on the macOS runner of the
+# CI, 467 s, then more than 600 s while ctest ran eight tests at once
+if (APPLE)
+	set_tests_properties(rust.cam PROPERTIES TIMEOUT 1200)
+endif()
 if (CAM_TRANSPORT_ZENOH)
 	add_test(NAME rust.cam.zenoh COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored over_zenoh)
 	set_tests_properties(rust.cam.zenoh PROPERTIES LABELS "rust;zenoh" TIMEOUT 600 RUN_SERIAL TRUE DEPENDS rust.cam
