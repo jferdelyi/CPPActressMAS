@@ -289,6 +289,11 @@ endif()
 if (MSVC)
 	set_tests_properties(iso.PingPongSeqRandom iso.GameOfLife PROPERTIES TIMEOUT 900)
 endif()
+# The macOS runner of the CI, without optimisation: PingPongSeqRandom took 261 s and 271 s, then passed 300 s (65 s to
+# 126 s on a Mac at rest); under a sanitizer it keeps its 1 500 s
+if (APPLE AND NOT CAM_SANITIZER)
+	set_tests_properties(iso.PingPongSeqRandom PROPERTIES TIMEOUT 900)
+endif()
 # A test that passes on a regular expression ignores its exit code: an error exit code or a report of a sanitizer still
 # fails it
 cam_fail_on_sanitizer_report(iso.shapley.two iso.shapley.three)
