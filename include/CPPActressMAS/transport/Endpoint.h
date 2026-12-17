@@ -248,6 +248,14 @@ namespace cam::transport {
 		void release_gap(FlowState& p_flow, std::vector<Envelope>& p_out);
 
 		/**
+		 * On a presence stream, a presence held behind a gap ends it: it holds the whole state of its sender, so what
+		 * is missing before it is outdated, not lost. Delivers what waited before it, then it and what follows.
+		 * @param p_flow The flow
+		 * @param p_out Where the ready envelopes go
+		 **/
+		void close_gap_at_presence(FlowState& p_flow, std::vector<Envelope>& p_out);
+
+		/**
 		 * Remember a delivered sequence, within the deduplication window.
 		 * @param p_flow The flow
 		 * @param p_sequence The sequence

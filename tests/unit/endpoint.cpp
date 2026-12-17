@@ -255,6 +255,48 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.statistics().m_duplicates == 1);
 	}
 
+	TEST_CASE("receiving: a presence closes the gap before it, without a loss") {
+		// A newcomer starts the stream of PEER at the presence its broker retained; the fresh one comes after events
+		// it never saw, and holds the whole environment: nothing is missing in between
+		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_turns = 2});
+		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "default", PEER};
+		l_endpoint.deliver(l_stream, presence(PEER, true, 5));
+		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{5});
+
+		SUBCASE("delivered at once, the stream continuing after it") {
+			l_endpoint.deliver(l_stream, presence(PEER, true, 9));
+			CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{9});
+			l_endpoint.deliver(l_stream, directory("y", 10));
+			CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{10});
+			CHECK(l_endpoint.statistics().m_lost == 0);
+		}
+		SUBCASE("the events held before it come first") {
+			l_endpoint.deliver(l_stream, directory("y", 7));
+			l_endpoint.deliver(l_stream, presence(PEER, true, 9));
+			CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{7, 9});
+			CHECK(l_endpoint.statistics().m_lost == 0);
+		}
+		SUBCASE("a gap between events alone is still a loss") {
+			l_endpoint.deliver(l_stream, directory("y", 7));
+			CHECK(l_endpoint.drain().empty());
+			CHECK(l_endpoint.drain().empty());
+			CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{7});
+			CHECK(l_endpoint.statistics().m_lost == 1);
+		}
+	}
+
+	TEST_CASE("receiving: a presence older than the one delivered is dropped") {
+		// A presence retained, read after the fresh one reached the newcomer: the older state never replaces the newer
+		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "default", PEER};
+		l_endpoint.deliver(l_stream, presence(PEER, true, 9));
+		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{9});
+		l_endpoint.deliver(l_stream, presence(PEER, true, 5));
+		CHECK(l_endpoint.drain().empty());
+		CHECK(l_endpoint.statistics().m_duplicates == 1);
+		CHECK(l_endpoint.statistics().m_out_of_order == 0);
+	}
+
 	TEST_CASE("receiving: the reorder buffer is bounded") {
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_capacity = 2});
 		l_endpoint.deliver(in_address(), message(1, 1));

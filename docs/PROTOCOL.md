@@ -54,6 +54,10 @@ sequences of a restarted environment never mix with the old ones), `stream_kind`
 `stream_target` (the target of the address, empty on the all stream), and `sequence`, counted per address from 1.
 A receiver keeps each flow, `(sender_environment, epoch, stream_kind, stream_target)`, in order: it counts duplicates,
 waits for a missing sequence a few turns or until its reorder buffer is full, then counts it lost. The C++ counters are what `cam env info -v` shows.
+On a presence stream, a presence ends the gap before it at once: it holds the whole state of its sender, so what is
+missing before it is outdated, not lost (a newcomer starts the stream at the presence its broker retained, older than
+the events it never saw); a presence older than what was delivered is dropped as a duplicate. A gap between directory
+events alone is waited for and counted as on any stream.
 
 ## Presence
 
@@ -125,7 +129,9 @@ URL options: `user`, `password`, `ca` (the certificate of the authority, otherwi
   the node id) when it connects, and sets the same presence offline as its last will; each member publishes its presence
   retained. A member that leaves publishes its presence offline, not retained, then clears its retained presence (an
   empty retained message). An empty message is a cleared presence: it is skipped. The retained presence of a member whose
-  node is offline is skipped.
+  node is offline is skipped. A broker that stops publishes the last will of every client (Mosquitto 2 does): each
+  process sees the others leave, then come back when it reconnects and announces its presence again. Nothing crosses
+  the network in between, so this says its real state, without a grace period.
 
 ## A client
 

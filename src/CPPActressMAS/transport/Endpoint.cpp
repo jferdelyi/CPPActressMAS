@@ -53,6 +53,11 @@ namespace cam::transport {
 			}
 		}
 
+		// A presence on a presence stream: the whole state of its sender
+		bool is_state(const Envelope& p_envelope) {
+			return p_envelope.m_kind == EnvelopeKind::Presence && p_envelope.m_stream_kind == StreamKind::Presence;
+		}
+
 	} // namespace
 
 	Endpoint::Endpoint(std::string p_environment_id, EndpointConfig p_config) :
@@ -244,6 +249,24 @@ namespace cam::transport {
 		deliver_ready(p_flow, p_out);
 	}
 
+	void Endpoint::close_gap_at_presence(FlowState& p_flow, std::vector<Envelope>& p_out) {
+		if (!p_flow.m_has_gap) {
+			return;
+		}
+		const auto l_presence = std::find_if(p_flow.m_pending.rbegin(), p_flow.m_pending.rend(),
+											 [](const auto& p_entry) { return is_state(p_entry.second); });
+		if (l_presence == p_flow.m_pending.rend()) {
+			return;
+		}
+		p_flow.m_next_expected = l_presence->first;
+		while (p_flow.m_pending.begin()->first < p_flow.m_next_expected) {
+			auto l_node = p_flow.m_pending.extract(p_flow.m_pending.begin());
+			remember(p_flow, l_node.key());
+			p_out.push_back(std::move(l_node.mapped()));
+		}
+		deliver_ready(p_flow, p_out);
+	}
+
 	void Endpoint::deliver_ready(FlowState& p_flow, std::vector<Envelope>& p_out) {
 		while (!p_flow.m_pending.empty() && p_flow.m_pending.begin()->first == p_flow.m_next_expected) {
 			auto l_node = p_flow.m_pending.extract(p_flow.m_pending.begin());
@@ -306,7 +329,8 @@ namespace cam::transport {
 				continue;
 			}
 			if (l_sequence < l_flow.m_next_expected) {
-				if (l_flow.m_recent_set.contains(l_sequence)) {
+				// A presence older than what was delivered is an outdated state: it never replaces the newer one
+				if (is_state(l_envelope) || l_flow.m_recent_set.contains(l_sequence)) {
 					++m_statistics.m_duplicates;
 				} else {
 					++m_statistics.m_out_of_order;
@@ -321,6 +345,7 @@ namespace cam::transport {
 			}
 			l_flow.m_pending.emplace(l_sequence, std::move(l_envelope));
 			deliver_ready(l_flow, l_ready);
+			close_gap_at_presence(l_flow, l_ready);
 			if (l_flow.m_pending.size() > m_config.m_reorder_capacity) {
 				release_gap(l_flow, l_ready);
 			}
@@ -334,6 +359,7 @@ namespace cam::transport {
 				l_flow.m_started = true;
 				l_flow.m_next_expected = l_flow.m_pending.begin()->first;
 				deliver_ready(l_flow, l_ready);
+				close_gap_at_presence(l_flow, l_ready);
 				if (l_flow.m_pending.size() > m_config.m_reorder_capacity) {
 					release_gap(l_flow, l_ready);
 				}
