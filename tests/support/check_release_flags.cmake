@@ -1,44 +1,48 @@
 # Checks the options CMake gives the core in each configuration, without building anything:
-# cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator>
-#       -P check_release_flags.cmake
+# cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> -DCAM_CXX=<C++ compiler>
+#       -DCAM_GENERATOR=<generator> -P check_release_flags.cmake
 #
-# The core is configured in CAM_WORK with a generator that writes the options as command lines (that of the build when
-# it is Ninja or a Makefile generator, Ninja otherwise): static, shared, shared with CAM_NATIVE_ARCH; then shared with
+# The core is configured in CAM_WORK with the compilers of the build, by a generator that writes the options as command
+# lines (that of the build when it is Ninja or a Makefile generator, Ninja otherwise; under Windows, Ninja finds MSVC in
+# its developer environment, which tests/run.ps1 opens): static, shared, shared with CAM_NATIVE_ARCH; then shared with
 # Ninja Multi-Config when ninja is there. Each time, the codemodel of the file API of CMake must hold one library of the
 # core, CPPActressMAS, of the type BUILD_SHARED_LIBS asks for, and the options it gets in each configuration are read
-# there, with CAM_IPO_SUPPORTED from the cache. The Visual Studio and Xcode generators are not checked: they turn
-# link-time optimization into a setting of the project (WholeProgramOptimization, LLVM_LTO), which the file API does
-# not report; Ninja Multi-Config checks the multi-configuration logic instead. Without any generator to check, the test
-# says "skipped". In Release: -march=native exactly when CAM_NATIVE_ARCH asks for it; link-time optimization for the
-# shared library when the toolchain supports it, never for the static one, whose objects a program linked without it
-# could not read. In every other configuration: neither.
+# there, with CAM_IPO_SUPPORTED from the cache and the compiler from the toolchains. The Visual Studio and Xcode
+# generators are not checked: they turn link-time optimization into a setting of the project (WholeProgramOptimization,
+# LLVM_LTO), which the file API does not report; Ninja Multi-Config checks the multi-configuration logic instead.
+# Without any generator to check, the test says "skipped". In Release: -march=native exactly when CAM_NATIVE_ARCH asks
+# for it and the compiler is GCC or Clang (the option does nothing under MSVC); link-time optimization for the shared
+# library when the toolchain supports it, never for the static one, whose objects a program linked without it could not
+# read. In every other configuration: neither.
 cmake_minimum_required(VERSION 3.22)
-if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CXX OR NOT CAM_GENERATOR)
-	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> "
-			"-DCAM_GENERATOR=<generator> -P check_release_flags.cmake")
+if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CC OR NOT CAM_CXX OR NOT CAM_GENERATOR)
+	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> "
+			"-DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator> -P check_release_flags.cmake")
 endif()
 
 set(l_failures)
 set(l_checked 0)
 
-# Configures the core in p_folder with the generator p_generator and the options that follow, its codemodel and its
-# cache asked from the file API
+# Configures the core in p_folder with the generator p_generator and the options that follow, its codemodel, its cache
+# and its toolchains asked from the file API
 function(cam_configure p_folder p_generator)
 	file(REMOVE_RECURSE "${p_folder}")
 	file(WRITE "${p_folder}/.cmake/api/v1/query/codemodel-v2" "")
 	file(WRITE "${p_folder}/.cmake/api/v1/query/cache-v2" "")
+	file(WRITE "${p_folder}/.cmake/api/v1/query/toolchains-v1" "")
 	execute_process(COMMAND ${CMAKE_COMMAND} -S "${CAM_ROOT}" -B "${p_folder}" -G "${p_generator}"
-			"-DCMAKE_CXX_COMPILER=${CAM_CXX}" -DCAM_BUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_BENCH=OFF
-			-DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF -DCAM_ADAPTER_REST=OFF
-			${ARGN}
+			"-DCMAKE_C_COMPILER=${CAM_CC}" "-DCMAKE_CXX_COMPILER=${CAM_CXX}" -DCAM_BUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF
+			-DBUILD_BENCH=OFF -DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF
+			-DCAM_ADAPTER_REST=OFF ${ARGN}
 			RESULT_VARIABLE l_result OUTPUT_VARIABLE l_output ERROR_VARIABLE l_error)
 	if (NOT l_result EQUAL 0)
 		message(FATAL_ERROR "release flags: configuration in ${p_folder} failed\n${l_output}${l_error}")
 	endif()
 endfunction()
 
-# The reply of the file API in p_folder: p_codemodel and p_cache receive the paths of its codemodel and cache objects
-function(cam_reply p_folder p_codemodel p_cache)
+# The reply of the file API in p_folder: p_codemodel, p_cache and p_toolchains receive the paths of its codemodel, cache
+# and toolchains objects
+function(cam_reply p_folder p_codemodel p_cache p_toolchains)
 	set(l_reply "${p_folder}/.cmake/api/v1/reply")
 	file(GLOB l_indexes "${l_reply}/index-*.json")
 	if (NOT l_indexes)
@@ -56,6 +60,8 @@ function(cam_reply p_folder p_codemodel p_cache)
 			set(${p_codemodel} "${l_reply}/${l_file}" PARENT_SCOPE)
 		elseif (l_kind STREQUAL "cache")
 			set(${p_cache} "${l_reply}/${l_file}" PARENT_SCOPE)
+		elseif (l_kind STREQUAL "toolchains")
+			set(${p_toolchains} "${l_reply}/${l_file}" PARENT_SCOPE)
 		endif()
 	endforeach()
 endfunction()
@@ -74,6 +80,22 @@ function(cam_cache_value p_cache p_name p_output)
 		endif()
 	endforeach()
 	message(FATAL_ERROR "release flags: no ${p_name} in the cache")
+endfunction()
+
+# The identifier of the C++ compiler (GNU, Clang, AppleClang, MSVC...) in the toolchains object p_toolchains
+function(cam_cxx_compiler_id p_toolchains p_output)
+	file(READ "${p_toolchains}" l_json)
+	string(JSON l_count LENGTH "${l_json}" toolchains)
+	math(EXPR l_last "${l_count} - 1")
+	foreach (l_at RANGE ${l_last})
+		string(JSON l_language GET "${l_json}" toolchains ${l_at} language)
+		if (l_language STREQUAL "CXX")
+			string(JSON l_id GET "${l_json}" toolchains ${l_at} compiler id)
+			set(${p_output} "${l_id}" PARENT_SCOPE)
+			return()
+		endif()
+	endforeach()
+	message(FATAL_ERROR "release flags: no C++ compiler in the toolchains")
 endfunction()
 
 # The compile options of the target described by p_target_json (a target object of the codemodel), in p_output
@@ -104,8 +126,9 @@ endfunction()
 # whether CAM_NATIVE_ARCH is on
 function(cam_step p_what p_folder p_generator p_type p_native)
 	cam_configure("${p_folder}" "${p_generator}" ${ARGN})
-	cam_reply("${p_folder}" l_codemodel l_cache)
+	cam_reply("${p_folder}" l_codemodel l_cache l_toolchains)
 	cam_cache_value("${l_cache}" CAM_IPO_SUPPORTED l_ipo)
+	cam_cxx_compiler_id("${l_toolchains}" l_compiler)
 	get_filename_component(l_reply "${l_codemodel}" DIRECTORY)
 	file(READ "${l_codemodel}" l_json)
 	set(l_found ${l_failures})
@@ -142,7 +165,9 @@ function(cam_step p_what p_folder p_generator p_type p_native)
 			set(l_want_native FALSE)
 			set(l_want_lto FALSE)
 			if (l_config STREQUAL "Release")
-				set(l_want_native ${p_native})
+				if (l_compiler MATCHES "Clang|GNU")
+					set(l_want_native ${p_native})
+				endif()
 				if (l_ipo AND l_type STREQUAL "SHARED_LIBRARY")
 					set(l_want_lto TRUE)
 				endif()

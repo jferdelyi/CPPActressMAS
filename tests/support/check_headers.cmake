@@ -1,19 +1,19 @@
 # Checks the layout of the core and that each of its headers compiles alone, as a project outside CPPActressMAS
 # includes it:
-# cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator>
-#       -P check_headers.cmake
+# cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> -DCAM_CXX=<C++ compiler>
+#       -DCAM_GENERATOR=<generator> -P check_headers.cmake
 #
 # The layout: include/CPPActressMAS holds the public headers only (and the envelope schema, and the READMEs of its
 # folders), src/CPPActressMAS the sources and the internal headers, and no header is in both (one would hide the other).
-# Then the project of support/header-check is configured in CAM_WORK with the core as a subproject, and compiles one
-# source file per header, which includes that header alone: a public header with the public include folder only (one
-# that includes an internal header fails), an internal header with the folder of the sources too; under libc++, without
-# the transitive includes of the standard library. A header that does not include what it uses fails to compile, and
-# the check fails with the output of the compiler.
+# Then the project of support/header-check is configured in CAM_WORK with the compilers of the build and the core as a
+# subproject, and compiles one source file per header, which includes that header alone: a public header with the
+# public include folder only (one that includes an internal header fails), an internal header with the folder of the
+# sources too; under libc++, without the transitive includes of the standard library. A header that does not include
+# what it uses fails to compile, and the check fails with the output of the compiler.
 cmake_minimum_required(VERSION 3.22)
-if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CXX OR NOT CAM_GENERATOR)
-	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> "
-			"-DCAM_GENERATOR=<generator> -P check_headers.cmake")
+if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CC OR NOT CAM_CXX OR NOT CAM_GENERATOR)
+	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> "
+			"-DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator> -P check_headers.cmake")
 endif()
 get_filename_component(CAM_ROOT "${CAM_ROOT}" ABSOLUTE)
 
@@ -50,9 +50,9 @@ endif()
 
 file(REMOVE_RECURSE "${CAM_WORK}")
 cam_run("configure" ${CMAKE_COMMAND} -S "${CMAKE_CURRENT_LIST_DIR}/header-check" -B "${CAM_WORK}" -G "${CAM_GENERATOR}"
-		"-DCMAKE_CXX_COMPILER=${CAM_CXX}" -DCMAKE_BUILD_TYPE=Debug "-DCAM_CORE_SOURCE=${CAM_ROOT}"
-		-DCAM_BUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_BENCH=OFF -DCAM_TRANSPORT_MQTT=OFF
-		-DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF -DCAM_ADAPTER_REST=OFF)
+		"-DCMAKE_C_COMPILER=${CAM_CC}" "-DCMAKE_CXX_COMPILER=${CAM_CXX}" -DCMAKE_BUILD_TYPE=Debug
+		"-DCAM_CORE_SOURCE=${CAM_ROOT}" -DCAM_BUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_BENCH=OFF
+		-DCAM_TRANSPORT_MQTT=OFF -DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF -DCAM_ADAPTER_REST=OFF)
 string(REGEX MATCH "header check: [0-9]+ headers in include" l_public_count "${l_output}")
 string(REGEX MATCH "header check: [0-9]+ headers in src" l_private_count "${l_output}")
 string(REGEX MATCH "[0-9]+" l_public_count "${l_public_count}")

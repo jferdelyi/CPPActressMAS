@@ -48,7 +48,8 @@ set_tests_properties(structure.test_types PROPERTIES LABELS structure TIMEOUT 60
 # generator too; the core is configured in a scratch folder, nothing is built
 add_test(NAME structure.release_flags
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/release-flags
-		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_release_flags.cmake)
+		-DCAM_CC=${CMAKE_C_COMPILER} -DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}"
+		-P ${CMAKE_CURRENT_LIST_DIR}/support/check_release_flags.cmake)
 set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT 300
 	SKIP_REGULAR_EXPRESSION "release flags: skipped")
 
@@ -57,18 +58,20 @@ set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT
 # the transitive includes of the standard library under libc++ (support/check_headers.cmake); nothing is linked
 add_test(NAME structure.headers
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/headers
-		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_headers.cmake)
+		-DCAM_CC=${CMAKE_C_COMPILER} -DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}"
+		-P ${CMAKE_CURRENT_LIST_DIR}/support/check_headers.cmake)
 set_tests_properties(structure.headers PROPERTIES LABELS structure TIMEOUT 600)
 
 # The core serves a project outside CPPActressMAS (support/check_install.cmake): built static and shared in a scratch
 # folder, installed (the headers of include/CPPActressMAS, no other) and found by find_package, then added as a
-# subproject; a program built against it (with the configuration and the flags of this build) and run each time; an
-# include of the core other than <CPPActressMAS/...>, or of an internal header, must not compile
+# subproject; a program built against it (with the compilers, the configuration and the flags of this build) and run
+# each time; an include of the core other than <CPPActressMAS/...>, or of an internal header, must not compile
 add_test(NAME structure.install
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/install
-		-DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}" -DCAM_CONFIG=$<CONFIG>
-		"-DCAM_CXX_FLAGS=${CMAKE_CXX_FLAGS}" "-DCAM_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
-		"-DCAM_SHARED_LINKER_FLAGS=${CMAKE_SHARED_LINKER_FLAGS}" -P ${CMAKE_CURRENT_LIST_DIR}/support/check_install.cmake)
+		-DCAM_CC=${CMAKE_C_COMPILER} -DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}"
+		-DCAM_CONFIG=$<CONFIG> "-DCAM_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+		"-DCAM_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}" "-DCAM_SHARED_LINKER_FLAGS=${CMAKE_SHARED_LINKER_FLAGS}"
+		-P ${CMAKE_CURRENT_LIST_DIR}/support/check_install.cmake)
 set_tests_properties(structure.install PROPERTIES LABELS structure TIMEOUT 900)
 
 # The MQTT transport builds against each OpenSSL that CAM_TEST_OPENSSL_ROOTS names in the environment, for example

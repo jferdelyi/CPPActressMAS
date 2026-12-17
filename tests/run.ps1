@@ -5,6 +5,7 @@
 #   type    unit, integration, network, characterization, iso, examples, rust or structure (the CTest labels,
 #           tests\README.md)
 #   msvc-asan  the same under AddressSanitizer: the tests load the ASan runtime of MSVC, found here and put on the PATH
+# Outside a developer environment of Visual Studio, the script opens that of the latest Visual Studio first.
 #
 # Examples: tests\run.ps1                    every test, Debug
 #           tests\run.ps1 unit iso           the unit and oracle tests
@@ -28,10 +29,19 @@ foreach ($l_type in $Types) {
 }
 
 Set-Location (Split-Path -Parent $PSScriptRoot)
+# The latest Visual Studio, the one CMake builds with
+$l_vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+$l_studio = & $l_vswhere -latest -products * -property installationPath
+if (-not $l_studio) {
+	Write-Error "no Visual Studio found by $l_vswhere"
+}
+# Its developer environment, unless one is open: the structure tests configure the core with Ninja, which finds MSVC,
+# its headers and its libraries there only (support\check_release_flags.cmake)
+if (-not $env:VSCMD_VER) {
+	& (Join-Path $l_studio "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+}
 if ($Preset -like "*asan*") {
-	# The runtime of the default toolset of the latest Visual Studio, the one CMake builds with, for the host x64
-	$l_vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-	$l_studio = & $l_vswhere -latest -products * -property installationPath
+	# The runtime of the default toolset of that Visual Studio, for the host x64
 	$l_toolset = (Get-Content (Join-Path $l_studio "VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt")).Trim()
 	$l_bin = Join-Path $l_studio "VC\Tools\MSVC\$l_toolset\bin\Hostx64\x64"
 	if (-not (Test-Path (Join-Path $l_bin "clang_rt.asan_dynamic-x86_64.dll"))) {

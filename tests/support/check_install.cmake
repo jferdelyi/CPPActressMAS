@@ -1,7 +1,7 @@
 # Checks that the core serves a project outside CPPActressMAS, in the three ways such a project takes it:
-# cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator>
-#       [-DCAM_CONFIG=<configuration>] [-DCAM_CXX_FLAGS=<flags>] [-DCAM_EXE_LINKER_FLAGS=<flags>]
-#       [-DCAM_SHARED_LINKER_FLAGS=<flags>] -P check_install.cmake
+# cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> -DCAM_CXX=<C++ compiler>
+#       -DCAM_GENERATOR=<generator> [-DCAM_CONFIG=<configuration>] [-DCAM_CXX_FLAGS=<flags>]
+#       [-DCAM_EXE_LINKER_FLAGS=<flags>] [-DCAM_SHARED_LINKER_FLAGS=<flags>] -P check_install.cmake
 #
 # The core alone is built in CAM_WORK, static then shared (BUILD_SHARED_LIBS), and installed: its installed headers
 # must be those of include/CPPActressMAS, no more (the internal headers of src/CPPActressMAS stay out), no less. The
@@ -10,24 +10,24 @@
 # the consumer adds the sources of the core as a subproject (add_subdirectory, as FetchContent does), is built and run,
 # and its installation must hold nothing. Each time, a flat include (<Environment.h>), an include through the folder
 # of the sources and an include of an internal header must not compile: a subproject installs nothing of the core nor
-# of its dependencies. Everything
-# is compiled and linked with the flags of the build (a core built under a sanitizer is linked by programs built under
-# it too).
+# of its dependencies. Everything is compiled and linked with the compilers and the flags of the build (a core built
+# under a sanitizer is linked by programs built under it too).
 cmake_minimum_required(VERSION 3.22)
-if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CXX OR NOT CAM_GENERATOR)
-	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CXX=<C++ compiler> "
-			"-DCAM_GENERATOR=<generator> [-DCAM_CONFIG=<configuration>] [-DCAM_CXX_FLAGS=<flags>] "
-			"[-DCAM_EXE_LINKER_FLAGS=<flags>] [-DCAM_SHARED_LINKER_FLAGS=<flags>] -P check_install.cmake")
+if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CC OR NOT CAM_CXX OR NOT CAM_GENERATOR)
+	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> "
+			"-DCAM_CXX=<C++ compiler> -DCAM_GENERATOR=<generator> [-DCAM_CONFIG=<configuration>] "
+			"[-DCAM_CXX_FLAGS=<flags>] [-DCAM_EXE_LINKER_FLAGS=<flags>] [-DCAM_SHARED_LINKER_FLAGS=<flags>] "
+			"-P check_install.cmake")
 endif()
 get_filename_component(CAM_ROOT "${CAM_ROOT}" ABSOLUTE)
 if (NOT CAM_CONFIG)
 	set(CAM_CONFIG Debug)
 endif()
 set(l_consumer "${CMAKE_CURRENT_LIST_DIR}/install-consumer")
-# The options of every configuration: the generator, the compiler, the configuration, the flags of the build
-set(l_configure -G "${CAM_GENERATOR}" "-DCMAKE_CXX_COMPILER=${CAM_CXX}" "-DCMAKE_BUILD_TYPE=${CAM_CONFIG}"
-		"-DCMAKE_CXX_FLAGS=${CAM_CXX_FLAGS}" "-DCMAKE_EXE_LINKER_FLAGS=${CAM_EXE_LINKER_FLAGS}"
-		"-DCMAKE_SHARED_LINKER_FLAGS=${CAM_SHARED_LINKER_FLAGS}")
+# The options of every configuration: the generator, the compilers, the configuration, the flags of the build
+set(l_configure -G "${CAM_GENERATOR}" "-DCMAKE_C_COMPILER=${CAM_CC}" "-DCMAKE_CXX_COMPILER=${CAM_CXX}"
+		"-DCMAKE_BUILD_TYPE=${CAM_CONFIG}" "-DCMAKE_CXX_FLAGS=${CAM_CXX_FLAGS}"
+		"-DCMAKE_EXE_LINKER_FLAGS=${CAM_EXE_LINKER_FLAGS}" "-DCMAKE_SHARED_LINKER_FLAGS=${CAM_SHARED_LINKER_FLAGS}")
 
 # Runs a command, stops the check with its output when it fails
 function(cam_run p_what)
