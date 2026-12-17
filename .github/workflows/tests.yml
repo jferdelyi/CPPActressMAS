@@ -107,7 +107,7 @@ jobs:
           printf 'listener 1883\nallow_anonymous true\nconnection_messages true\nset_tcp_nodelay true\n' \
             > "$RUNNER_TEMP/mosquitto.conf"
           docker run -d --name mosquitto -p 127.0.0.1:1883:1883 \
-            -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2.1.2
+            -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2.1.2-alpine
           timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/1883) 2>/dev/null; do sleep 1; done'
       - name: Configure
         run: cmake --preset debug -DCAM_TRANSPORT_ZENOH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
