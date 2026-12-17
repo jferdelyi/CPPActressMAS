@@ -15,7 +15,7 @@ publish = false
 
 [workspace.dependencies]
 # The JSON values of the administration channel (requests, answers: docs/ADMIN.md); std only, no derive macros.
-serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 # The protocol library of this workspace, used by the command line.
 cam-protocol = { path = "cam-protocol" }
 # The console as a library: its reader thread, its view model and its style, used by the toy.
