@@ -477,7 +477,8 @@ namespace cam {
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
 
 		/**
-		 * Counters of the transport side of this member.
+		 * Counters of the transport side of this member: its transport and, beside a network, the loopback of the
+		 * process.
 		 * @return The statistics, zero offline and on the loopback joined without configuration
 		 **/
 		[[nodiscard]] transport::Statistics statistics() const;
@@ -515,13 +516,15 @@ namespace cam {
 
 		/**
 		 * Join the loopback of the process (namespace "default") without configuration, hidden; a member that cannot
-		 * join stays alone, as offline.
+		 * join (its namespace opened with another codec) stays alone, as offline, and reports why to
+		 * MemberHost::on_delivery_failure().
 		 **/
 		void join_loopback();
 
 		/**
-		 * Join, next to a network transport, the loopback of its namespace, hidden; without it, the member keeps its
-		 * network transport alone.
+		 * Join, next to a network transport, the loopback of its namespace with the codec of the network, hidden;
+		 * without it (a loopback of the namespace opened with another codec), the member keeps its network transport
+		 * alone and reports why to MemberHost::on_delivery_failure().
 		 * @param p_namespace The namespace of the network transport
 		 * @param p_config The endpoint configuration of that connection
 		 **/

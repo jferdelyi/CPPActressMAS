@@ -876,6 +876,61 @@ TEST_SUITE("mqtt") {
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
 	}
+
+	// An environment of this process on the loopback of the namespace, and one on the broker with the loopback beside
+	TEST_CASE("the loopback beside a network takes its codec, and an environment that cannot join it says so") {
+		g_recorder.clear();
+		const auto l_network = mqtt("cam-test-beside-codec", cam::Codec::Json);
+		const std::string l_refusal = "N:failure:invalid configuration";
+		TestEnvironment l_local("L");
+		REQUIRE(l_local.set_network({.m_protocol = cam::Protocol::Loopback, .m_namespace = l_network.m_namespace,
+									 .m_codec = cam::Codec::Json}));
+		REQUIRE(l_local.connect());
+		TestEnvironment l_env("N");
+
+		SUBCASE("the codec of the network: the loopback is joined") {
+			REQUIRE(connect_beside(l_env, l_network));
+			const cam::AgentId l_receiver = l_env.add<Receiver>("receiver");
+			l_env.add<Keeper>("keeper-n");
+			l_local.add<RemoteSender>("sender", l_receiver);
+			l_local.add<Keeper>("keeper-l");
+			const bool l_delivered = run_until({&l_env, &l_local},
+											   [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+			CHECK(l_delivered);
+			CHECK_FALSE(g_recorder.contains(l_refusal));
+		}
+		SUBCASE("another codec: the network alone, and the refusal reported") {
+			auto l_other = l_network;
+			l_other.m_codec = cam::Codec::Compact;
+			REQUIRE(connect_beside(l_env, l_other));
+			l_env.add<Keeper>("keeper-n");
+			const bool l_reported = run_until({&l_env}, [&l_refusal] { return g_recorder.contains(l_refusal); }, 5s);
+			CHECK(l_reported);
+		}
+		REQUIRE(l_env.disconnect());
+		REQUIRE(l_local.disconnect());
+	}
+
+	TEST_CASE("the statistics of an environment on a network count the loopback beside it") {
+		// Nothing else on the broker in this namespace: what N receives comes through the loopback
+		g_recorder.clear();
+		const auto l_network = mqtt("cam-test-beside-stats");
+		TestEnvironment l_local("L");
+		REQUIRE(l_local.set_network({.m_protocol = cam::Protocol::Loopback, .m_namespace = l_network.m_namespace}));
+		REQUIRE(l_local.connect());
+		TestEnvironment l_env("N");
+		REQUIRE(connect_beside(l_env, l_network));
+		const cam::AgentId l_receiver = l_env.add<Receiver>("receiver");
+		l_env.add<Keeper>("keeper-n");
+		l_local.add<RemoteSender>("sender", l_receiver);
+		l_local.add<Keeper>("keeper-l");
+		const bool l_delivered = run_until({&l_env, &l_local},
+										   [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		CHECK(l_delivered);
+		CHECK(l_env.statistics().m_delivered >= 1);
+		REQUIRE(l_env.disconnect());
+		REQUIRE(l_local.disconnect());
+	}
 }
 
 int main(int argc, char** argv) {

@@ -57,6 +57,26 @@ namespace {
 		}
 	}
 
+	// The counters of two endpoints of a member, added
+	void add(cam::transport::Statistics& p_total, const cam::transport::Statistics& p_part) {
+		static_assert(sizeof(cam::transport::Statistics) == 15 * sizeof(std::uint64_t), "a counter is not added below");
+		p_total.m_sent += p_part.m_sent;
+		p_total.m_received += p_part.m_received;
+		p_total.m_delivered += p_part.m_delivered;
+		p_total.m_duplicates += p_part.m_duplicates;
+		p_total.m_out_of_order += p_part.m_out_of_order;
+		p_total.m_lost += p_part.m_lost;
+		p_total.m_rejected += p_part.m_rejected;
+		p_total.m_echo += p_part.m_echo;
+		p_total.m_inbox_overflow += p_part.m_inbox_overflow;
+		p_total.m_outbox_overflow += p_part.m_outbox_overflow;
+		p_total.m_forwarded += p_part.m_forwarded;
+		p_total.m_stale_control += p_part.m_stale_control;
+		p_total.m_unknown_destination += p_part.m_unknown_destination;
+		p_total.m_migrations_completed += p_part.m_migrations_completed;
+		p_total.m_migrations_failed += p_part.m_migrations_failed;
+	}
+
 	// The wire name of a codec.
 	std::string name_of(const cam::Codec p_codec) {
 		switch (p_codec) {
@@ -269,26 +289,36 @@ cam::transport::Result<void> cam::Member::disconnect() {
 
 void cam::Member::join_loopback() {
 	// Without configuration the environments of the process reach each other through the loopback of their namespace,
-	// as with loopback://; one that cannot join (namespace taken with another codec) stays alone, as offline
+	// as with loopback://; one that cannot join (namespace taken with another codec) stays alone, as offline, and
+	// reports why
 	transport::TransportConfig l_config;
 	l_config.m_namespace = m_network.m_namespace;
 	auto l_transport = transport::open("loopback://", std::move(l_config));
 	if (!l_transport) {
+		m_host.on_delivery_failure(l_transport.error());
 		return;
 	}
-	(void) attach_transport(std::move(l_transport.value()), m_endpoint_config, true);
+	const auto l_attached = attach_transport(std::move(l_transport.value()), m_endpoint_config, true);
+	if (!l_attached) {
+		m_host.on_delivery_failure(l_attached.error());
+	}
 }
 
 void cam::Member::join_loopback_beside(const std::string& p_namespace, const transport::EndpointConfig& p_config) {
+	// With the codec of the network; a loopback of the namespace opened with another one refuses it, and the member
+	// keeps its network transport alone, which it reports
 	transport::TransportConfig l_config;
 	l_config.m_namespace = p_namespace;
+	l_config.m_codec = name_of(m_network.m_codec);
 	auto l_transport = transport::open("loopback://", std::move(l_config));
 	if (!l_transport) {
-		return;  // the network transport alone, as before
+		m_host.on_delivery_failure(l_transport.error());
+		return;
 	}
 	auto l_endpoint = std::make_unique<transport::Endpoint>(m_id, p_config);
 	l_endpoint->set_wake([this] { wake(); });
-	if (!l_endpoint->attach(std::move(l_transport.value()))) {
+	if (const auto l_attached = l_endpoint->attach(std::move(l_transport.value())); !l_attached) {
+		m_host.on_delivery_failure(l_attached.error());
 		return;
 	}
 	{
@@ -355,7 +385,11 @@ cam::transport::Statistics cam::Member::statistics() const {
 	if (!m_endpoint || m_implicit_loopback) {
 		return {};
 	}
-	return m_endpoint->statistics();
+	transport::Statistics l_statistics = m_endpoint->statistics();
+	if (m_loopback_endpoint) {
+		add(l_statistics, m_loopback_endpoint->statistics());
+	}
+	return l_statistics;
 }
 
 bool cam::Member::announces_agents() const {

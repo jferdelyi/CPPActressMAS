@@ -945,7 +945,8 @@ namespace cam {
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
 
 		/**
-		 * Counters of the transport side of this environment.
+		 * Counters of the transport side of this environment: its transport and, beside a network, the loopback of
+		 * the process, which reaches the environments of this process.
 		 * @return The statistics, zero offline and on the loopback joined without configuration
 		 **/
 		[[nodiscard]] transport::Statistics statistics() const;
@@ -1076,8 +1077,10 @@ namespace cam {
 		virtual void on_environment_left(const transport::EnvironmentInfo&) {}
 
 		/**
-		 * Handler called when an envelope could not be published at the end of a turn, or when a
-		 * migration started here failed (refused, timed out: the agent resumed here).
+		 * Handler called when an envelope could not be published at the end of a turn, when a migration started
+		 * here failed (refused, timed out: the agent resumed here), or when the loopback of the process cannot be
+		 * joined, without configuration or beside a network (its namespace opened with another codec): the environment
+		 * stays alone, or on its network alone.
 		 * @param p_error The error
 		 **/
 		virtual void on_delivery_failure(const transport::Error&) {}

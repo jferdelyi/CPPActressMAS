@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <vector>
 
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/transport/Facade.h>
@@ -40,6 +41,15 @@ namespace {
 		int m_finished = 0;
 		void turn_finished(int) override { ++m_turns; }
 		void simulation_finished() override { ++m_finished; }
+	};
+
+	// Records the failures it is told of
+	struct ReportingEnvironment final : cam::Environment {
+		using cam::Environment::Environment;
+		std::vector<cam::transport::ErrorCode> m_failures;
+		void on_delivery_failure(const cam::transport::Error& p_error) override {
+			m_failures.push_back(p_error.m_code);
+		}
 	};
 
 	// The loopback of a namespace, connected explicitly
@@ -237,6 +247,17 @@ TEST_SUITE("connect") {
 		REQUIRE(l_b.connect());  // the same codec shares the transport
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("an environment that cannot join the loopback of its namespace stays alone and says so") {
+		// The namespace opened with another codec refuses the loopback joined without configuration
+		cam::Environment l_open({.m_turns = 1, .m_network = loopback("unit-connect-alone", cam::Codec::Json)});
+		REQUIRE(l_open.connect());
+		ReportingEnvironment l_env({.m_turns = 1, .m_network = {.m_namespace = "unit-connect-alone"}});
+		l_env.start();
+		CHECK_FALSE(l_env.is_connected());
+		CHECK(l_env.m_failures == std::vector{cam::transport::ErrorCode::InvalidConfiguration});
+		REQUIRE(l_open.disconnect());
 	}
 
 	TEST_CASE("a custom factory replaces a transport and falls back on the default for the others") {
