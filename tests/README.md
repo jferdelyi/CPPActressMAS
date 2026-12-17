@@ -71,18 +71,23 @@ Environment variables read by the tests:
 
 ## Continuous integration
 
-`.github/workflows/tests.yml` runs at every push and pull request, without the network transports (the runners have
-neither a broker nor Zenoh, so the network tests skip):
+`.github/workflows/tests.yml` runs at every push and pull request, on the core alone but in one Linux job, which builds
+the network transports but Zenoh (the runners have neither a broker nor Zenoh, so the network tests skip):
 
 | Job | Configuration | Tests |
 |---|---|---|
 | macOS | one runner: Rust 1.100 and clippy on `tools/`, Apple clang, `core` preset (Debug), then the library for iOS (`ios` preset, arm64) | every type, `rust` among them; nothing runs for iOS |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
-| Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included) and `iso` |
-| Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) |
+| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors | every type; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
+| Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure` |
+| Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
 | Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |
 | Android | NDK clang, arm64-v8a, `android` preset, warnings as errors | none: the libraries only |
+
+The macOS arm64 runners are scarce: a job that waits for one may be given none, and is then cancelled (GitHub says the
+job was not acquired by a runner). Such a job is rerun once (`gh run rerun <run> --failed`); when it is cancelled
+again, the same configuration is run on a Mac (`tests/run.sh core`) before the change is called tested on macOS.
 
 `.github/workflows/bench.yml`, started by hand, measures the C# benchmarks on a Linux runner, then runs the `perf`
 tests of the C++ against them on the same runner (`bench/README.md`).
