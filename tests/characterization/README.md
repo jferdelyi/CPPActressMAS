@@ -18,6 +18,10 @@ one process per probe (`cam_probes <probe>`; `cam_probes` alone lists them with 
 - A probe of a fixed defect must run to completion without any sanitizer report (`characterization.ok.<probe>`), in
   every build.
 - The probes run without the TSan suppressions of `support/`: they must see the races they document.
+- The checks of the sanitizers are probes too (`characterization.<sanitizer>.<check>`): each one commits the error its
+  sanitizer exists for, in the build of that sanitizer only, and passes when the report is there, so that a build that
+  stops reporting fails. `heap_overflow` (ASan, MSVC included), `undefined_behaviour` (UBSan: the program must stop at
+  the report, the line it writes after must never show), `data_race` (TSan) and `leak` (LeakSanitizer, Linux only).
 
 ``` bash
 ctest --preset debug-characterization

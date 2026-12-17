@@ -22,7 +22,8 @@
 // signature (tests/characterization/CMakeLists.txt, PASS_REGULAR_EXPRESSION). A probe that runs to completion prints
 // "OK no crash". Memory probes have a verdict under ASan + UBSan only, race probes under TSan only. A fixed defect
 // keeps its probe as a regression test, which must run to completion without any sanitizer report.
-// Defects whose symptom is a wrong value are doctest cases in known_defects.cpp.
+// Defects whose symptom is a wrong value are doctest cases in known_defects.cpp. The checks of the sanitizers are not
+// defects: each one commits the error its sanitizer exists for, which that sanitizer must report.
 //
 // Usage: cam_probes            lists the probes (exit 0)
 //        cam_probes <name>     runs one probe; unknown name: exit 2
@@ -30,6 +31,7 @@
 #include <atomic>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -331,6 +333,49 @@ namespace {
 		std::cout << "OK no crash\n";
 	}
 
+	// ---------------------------------------------------------------- checks of the sanitizers
+	// A read one past the end of an array of the heap: ASan
+	void heap_overflow() {
+		int* l_values = new int[4]{1, 2, 3, 4};
+		volatile std::size_t l_index = 4;  // known at run time only
+		std::cout << "read " << l_values[l_index] << "\n";
+		delete[] l_values;
+		std::cout << "OK no crash\n";
+	}
+
+	// A signed overflow: UBSan, which stops the program there, so the last line never shows
+	void undefined_behaviour() {
+		volatile int l_largest = std::numeric_limits<int>::max();  // known at run time only
+		const int l_sum = l_largest + 1;
+		std::cout << "sum " << l_sum << "\n";
+		std::cout << "went on after the undefined behaviour\n";
+	}
+
+	// Two threads that write one integer without a lock: TSan
+	void data_race() {
+		int l_counter = 0;
+		const auto l_count = [&l_counter] {
+			for (int l_step = 0; l_step < 1000; ++l_step) {
+				++l_counter;
+			}
+		};
+		std::thread l_first(l_count);
+		std::thread l_second(l_count);
+		l_first.join();
+		l_second.join();
+		std::cout << "counter " << l_counter << "\n";
+		std::cout << "OK no crash\n";
+	}
+
+	// Memory nobody frees, whose last pointer is lost: LSan
+	void leak() {
+		int* l_lost = new int[256];
+		l_lost[0] = 1;
+		std::cout << "allocated " << l_lost[0] << "\n";
+		l_lost = nullptr;
+		std::cout << "OK no crash\n";
+	}
+
 	// ---------------------------------------------------------------- registry
 	struct Probe {
 		const char* m_name;
@@ -356,6 +401,10 @@ namespace {
 			{"outside_remove_and_send_parallel", "fixed (TSan)", outside_remove_and_send_parallel},
 			{"rng_two_threads", "fixed (TSan)", rng_two_threads},
 			{"dangling_add_ref", "fixed", dangling_add_ref},
+			{"heap_overflow", "sanitizer check (ASan)", heap_overflow},
+			{"undefined_behaviour", "sanitizer check (UBSan)", undefined_behaviour},
+			{"data_race", "sanitizer check (TSan)", data_race},
+			{"leak", "sanitizer check (LSan)", leak},
 	};
 
 	void list_probes(std::ostream& p_out) {

@@ -42,15 +42,15 @@
 		},
 		{
 			"name": "asan",
-			"displayName": "Debug + AddressSanitizer + UndefinedBehaviorSanitizer",
+			"displayName": "Debug + AddressSanitizer + UndefinedBehaviorSanitizer (a report of UBSan stops the program)",
 			"inherits": "base",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug",
 				"CAM_SANITIZER": "asan",
-				"CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
-				"CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
-				"CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
-				"CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=address,undefined"
+				"CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
+				"CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
+				"CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined",
+				"CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined"
 			}
 		},
 		{

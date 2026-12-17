@@ -5,7 +5,8 @@
 #     once it is fixed, the case fails and the marker is removed. The assertions never change.
 #   - probes.cpp: one process per probe (cam_probes <name>). A crash probe passes when the sanitizer reports the defect
 #     (PASS_REGULAR_EXPRESSION, never WILL_FAIL), so a probe that stops crashing fails and signals the fix; an ok probe
-#     must run to completion without any sanitizer report, and exit without an error (CAM_RUN_CHECKED).
+#     must run to completion without any sanitizer report, and exit without an error (CAM_RUN_CHECKED). The checks of
+#     the sanitizers are crash probes too: each one commits the error its sanitizer exists for.
 # The probes run without the TSan suppressions: they must see the races they document.
 set(CAM_TEST_TYPE characterization)
 
@@ -75,6 +76,23 @@ cam_add_ok_probe(outside_remove_and_send_parallel)
 cam_add_ok_probe(stop_and_send_parallel)
 # Fixed: the random generator was static and shared by every environment of the process; each one has its own now
 cam_add_ok_probe(rng_two_threads)
+
+# The checks of the sanitizers: each probe commits the error its sanitizer exists for, in the build of that sanitizer
+# only, and passes when the report is there, so that a build that stops reporting fails
+cam_add_crash_probe(heap_overflow asan "heap-buffer-overflow")
+if (NOT MSVC)
+	# MSVC has no UBSan. UBSan stops the program at its first report (-fno-sanitize-recover=undefined, asan preset): the
+	# line the probe writes after the error must never show
+	cam_add_crash_probe(undefined_behaviour asan "runtime error: signed integer overflow")
+	if (TEST characterization.asan.undefined_behaviour)
+		set_tests_properties(characterization.asan.undefined_behaviour PROPERTIES FAIL_REGULAR_EXPRESSION "went on after")
+	endif()
+endif()
+cam_add_crash_probe(data_race tsan "ThreadSanitizer: data race")
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	# LeakSanitizer comes with ASan on Linux only: neither on macOS arm64 nor with MSVC
+	cam_add_crash_probe(leak asan "detected memory leaks")
+endif()
 
 # Each test of this folder gets its own rendezvous folder of the machine bus (tests/CMakeLists.txt)
 if (COMMAND cam_isolate_machine_bus)
