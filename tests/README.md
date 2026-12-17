@@ -79,7 +79,7 @@ the network transports but Zenoh (the runners have neither a broker nor Zenoh, s
 | macOS | one runner: Rust 1.100 and clippy on `tools/`, Apple clang, `core` preset (Debug), then the library for iOS (`ios` preset, arm64) | every type, `rust` among them; nothing runs for iOS |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
-| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors | every type; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
+| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors | every type but `rust` (the jobs of the Rust tools run it); `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
 | Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure` |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
 | Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |

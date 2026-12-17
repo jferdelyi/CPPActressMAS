@@ -102,8 +102,9 @@ jobs:
         run: cmake --preset debug -DCAM_TRANSPORT_ZENOH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
       - name: Build
         run: cmake --build --preset debug
+      # Not the Rust tests: the jobs of the Rust tools run them
       - name: Test
-        run: ctest --preset debug -j4
+        run: ctest --preset debug -j4 -LE rust
 
   rust-tools:
     name: Rust tools, ${{ matrix.system }}
