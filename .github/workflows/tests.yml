@@ -1,7 +1,7 @@
 # Tests of CPPActressMAS on macOS, Linux (x86-64 and arm64) and Windows, under ASan and TSan on Linux and under ASan on
 # Windows, the Rust tools on Linux, macOS and Windows, and builds of the library for iOS and Android (tests/README.md).
-# The core alone, but one Linux job that builds the MQTT transport, its adapter and the REST adapter: the runners have
-# neither a broker nor Zenoh, so the network tests skip.
+# The core alone, but one Linux job that builds the MQTT transport, its adapter and the REST adapter, and runs their
+# tests against a Mosquitto broker in a container; the runners have no Zenoh, so its tests skip.
 name: tests
 
 on:
@@ -94,10 +94,21 @@ jobs:
       CC: gcc
       CXX: g++
       CAM_TEST_OPENSSL_ROOTS: /usr
+      # The broker started below: without one, the MQTT tests skip
+      CAM_MQTT_HOST: 127.0.0.1
+      CAM_MQTT_PORT: 1883
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
+      # The broker of a workstation: anonymous, small packets sent at once
+      - name: Start an MQTT broker
+        run: |
+          printf 'listener 1883\nallow_anonymous true\nconnection_messages true\nset_tcp_nodelay true\n' \
+            > "$RUNNER_TEMP/mosquitto.conf"
+          docker run -d --name mosquitto -p 127.0.0.1:1883:1883 \
+            -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2.1.2
+          timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/1883) 2>/dev/null; do sleep 1; done'
       - name: Configure
         run: cmake --preset debug -DCAM_TRANSPORT_ZENOH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
       - name: Build
@@ -105,6 +116,9 @@ jobs:
       # Not the Rust tests: the jobs of the Rust tools run them
       - name: Test
         run: ctest --preset debug -j4 -LE rust
+      - name: Log of the broker
+        if: failure()
+        run: docker logs mosquitto 2>&1 | tail -n 200
 
   rust-tools:
     name: Rust tools, ${{ matrix.system }}
