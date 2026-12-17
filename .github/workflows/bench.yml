@@ -1,8 +1,11 @@
 # Benchmarks of CPPActressMAS against their C# originals measured on the same runner: "not worse than the C#"
-# (tests/bench/README.md). Started by hand: a shared runner is noisy, so this is a check, not a measurement.
+# (tests/bench/README.md). Every Tuesday and by hand, not at each push: a shared runner is noisy, so this is a check,
+# not a measurement; a slowdown shows within a week.
 name: bench
 
 on:
+  schedule:
+    - cron: "0 6 * * 2"
   workflow_dispatch:
     inputs:
       runs:
@@ -17,12 +20,13 @@ jobs:
       CC: gcc
       CXX: g++
       CAM_DOTNET: native
-      CAM_BENCH_RUNS: ${{ inputs.runs }}
+      # A scheduled run has no inputs: 10 executions
+      CAM_BENCH_RUNS: ${{ inputs.runs || '10' }}
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
       - name: C# reference, ActressMAS v3.1 on this runner

@@ -89,8 +89,13 @@ The macOS arm64 runners are scarce: a job that waits for one may be given none, 
 job was not acquired by a runner). Such a job is rerun once (`gh run rerun <run> --failed`); when it is cancelled
 again, the same configuration is run on a Mac (`tests/run.sh core`) before the change is called tested on macOS.
 
-`.github/workflows/bench.yml`, started by hand, measures the C# benchmarks on a Linux runner, then runs the `perf`
-tests of the C++ against them on the same runner (`bench/README.md`).
+`.github/workflows/bench.yml`, every Tuesday and by hand, measures the C# benchmarks on a Linux runner, then runs the
+`perf` tests of the C++ against them on the same runner (`bench/README.md`).
+
+`.github/workflows/audit.yml`, every Monday, at each push that changes `tools/Cargo.lock` and by hand, audits the Rust
+crates of `tools/` against the RustSec advisory database (`cargo audit`, pinned version): a crate with a known
+vulnerability fails it, but `rustls-webpki` 0.102.8, which `rumqttc` uses as an error type only (its five advisories
+are named in the workflow).
 
 ## Windows
 

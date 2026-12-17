@@ -1,0 +1,32 @@
+# Audit of the Rust crates of tools/ (tools/Cargo.lock) against the RustSec advisory database: every Monday, at each
+# push that changes tools/Cargo.lock, and by hand. A crate with a known vulnerability fails the run. cargo-audit is
+# pinned; it reads the advisory database from GitHub at each run.
+name: audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  push:
+    paths:
+      - tools/Cargo.lock
+  workflow_dispatch:
+
+jobs:
+  rust:
+    name: Rust crates, RustSec
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # The version of tools/Cargo.toml (rust-version); cargo-audit 0.23.0 needs Rust 1.88 or later
+      - name: Rust 1.100
+        run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100
+      - name: cargo-audit
+        run: cargo install --locked cargo-audit --version 0.23.0
+      # rustls-webpki 0.102.8 comes with rumqttc 0.25.1, which uses it as an error type only: the certificates are
+      # checked by rustls 0.23 through rustls-webpki 0.103. Its five advisories are ignored until rumqttc moves on; any
+      # other advisory fails the run
+      - name: Audit tools/Cargo.lock
+        run: >-
+          cargo audit --file tools/Cargo.lock
+          --ignore RUSTSEC-2026-0049 --ignore RUSTSEC-2026-0098 --ignore RUSTSEC-2026-0099
+          --ignore RUSTSEC-2026-0104 --ignore RUSTSEC-2026-0382

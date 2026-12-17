@@ -60,8 +60,8 @@ The reference is a text file, one line per benchmark (`<benchmark> ms|msg_per_ms
   machine and writes `<workdir>/logs/bench-reference-net10.txt`; then
   `CAM_BENCH_REFERENCE=<that file> tests/run.sh --linux bench perf` runs the C++ in a Linux container of the same
   machine.
-- **CI**: the `bench` workflow (`.github/workflows/bench.yml`, started by hand) installs .NET on the runner, measures
-  the C# there (`CAM_DOTNET=native`), then builds and runs the C++ against it.
+- **CI**: the `bench` workflow (`.github/workflows/bench.yml`, every Tuesday and by hand) installs .NET on the runner,
+  measures the C# there (`CAM_DOTNET=native`), then builds and runs the C++ against it.
 
 The reference is measured before the C++, not interleaved with it: on a shared or busy machine, measure both again
 before reading a failure as a regression. `perf.compare.*` check the tool itself on fixture references (`fixtures/`).
