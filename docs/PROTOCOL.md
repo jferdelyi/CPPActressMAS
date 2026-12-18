@@ -65,7 +65,9 @@ A member of the space, an environment or a client (below), announces itself with
 EnvPresence address: its node, its id (`environment_id`), its name, the namespace, online, its agents (id and name, the
 adapters included) and, since 1.2, its kind. It announces itself when it connects, again when a new member appears (the
 newcomer learns it at once) or after a reconnection, and offline when it leaves; the agents of an environment that come
-and go are directory events (`DIRECTORY` envelopes) to the same address. A process keeps the last presence of each
+and go are directory events (`DIRECTORY` envelopes) to the same address. A presence online replaces the agents its
+receiver located in that member: one it no longer lists has left (an agent that moved is located by the member it
+arrived in, on its own stream, and stays there). A process keeps the last presence of each
 member, with the directory events since folded in (its agents, and the sequence of the last event), and gives them to a
 newcomer, which continues each stream from the next event. When a process is gone, its peers make the presence of its
 node offline (`environment_id` = `node_id`): every member it hosted is gone.

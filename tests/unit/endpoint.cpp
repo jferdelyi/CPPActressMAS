@@ -408,6 +408,23 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.previous_host("a") == OTHER);
 	}
 
+	TEST_CASE("a presence replaces the agents of its environment, and leaves those of the others") {
+		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		auto l_three = std::get<cam::transport::Presence>(presence(PEER, true, 1).m_payload);
+		l_three.m_agents = {{"a", "a"}, {"b", "b"}, {"m", "m"}};
+		l_endpoint.update_environment(l_three);
+		REQUIRE(l_endpoint.locate_agent("b") == PEER);
+		// The agent m moved to another environment, which said so on its own stream
+		l_endpoint.set_agent_location("m", OTHER);
+		// The next presence of the peer: b was removed meanwhile, m is gone
+		auto l_one = std::get<cam::transport::Presence>(presence(PEER, true, 2).m_payload);
+		l_one.m_agents = {{"a", "a"}};
+		l_endpoint.update_environment(l_one);
+		CHECK(l_endpoint.locate_agent("a") == PEER);
+		CHECK_FALSE(l_endpoint.locate_agent("b"));
+		CHECK(l_endpoint.locate_agent("m") == OTHER);
+	}
+
 	TEST_CASE("the presence tables keep the kind a member announced online, a client as well as an environment") {
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
 		CHECK(cam::transport::EnvironmentInfo{}.m_kind == cam::transport::PresenceKind::Environment);

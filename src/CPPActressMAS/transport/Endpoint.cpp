@@ -448,6 +448,10 @@ namespace cam::transport {
 		l_info.m_online = p_presence.m_online;
 		l_info.m_last_seen = std::chrono::steady_clock::now();
 		if (p_presence.m_online) {
+			// The whole state of its environment: an agent it no longer lists has left. An agent that moved elsewhere
+			// is located by the environment it arrived in, and stays there
+			const std::string& l_host = p_presence.m_environment_id;
+			std::erase_if(m_directory, [&l_host](const auto& p_entry) { return p_entry.second == l_host; });
 			for (const auto& [l_agent_id, l_agent_name]: p_presence.m_agents) {
 				m_directory[l_agent_id] = p_presence.m_environment_id;
 			}
