@@ -605,7 +605,7 @@ mod tests {
         let Payload::Presence(presence) = decoded.payload else { panic!("no presence") };
         assert!(presence.online && presence.agents.is_empty());
         assert_eq!(presence.kind, PresenceKind::Client);
-        assert_eq!(decoded.version_minor, 3);
+        assert_eq!(decoded.version_minor, 2);
         assert_eq!(presence.environment_name, "cam");
         assert_eq!(decoded.sequence, 1);
     }

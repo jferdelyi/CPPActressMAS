@@ -71,11 +71,6 @@ namespace cam::transport {
 		 * Hold the matching publications until release_held().
 		 **/
 		std::function<bool(const Envelope&)> m_hold_if{};
-
-		/**
-		 * Change each publication before the other options see it: a test plays a peer of an older version.
-		 **/
-		std::function<void(Envelope&)> m_rewrite{};
 	};
 
 	/**
@@ -182,15 +177,6 @@ namespace cam::transport {
 		 * @param p_envelope The envelope
 		 **/
 		void distribute(const Endpoint* p_sender, const Address& p_address, const Envelope& p_envelope);
-
-		/**
-		 * publish(), once the publication is rewritten: the injections of the options, then the delivery.
-		 * @param p_sender The publishing endpoint
-		 * @param p_address The destination
-		 * @param p_envelope The envelope
-		 * @return Success
-		 **/
-		Result<void> publish_as_is(const Endpoint& p_sender, const Address& p_address, const Envelope& p_envelope);
 
 	public:
 		/**

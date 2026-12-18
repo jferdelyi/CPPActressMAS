@@ -32,7 +32,7 @@ namespace cam::transport {
 		// ---------------------------------------------------------------- enums as strings (names of envelope.proto)
 
 		constexpr std::array KINDS = {"message", "agent_offer", "agent_accept", "agent_reject", "agent_commit",
-									  "agent_abort", "presence", "directory", "query", "reply", "agent_committed"};
+									  "agent_abort", "presence", "directory", "query", "reply"};
 		constexpr std::array STREAMS = {"in", "agent", "query", "presence", "all"};
 		constexpr std::array TARGETS = {"id", "name", "fragment", "broadcast", "environment"};
 		constexpr std::array SCOPES = {"local", "network"};
@@ -82,12 +82,8 @@ namespace cam::transport {
 						{"uses_observables", l_transfer->m_uses_observables}, {"observables", to_base64(l_transfer->m_observables)}};
 			}
 			if (const auto* l_control = std::get_if<AgentControl>(&p_envelope.m_payload)) {
-				json l_result = {{"transfer_id", l_control->m_transfer_id}, {"agent_id", l_control->m_agent_id},
-								 {"accepted", l_control->m_accepted}, {"reason", l_control->m_reason}};
-				if (l_control->m_hold_ms != 0) {
-					l_result["hold_ms"] = l_control->m_hold_ms;  // since 1.3
-				}
-				return l_result;
+				return {{"transfer_id", l_control->m_transfer_id}, {"agent_id", l_control->m_agent_id},
+						{"accepted", l_control->m_accepted}, {"reason", l_control->m_reason}};
 			}
 			if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload)) {
 				json l_agents = json::array();
@@ -360,8 +356,6 @@ namespace cam::transport {
 				l_control.m_agent_id = l_reader.text(*l_control_object, "agent_id");
 				l_control.m_accepted = l_reader.boolean(*l_control_object, "accepted");
 				l_control.m_reason = l_reader.text(*l_control_object, "reason");
-				// Since 1.3, 0 when absent
-				l_control.m_hold_ms = static_cast<std::uint32_t>(l_reader.uint(*l_control_object, "hold_ms"));
 				l_envelope.m_payload = std::move(l_control);
 			} else if (const json* l_presence_object = l_reader.object(p_json, "presence")) {
 				Presence l_presence;

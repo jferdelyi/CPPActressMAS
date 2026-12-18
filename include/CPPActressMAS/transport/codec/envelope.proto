@@ -25,7 +25,6 @@ enum EnvelopeKind {
   DIRECTORY = 7;
   QUERY = 8;
   REPLY = 9;
-  AGENT_COMMITTED = 10;  // since 1.3: the destination started the agent its origin confirmed
 }
 
 enum StreamKind {
@@ -91,13 +90,12 @@ message AgentTransfer {
   bytes observables = 9;
 }
 
-// Payload of AGENT_ACCEPT, AGENT_REJECT, AGENT_COMMIT, AGENT_ABORT and AGENT_COMMITTED.
+// Payload of AGENT_ACCEPT, AGENT_REJECT, AGENT_COMMIT and AGENT_ABORT.
 message AgentControl {
   string transfer_id = 1;
   string agent_id = 2;
   bool accepted = 3;
   string reason = 4;
-  uint32 hold_ms = 5;  // since 1.3, in an acceptance: how long the destination holds the agent; absent: 0
 }
 
 // Payload of a PRESENCE: a member of the space, an environment or a client (or a node, whose environment_id is its

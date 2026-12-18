@@ -59,7 +59,7 @@ namespace {
 
 	// The counters of two endpoints of a member, added
 	void add(cam::transport::Statistics& p_total, const cam::transport::Statistics& p_part) {
-		static_assert(sizeof(cam::transport::Statistics) == 16 * sizeof(std::uint64_t), "a counter is not added below");
+		static_assert(sizeof(cam::transport::Statistics) == 15 * sizeof(std::uint64_t), "a counter is not added below");
 		p_total.m_sent += p_part.m_sent;
 		p_total.m_received += p_part.m_received;
 		p_total.m_delivered += p_part.m_delivered;
@@ -75,7 +75,6 @@ namespace {
 		p_total.m_unknown_destination += p_part.m_unknown_destination;
 		p_total.m_migrations_completed += p_part.m_migrations_completed;
 		p_total.m_migrations_failed += p_part.m_migrations_failed;
-		p_total.m_migrations_unconfirmed += p_part.m_migrations_unconfirmed;
 	}
 
 	// The wire name of a codec.
@@ -601,7 +600,6 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 		case EnvelopeKind::AgentReject:
 		case EnvelopeKind::AgentCommit:
 		case EnvelopeKind::AgentAbort:
-		case EnvelopeKind::AgentCommitted:
 			m_host.apply_envelope(std::move(p_envelope), p_from);
 			break;
 		default:

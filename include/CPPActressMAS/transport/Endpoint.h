@@ -554,11 +554,6 @@ namespace cam::transport {
 		void count_migration_failed() { ++m_statistics.m_migrations_failed; }
 
 		/**
-		 * Count an agent that left without the proof that its destination started it.
-		 **/
-		void count_migration_unconfirmed() { ++m_statistics.m_migrations_unconfirmed; }
-
-		/**
 		 * Count lost envelopes.
 		 * @param p_count Their number
 		 **/

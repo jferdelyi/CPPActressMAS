@@ -20,7 +20,7 @@ to join a namespace on the loopback of the machine or a network, to read and act
 | `src/lang.rs` | `Lang`, the language of the tools (English by default, French): a text in each, a noun agreed with its count, a text filled in order (`fill`) |
 | `src/identity.rs` | Node ids, environment ids (UUID version 4), reply ids (15 characters), epochs |
 | `src/error.rs` | `Error` and its kinds |
-| `tests/vectors.rs` | The 15 protobuf vectors of `tests/unit/vectors/envelope/protobuf/v1/`: each one decodes to its JSON description and encodes back to the same bytes; the kind of a presence (a client, the environments written before 1.2), an unknown kind refused |
+| `tests/vectors.rs` | The 13 protobuf vectors of `tests/unit/vectors/envelope/protobuf/v1/`: each one decodes to its JSON description and encodes back to the same bytes; the kind of a presence (a client, the environments written before 1.2), an unknown kind refused |
 | `tests/host.rs` | The client against the C++ admin host (`CAM_ADMIN_HOST`, ignored without it): the environment, its agents, one agent, a host that starts later, the errors, a C++ client alone in its process (heard, listed nowhere, and listing no environment either); the same over Zenoh (`over_zenoh`) and over MQTT, with the last will of a host killed (`over_mqtt`); the host counts no rejected, lost nor duplicated envelope |
 | `tests/zenoh.rs` | Two clients on Zenoh, without C++: one hears the other, which no list of environments shows, then sees it leave; a peer not reached; `doctor` on Zenoh |
 | `tests/mqtt.rs` | Two clients on MQTT, through the broker of CAM_MQTT_HOST and CAM_MQTT_PORT (SKIP without it), heard and listed nowhere; a client that dies, seen gone through its last will; a broker not reached |

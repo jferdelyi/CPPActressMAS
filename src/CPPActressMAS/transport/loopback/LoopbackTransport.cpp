@@ -262,16 +262,6 @@ namespace cam::transport {
 		if (p_address.m_namespace != m_config.m_namespace) {
 			return make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "address outside the transport namespace");
 		}
-		if (m_options.m_rewrite) {
-			Envelope l_rewritten = p_envelope;
-			m_options.m_rewrite(l_rewritten);
-			return publish_as_is(p_sender, p_address, l_rewritten);
-		}
-		return publish_as_is(p_sender, p_address, p_envelope);
-	}
-
-	Result<void> LoopbackTransport::publish_as_is(const Endpoint& p_sender, const Address& p_address,
-												  const Envelope& p_envelope) {
 		std::vector<std::pair<Address, Envelope>> l_to_deliver;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);

@@ -137,10 +137,7 @@ json cam::Admin::environment(const AdminEnvironment& p_environment) {
 			  {"outbox_overflow", l_statistics.m_outbox_overflow},
 			  {"forwarded", l_statistics.m_forwarded},
 			  {"unknown_destination", l_statistics.m_unknown_destination},
-			  {"stale_control", l_statistics.m_stale_control},
-			  {"migrations_completed", l_statistics.m_migrations_completed},
-			  {"migrations_failed", l_statistics.m_migrations_failed},
-			  {"migrations_unconfirmed", l_statistics.m_migrations_unconfirmed}}}};
+			  {"migrations_completed", l_statistics.m_migrations_completed}}}};
 }
 
 json cam::Admin::types(const std::vector<std::string>& p_types) {

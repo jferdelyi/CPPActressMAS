@@ -35,8 +35,7 @@ namespace cam::transport {
 								   CONTENT = 18, PRIORITY = 19, TRANSFER = 20, CONTROL = 21, PRESENCE = 22, DIRECTORY = 23, SENDER_NAME = 24;
 			constexpr std::uint64_t TRANSFER_ID = 1, TYPE_NAME = 2, AGENT_ID = 3, AGENT_NAME = 4, STATE_ENCODING = 5, STATE = 6, QUEUE = 7,
 								   USES_OBSERVABLES = 8, OBSERVABLES = 9;
-			constexpr std::uint64_t CONTROL_TRANSFER_ID = 1, CONTROL_AGENT_ID = 2, ACCEPTED = 3, REASON = 4,
-								   HOLD_MS = 5;
+			constexpr std::uint64_t CONTROL_TRANSFER_ID = 1, CONTROL_AGENT_ID = 2, ACCEPTED = 3, REASON = 4;
 			constexpr std::uint64_t NODE_ID = 1, ENVIRONMENT_ID = 2, ENVIRONMENT_NAME = 3, NAMESPACE = 4, ONLINE = 5, HAS_TURN = 6, TURN = 7,
 								   TIMESTAMP_MS = 8, AGENTS = 9, PRESENCE_KIND = 10;
 			constexpr std::uint64_t ENTRY_ID = 1, ENTRY_NAME = 2;
@@ -310,10 +309,6 @@ namespace cam::transport {
 			l_writer.text(field::CONTROL_AGENT_ID, p_control.m_agent_id);
 			l_writer.boolean(field::ACCEPTED, p_control.m_accepted);
 			l_writer.text(field::REASON, p_control.m_reason);
-			// Since 1.3, absent when not announced
-			if (p_control.m_hold_ms != 0) {
-				l_writer.uint(field::HOLD_MS, p_control.m_hold_ms);
-			}
 			return l_out;
 		}
 
@@ -443,7 +438,6 @@ namespace cam::transport {
 					case field::CONTROL_AGENT_ID: l_control.m_agent_id = l_reader.text(l_wire); break;
 					case field::ACCEPTED: l_control.m_accepted = l_reader.uint(l_wire) != 0; break;
 					case field::REASON: l_control.m_reason = l_reader.text(l_wire); break;
-					case field::HOLD_MS: l_control.m_hold_ms = static_cast<std::uint32_t>(l_reader.uint(l_wire)); break;
 					default: l_reader.skip(l_wire); break;
 				}
 			}

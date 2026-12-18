@@ -45,8 +45,7 @@ namespace cam::transport {
 		Presence = 6,
 		Directory = 7,
 		Query = 8,
-		Reply = 9,
-		AgentCommitted = 10  // since 1.3: the destination started the agent its origin confirmed
+		Reply = 9
 	};
 
 	/**
@@ -135,7 +134,7 @@ namespace cam::transport {
 	};
 
 	/**
-	 * Payload of AgentAccept, AgentReject, AgentCommit, AgentAbort and AgentCommitted.
+	 * Payload of AgentAccept, AgentReject, AgentCommit and AgentAbort.
 	 **/
 	struct AgentControl {
 		/**
@@ -157,12 +156,6 @@ namespace cam::transport {
 		 * Why the agent is refused or the transfer abandoned, if it is.
 		 **/
 		std::string m_reason;
-
-		/**
-		 * In an acceptance, since 1.3: how long the destination keeps the agent waiting for its confirmation, in
-		 * milliseconds, and its promise to answer that confirmation with AgentCommitted. 0: not announced.
-		 **/
-		std::uint32_t m_hold_ms = 0;
 	};
 
 	/**
@@ -248,9 +241,9 @@ namespace cam::transport {
 
 	/**
 	 * Minor version of the envelopes this library creates: 1 adds the name of the sender of a message, 2 the kind of a
-	 * presence, 3 the proof that a migrated agent started (AgentCommitted) and the hold of an acceptance.
+	 * presence.
 	 **/
-	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 3;
+	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 2;
 
 	/**
 	 * The envelope. Identifiers are the strings used by the core (canonical UUIDs for environments

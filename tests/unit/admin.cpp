@@ -192,12 +192,6 @@ TEST_CASE("an environment tells what it is, its agents, and an agent with its ob
 	CHECK(l_environment["agents"] == 2);
 	CHECK(l_environment["boundaries"].get<std::uint64_t>() > 0);
 	CHECK(l_environment["statistics"].contains("delivered"));
-	// The counters of the migrations: the agents gone without the proof of their start apart
-	for (const char* l_counter:
-		 {"stale_control", "migrations_completed", "migrations_failed", "migrations_unconfirmed"}) {
-		CAPTURE(l_counter);
-		CHECK(l_environment["statistics"].contains(l_counter));
-	}
 	CHECK(l_environment["paused"] == false);
 	CHECK(l_environment["role"] == "act");  // a tool of this process acts
 	CHECK_FALSE(l_environment.contains("error"));

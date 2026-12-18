@@ -1,4 +1,4 @@
-# The wire protocol (version 1.3)
+# The wire protocol (version 1.2)
 
 What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
 and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
@@ -24,16 +24,14 @@ nested message is always written, unknown fields are skipped, the last occurrenc
 fields in their number order, except `sender_name` (24), written last; a decoder must not depend on the order.
 
 - **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
-  (`sender_name`), 2 since the kind of a presence (`kind`, below), 3 since the proof that a migrated agent started
-  (`AGENT_COMMITTED`) and the hold of an acceptance (`hold_ms`, both under Migration). A 1.3 decoder reads a 1.0 to 1.2
-  envelope.
+  (`sender_name`), 2 since the kind of a presence (`kind`, below). A 1.2 decoder reads a 1.0 or 1.1 envelope.
 - **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
 - **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
   characters among `a` to `z`, `0` to `9` and `-`.
 - **Validation** after decoding: the sender environment and the stream target are identifiers (no stream target on the
   all stream); a message has a sender agent and no typed payload, and an id, a name or an environment id according to
-  its target kind; an offer carries a transfer, an accept, reject, commit, abort or committed a control, a presence a
-  presence of a known kind, a directory event an event, each with valid identifiers.
+  its target kind; an offer carries a transfer, an accept, reject, commit or abort a control, a presence a presence of a
+  known kind, a directory event an event, each with valid identifiers.
 - **Vectors**: `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each; the protobuf
   ones were checked against `protoc`. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
   bytes.
@@ -44,7 +42,7 @@ An envelope is published to an address: a kind, the namespace, a target.
 
 | Kind | Byte | Key | Stream kind |
 |---|---|---|---|
-| EnvIn | 0 | `cam/v1/<ns>/env/<id>/in` | In: a message to one environment, a reply, the answers of a migration |
+| EnvIn | 0 | `cam/v1/<ns>/env/<id>/in` | In: a message to one environment, a reply |
 | EnvAgent | 1 | `cam/v1/<ns>/env/<id>/agent` | Agent: an incoming migration |
 | EnvQuery | 2 | `cam/v1/<ns>/env/<id>/query` | Query |
 | EnvPresence | 3 | `cam/v1/<ns>/env/<id>/presence` | Presence: a presence, a directory event |
@@ -81,41 +79,6 @@ node offline (`environment_id` = `node_id`): every member it hosted is gone.
 | json | key `"kind": "client"`; absent for an environment | an environment; a 1.1 decoder ignores the key and reads a client as an environment |
 
 A kind that no version knows is refused by the validation.
-
-## Migration
-
-An agent moves from its origin A to a destination B in four envelopes; the agent keeps its id. Until the proof that B
-started it, the agent stays in A, in transit: it does not act, and what is sent to it waits in its mailbox.
-
-| Step | Envelope | From, to | What it carries |
-|---|---|---|---|
-| 1 | `AGENT_OFFER` | A to the EnvAgent of B | a transfer: the type, the state, the messages the agent had not read yet |
-| 2 | `AGENT_ACCEPT` or `AGENT_REJECT` | B to the EnvIn of A | a control; an acceptance announces in `hold_ms` how long B keeps the agent waiting (15 s by default) |
-| 3 | `AGENT_COMMIT` | A to the EnvAgent of B | a control; sent again every second by default until the proof |
-| 4 | `AGENT_COMMITTED` | B to the EnvIn of A | a control: B started the agent; to a repeated commit, B answers again without starting it twice |
-
-At the proof, A removes the agent and sends B the messages that waited for it; it counts the migration completed. An
-offer from B for that agent is a proof too: B can only offer an agent it started.
-
-- **B releases the agent** when no commit arrives within its hold, when it stops and when it disconnects: it sends
-  `AGENT_REJECT` with a reason that starts with `released:`, and A takes the agent back as after a refusal.
-- **A gives up** when no proof nor release arrives within the hold B announced plus its own migration timeout (5 s by
-  default): it removes the agent, sends its waiting messages to B, and counts the migration unconfirmed (the agent runs
-  in B, or nowhere if B crashed). When A disconnects during that wait, it removes the agent and counts it the same.
-- **A refusal, or no answer to the offer** within the migration timeout of A: A keeps the agent (on a timeout, it sends
-  `AGENT_ABORT`, and B drops what it prepared).
-
-With a 1.2 peer, the exchange stays the one of 1.2: B announces a hold, and confirms, only to a 1.3 offer; A waits for
-the proof only after an acceptance that announces a hold. In 1.2, A removes the agent at the acceptance, and B starts it
-at the commit: a commit lost, or B stopped in between, loses the agent.
-
-| Codec | The hold of an acceptance | A control without it |
-|---|---|---|
-| compact | four bytes, low first, at the end of the control; written only in a 1.3 envelope, and not when 0 | 0; a compact 1.2 decoder refuses a control with a hold (bytes left over), which only a 1.3 offer receives |
-| protobuf | field 5 of `AgentControl`, varint; 0 is omitted | 0; a 1.2 decoder skips the field |
-| json | key `"hold_ms"`; absent when 0 | 0; a 1.2 decoder ignores the key |
-
-`AGENT_COMMITTED` is kind 10; a 1.2 decoder refuses it as an unknown kind, and only a 1.3 origin receives it.
 
 ## The machine bus
 

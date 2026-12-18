@@ -303,16 +303,9 @@ namespace cam::transport {
 		std::chrono::milliseconds m_migration_timeout{5000};
 
 		/**
-		 * Time an arrived agent waits for the confirmation of its origin; then its migration fails, and an origin that
-		 * speaks 1.3 gets the agent back. Announced to that origin with the acceptance.
+		 * Time an arrived agent waits for the confirmation of its origin; then its migration fails.
 		 **/
 		std::chrono::milliseconds m_accept_hold_timeout{15000};
-
-		/**
-		 * Time between two confirmations of a migration whose destination has not proved yet that the agent started
-		 * there (0: at each turn boundary).
-		 **/
-		std::chrono::milliseconds m_commit_retry{1000};
 
 		/**
 		 * Turns during which the messages for an agent that left are forwarded to its new environment.
@@ -400,21 +393,14 @@ namespace cam::transport {
 		std::uint64_t m_unknown_destination = 0;
 
 		/**
-		 * Agents that arrived and started, or that left and were proved started by their destination (at its acceptance
-		 * for a destination before 1.3).
+		 * Agents that left or arrived with a confirmed migration.
 		 **/
 		std::uint64_t m_migrations_completed = 0;
 
 		/**
-		 * Refused, timed out or abandoned migrations, and agents released by their destination.
+		 * Refused, timed out or abandoned migrations.
 		 **/
 		std::uint64_t m_migrations_failed = 0;
-
-		/**
-		 * Agents that left without the proof that their destination started them: given up after its hold, or at a
-		 * disconnect. Such an agent runs there, or nowhere if the destination crashed.
-		 **/
-		std::uint64_t m_migrations_unconfirmed = 0;
 	};
 
 	/**

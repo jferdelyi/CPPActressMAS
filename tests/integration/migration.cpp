@@ -23,9 +23,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <atomic>
 #include <map>
-#include <memory>
 #include <thread>
 
 #include <CPPActressMAS/Environment.h>
@@ -243,13 +241,11 @@ namespace {
 	}
 
 	cam::transport::EndpointConfig config(const std::string& p_name, const std::chrono::milliseconds p_migration_timeout = 5000ms,
-						  const std::chrono::milliseconds p_accept_hold = 15000ms,
-						  const std::chrono::milliseconds p_commit_retry = 1000ms) {
+						  const std::chrono::milliseconds p_accept_hold = 15000ms) {
 		cam::transport::EndpointConfig l_config;
 		l_config.m_name = p_name;
 		l_config.m_migration_timeout = p_migration_timeout;
 		l_config.m_accept_hold_timeout = p_accept_hold;
-		l_config.m_commit_retry = p_commit_retry;
 		return l_config;
 	}
 
@@ -318,15 +314,14 @@ TEST_SUITE("migration") {
 		CHECK(l_a.agents_count() == 1);  // still here, in transit
 		l_b.start();  // offer: copy kept aside, accept sent
 		CHECK(l_b.agents_count() == 0);
-		l_a.start();  // accept: commit sent; the agent stays here, in transit, until B proves its start
-		l_b.start();  // commit: inserted; setup runs again with the carried state; proof sent
+		l_a.start();  // accept: commit sent, copy destroyed
+		CHECK(l_a.agents_count() == 0);
+		CHECK(l_a.statistics().m_migrations_completed == 1);
+		l_b.start();  // commit: inserted; setup runs again with the carried state
 		CHECK(l_b.agents_count() == 1);
 		CHECK(l_b.get_agent_name(l_id) == "t");
 		CHECK(g_recorder.contains("t:setup@B counter=1"));
 		CHECK(l_b.statistics().m_migrations_completed == 1);
-		l_a.start();  // proof: copy destroyed
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_a.statistics().m_migrations_completed == 1);
 
 		l_b.start();  // counter 2: move home
 		l_a.start();  // offer: accept
@@ -335,7 +330,6 @@ TEST_SUITE("migration") {
 		CHECK(g_recorder.contains("t:setup@A counter=2"));
 		l_a.start();  // counter 3: done
 		CHECK(g_recorder.contains("t:done@A counter=3 hops=2"));
-		l_b.start();  // proof of the way home
 		CHECK(l_a.statistics().m_migrations_completed == 2);
 		CHECK(l_b.statistics().m_migrations_completed == 2);
 		CHECK(l_a.statistics().m_migrations_failed == 0);
@@ -481,7 +475,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.disconnect());
 	}
 
-	TEST_CASE("every confirmation lost: the destination releases the agent, which comes back to its origin") {
+	TEST_CASE("lost confirmation: the known loss window, counted on both sides") {
 		g_recorder.clear();
 		cam::transport::LoopbackOptions l_options;
 		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit); };
@@ -491,25 +485,19 @@ TEST_SUITE("migration") {
 		l_a.register_agent_type<Hopper>("Hopper");
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 50ms, 100ms)));
-		REQUIRE(l_a.connect(l_transport, config("A", 1000ms, 100ms)));
+		REQUIRE(l_a.connect(l_transport, config("A", 50ms, 100ms)));
 		l_a.add<Hopper>("h", l_b.get_id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
-		l_b.start();  // accept, with its hold of 100 ms
-		l_a.start();  // commit (dropped): the agent stays here, in transit
-		CHECK(l_a.agents_count() == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 0);
+		l_b.start();  // accept
+		l_a.start();  // commit (dropped): the origin believes the move succeeded
+		CHECK(l_a.agents_count() == 0);
+		CHECK(l_a.statistics().m_migrations_completed == 1);
 		std::this_thread::sleep_for(110ms);
-		l_b.start();  // hold deadline passed: the pending copy is released, and the origin told
+		l_b.start();  // hold deadline passed: the pending copy is destroyed
 		CHECK(l_b.agents_count() == 0);
 		CHECK(l_b.statistics().m_migrations_failed == 1);
-		l_a.start();  // release: the agent runs here again
-		CHECK(l_a.agents_count() == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 0);
-		CHECK(l_a.statistics().m_migrations_failed == 1);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 0);
-		CHECK(g_recorder.contains("h:running@A"));
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 	}
@@ -536,15 +524,15 @@ TEST_SUITE("migration") {
 		CHECK(g_recorder.contains("f:m1:ok"));
 		l_b.start();  // offer accepted
 		l_c.start();  // g: c1 to r, routed to A (C still believes r is at A)
-		l_a.start();  // boundary: accept -> commit, r stays at A until B proves it started; turn: f: m2 to r, held
-		CHECK(l_a.agents_count() == 2);
+		l_a.start();  // boundary: accept -> commit, r removed, directory r@B; turn: f: m2 to r, routed to B by the directory
+		CHECK(l_a.agents_count() == 1);
 		CHECK(g_recorder.contains("f:m2:ok"));
-		l_b.start();  // commit: r inserted, proof sent to A; setup runs again
+		l_b.start();  // commit: r inserted; m2 delivered; setup runs again
 		CHECK(g_recorder.contains("r:setup@B"));
-		l_a.start();  // proof: r removed, m2 and c1 held for it forwarded to B, directory r@B; f: m3 to r through it
-		CHECK(l_a.statistics().m_forwarded == 2);
+		l_a.start();  // c1 reaches A: r left, forwarded to B (grace period); f: m3 to r through the directory
+		CHECK(l_a.statistics().m_forwarded == 1);
 		CHECK(g_recorder.contains("f:m3:ok"));
-		l_b.start();  // r handles m1; m2, c1 and m3 follow
+		l_b.start();  // r handles m1, m2 then c1 and m3 arrive at this boundary
 		l_b.start();
 		const auto l_entries = g_recorder.entries();
 		const auto l_position = [&](const std::string& p_entry) {
@@ -556,7 +544,7 @@ TEST_SUITE("migration") {
 		CHECK(g_recorder.contains("r:m3@B remote"));
 		CHECK(l_position("r:m1@B remote") < l_position("r:m2@B remote"));
 		CHECK(l_position("r:m2@B remote") < l_position("r:m3@B remote"));
-		// Each message names its sender: carried by the offer (m1), forwarded by A (m2, c1), sent to B (m3)
+		// Each message names its sender: carried by the offer (m1), sent to B (m2, m3), forwarded by A (c1)
 		CHECK(g_recorder.contains("r:from:f:m1"));
 		CHECK(g_recorder.contains("r:from:f:m2"));
 		CHECK(g_recorder.contains("r:from:g:c1"));
@@ -589,7 +577,7 @@ TEST_SUITE("migration") {
 		l_a.add<Feeder>("f", l_receiver, "t", FeedKind::Text);
 		l_c.add<Feeder>("g", l_receiver, "s", FeedKind::SharedText);
 
-		// Same course as above: t1 is carried by the offer, t2 and s1 are held by A until the proof, then forwarded
+		// Same course as above: t1 is carried by the offer, s1 is forwarded by A after the move
 		l_b.start();
 		l_a.start();
 		l_c.start();
@@ -604,7 +592,7 @@ TEST_SUITE("migration") {
 		CHECK(g_recorder.contains("r:text:t1"));
 		CHECK(g_recorder.contains("r:text:s1"));
 		CHECK(g_recorder.contains("r:text:t2"));
-		CHECK(l_a.statistics().m_forwarded == 2);
+		CHECK(l_a.statistics().m_forwarded == 1);
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 		REQUIRE(l_c.disconnect());
@@ -650,11 +638,10 @@ TEST_SUITE("migration") {
 		l_a.start();  // every hopper asks to move, from the pool threads
 		CHECK(g_recorder.count_of("h0:move:ok") == 1);
 		l_b.start();  // offers accepted
-		l_a.start();  // commits: the hoppers stay here until B proves their start
-		l_b.start();  // inserted, setup; proofs sent
-		CHECK(l_b.agents_count() == l_count);
-		l_a.start();  // proofs: the hoppers leave
+		l_a.start();  // commits
 		CHECK(l_a.agents_count() == 0);
+		l_b.start();  // inserted, setup
+		CHECK(l_b.agents_count() == l_count);
 		l_b.start();  // running at B
 		for (int i = 0; i < l_count; i++) {
 			CHECK(g_recorder.count_of("h" + std::to_string(i) + ":running@B") == 1);
@@ -707,7 +694,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.disconnect());
 	}
 
-	TEST_CASE("stopping the destination after its acceptance: it releases the agent, which comes back to its origin") {
+	TEST_CASE("stopping the destination after its acceptance: the agent is gone, and counted as failed at once") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
 		TestEnvironment l_a("A");
@@ -722,12 +709,11 @@ TEST_SUITE("migration") {
 		l_a.start();  // offer
 		l_b.start();  // accept
 		l_b.stop();
-		l_b.start();  // ends on the stop: the copy waiting for its confirmation is released, and counted
+		l_b.start();  // ends on the stop: the copy waiting for its confirmation is dropped, and counted
 		CHECK(l_b.statistics().m_migrations_failed == 1);
-		l_a.start();  // accept, then release: the agent runs here again
-		CHECK(l_a.agents_count() == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 0);
-		CHECK(l_a.statistics().m_migrations_failed == 1);
+		l_a.start();  // commit: the origin lets the agent go
+		CHECK(l_a.agents_count() == 0);
+		CHECK(l_a.statistics().m_migrations_completed == 1);
 		CHECK(l_b.agents_count() == 0);
 		REQUIRE(l_b.disconnect());
 		REQUIRE(l_a.disconnect());
@@ -755,358 +741,5 @@ TEST_SUITE("migration") {
 		CHECK(l_b.statistics().m_migrations_failed == 0);
 		REQUIRE(l_b.disconnect());
 		REQUIRE(l_a.disconnect());
-	}
-
-	TEST_CASE("a confirmation lost once is sent again: the agent arrives, one success on each side") {
-		g_recorder.clear();
-		auto l_commits = std::make_shared<std::atomic<int>>(0);
-		cam::transport::LoopbackOptions l_options;
-		l_options.m_drop_if = [l_commits](const cam::transport::Envelope& p_envelope) {
-			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit) && ++*l_commits == 1;
-		};
-		auto l_transport = open_loopback(l_options);
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A", 5000ms, 15000ms, 0ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept
-		l_a.start();  // commit (dropped): the agent stays here, in transit
-		CHECK(l_a.agents_count() == 1);
-		l_b.start();  // nothing came
-		CHECK(l_b.agents_count() == 0);
-		l_a.start();  // no proof yet: commit sent again
-		// The gap the lost commit left in its flow is waited for (two turns), then the commit sent again is applied:
-		// inserted, proof sent
-		for (int i = 0; i < 3; i++) {
-			l_b.start();
-		}
-		l_a.start();  // proof: the agent leaves
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_b.agents_count() == 1);
-		CHECK(g_recorder.count_of("h:setup@B") == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 1);
-		CHECK(l_b.statistics().m_migrations_completed == 1);
-		CHECK(l_a.statistics().m_migrations_failed == 0);
-		CHECK(l_b.statistics().m_migrations_failed == 0);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 0);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("a proof lost once: the confirmation sent again is answered again, and the agent starts once") {
-		g_recorder.clear();
-		auto l_proofs = std::make_shared<std::atomic<int>>(0);
-		cam::transport::LoopbackOptions l_options;
-		l_options.m_drop_if = [l_proofs](const cam::transport::Envelope& p_envelope) {
-			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommitted) && ++*l_proofs == 1;
-		};
-		auto l_transport = open_loopback(l_options);
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A", 5000ms, 15000ms, 0ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept
-		l_a.start();  // commit
-		l_b.start();  // commit: inserted, proof sent (dropped)
-		CHECK(l_b.agents_count() == 1);
-		l_a.start();  // no proof: commit sent again; the agent is still here
-		CHECK(l_a.agents_count() == 1);
-		l_b.start();  // the same commit: the proof again, nothing started twice
-		// The gap the lost proof left in its flow is waited for (two turns), then the proof sent again is applied: the
-		// agent leaves
-		for (int i = 0; i < 3; i++) {
-			l_a.start();
-		}
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_b.agents_count() == 1);
-		CHECK(g_recorder.count_of("h:setup@B") == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 1);
-		CHECK(l_b.statistics().m_migrations_completed == 1);
-		CHECK(l_b.statistics().m_stale_control == 0);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("the destination disconnects after its acceptance: the agent comes back, its messages in order") {
-		g_recorder.clear();
-		auto l_transport = open_loopback();
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<MovingReceiver>("MovingReceiver");
-		l_b.register_agent_type<MovingReceiver>("MovingReceiver");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.get_id());
-		l_a.add<Feeder>("f", l_receiver, "m");
-		l_b.start();
-		l_a.start();  // r and f inserted, setup
-		l_a.start();  // r: move; f: m1 to r, carried by the offer
-		l_b.start();  // accept
-		l_a.start();  // commit; f: m2 to r, which waits here for the proof
-		REQUIRE(l_b.disconnect());  // the copy waiting for its confirmation is released, and the origin told
-		l_a.start();  // release: r runs here again, m1 then m2 given back; f: m3 to r
-		l_a.start();  // r handles them
-		CHECK(l_a.agents_count() == 2);
-		CHECK(l_a.statistics().m_migrations_completed == 0);
-		CHECK(l_a.statistics().m_migrations_failed == 1);
-		const auto l_entries = g_recorder.entries();
-		const auto l_position = [&](const std::string& p_entry) {
-			return std::find(l_entries.begin(), l_entries.end(), p_entry) - l_entries.begin();
-		};
-		REQUIRE(g_recorder.contains("r:m1@A"));
-		REQUIRE(g_recorder.contains("r:m2@A"));
-		REQUIRE(g_recorder.contains("r:m3@A"));
-		CHECK(l_position("r:m1@A") < l_position("r:m2@A"));
-		CHECK(l_position("r:m2@A") < l_position("r:m3@A"));
-		CHECK_FALSE(g_recorder.contains("r:setup@B"));
-		REQUIRE(l_a.disconnect());
-	}
-
-	TEST_CASE("a confirmation held past the hold of the destination: the agent comes back, and starts nowhere else") {
-		g_recorder.clear();
-		cam::transport::LoopbackOptions l_options;
-		l_options.m_hold_if = [](const cam::transport::Envelope& p_envelope) {
-			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit);
-		};
-		auto l_transport = open_loopback(l_options);
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 100ms)));
-		REQUIRE(l_a.connect(l_transport, config("A", 5000ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept, with its hold of 100 ms
-		l_a.start();  // commit (held by the transport)
-		std::this_thread::sleep_for(110ms);
-		l_b.start();  // hold deadline passed: released, and the origin told
-		l_a.start();  // release: the agent runs here again
-		CHECK(l_a.agents_count() == 1);
-		CHECK(l_transport->release_held() >= 1);
-		l_b.start();  // the late commit: the release again, nothing started
-		l_a.start();
-		CHECK(l_b.agents_count() == 0);
-		CHECK(l_a.agents_count() == 1);
-		CHECK_FALSE(g_recorder.contains("h:setup@B"));
-		CHECK(g_recorder.contains("h:running@A"));
-		CHECK(l_a.statistics().m_migrations_failed == 1);
-		CHECK(l_b.statistics().m_migrations_failed == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 0);
-		CHECK(l_b.statistics().m_migrations_completed == 0);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("a destination silent after its acceptance: the agent leaves without the proof, counted apart") {
-		g_recorder.clear();
-		auto l_transport = open_loopback();
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 100ms)));
-		REQUIRE(l_a.connect(l_transport, config("A", 50ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept, with its hold of 100 ms; then B runs no more turn, as a crashed environment
-		l_a.start();  // commit: the agent stays here, in transit
-		CHECK(l_a.agents_count() == 1);
-		std::this_thread::sleep_for(160ms);
-		l_a.start();  // the hold of B and the migration timeout of A passed: the agent leaves without the proof
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 0);
-		CHECK(l_a.statistics().m_migrations_failed == 0);
-		CHECK(g_recorder.contains("A:failure:timeout"));
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("the origin disconnects while it waits for the proof: the agent leaves, and runs in one place only") {
-		g_recorder.clear();
-		auto l_transport = open_loopback();
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept
-		l_a.start();  // commit: the agent stays here, in transit
-		REQUIRE(l_a.disconnect());  // B may have started it: it leaves, never to run in two places
-		CHECK(g_recorder.contains("A:failure:not connected"));
-		l_a.start();
-		CHECK(l_a.agents_count() == 0);
-		CHECK_FALSE(g_recorder.contains("h:running@A"));
-		l_b.start();  // commit: inserted
-		l_b.start();
-		CHECK(l_b.agents_count() == 1);
-		CHECK(g_recorder.count_of("h:running@B") == 1);
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("the agent comes back from its destination before the proof: its offer is the proof, one copy") {
-		g_recorder.clear();
-		auto l_proofs = std::make_shared<std::atomic<int>>(0);
-		cam::transport::LoopbackOptions l_options;
-		l_options.m_drop_if = [l_proofs](const cam::transport::Envelope& p_envelope) {
-			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommitted) && ++*l_proofs == 1;
-		};
-		auto l_transport = open_loopback(l_options);
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Traveler>("Traveler");
-		l_b.register_agent_type<Traveler>("Traveler");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_id = l_a.add<Traveler>("t", l_a.get_id(), l_b.get_id());
-		l_b.start();
-		l_a.start();  // inserted, setup
-		l_a.start();  // counter 1: move to B
-		l_b.start();  // accept
-		l_a.start();  // commit
-		l_b.start();  // commit: inserted, setup; its proof is lost
-		l_b.start();  // counter 2: move home, before A heard the proof
-		CHECK(l_a.agents_count() == 1);
-		l_a.start();  // the offer of B proves the first move: the agent leaves, then comes back; accept
-		l_b.start();  // accept: commit
-		l_a.start();  // commit: inserted, setup; proof
-		l_b.start();  // proof
-		CHECK(l_a.agents_count() == 1);
-		CHECK(l_b.agents_count() == 0);
-		CHECK(l_a.get_agent_name(l_id) == "t");
-		CHECK(g_recorder.count_of("t:setup@A counter=2") == 1);
-		CHECK(l_a.statistics().m_migrations_completed == 2);
-		CHECK(l_b.statistics().m_migrations_completed == 2);
-		CHECK(l_a.statistics().m_migrations_failed == 0);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 0);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("an origin of version 1.2: the destination announces no hold and proves nothing, as in 1.2") {
-		g_recorder.clear();
-		auto l_holds = std::make_shared<std::atomic<int>>(0);
-		auto l_proofs = std::make_shared<std::atomic<int>>(0);
-		cam::transport::LoopbackOptions l_options;
-		l_options.m_rewrite = [l_holds, l_proofs](cam::transport::Envelope& p_envelope) {
-			if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentOffer)) {
-				p_envelope.m_version_minor = 2;
-			}
-			const auto* l_control = std::get_if<cam::transport::AgentControl>(&p_envelope.m_payload);
-			if (l_control && l_control->m_hold_ms != 0) {
-				++*l_holds;
-			}
-			if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommitted)) {
-				++*l_proofs;
-			}
-		};
-		auto l_transport = open_loopback(l_options);
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer, as 1.2
-		l_b.start();  // accept, without a hold
-		l_a.start();  // commit: the agent leaves at the acceptance
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_a.statistics().m_migrations_completed == 1);
-		l_b.start();  // commit: inserted
-		l_a.start();
-		CHECK(l_b.agents_count() == 1);
-		CHECK(l_b.statistics().m_migrations_completed == 1);
-		CHECK(*l_holds == 0);
-		CHECK(*l_proofs == 0);
-		CHECK(l_a.statistics().m_stale_control == 0);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("a destination of version 1.2: an acceptance without a hold lets the agent go at once, as in 1.2") {
-		g_recorder.clear();
-		cam::transport::LoopbackOptions l_options;
-		l_options.m_rewrite = [](cam::transport::Envelope& p_envelope) {
-			if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept)) {
-				p_envelope.m_version_minor = 2;
-				std::get<cam::transport::AgentControl>(p_envelope.m_payload).m_hold_ms = 0;
-			}
-		};
-		// A destination of 1.2 never proves the start
-		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) {
-			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommitted);
-		};
-		auto l_transport = open_loopback(l_options);
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B")));
-		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept, as 1.2
-		l_a.start();  // commit: the agent leaves at the acceptance, counted then
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_a.statistics().m_migrations_completed == 1);
-		l_b.start();  // commit: inserted
-		CHECK(l_b.agents_count() == 1);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 0);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
-	}
-
-	TEST_CASE("the origin waits for the proof as long as its destination announced, not its own hold") {
-		g_recorder.clear();
-		auto l_transport = open_loopback();
-		TestEnvironment l_a("A");
-		TestEnvironment l_b("B");
-		l_a.register_agent_type<Hopper>("Hopper");
-		l_b.register_agent_type<Hopper>("Hopper");
-		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 400ms)));
-		REQUIRE(l_a.connect(l_transport, config("A", 50ms, 100ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
-		l_b.start();
-		l_a.start();
-		l_a.start();  // offer
-		l_b.start();  // accept, with its hold of 400 ms; then B runs no more turn
-		l_a.start();  // commit: deadline in 400 + 50 ms, not 100 + 50 ms
-		std::this_thread::sleep_for(200ms);
-		l_a.start();
-		CHECK(l_a.agents_count() == 1);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 0);
-		std::this_thread::sleep_for(300ms);
-		l_a.start();
-		CHECK(l_a.agents_count() == 0);
-		CHECK(l_a.statistics().m_migrations_unconfirmed == 1);
-		REQUIRE(l_a.disconnect());
-		REQUIRE(l_b.disconnect());
 	}
 }

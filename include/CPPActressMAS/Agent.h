@@ -349,9 +349,7 @@ namespace cam {
 		 * have a wire name in the catalogue of both processes (AgentTypes: given by add<T>(), CAM_AGENT_TYPE(T) or
 		 * Environment::register_agent_type) and be accepted by the destination. The agent keeps its id, carries
 		 * save_state(), its observables and its unconsumed messages, and runs setup() again on arrival.
-		 * Until the destination proves that it started the agent, the agent stays here, inactive (with a destination
-		 * before 1.3 of the protocol, until its acceptance); it resumes if the move fails or the destination releases
-		 * it.
+		 * Until the destination confirms, the agent stays here, inactive; it resumes if the move fails.
 		 * @param p_environment_id Destination environment id
 		 * @param p_options Send options (priority)
 		 * @return Success (move started), or NotConnected, UnknownDestination, UnknownAgentType, InTransit
