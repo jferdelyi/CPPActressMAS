@@ -251,10 +251,12 @@ Against ActressMAS v3.1 measured on the same machine (a series of 2026-10-27, th
 
 ## License
 
-CPPActressMAS is distributed under the Eclipse Public License 2.0 ([LICENSE](LICENSE)).
+CPPActressMAS is distributed under the Eclipse Public License 2.0 ([LICENSE](LICENSE)). Every file of this repository, its build files, scripts and tests included, is under that licence unless the file, the README of its folder or this section says otherwise; the source files carry `SPDX-License-Identifier: EPL-2.0`. The libraries of `ThirdParty/` and those the build fetches keep their own licences ([Dependencies and licences](#dependencies-and-licences)).
 
-It is a C++ port of [ActressMAS](https://github.com/florinleon/ActressMas) by Florin Leon, distributed under the Apache License 2.0: the framework follows its behaviour, and the ports of `Examples/tests/iso/ports/` follow the code of its examples line by line.
+It is a C++ port of [ActressMAS](https://github.com/florinleon/ActressMas) by Florin Leon, distributed under the Apache License 2.0: the framework follows its behaviour, and the ports of `Examples/tests/iso/ports/` follow the code of its examples line by line. The data files copied from its examples, `Examples/GameOfLife/patterns.txt` and the map of `Examples/tests/iso/data/`, stay under that licence.
 
 Its licence is in [LICENSE-ActressMAS](LICENSE-ActressMAS).
+
+The benchmarks `tests/bench/Wsg.cpp` and `tests/bench/Flockers.cpp` port the Wolf, Sheep and Grass and the Flockers models of Antelmi et al., "Experimenting with Agent-Based Model Simulation Tools", *Applied Sciences* 13(1), 13, 2023, from [isislab-unisa/ABM_Comparison](https://github.com/isislab-unisa/ABM_Comparison), distributed under the Apache License 2.0. Their C# sources are not copied here: the reference harness of `Examples/tests/tools/csharp-ref/` compiles them from that repository.
 
 The lock-free queue of `include/CPPActressMAS/detail/MPSCQueue.hpp` comes from [CppBenchmark](https://github.com/chronoxor/CppBenchmark) by Ivan Shynkarenka, where this file is in the public domain (Unlicense).
