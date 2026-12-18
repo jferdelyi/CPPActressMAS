@@ -22,8 +22,9 @@ use crate::error::{Error, Result};
 /// The major version of the envelope; another one is refused.
 pub const VERSION_MAJOR: u8 = 1;
 
-/// The minor version written by this library: 1.1 carries the name of the sender agent, 1.2 the kind of a presence.
-pub const VERSION_MINOR: u8 = 2;
+/// The minor version written by this library: 1.1 carries the name of the sender agent, 1.2 the kind of a presence,
+/// 1.3 the proof that a migrated agent started and the hold announced by an acceptance.
+pub const VERSION_MINOR: u8 = 3;
 
 /// The longest string of an envelope, in bytes.
 pub const MAX_STRING_BYTES: usize = 65535;
@@ -65,7 +66,10 @@ macro_rules! wire_enum {
 
 wire_enum!(
     /// The kind of an envelope.
-    EnvelopeKind { Message = 0, AgentOffer = 1, AgentAccept = 2, AgentReject = 3, AgentCommit = 4, AgentAbort = 5, Presence = 6, Directory = 7, Query = 8, Reply = 9 }
+    EnvelopeKind {
+        Message = 0, AgentOffer = 1, AgentAccept = 2, AgentReject = 3, AgentCommit = 4, AgentAbort = 5, Presence = 6,
+        Directory = 7, Query = 8, Reply = 9, AgentCommitted = 10
+    }
 );
 
 wire_enum!(
@@ -131,7 +135,7 @@ pub struct AgentTransfer {
     pub observables: Vec<u8>,
 }
 
-/// The payload of an accept, a reject, a commit or an abort of a transfer.
+/// The payload of an accept, a reject, a commit or an abort of a transfer, and of the proof of arrival (since 1.3).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgentControl {
     /// The id of the transfer.
@@ -142,6 +146,9 @@ pub struct AgentControl {
     pub accepted: bool,
     /// Why, when refused.
     pub reason: String,
+    /// In an acceptance, since 1.3: how long the destination keeps the agent waiting for its confirmation, in
+    /// milliseconds, and its promise to answer that confirmation with a proof of arrival; 0 when not announced.
+    pub hold_ms: u32,
 }
 
 /// The payload of a presence: a member of the space (an environment, or a client since 1.2) announces itself and its
@@ -339,7 +346,11 @@ pub fn validate(envelope: &Envelope, max_content_bytes: usize) -> Result<()> {
                 return Err(Error::too_large("agent state larger than the configured maximum"));
             }
         }
-        EnvelopeKind::AgentAccept | EnvelopeKind::AgentReject | EnvelopeKind::AgentCommit | EnvelopeKind::AgentAbort => {
+        EnvelopeKind::AgentAccept
+        | EnvelopeKind::AgentReject
+        | EnvelopeKind::AgentCommit
+        | EnvelopeKind::AgentAbort
+        | EnvelopeKind::AgentCommitted => {
             let Payload::Control(control) = &envelope.payload else {
                 return Err(Error::invalid("agent control without control payload"));
             };

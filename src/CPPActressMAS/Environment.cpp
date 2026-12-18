@@ -1169,6 +1169,7 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 		case EnvelopeKind::AgentReject:
 		case EnvelopeKind::AgentCommit:
 		case EnvelopeKind::AgentAbort:
+		case EnvelopeKind::AgentCommitted:
 			apply_agent_control(p_envelope);
 			break;
 		default:

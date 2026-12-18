@@ -217,6 +217,11 @@ namespace cam::transport {
 				p_writer.text(l_control->m_agent_id);
 				p_writer.u8(l_control->m_accepted ? 1 : 0);
 				p_writer.text(l_control->m_reason);
+				// Since 1.3, the last bytes of the envelope, and only when announced: a reader of 1.2 still reads the
+				// control
+				if (p_envelope.m_version_minor >= 3 && l_control->m_hold_ms != 0) {
+					p_writer.u32(l_control->m_hold_ms);
+				}
 			} else if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload)) {
 				p_writer.u8(PAYLOAD_PRESENCE);
 				p_writer.text(l_presence->m_node_id);
@@ -324,6 +329,9 @@ namespace cam::transport {
 					l_control.m_agent_id = p_reader.text();
 					l_control.m_accepted = p_reader.u8() != 0;
 					l_control.m_reason = p_reader.text();
+					if (p_envelope.m_version_minor >= 3 && !p_reader.error() && !p_reader.finished()) {
+						l_control.m_hold_ms = p_reader.u32();
+					}
 					p_envelope.m_payload = std::move(l_control);
 					break;
 				}

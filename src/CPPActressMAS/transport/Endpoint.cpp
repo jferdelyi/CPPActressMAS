@@ -44,6 +44,7 @@ namespace cam::transport {
 				case EnvelopeKind::AgentReject:
 				case EnvelopeKind::AgentCommit:
 				case EnvelopeKind::AgentAbort:
+				case EnvelopeKind::AgentCommitted:
 					return 0;
 				case EnvelopeKind::Presence:
 				case EnvelopeKind::Directory:

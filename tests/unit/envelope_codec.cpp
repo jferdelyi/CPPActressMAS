@@ -84,8 +84,14 @@ namespace {
 					{"queue", l_queue}, {"uses_observables", l_transfer->m_uses_observables}, {"observables", hex(l_transfer->m_observables)}};
 		}
 		if (const auto* l_control = std::get_if<cam::transport::AgentControl>(&p_envelope.m_payload)) {
-			return {{"type", "control"}, {"transfer_id", l_control->m_transfer_id}, {"agent_id", l_control->m_agent_id},
-					{"accepted", l_control->m_accepted}, {"reason", l_control->m_reason}};
+			json l_result = {{"type", "control"}, {"transfer_id", l_control->m_transfer_id},
+							 {"agent_id", l_control->m_agent_id}, {"accepted", l_control->m_accepted},
+							 {"reason", l_control->m_reason}};
+			// Since 1.3, and only when announced: the descriptions of the vectors written before have no such key
+			if (l_control->m_hold_ms != 0) {
+				l_result["hold_ms"] = l_control->m_hold_ms;
+			}
+			return l_result;
 		}
 		if (const auto* l_presence = std::get_if<cam::transport::Presence>(&p_envelope.m_payload)) {
 			json l_agents = json::array();
@@ -173,6 +179,7 @@ namespace {
 			l_control.m_agent_id = l_payload.at("agent_id").get<std::string>();
 			l_control.m_accepted = l_payload.at("accepted").get<bool>();
 			l_control.m_reason = l_payload.at("reason").get<std::string>();
+			l_control.m_hold_ms = l_payload.value("hold_ms", std::uint32_t{0});
 			l_envelope.m_payload = std::move(l_control);
 		} else if (l_type == "presence") {
 			cam::transport::Presence l_presence;
@@ -393,6 +400,23 @@ namespace {
 		return l_envelope;
 	}
 
+	// Version 1.3: an acceptance that announces how long the destination keeps the agent waiting for its confirmation
+	cam::transport::Envelope agent_accept_with_hold() {
+		cam::transport::Envelope l_envelope = agent_accept();
+		l_envelope.m_version_minor = 3;
+		std::get<cam::transport::AgentControl>(l_envelope.m_payload).m_hold_ms = 15000;
+		return l_envelope;
+	}
+
+	// Version 1.3: the proof that the destination started the agent its origin confirmed
+	cam::transport::Envelope agent_committed() {
+		cam::transport::Envelope l_envelope = agent_accept();
+		l_envelope.m_version_minor = 3;
+		l_envelope.m_kind = cam::transport::EnvelopeKind::AgentCommitted;
+		l_envelope.m_sequence = 9;
+		return l_envelope;
+	}
+
 	struct Sample {
 		const char* m_name;
 		cam::transport::Envelope (*m_make)();
@@ -412,6 +436,8 @@ namespace {
 			{"message_with_sender_name", message_with_sender_name},
 			{"agent_offer_with_named_queue", agent_offer_with_named_queue},
 			{"presence_client", presence_client},
+			{"agent_accept_with_hold", agent_accept_with_hold},
+			{"agent_committed", agent_committed},
 	};
 
 	std::vector<std::uint8_t> read_file(const std::string& p_path) {
@@ -617,6 +643,61 @@ TEST_SUITE("envelope_codec") {
 			std::vector<std::uint8_t> l_frame(l_client.begin(), l_client.begin() + cam::transport::ENVELOPE_HEADER_SIZE);
 			l_frame.insert(l_frame.end(), l_bad.begin(), l_bad.end());
 			CHECK_FALSE(l_codec.decode(l_frame, MAX_BYTES));
+		}
+	}
+
+	TEST_CASE("the hold of an acceptance travels from version 1.3 on, and a control written before reads without one") {
+		for (const auto& l_name: cam::transport::codec_names()) {
+			CAPTURE(l_name);
+			const auto l_codec = cam::transport::make_codec(l_name);
+			const auto l_decoded = l_codec->decode(encode(*l_codec, agent_accept_with_hold()), MAX_BYTES);
+			REQUIRE_MESSAGE(l_decoded.has_value(), (l_decoded ? std::string() : l_decoded.error().m_message));
+			CHECK(std::get<cam::transport::AgentControl>(l_decoded.value().m_payload).m_hold_ms == 15000);
+			// The acceptance pinned before 1.3 announces no hold
+			const auto l_bin = read_file(std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/agent_accept.bin");
+			REQUIRE_FALSE(l_bin.empty());
+			const auto l_pinned = l_codec->decode(l_bin, MAX_BYTES);
+			REQUIRE(l_pinned.has_value());
+			CHECK(std::get<cam::transport::AgentControl>(l_pinned.value().m_payload).m_hold_ms == 0);
+			// A 1.2 control has no hold: the compact codec does not even write one
+			cam::transport::Envelope l_old = agent_accept_with_hold();
+			l_old.m_version_minor = 2;
+			const auto l_old_decoded = l_codec->decode(encode(*l_codec, l_old), MAX_BYTES);
+			REQUIRE(l_old_decoded.has_value());
+			if (l_name == "compact") {
+				CHECK(std::get<cam::transport::AgentControl>(l_old_decoded.value().m_payload).m_hold_ms == 0);
+			}
+			// The proof of arrival is a control, read back as written
+			const auto l_committed = l_codec->decode(encode(*l_codec, agent_committed()), MAX_BYTES);
+			REQUIRE_MESSAGE(l_committed.has_value(), (l_committed ? std::string() : l_committed.error().m_message));
+			CHECK(l_committed.value().m_kind == cam::transport::EnvelopeKind::AgentCommitted);
+			CHECK(std::holds_alternative<cam::transport::AgentControl>(l_committed.value().m_payload));
+		}
+	}
+
+	TEST_CASE("the hold costs four bytes in compact, a field in protobuf, a key in JSON; a control without one, none") {
+		cam::transport::Envelope l_without = agent_accept_with_hold();
+		std::get<cam::transport::AgentControl>(l_without.m_payload).m_hold_ms = 0;
+		SUBCASE("compact: four bytes at the end of the control") {
+			const cam::transport::CompactCodec l_codec;
+			CHECK(encode(l_codec, agent_accept_with_hold()).size() == encode(l_codec, l_without).size() + 4);
+		}
+		SUBCASE("protobuf: field 5 of the control, varint") {
+			const cam::transport::ProtobufCodec l_codec;
+			// 15000 is two bytes of varint, after the tag (5 << 3) | 0 = 0x28
+			const auto l_with = encode(l_codec, agent_accept_with_hold());
+			CHECK(l_with.size() == encode(l_codec, l_without).size() + 3);
+			const std::vector<std::uint8_t> l_field{0x28, 0x98, 0x75};
+			CHECK(std::search(l_with.begin(), l_with.end(), l_field.begin(), l_field.end()) != l_with.end());
+		}
+		SUBCASE("json: \"hold_ms\": 15000, no key without it") {
+			const cam::transport::JsonCodec l_codec;
+			const auto l_with = encode(l_codec, agent_accept_with_hold());
+			const std::string l_text(l_with.begin() + cam::transport::ENVELOPE_HEADER_SIZE, l_with.end());
+			CHECK(l_text.find("\"hold_ms\":15000") != std::string::npos);
+			const auto l_plain = encode(l_codec, l_without);
+			const std::string l_plain_text(l_plain.begin() + cam::transport::ENVELOPE_HEADER_SIZE, l_plain.end());
+			CHECK(l_plain_text.find("hold_ms") == std::string::npos);
 		}
 	}
 
@@ -926,6 +1007,14 @@ TEST_SUITE("envelope_codec") {
 			cam::transport::Envelope l_encoding = l_envelope;
 			l_encoding.m_content_encoding = static_cast<cam::ContentEncoding>(200);
 			CHECK_FALSE(validate_envelope(l_encoding, MAX_BYTES));
+		}
+		SUBCASE("a proof of arrival without its control, or with an invalid one") {
+			cam::transport::Envelope l_committed = agent_committed();
+			CHECK(validate_envelope(l_committed, MAX_BYTES));
+			std::get<cam::transport::AgentControl>(l_committed.m_payload).m_transfer_id.clear();
+			CHECK_FALSE(validate_envelope(l_committed, MAX_BYTES));
+			l_committed.m_payload = std::monostate{};
+			CHECK_FALSE(validate_envelope(l_committed, MAX_BYTES));
 		}
 		SUBCASE("origin environment with a slash") {
 			l_envelope.m_origin_environment = "a/b";

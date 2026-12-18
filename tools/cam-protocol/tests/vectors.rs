@@ -53,10 +53,17 @@ fn describe(envelope: &Envelope) -> Value {
             "queue": transfer.queue.iter().map(describe).collect::<Vec<_>>(), "uses_observables": transfer.uses_observables,
             "observables": hex(&transfer.observables)
         }),
-        Payload::Control(control) => json!({
-            "type": "control", "transfer_id": control.transfer_id, "agent_id": control.agent_id, "accepted": control.accepted,
-            "reason": control.reason
-        }),
+        Payload::Control(control) => {
+            let mut value = json!({
+                "type": "control", "transfer_id": control.transfer_id, "agent_id": control.agent_id,
+                "accepted": control.accepted, "reason": control.reason
+            });
+            // Since 1.3, and only when announced: the descriptions of the vectors written before have no such key
+            if control.hold_ms != 0 {
+                value["hold_ms"] = json!(control.hold_ms);
+            }
+            value
+        }
         Payload::Presence(presence) => {
             let mut value = json!({
                 "type": "presence", "node_id": presence.node_id, "environment_id": presence.environment_id,
@@ -97,9 +104,9 @@ fn describe(envelope: &Envelope) -> Value {
 }
 
 #[test]
-fn the_thirteen_protobuf_vectors_are_read() {
+fn the_fifteen_protobuf_vectors_are_read() {
     let names: Vec<String> = vectors().into_iter().map(|(name, _, _)| name).collect();
-    assert_eq!(names.len(), 13, "{names:?}");
+    assert_eq!(names.len(), 15, "{names:?}");
     assert!(names.contains(&"presence_online".to_string()));
     assert!(names.contains(&"presence_client".to_string()));
 }
