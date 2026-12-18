@@ -139,7 +139,14 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	});
 	l_http.set_payload_max_length(m_config.m_max_body);
 	const std::size_t l_threads = m_config.m_threads > 0 ? m_config.m_threads : 1;
-	l_http.new_task_queue = [l_threads] { return new httplib::ThreadPool(l_threads); };
+	const std::size_t l_queued = m_config.m_max_queued;
+	l_http.new_task_queue = [l_threads, l_queued] { return new httplib::ThreadPool(l_threads, 0, l_queued); };
+	// A request beyond the queue: its connection closed by the server, which says so here
+	l_http.set_error_logger([this](const httplib::Error& p_error, const httplib::Request*) {
+		if (p_error == httplib::Error::ResourceExhaustion) {
+			m_refused.fetch_add(1);
+		}
+	});
 
 	// The content of a route: wrapped with its path, or the payload alone (a text stays a text)
 	const auto l_content = [](const AdapterRoute& p_route, const httplib::Request& p_request) {

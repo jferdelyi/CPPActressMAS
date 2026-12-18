@@ -53,6 +53,9 @@ the agents and the environments of the namespace, not those of its client.
   `UnknownDestination`, so that the adapter counts it (an agent's own send drops such a message, as in ActressMAS);
   online, another environment may have the name, and the message goes there. The context can be used from any thread
   (the threads of the bus).
+- **Bounds at the edge.** The boxes of the environment (of its agents, its adapters, its administration service)
+  have no bound, as in ActressMAS: the agents fill them, and the requests of a bus reach them through the queues of
+  its adapter, which are bounded (`m_max_queued` of the REST adapter, `m_max_questions` of the MQTT one).
 - **A reserved name.** `cam-admin` is the name of the administration service of the environment: `attach` refuses an
   adapter of that name (`AlreadyExists`), as `add` refuses an agent of that name.
 
@@ -109,7 +112,9 @@ payload published is the string itself for a string, compact JSON for any other 
 
 `statistics()` counts what the adapter did: pushed, asked, answered, unanswered (no agent of the name, no reply in
 `m_ask_timeout`, the environment ended), without response topic, published, refused (a message of an agent that is not
-an order, a publication the broker refused, a message of the bus no agent could take, offline a name nobody has).
+an order, a publication the broker refused, a message of the bus no agent could take, offline a name nobody has, a
+question beyond the bound). The questions wait for their turn: one at a time awaits its reply, at most
+`m_max_questions` (1024, 0 for no bound) wait behind it, and one more is not asked and gets no answer.
 
 The example `MqttAdapter` (`Examples/Features`) plays a site of charging stations: `MqttAdapter [host port]`.
 
@@ -151,14 +156,16 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
 | 504 | no reply within `m_ask_timeout` (an online environment cannot tell at once that a name is unknown: it waits too) |
 
 - **Threads.** The server has its own thread and `m_threads` workers (4); a question holds one until its reply or its
-  deadline. `receive` only keeps the value and returns. `detach` ends the questions in progress (503), then stops.
+  deadline. At most `m_max_queued` requests (1024, 0 for no bound) wait for a worker: one more is turned away, its
+  connection closed without an answer (cpp-httplib does so), and counted refused. `receive` only keeps the value and
+  returns. `detach` ends the questions in progress (503), then stops.
 - **One server on a port.** The port is bound exclusively: an address already taken fails `attach`.
 - **SIGPIPE.** The server of cpp-httplib ignores SIGPIPE for the whole process (Linux, macOS), as most servers do; the
   paths of CPPActressMAS protect their own sockets and do not depend on it.
 
 `statistics()` counts pushed, asked, answered, unanswered, values set, values read, and refused (a message of an agent
-that is not an order, a request no agent could take). The example `RestAdapter` (`Examples/Features`) plays a site of
-charging stations, an operator and a tool over HTTP.
+that is not an order, a request no agent could take, a request beyond `m_max_queued`). The example `RestAdapter`
+(`Examples/Features`) plays a site of charging stations, an operator and a tool over HTTP.
 
 ## Rights
 

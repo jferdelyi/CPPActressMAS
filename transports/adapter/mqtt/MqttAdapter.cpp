@@ -260,6 +260,14 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 			m_no_response_topic.fetch_add(1);
 			return;
 		}
+		// Not asked beyond the bound: only this thread, the one of the network, adds to the questions
+		if (m_config.m_max_questions != 0) {
+			const std::lock_guard<std::mutex> l_lock(m_client->m_questions_mutex);
+			if (m_client->m_questions.size() >= m_config.m_max_questions) {
+				m_refused.fetch_add(1);
+				return;
+			}
+		}
 		Client::Question l_question{l_context->ask_by_name(l_route.m_agent, l_content(l_route), m_config.m_ask_timeout), p_response_topic, std::move(p_correlation)};
 		m_asked.fetch_add(1);
 		{

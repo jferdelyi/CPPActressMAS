@@ -71,6 +71,12 @@ namespace cam {
 		std::size_t m_threads = 4;
 
 		/**
+		 * Requests accepted and waiting for a thread, 0 for no bound; one more is turned away, its connection closed
+		 * without an answer, and counted refused.
+		 **/
+		std::size_t m_max_queued = 1024;
+
+		/**
 		 * Largest body of a request, in bytes; a larger one is answered 413.
 		 **/
 		std::size_t m_max_body = 1024 * 1024;
@@ -112,7 +118,7 @@ namespace cam {
 
 		/**
 		 * What could not go through: a message of an agent that is not {"path": "/...", "payload": ...}, a request of the
-		 * bus no agent could take.
+		 * bus no agent could take, a request beyond m_max_queued.
 		 **/
 		std::uint64_t m_refused = 0;
 	};

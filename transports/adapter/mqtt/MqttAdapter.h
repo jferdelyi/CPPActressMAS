@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -77,6 +78,12 @@ namespace cam {
 		std::chrono::milliseconds m_ask_timeout{2000};
 
 		/**
+		 * Questions waiting for the one whose reply is awaited, 0 for no bound; one more is not asked, gets no answer,
+		 * and is counted refused.
+		 **/
+		std::size_t m_max_questions = 1024;
+
+		/**
 		 * How long the broker is awaited when the adapter opens.
 		 **/
 		std::chrono::milliseconds m_connect_timeout{5000};
@@ -118,7 +125,7 @@ namespace cam {
 
 		/**
 		 * What could not go through: a message of an agent that is not {"topic": ..., "payload": ...}, a publication
-		 * the broker refused, a message of the bus no agent could take.
+		 * the broker refused, a message of the bus no agent could take, a question beyond m_max_questions.
 		 **/
 		std::uint64_t m_refused = 0;
 	};

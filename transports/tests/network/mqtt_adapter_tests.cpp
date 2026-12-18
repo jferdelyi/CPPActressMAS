@@ -335,6 +335,27 @@ TEST_CASE("offline, a push to a name no agent has is refused and counted") {
 	CHECK(l_adapter->statistics().m_pushed == 0);
 }
 
+TEST_CASE("a question beyond the queue of the adapter is not asked, and counted") {
+	Bus l_bus;
+	REQUIRE(l_bus.connected());
+	cam::Environment l_site(site());
+	l_site.add<Mute>("muet");
+	cam::MqttAdapterConfig l_config = bornes();
+	l_config.m_max_questions = 1;
+	l_config.m_ask_timeout = 1500ms;
+	const auto l_adapter = std::make_shared<cam::MqttAdapter>("bornes", l_config);
+	REQUIRE(l_site.attach(l_adapter));
+	const Started l_started(l_site);
+	// The first question is awaited, the second waits its turn, the third is not asked
+	REQUIRE(l_bus.publish(g_prefix + "/muet/question", "1", g_prefix + "/reponses/1", "q1"));
+	REQUIRE(cam::test::wait_until([&] { return l_adapter->statistics().m_asked == 1; }, 5s));
+	std::this_thread::sleep_for(100ms);  // taken from the queue by the thread that awaits the replies
+	REQUIRE(l_bus.publish(g_prefix + "/muet/question", "2", g_prefix + "/reponses/2", "q2"));
+	REQUIRE(l_bus.publish(g_prefix + "/muet/question", "3", g_prefix + "/reponses/3", "q3"));
+	CHECK(cam::test::wait_until([&] { return l_adapter->statistics().m_refused == 1; }, 5s));
+	CHECK(l_adapter->statistics().m_asked == 2);
+}
+
 TEST_CASE("an adapter whose broker does not answer is not attached") {
 	cam::Environment l_site(site());
 	cam::MqttAdapterConfig l_config = bornes();

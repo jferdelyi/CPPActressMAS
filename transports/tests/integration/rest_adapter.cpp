@@ -24,6 +24,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <thread>
@@ -245,6 +246,34 @@ TEST_CASE("a method that a path does not take gets 405 and the methods it takes;
 	l_check("OPTIONS", "/v1/site/state", 405, "GET, POST");
 	l_check("PUT", "/v1/nothing", 404, "");
 	l_check("POST", "/v1/nothing", 404, "");
+}
+
+TEST_CASE("a request beyond the queue of the server is turned away and counted") {
+	cam::Environment l_site(site());
+	l_site.add<Mute>("mute");
+	cam::RestAdapterConfig l_config = web();
+	l_config.m_threads = 1;
+	l_config.m_max_queued = 1;
+	l_config.m_ask_timeout = 1500ms;
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	const std::uint16_t l_port = l_web->port();
+	const auto l_ask_mute = [l_port] {
+		httplib::Client l_client("127.0.0.1", l_port);
+		(void) l_client.Post("/v1/site/mute", "{}", "application/json");
+	};
+	// The thread of the server waits for the mute agent, a second request waits in the queue, a third is turned away
+	std::thread l_held(l_ask_mute);
+	REQUIRE(cam::test::wait_until([&l_web] { return l_web->statistics().m_asked == 1; }, 5s));
+	std::thread l_queued(l_ask_mute);
+	std::this_thread::sleep_for(300ms);  // accepted and queued: nothing tells it
+	httplib::Client l_client("127.0.0.1", l_port);
+	const auto l_turned_away = l_client.Post("/v1/site/mute", "{}", "application/json");
+	CHECK_FALSE(l_turned_away);
+	CHECK(cam::test::wait_until([&l_web] { return l_web->statistics().m_refused == 1; }, 5s));
+	l_held.join();
+	l_queued.join();
 }
 
 TEST_CASE("a port taken by another server is refused, and a detached adapter no longer listens") {
