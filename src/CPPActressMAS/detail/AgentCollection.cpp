@@ -248,6 +248,80 @@ void cam::AgentCollection::remove_name(const std::string& p_name, const AgentId&
 	}
 }
 
+bool cam::AgentCollection::freeze(const AgentId& p_id) {
+	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
+	const auto l_it = m_agents.find(p_id);
+	if (l_it == m_agents.end()) {
+		return false;
+	}
+	const auto l_index = static_cast<std::size_t>(l_it - m_agents.begin());
+	FrozenAgent l_frozen{l_it->second, std::nullopt, std::nullopt, l_index};
+	if (l_index > 0) {
+		l_frozen.m_previous = std::prev(l_it)->first;
+	}
+	if (std::next(l_it) != m_agents.end()) {
+		l_frozen.m_next = std::next(l_it)->first;
+	}
+	Agent& l_agent = *l_it->second;
+	remove_name(l_agent.get_name(), p_id);
+	mark_removed(l_agent);
+	if (has_parallel_order()) {
+		record_order_event({0, dotnet_string_hash(l_agent.get_name()), nullptr, &l_agent, l_agent.get_name(), true});
+	}
+	m_agents.erase(l_it);
+	m_frozen.insert_or_assign(p_id, std::move(l_frozen));
+	return true;
+}
+
+cam::Agent* cam::AgentCollection::get_frozen(const AgentId& p_id) const {
+	if (m_frozen.empty()) {
+		return nullptr;
+	}
+	const auto l_it = m_frozen.find(p_id);
+	return l_it == m_frozen.end() ? nullptr : l_it->second.m_agent.get();
+}
+
+cam::AgentPointer cam::AgentCollection::thaw(const AgentId& p_id) {
+	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
+	const auto l_it = m_frozen.find(p_id);
+	if (l_it == m_frozen.end()) {
+		return nullptr;
+	}
+	FrozenAgent l_frozen = std::move(l_it->second);
+	m_frozen.erase(l_it);
+	// Before the agent that followed it, else after the one that preceded it, else at its index
+	const auto l_next = l_frozen.m_next ? m_agents.find(*l_frozen.m_next) : m_agents.end();
+	const auto l_previous = l_frozen.m_previous ? m_agents.find(*l_frozen.m_previous) : m_agents.end();
+	auto l_position = m_agents.cbegin() + static_cast<std::ptrdiff_t>(std::min(l_frozen.m_index, m_agents.size()));
+	if (l_next != m_agents.end()) {
+		l_position = l_next;
+	} else if (l_previous != m_agents.end()) {
+		l_position = std::next(l_previous);
+	}
+	const AgentPointer& l_agent = l_frozen.m_agent;
+	m_agents.insert_at_position(l_position, std::make_pair(p_id, l_agent));
+	m_agents_by_name.insert(std::make_pair(l_agent->get_name(), p_id));
+	mark_inserted(*l_agent);
+	l_agent->publish_observables();
+	if (has_parallel_order()) {
+		record_order_event({0, dotnet_string_hash(l_agent->get_name()), l_agent, nullptr, l_agent->get_name(), true});
+	}
+	return std::move(l_frozen.m_agent);
+}
+
+cam::AgentPointer cam::AgentCollection::drop_frozen(const AgentId& p_id) {
+	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
+	const auto l_it = m_frozen.find(p_id);
+	if (l_it == m_frozen.end()) {
+		return nullptr;
+	}
+	AgentPointer l_agent = std::move(l_it->second.m_agent);
+	m_frozen.erase(l_it);
+	// Out of the order already: the place it kept there is forgotten
+	leave_parallel_order(*l_agent);
+	return l_agent;
+}
+
 std::shared_ptr<const std::vector<cam::AgentPointer>> cam::AgentCollection::apply_order_events(std::vector<AgentPointer>& p_released) const {
 	if (std::none_of(m_order_shards.begin(), m_order_shards.end(),
 					 [](const OrderShard& p_shard) { return p_shard.m_size.load(std::memory_order_acquire) != 0; })) {
@@ -287,15 +361,35 @@ std::shared_ptr<const std::vector<cam::AgentPointer>> cam::AgentCollection::appl
 	bool l_changed = false;
 	for (OrderEvent* l_event: m_order_ranked) {
 		if (l_event->m_entering) {
-			m_parallel_order->add(std::move(l_event->m_name), l_event->m_hash, std::move(l_event->m_entering));
+			// Back at the place it kept, if any
+			const Agent* l_entering = l_event->m_entering.get();
+			const auto l_place = l_event->m_keep_place ? m_parallel_places.find(l_entering) : m_parallel_places.end();
+			if (l_place != m_parallel_places.end()) {
+				const auto l_kept = l_place->second;
+				m_parallel_places.erase(l_place);
+				m_parallel_order->restore(std::move(l_event->m_name), l_event->m_hash, std::move(l_event->m_entering),
+										  l_kept);
+			} else {
+				m_parallel_order->add(std::move(l_event->m_name), l_event->m_hash, std::move(l_event->m_entering));
+			}
 			l_changed = true;
 		} else {
 			const Agent* l_leaving = l_event->m_leaving;
 			AgentPointer l_removed;
-			if (m_parallel_order->remove(l_event->m_name, l_event->m_hash,
-										 [l_leaving](const AgentPointer& p_entry) { return p_entry.get() == l_leaving; }, &l_removed)) {
+			DotnetConcurrentOrder<AgentPointer>::Place l_place;
+			const auto l_is_leaving = [l_leaving](const AgentPointer& p_entry) { return p_entry.get() == l_leaving; };
+			const bool l_removed_now =
+					m_parallel_order->remove(l_event->m_name, l_event->m_hash, l_is_leaving, &l_removed, &l_place);
+			if (l_removed_now) {
 				p_released.push_back(std::move(l_removed));
 				l_changed = true;
+			}
+			// A place kept by this agent before is forgotten, a new one kept
+			if (!m_parallel_places.empty()) {
+				m_parallel_places.erase(l_leaving);
+			}
+			if (l_removed_now && l_event->m_keep_place) {
+				m_parallel_places.insert_or_assign(l_leaving, l_place);
 			}
 		}
 	}

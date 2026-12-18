@@ -144,6 +144,35 @@ namespace {
 		}
 		return l_order;
 	}
+
+	// The first p_count names "agent<n>" of one bucket of a table of 37 buckets
+	std::vector<std::string> same_bucket(const std::size_t p_count) {
+		std::vector<std::vector<std::string>> l_buckets(37);
+		for (int i = 0;; i++) {
+			std::string l_name = "agent" + std::to_string(i);
+			auto& l_names = l_buckets[cam::dotnet_string_hash(l_name) % 37];
+			l_names.push_back(std::move(l_name));
+			if (l_names.size() == p_count) {
+				return l_names;
+			}
+		}
+	}
+
+	// The values of a table, in its order
+	std::vector<int> values(const cam::DotnetConcurrentOrder<int>& p_table) {
+		std::vector<int> l_values;
+		p_table.for_each([&l_values](const std::string&, const int p_value) { l_values.push_back(p_value); });
+		return l_values;
+	}
+
+	// Remove the entry of this value, keeping its place
+	cam::DotnetConcurrentOrder<int>::Place take(cam::DotnetConcurrentOrder<int>& p_table, const std::string& p_name,
+												const int p_value) {
+		cam::DotnetConcurrentOrder<int>::Place l_place;
+		const auto l_is = [p_value](const int p_entry) { return p_entry == p_value; };
+		CHECK(p_table.remove(p_name, cam::dotnet_string_hash(p_name), l_is, nullptr, &l_place));
+		return l_place;
+	}
 }
 
 TEST_CASE("the hash of a name is the non-randomized string hash of .NET") {
@@ -202,5 +231,66 @@ TEST_CASE("names the dictionary of the C# refuses") {
 	SUBCASE("an invalid UTF-8 byte counts as U+FFFD") {
 		CHECK(cam::dotnet_string_hash("a\xFF" "b") == cam::dotnet_string_hash("a\xEF\xBF\xBD" "b"));
 		CHECK(cam::dotnet_string_hash("\xC3") == cam::dotnet_string_hash("\xEF\xBF\xBD"));
+	}
+}
+
+TEST_CASE("an entry removed with its place and given back takes it again") {
+	const std::vector<std::string> l_names = same_bucket(4);
+	const auto l_restore = [](cam::DotnetConcurrentOrder<int>& p_table, const std::string& p_name, const int p_value,
+							  const cam::DotnetConcurrentOrder<int>::Place& p_place) {
+		p_table.restore(p_name, cam::dotnet_string_hash(p_name), p_value, p_place);
+	};
+	cam::DotnetConcurrentOrder<int> l_table(4);
+	for (int i = 0; i < 3; i++) {
+		l_table.add(l_names[i], i + 1);
+	}
+	REQUIRE(values(l_table) == std::vector<int>{3, 2, 1});  // one bucket, the last added first
+	SUBCASE("in the middle of its bucket") {
+		const auto l_place = take(l_table, l_names[1], 2);
+		l_restore(l_table, l_names[1], 2, l_place);
+		CHECK(values(l_table) == std::vector<int>{3, 2, 1});
+	}
+	SUBCASE("the head of its bucket: an entry added meanwhile stays before it") {
+		const auto l_place = take(l_table, l_names[2], 3);
+		l_table.add(l_names[3], 4);
+		l_restore(l_table, l_names[2], 3, l_place);
+		CHECK(values(l_table) == std::vector<int>{4, 3, 2, 1});  // add() would give 3 4 2 1
+	}
+	SUBCASE("the last of its bucket: after the entry before it") {
+		const auto l_place = take(l_table, l_names[0], 1);
+		l_table.add(l_names[3], 4);
+		l_restore(l_table, l_names[0], 1, l_place);
+		CHECK(values(l_table) == std::vector<int>{4, 3, 2, 1});  // add() would give 1 4 3 2
+	}
+	SUBCASE("the node of its neighbour filled by another entry is not taken for it") {
+		const auto l_place = take(l_table, l_names[1], 2);  // between 3 and 1
+		CHECK(l_table.remove(l_names[0], [](const int p_entry) { return p_entry == 1; }));
+		l_table.add(l_names[3], 4);  // in the node of 1
+		l_restore(l_table, l_names[1], 2, l_place);
+		CHECK(values(l_table) == std::vector<int>{4, 3, 2});  // after 3, not before the node of 1
+	}
+	SUBCASE("its neighbours gone: at the head, as add()") {
+		const auto l_place = take(l_table, l_names[1], 2);
+		CHECK(l_table.remove(l_names[0], [](int) { return true; }));
+		CHECK(l_table.remove(l_names[2], [](int) { return true; }));
+		l_table.add(l_names[3], 4);
+		l_restore(l_table, l_names[1], 2, l_place);
+		CHECK(values(l_table) == std::vector<int>{2, 4});
+	}
+	SUBCASE("the buckets made again since: as add()") {
+		cam::DotnetConcurrentOrder<int> l_twin(4);
+		for (int i = 0; i < 3; i++) {
+			l_twin.add(l_names[i], i + 1);
+		}
+		const auto l_place = take(l_table, l_names[1], 2);
+		CHECK(l_twin.remove(l_names[1], [](int) { return true; }));
+		for (int i = 0; i < 200; i++) {  // more than 37 entries for one of the 4 locks: the table grows
+			l_table.add("fill" + std::to_string(i), 100 + i);
+			l_twin.add("fill" + std::to_string(i), 100 + i);
+		}
+		l_restore(l_table, l_names[1], 2, l_place);
+		l_twin.add(l_names[1], 2);
+		CHECK(values(l_table) == values(l_twin));
+		CHECK(l_table.size() == 203);
 	}
 }

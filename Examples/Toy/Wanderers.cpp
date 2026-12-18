@@ -301,7 +301,8 @@ namespace {
 			}
 
 			// Until the standard input closes, or for the turns asked; then the wanderers of each zone, a stopped one too,
-			// the messages its transport refused or lost, and its failed moves (a wanderer dropped at the stop among them)
+			// the messages its transport refused or lost, its failed moves, and the wanderers that left it without the
+			// proof that they started elsewhere (a stop settles every move under way)
 			void finish() {
 				if (m_turns == 0) {
 					wait_for_the_end_of_input();
@@ -327,7 +328,8 @@ namespace {
 				for (const Zone& l_zone: m_zones) {
 					const auto l_statistics = l_zone.m_environment->statistics();
 					std::cout << l_zone.m_name << ": " << l_zone.m_environment->agents_count() << " wanderers, rejected " << l_statistics.m_rejected
-							  << " lost " << l_statistics.m_lost << ", failed " << l_statistics.m_migrations_failed << std::endl;
+							  << " lost " << l_statistics.m_lost << ", failed " << l_statistics.m_migrations_failed
+							  << ", unconfirmed " << l_statistics.m_migrations_unconfirmed << std::endl;
 				}
 			}
 

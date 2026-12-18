@@ -90,6 +90,11 @@ namespace cam {
 			 * Value of the entry.
 			 **/
 			T m_value{};
+
+			/**
+			 * Stamp of the entry, unique: a node freed or filled again gets another.
+			 **/
+			std::uint64_t m_stamp = 0;
 		};
 
 		/**
@@ -128,6 +133,16 @@ namespace cam {
 		bool m_randomized = false;
 
 		/**
+		 * Last stamp given to an entry.
+		 **/
+		std::uint64_t m_stamps = 0;
+
+		/**
+		 * Number of times the buckets were made again: a place kept before is no longer valid.
+		 **/
+		std::uint64_t m_generation = 0;
+
+		/**
 		 * Hash of a name with the hash in use.
 		 * @param p_name The name
 		 * @return The hash
@@ -154,6 +169,7 @@ namespace cam {
 			}
 			const std::size_t l_locks = m_count_per_lock.size() < 1024 ? m_count_per_lock.size() * 2 : m_count_per_lock.size();
 			m_randomized = m_randomized || l_upgrade;
+			m_generation++;
 
 			// The old buckets in order, each from its head, every node becoming the head of its new bucket
 			std::vector<std::uint32_t> l_order;
@@ -181,6 +197,37 @@ namespace cam {
 
 	public:
 		/**
+		 * Where a removed entry was in its bucket: its neighbours then, each with its stamp, and the generation of the
+		 * buckets.
+		 **/
+		struct Place {
+			/**
+			 * Node before it, NONE when it was the head of its bucket.
+			 **/
+			std::uint32_t m_previous = NONE;
+
+			/**
+			 * Stamp of that node then.
+			 **/
+			std::uint64_t m_previous_stamp = 0;
+
+			/**
+			 * Node after it, NONE when it was the last of its bucket.
+			 **/
+			std::uint32_t m_next = NONE;
+
+			/**
+			 * Stamp of that node then.
+			 **/
+			std::uint64_t m_next_stamp = 0;
+
+			/**
+			 * Generation of the buckets then.
+			 **/
+			std::uint64_t m_generation = 0;
+		};
+
+		/**
 		 * An empty table, as the default constructor of the dictionary on a machine of p_processor_count processors.
 		 * @param p_processor_count Environment.ProcessorCount of .NET, the number of locks (at least 1)
 		 **/
@@ -207,22 +254,69 @@ namespace cam {
 		 * @param p_value Its value
 		 **/
 		void add(std::string p_name, const std::uint32_t p_string_hash, T p_value) {
+			insert(std::move(p_name), p_string_hash, std::move(p_value), nullptr);
+		}
+
+		/**
+		 * Put back an entry removed with its place: before the entry that followed it, else after the one that preceded
+		 * it, when the buckets were not made again since; otherwise at the head of its bucket, as add(). The dictionary
+		 * has no such operation: an entry given back keeps its place among the others.
+		 * @param p_name Its name
+		 * @param p_string_hash dotnet_string_hash of its name
+		 * @param p_value Its value
+		 * @param p_place Its place, given by remove()
+		 **/
+		void restore(std::string p_name, const std::uint32_t p_string_hash, T p_value, const Place& p_place) {
+			insert(std::move(p_name), p_string_hash, std::move(p_value), &p_place);
+		}
+
+	private:
+		/**
+		 * Add an entry at the head of its bucket, or at its place when it is still valid, then grow as TryAdd does.
+		 * @param p_name Its name
+		 * @param p_string_hash dotnet_string_hash of its name
+		 * @param p_value Its value
+		 * @param p_place Its place, or null
+		 **/
+		void insert(std::string p_name, const std::uint32_t p_string_hash, T p_value, const Place* p_place) {
 			const std::uint32_t l_hash = m_randomized ? hash(p_name) : p_string_hash;
 			const std::size_t l_index = l_hash % m_heads.size();
+			const bool l_placed = p_place != nullptr && p_place->m_generation == m_generation;
+			// The node kept, if it still holds the same entry
+			const auto l_is = [this](const std::uint32_t p_node, const std::uint32_t p_kept,
+									 const std::uint64_t p_stamp) {
+				return p_node == p_kept && m_nodes[p_node].m_stamp == p_stamp;
+			};
 			std::size_t l_collisions = 0;
+			std::uint32_t l_last = NONE;
+			std::uint32_t l_after = NONE;  // the node it follows, NONE at the head
+			bool l_next_found = false;
+			bool l_previous_found = false;
 			for (std::uint32_t l_node = m_heads[l_index]; l_node != NONE; l_node = m_nodes[l_node].m_next) {
 				l_collisions++;
+				if (l_placed && !l_next_found && l_is(l_node, p_place->m_next, p_place->m_next_stamp)) {
+					l_next_found = true;
+					l_after = l_last;
+				}
+				if (l_placed && l_is(l_node, p_place->m_previous, p_place->m_previous_stamp)) {
+					l_previous_found = true;
+				}
+				l_last = l_node;
 			}
-			// A free node if any, the new head of its bucket
+			if (!l_next_found && l_previous_found) {
+				l_after = p_place->m_previous;
+			}
+			// A free node if any, the new head of its bucket or the node after l_after
+			const std::uint32_t l_next = l_after == NONE ? m_heads[l_index] : m_nodes[l_after].m_next;
 			std::uint32_t l_node = m_free;
 			if (l_node != NONE) {
 				m_free = m_nodes[l_node].m_next;
-				m_nodes[l_node] = Node{std::move(p_name), l_hash, m_heads[l_index], std::move(p_value)};
+				m_nodes[l_node] = Node{std::move(p_name), l_hash, l_next, std::move(p_value), ++m_stamps};
 			} else {
 				l_node = static_cast<std::uint32_t>(m_nodes.size());
-				m_nodes.push_back(Node{std::move(p_name), l_hash, m_heads[l_index], std::move(p_value)});
+				m_nodes.push_back(Node{std::move(p_name), l_hash, l_next, std::move(p_value), ++m_stamps});
 			}
-			m_heads[l_index] = l_node;
+			(l_after == NONE ? m_heads[l_index] : m_nodes[l_after].m_next) = l_node;
 			m_count++;
 			const bool l_resize_desired = ++m_count_per_lock[l_index % m_count_per_lock.size()] > m_budget;
 			const bool l_force_rehash = l_collisions > 100 && !m_randomized;
@@ -231,6 +325,7 @@ namespace cam {
 			}
 		}
 
+	public:
 		/**
 		 * Remove the entry of this name whose value p_is accepts, as TryRemove; the order of the others does not change.
 		 * @param p_name Its name
@@ -248,14 +343,22 @@ namespace cam {
 		 * @param p_string_hash dotnet_string_hash of its name
 		 * @param p_is Predicate on the value of an entry of this name
 		 * @param p_removed When given, receives the value of the removed entry (released by the caller)
+		 * @param p_place When given, receives the place of the removed entry, for restore()
 		 * @return True if an entry was removed
 		 **/
 		template<typename F>
-		bool remove(const std::string_view p_name, const std::uint32_t p_string_hash, F p_is, T* p_removed = nullptr) {
+		bool remove(const std::string_view p_name, const std::uint32_t p_string_hash, F p_is, T* p_removed = nullptr,
+					Place* p_place = nullptr) {
 			const std::size_t l_index = (m_randomized ? hash(p_name) : p_string_hash) % m_heads.size();
+			std::uint32_t l_previous = NONE;
 			for (std::uint32_t* l_link = &m_heads[l_index]; *l_link != NONE; l_link = &m_nodes[*l_link].m_next) {
 				Node& l_entry = m_nodes[*l_link];
 				if (p_is(l_entry.m_value) && l_entry.m_name == p_name) {
+					if (p_place) {
+						const std::uint32_t l_next = l_entry.m_next;
+						*p_place = Place{l_previous, l_previous == NONE ? 0 : m_nodes[l_previous].m_stamp, l_next,
+										 l_next == NONE ? 0 : m_nodes[l_next].m_stamp, m_generation};
+					}
 					// Unlinked and freed: its value released now, the node kept for the next addition
 					const std::uint32_t l_node = *l_link;
 					*l_link = l_entry.m_next;
@@ -269,6 +372,7 @@ namespace cam {
 					m_count_per_lock[l_index % m_count_per_lock.size()]--;
 					return true;
 				}
+				l_previous = *l_link;
 			}
 			return false;
 		}

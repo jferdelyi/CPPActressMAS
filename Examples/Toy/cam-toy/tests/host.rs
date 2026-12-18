@@ -700,15 +700,15 @@ fn lift_the_walls(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToySurvey>
     assert!(last.as_ref().is_some_and(all_open), "{:?}", last.map(|reading| reading.walls));
 }
 
-/// What the host said at the end: four zones, none refused, none lost, and twelve wanderers between them, save those
-/// a stop dropped in the middle of a move, each counted as a failed move (a timeout counts one on both sides).
+/// What the host said at the end: four zones, none refused, none lost, and twelve wanderers between them: a stop
+/// settles every move under way, and a wanderer whose start was never proved to the zone it left counts there apart.
 fn none_refused_none_lost_silently(output: &str) {
     let zones: Vec<&str> = output.lines().filter(|line| line.starts_with("zone-")).collect();
     assert_eq!(zones.len(), 4, "{output}");
     assert!(zones.iter().all(|line| line.contains("rejected 0 lost 0, failed ")), "{output}");
     let wanderers: usize = zones.iter().filter_map(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok()).sum();
-    let failed: usize = zones.iter().filter_map(|line| line.rsplit(' ').next()?.parse::<usize>().ok()).sum();
-    assert!(wanderers <= 12 && wanderers + failed >= 12, "{output}");
+    let unconfirmed: usize = zones.iter().filter_map(|line| line.rsplit(' ').next()?.parse::<usize>().ok()).sum();
+    assert_eq!(wanderers + unconfirmed, 12, "{output}");
 }
 
 #[test]

@@ -44,7 +44,7 @@ An envelope is published to an address: a kind, the namespace, a target.
 
 | Kind | Byte | Key | Stream kind |
 |---|---|---|---|
-| EnvIn | 0 | `cam/v1/<ns>/env/<id>/in` | In: a message to one environment, a reply |
+| EnvIn | 0 | `cam/v1/<ns>/env/<id>/in` | In: a message to one environment, a reply, the answers of a migration |
 | EnvAgent | 1 | `cam/v1/<ns>/env/<id>/agent` | Agent: an incoming migration |
 | EnvQuery | 2 | `cam/v1/<ns>/env/<id>/query` | Query |
 | EnvPresence | 3 | `cam/v1/<ns>/env/<id>/presence` | Presence: a presence, a directory event |
@@ -84,8 +84,50 @@ A kind that no version knows is refused by the validation.
 
 ## Migration
 
-Since 1.3, an acceptance announces how long the destination keeps the agent waiting (`hold_ms`), and the
-destination proves that it started the agent (`AGENT_COMMITTED`).
+An agent moves from its origin A to a destination B in four envelopes; the agent keeps its id. During the offer, the
+agent stays among the agents of A, in transit: it does not act, and what is sent to it waits in its mailbox. From the
+acceptance to the proof that B started it, A keeps it apart: it is neither counted, nor listed, nor found by name in
+A, and runs nowhere; a message that A receives for its id, from one of its agents or from another environment, waits in
+its mailbox. A broadcast or a send by name made meanwhile does not reach it in A: it reaches the agent in B once B
+started it.
+
+| Step | Envelope | From, to | What it carries |
+|---|---|---|---|
+| 1 | `AGENT_OFFER` | A to the EnvAgent of B | a transfer: the type, the state, the messages the agent had not read yet |
+| 2 | `AGENT_ACCEPT` or `AGENT_REJECT` | B to the EnvIn of A | a control; an acceptance announces in `hold_ms` how long B keeps the agent waiting (15 s by default) |
+| 3 | `AGENT_COMMIT` | A to the EnvAgent of B | a control; sent again every second by default until the proof |
+| 4 | `AGENT_COMMITTED` | B to the EnvIn of A | a control: B started the agent; to a repeated commit, B answers again without starting it twice |
+
+At the proof, A drops the agent it kept apart, locates it in B and sends B the messages that waited for it; it counts
+the migration completed. An offer of that agent is a proof too, from B or from any other environment: only an agent
+started in B could leave it. B answers a commit repeated after the end of the transfer as it answered the first one,
+for its hold plus its own migration timeout.
+
+- **B releases the agent** when no commit arrives within its hold, when it stops and when it disconnects: it sends
+  `AGENT_REJECT` with a reason that starts with `released:`, and A gives the agent back its place among its agents, as
+  after a refusal, with every message that waited: those the offer carried first, then those received since. Its setup
+  does not run again.
+- **A gives up** when no proof nor release arrives within the hold B announced plus its own migration timeout (5 s by
+  default): it drops the agent, sends its waiting messages to B, and counts the migration unconfirmed (the agent runs
+  in B, or nowhere if B crashed, its messages lost with it). When A disconnects during that wait, it sends a last
+  commit, then does the same.
+- **A refusal, or no answer to the offer** within the migration timeout of A: A keeps the agent (on a timeout, it sends
+  `AGENT_ABORT`, and B drops what it prepared).
+- **A stop** settles the moves under way before `stop()` returns. As a destination, the environment reads what arrived,
+  starts the agents whose commit is there and releases the others; then, as an origin, it withdraws the offers not
+  answered yet (`AGENT_ABORT`, the agent stays) and waits for the proof or the release of each agent it keeps apart, up
+  to the deadline above, without a turn; an offer that comes meanwhile is refused. Each destination decides before it
+  waits, so environments that stop together never wait for each other. An environment that ends when empty
+  (`EnvironmentConfig::m_stop_if_empty`) waits the same for an agent it keeps apart: it ends at the proof, and runs on
+  if the agent comes back.
+
+Messages keep their order within a flow only, a flow being one sender environment and one stream. A message that waited
+in A reaches B from A after the proof; one sent to B directly by a third environment that already knows the new place
+may arrive before it.
+
+With a 1.2 peer, the exchange stays the one of 1.2: B announces a hold, and confirms, only to a 1.3 offer; A keeps the
+agent apart and waits for the proof only after an acceptance that announces a hold. In 1.2, A removes the agent at the
+acceptance, and B starts it at the commit: a commit lost, or B stopped in between, loses the agent.
 
 | Codec | The hold of an acceptance | A control without it |
 |---|---|---|

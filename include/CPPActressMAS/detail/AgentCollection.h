@@ -26,6 +26,7 @@
 #include <random>
 #include <shared_mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -106,6 +107,38 @@ namespace cam {
 		 **/
 		mutable std::array<PendingShard, PENDING_SHARDS> m_pending_shards;
 
+		/**
+		 * An agent taken out of the agents and kept apart, with its mailbox, until it is given back or dropped: its
+		 * neighbours in m_agents then, and its index.
+		 **/
+		struct FrozenAgent {
+			/**
+			 * The agent.
+			 **/
+			AgentPointer m_agent;
+
+			/**
+			 * Id of the agent before it, if any.
+			 **/
+			std::optional<AgentId> m_previous;
+
+			/**
+			 * Id of the agent after it, if any.
+			 **/
+			std::optional<AgentId> m_next;
+
+			/**
+			 * Its index in m_agents.
+			 **/
+			std::size_t m_index = 0;
+		};
+
+		/**
+		 * Agents kept apart, by id: written under the exclusive lock of m_agents_mutex, at a turn boundary, read as
+		 * m_agents.
+		 **/
+		std::unordered_map<AgentId, FrozenAgent> m_frozen;
+
 
 		/**
 		 * Threads of a Parallel environment (none otherwise).
@@ -153,6 +186,11 @@ namespace cam {
 			 * Name of the agent, copied by the thread that records the event (the reader does not touch the agent).
 			 **/
 			std::string m_name;
+
+			/**
+			 * True if the agent leaves keeping its place, or comes back to the place it kept.
+			 **/
+			bool m_keep_place = false;
 		};
 
 		/**
@@ -206,6 +244,11 @@ namespace cam {
 		 * The agents of m_parallel_order in its order, made again at the first read after a change (null until then).
 		 **/
 		mutable std::shared_ptr<const std::vector<AgentPointer>> m_parallel_snapshot;
+
+		/**
+		 * Places kept in m_parallel_order by the agents kept apart, guarded as it.
+		 **/
+		mutable std::unordered_map<const Agent*, DotnetConcurrentOrder<AgentPointer>::Place> m_parallel_places;
 
 		/**
 		 * Ids of the alive agents of the current SequentialRandom turn (capacity kept from turn to turn).
@@ -489,6 +532,42 @@ namespace cam {
 		 * @return The agent, or nullptr
 		 **/
 		[[nodiscard]] Agent* find(const AgentId& p_id) const;
+
+		/**
+		 * Take an agent out of the agents and keep it apart, with its mailbox, at a turn boundary: neither counted, nor
+		 * listed, nor found by name, nor run, until thaw() or drop_frozen().
+		 * @param p_id The agent id
+		 * @return True if the agent was there
+		 **/
+		bool freeze(const AgentId& p_id);
+
+		/**
+		 * An agent kept apart, read as find(): valid until the next turn boundary.
+		 * @param p_id The agent id
+		 * @return The agent, or nullptr
+		 **/
+		[[nodiscard]] Agent* get_frozen(const AgentId& p_id) const;
+
+		/**
+		 * Number of agents kept apart.
+		 * @return The number
+		 **/
+		[[nodiscard]] std::size_t frozen_count() const { return m_frozen.size(); }
+
+		/**
+		 * Give an agent kept apart back to the agents, at its place: before the agent that followed it, else after the
+		 * one that preceded it, else at its index; its setup does not run again.
+		 * @param p_id The agent id
+		 * @return The agent, or nullptr if it was not kept apart
+		 **/
+		AgentPointer thaw(const AgentId& p_id);
+
+		/**
+		 * Forget an agent kept apart.
+		 * @param p_id The agent id
+		 * @return The agent, its mailbox with it, or nullptr if it was not kept apart
+		 **/
+		AgentPointer drop_frozen(const AgentId& p_id);
 
 		/**
 		 * Run one turn.
