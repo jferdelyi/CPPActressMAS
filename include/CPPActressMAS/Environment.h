@@ -1159,7 +1159,7 @@ namespace cam {
 		 * @param p_adapter_name Name of the adapter
 		 * @param p_receiver_name Name of the receiver
 		 * @param p_content The content
-		 * @return Success, or the error of the send
+		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name; or the error of the send
 		 **/
 		transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
 													 const std::string& p_receiver_name, MessageContent p_content);

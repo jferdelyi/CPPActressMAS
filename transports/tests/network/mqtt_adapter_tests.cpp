@@ -320,6 +320,21 @@ TEST_CASE("a question without a response topic, a question left unanswered and a
 	CHECK(l_statistics.m_published == 0);
 }
 
+TEST_CASE("offline, a push to a name no agent has is refused and counted") {
+	Bus l_bus;
+	REQUIRE(l_bus.connected());
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("superviseur");
+	cam::MqttAdapterConfig l_config = bornes();
+	l_config.m_push.push_back({g_prefix + "/personne", "personne"});
+	const auto l_adapter = std::make_shared<cam::MqttAdapter>("bornes", l_config);
+	REQUIRE(l_site.attach(l_adapter));
+	const Started l_started(l_site);
+	REQUIRE(l_bus.publish(g_prefix + "/personne", "42"));
+	CHECK(cam::test::wait_until([&] { return l_adapter->statistics().m_refused == 1; }, 5s));
+	CHECK(l_adapter->statistics().m_pushed == 0);
+}
+
 TEST_CASE("an adapter whose broker does not answer is not attached") {
 	cam::Environment l_site(site());
 	cam::MqttAdapterConfig l_config = bornes();

@@ -196,6 +196,22 @@ TEST_CASE("a question without a reply, to no agent, or too large, and a path wit
 	CHECK(l_web->statistics().m_unanswered == 2);
 }
 
+TEST_CASE("offline, a push to a name no agent has is refused with 404 and counted") {
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	cam::RestAdapterConfig l_config = web();
+	l_config.m_push.push_back({"/v1/nobody", "nobody"});
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	const auto l_pushed = l_client.Post("/v1/nobody", "{}", "application/json");
+	REQUIRE(l_pushed);
+	CHECK(l_pushed->status == 404);
+	CHECK(l_web->statistics().m_refused == 1);
+	CHECK(l_web->statistics().m_pushed == 0);
+}
+
 TEST_CASE("a port taken by another server is refused, and a detached adapter no longer listens") {
 	cam::Environment l_site(site());
 	const auto l_first = std::make_shared<cam::RestAdapter>("first", web());

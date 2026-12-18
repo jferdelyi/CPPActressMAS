@@ -88,7 +88,8 @@ namespace cam {
 		 * and, once the environment is connected, in the others.
 		 * @param p_receiver_name The name
 		 * @param p_content The content (text, JSON value or bytes)
-		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name (the environment knows
+		 *         them all; the send of an agent drops such a message instead); or the error of the network
 		 **/
 		virtual transport::Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) = 0;
 

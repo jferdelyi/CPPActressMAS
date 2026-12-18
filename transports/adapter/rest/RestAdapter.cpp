@@ -83,8 +83,8 @@ namespace {
 		return l_pattern;
 	}
 
-	// The status of a question its reply did not answer
-	int unanswered_status(const ErrorCode p_code) {
+	// The status of a push or a question the environment could not serve
+	int status_of(const ErrorCode p_code) {
 		switch (p_code) {
 			case ErrorCode::UnknownDestination: return 404;
 			case ErrorCode::Timeout: return 504;
@@ -164,7 +164,7 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 			const auto l_result = l_reply.get();
 			if (!l_result) {
 				m_unanswered.fetch_add(1);
-				set_error(p_response, unanswered_status(l_result.error().m_code), l_result.error().m_message);
+				set_error(p_response, status_of(l_result.error().m_code), l_result.error().m_message);
 				return;
 			}
 			const Message& l_message = *l_result.value();
@@ -189,7 +189,7 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 			}
 			if (const auto l_sent = l_context->send_by_name(l_route.m_agent, l_content(l_route, p_request)); !l_sent) {
 				m_refused.fetch_add(1);
-				set_error(p_response, 503, l_sent.error().m_message);
+				set_error(p_response, status_of(l_sent.error().m_code), l_sent.error().m_message);
 				return;
 			}
 			m_pushed.fetch_add(1);

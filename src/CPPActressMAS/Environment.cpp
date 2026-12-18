@@ -1191,9 +1191,18 @@ cam::transport::Result<void> cam::Environment::adapter_send(const AgentId& p_ada
 cam::transport::Result<void> cam::Environment::adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
 																	const std::string& p_receiver_name, MessageContent p_content) {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	// Here and, once connected, in the other environments: the adapter of a client has no agent of its own
+	// Offline, the environment knows every agent and adapter: a name nobody has is refused, so that the adapter counts
+	// it (the send of an agent drops it, as in C#)
+	if (m_member.is_offline()) {
+		if (!deliver_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content), false, true)) {
+			const std::string l_error = "no agent named " + p_receiver_name;
+			return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, l_error);
+		}
+		return {};
+	}
+	// Here and in the other environments, where the name may be: the adapter of a client has no agent of its own
 	transport::SendOptions l_options;
-	l_options.m_scope = m_member.is_offline() ? transport::Scope::Local : transport::Scope::Network;
+	l_options.m_scope = transport::Scope::Network;
 	return send_content_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content), false, true, l_options);
 }
 

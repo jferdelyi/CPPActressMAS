@@ -434,3 +434,23 @@ TEST_CASE("an environment without a network path serves its adapters and its adm
 	REQUIRE(l_result);
 	CHECK(l_result.value()->as_json()["id"] == l_environment.get_id());
 }
+
+TEST_CASE("offline, an adapter is refused a name no agent nor adapter has, and reaches the others") {
+	CountingEnvironment l_environment;
+	SUBCASE("alone on the loopback of the process") {}
+	SUBCASE("without a network path") {
+		(void) l_environment.disconnect();
+	}
+	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
+	const auto l_other = std::make_shared<MemoryAdapter>("other");
+	REQUIRE(l_environment.attach(l_bus));
+	REQUIRE(l_environment.attach(l_other));
+	const Started l_started(l_environment);
+	cam::AdapterContext* const l_context = l_bus->context();
+	REQUIRE(l_context);
+	const auto l_unknown = l_context->send_by_name("nobody", std::string("lost"));
+	REQUIRE_FALSE(l_unknown);
+	CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+	CHECK(l_context->send_by_name("other", std::string("kept")));
+	CHECK(cam::test::wait_until([&l_other] { return l_other->received().size() == 1; }, 5s));
+}

@@ -48,8 +48,11 @@ the agents and the environments of the namespace, not those of its client.
   the write. It is never called while the adapter closes.
 - **Sending and asking.** The context sends and asks as the outside of the agents does, under the id and the name of
   the adapter: the reply of an agent to what the adapter sent comes back to it. `send_by_name` and `ask_by_name` reach
-  the first agent of the name in each environment, here and, once the environment is connected, in the others. The
-  context can be used from any thread (the threads of the bus).
+  the first agent of the name in each environment, here and, once the environment is connected, in the others.
+  Offline, the environment knows every agent: `send_by_name` to a name no agent nor adapter has fails with
+  `UnknownDestination`, so that the adapter counts it (an agent's own send drops such a message, as in ActressMAS);
+  online, another environment may have the name, and the message goes there. The context can be used from any thread
+  (the threads of the bus).
 - **A reserved name.** `cam-admin` is the name of the administration service of the environment: `attach` refuses an
   adapter of that name (`AlreadyExists`), as `add` refuses an agent of that name.
 
@@ -106,7 +109,7 @@ payload published is the string itself for a string, compact JSON for any other 
 
 `statistics()` counts what the adapter did: pushed, asked, answered, unanswered (no agent of the name, no reply in
 `m_ask_timeout`, the environment ended), without response topic, published, refused (a message of an agent that is not
-an order, a publication the broker refused, a message of the bus no agent could take).
+an order, a publication the broker refused, a message of the bus no agent could take, offline a name nobody has).
 
 The example `MqttAdapter` (`Examples/Features`) plays a site of charging stations: `MqttAdapter [host port]`.
 
@@ -140,8 +143,9 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
 
 | Status | When |
 |---|---|
-| 404 | a path without route nor value; a question to a name no agent has, when the environment knows every agent (offline) |
+| 404 | a path without route nor value; a push or a question to a name no agent has, when the environment knows every agent (offline) |
 | 413 | a body larger than `m_max_body` (1 MiB) |
+| 502 | a push or a question the network refused (its error in the body) |
 | 503 | the environment ended, or the adapter closes while the question waits |
 | 504 | no reply within `m_ask_timeout` (an online environment cannot tell at once that a name is unknown: it waits too) |
 
