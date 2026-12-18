@@ -144,6 +144,7 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
 | Status | When |
 |---|---|
 | 404 | a path without route nor value; a push or a question to a name no agent has, when the environment knows every agent (offline) |
+| 405 | a method that the path does not take, on a route or a path holding a value: `Allow` gives the ones it takes (`GET, POST` on a question; `POST` on a push, with `GET` once it holds a value; `GET` on a value) |
 | 413 | a body larger than `m_max_body` (1 MiB) |
 | 502 | a push or a question the network refused (its error in the body) |
 | 503 | the environment ended, or the adapter closes while the question waits |

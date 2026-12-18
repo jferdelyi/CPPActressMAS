@@ -68,6 +68,12 @@ namespace {
 		p_response.set_content(json{{"error", p_error}}.dump(), "application/json");
 	}
 
+	// Answers 405 with the methods the path takes
+	void set_not_allowed(httplib::Response& p_response, const std::string& p_allow) {
+		p_response.set_header("Allow", p_allow);
+		set_error(p_response, 405, "method not allowed, allowed: " + p_allow);
+	}
+
 	// A path without :name segments is compared as it is written, whatever characters it holds
 	std::string literal_pattern(const std::string& p_path) {
 		if (p_path.find("/:") != std::string::npos) {
@@ -212,6 +218,39 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 		m_read.fetch_add(1);
 		set_value(p_response, *l_value);
 	});
+	// A method that a path does not take: 405 and the methods it takes, where the path is a route or holds a value
+	// (a GET, or a HEAD, reads a value on any path); 404 where it is neither. After the routes, which come first
+	const auto l_has_value = [&l_server](const std::string& p_path) {
+		const std::lock_guard<std::mutex> l_lock(l_server.m_values_mutex);
+		return l_server.m_values.contains(p_path);
+	};
+	const auto l_other_methods = [&l_http](const std::string& p_pattern, const httplib::Server::Handler& p_handler) {
+		l_http.Put(p_pattern, p_handler);
+		l_http.Delete(p_pattern, p_handler);
+		l_http.Patch(p_pattern, p_handler);
+		l_http.Options(p_pattern, p_handler);
+	};
+	for (const AdapterRoute& l_route: m_config.m_ask) {
+		l_other_methods(literal_pattern(l_route.m_pattern), [](const httplib::Request&, httplib::Response& p_response) {
+			set_not_allowed(p_response, "GET, POST");
+		});
+	}
+	for (const AdapterRoute& l_route: m_config.m_push) {
+		l_other_methods(literal_pattern(l_route.m_pattern), [l_has_value](const httplib::Request& p_request,
+																		   httplib::Response& p_response) {
+			set_not_allowed(p_response, l_has_value(p_request.path) ? "GET, POST" : "POST");
+		});
+	}
+	const httplib::Server::Handler l_elsewhere = [l_has_value](const httplib::Request& p_request,
+															   httplib::Response& p_response) {
+		if (l_has_value(p_request.path)) {
+			set_not_allowed(p_response, "GET");
+		} else {
+			set_error(p_response, 404, "nothing at " + p_request.path);
+		}
+	};
+	l_http.Post(R"(/.*)", l_elsewhere);
+	l_other_methods(R"(/.*)", l_elsewhere);
 
 	// In the table before it listens: the context of a request is there from the first one
 	m_context = &p_context;

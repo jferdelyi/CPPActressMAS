@@ -212,6 +212,41 @@ TEST_CASE("offline, a push to a name no agent has is refused with 404 and counte
 	CHECK(l_web->statistics().m_pushed == 0);
 }
 
+TEST_CASE("a method that a path does not take gets 405 and the methods it takes; a path that is nothing gets 404") {
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
+	const auto l_id = l_site.attach(l_web);
+	REQUIRE(l_id);
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	// A value set on a path that is no route: read by a GET
+	const auto l_order = std::make_shared<const json>(json{{"path", "/v1/limit"}, {"payload", 40}});
+	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_id.value(), l_order));
+	REQUIRE(cam::test::wait_until([&l_client] {
+		const auto l_read = l_client.Get("/v1/limit");
+		return l_read && l_read->status == 200;
+	}, 5s));
+	const auto l_check = [&l_client](const char* p_method, const std::string& p_path, const int p_status,
+									 const std::string& p_allow) {
+		httplib::Request l_request;
+		l_request.method = p_method;
+		l_request.path = p_path;
+		const auto l_answer = l_client.send(l_request);
+		REQUIRE(l_answer);
+		CHECK(l_answer->status == p_status);
+		CHECK(l_answer->get_header_value("Allow") == p_allow);
+	};
+	l_check("PUT", "/v1/limit", 405, "GET");
+	l_check("POST", "/v1/limit", 405, "GET");
+	l_check("DELETE", "/v1/notes", 405, "POST");
+	l_check("PATCH", "/v1/stations/07/power", 405, "POST");
+	l_check("DELETE", "/v1/site/state", 405, "GET, POST");
+	l_check("OPTIONS", "/v1/site/state", 405, "GET, POST");
+	l_check("PUT", "/v1/nothing", 404, "");
+	l_check("POST", "/v1/nothing", 404, "");
+}
+
 TEST_CASE("a port taken by another server is refused, and a detached adapter no longer listens") {
 	cam::Environment l_site(site());
 	const auto l_first = std::make_shared<cam::RestAdapter>("first", web());
