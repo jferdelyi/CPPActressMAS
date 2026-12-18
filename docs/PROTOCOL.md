@@ -1,4 +1,4 @@
-# The wire protocol (version 1.2)
+# The wire protocol (version 1.3)
 
 What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
 and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
@@ -24,14 +24,16 @@ nested message is always written, unknown fields are skipped, the last occurrenc
 fields in their number order, except `sender_name` (24), written last; a decoder must not depend on the order.
 
 - **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
-  (`sender_name`), 2 since the kind of a presence (`kind`, below). A 1.2 decoder reads a 1.0 or 1.1 envelope.
+  (`sender_name`), 2 since the kind of a presence (`kind`, below), 3 since the proof that a migrated agent started
+  (`AGENT_COMMITTED`) and the hold of an acceptance (`hold_ms`, both under Migration). A 1.3 decoder reads a 1.0 to 1.2
+  envelope.
 - **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
 - **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
   characters among `a` to `z`, `0` to `9` and `-`.
 - **Validation** after decoding: the sender environment and the stream target are identifiers (no stream target on the
   all stream); a message has a sender agent and no typed payload, and an id, a name or an environment id according to
-  its target kind; an offer carries a transfer, an accept, reject, commit or abort a control, a presence a presence of a
-  known kind, a directory event an event, each with valid identifiers.
+  its target kind; an offer carries a transfer, an accept, reject, commit, abort or committed a control, a presence a
+  presence of a known kind, a directory event an event, each with valid identifiers.
 - **Vectors**: `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each; the protobuf
   ones were checked against `protoc`. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
   bytes.
@@ -79,6 +81,19 @@ node offline (`environment_id` = `node_id`): every member it hosted is gone.
 | json | key `"kind": "client"`; absent for an environment | an environment; a 1.1 decoder ignores the key and reads a client as an environment |
 
 A kind that no version knows is refused by the validation.
+
+## Migration
+
+Since 1.3, an acceptance announces how long the destination keeps the agent waiting (`hold_ms`), and the
+destination proves that it started the agent (`AGENT_COMMITTED`).
+
+| Codec | The hold of an acceptance | A control without it |
+|---|---|---|
+| compact | four bytes, low first, at the end of the control; written only in a 1.3 envelope, and not when 0 | 0; a compact 1.2 decoder refuses a control with a hold (bytes left over), which only a 1.3 offer receives |
+| protobuf | field 5 of `AgentControl`, varint; 0 is omitted | 0; a 1.2 decoder skips the field |
+| json | key `"hold_ms"`; absent when 0 | 0; a 1.2 decoder ignores the key |
+
+`AGENT_COMMITTED` is kind 10; a 1.2 decoder refuses it as an unknown kind, and only a 1.3 origin receives it.
 
 ## The machine bus
 

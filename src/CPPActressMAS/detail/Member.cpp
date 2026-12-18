@@ -600,6 +600,7 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 		case EnvelopeKind::AgentReject:
 		case EnvelopeKind::AgentCommit:
 		case EnvelopeKind::AgentAbort:
+		case EnvelopeKind::AgentCommitted:
 			m_host.apply_envelope(std::move(p_envelope), p_from);
 			break;
 		default:

@@ -165,7 +165,7 @@ fn the_help_and_the_version_exit_with_0() {
     assert!(text.contains("cam env list") || text.contains("env list"), "{text}");
     let (text, code) = cam(&folder, "--lang fr --version");
     assert_eq!(code, 0);
-    assert!(text.starts_with("cam 0.1.0 (cam-admin 1, envelope protobuf 1.2)"), "{text}");
+    assert!(text.starts_with("cam 0.1.0 (cam-admin 1, envelope protobuf 1.3)"), "{text}");
 }
 
 #[test]

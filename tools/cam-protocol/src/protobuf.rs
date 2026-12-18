@@ -92,6 +92,7 @@ mod field {
     pub const CONTROL_AGENT_ID: u64 = 2;
     pub const ACCEPTED: u64 = 3;
     pub const REASON: u64 = 4;
+    pub const HOLD_MS: u64 = 5;
 
     pub const NODE_ID: u64 = 1;
     pub const ENVIRONMENT_ID: u64 = 2;
@@ -246,6 +247,8 @@ fn write_control(writer: &mut Writer<'_>, control: &AgentControl) {
     writer.text(field::CONTROL_AGENT_ID, &control.agent_id);
     writer.boolean(field::ACCEPTED, control.accepted);
     writer.text(field::REASON, &control.reason);
+    // Since 1.3, absent when not announced
+    writer.uint(field::HOLD_MS, u64::from(control.hold_ms));
 }
 
 fn write_presence(writer: &mut Writer<'_>, presence: &Presence) {
@@ -466,6 +469,7 @@ fn read_control(bytes: &[u8]) -> Result<AgentControl> {
             field::CONTROL_AGENT_ID => control.agent_id = reader.text(wire_type)?,
             field::ACCEPTED => control.accepted = reader.uint(wire_type)? != 0,
             field::REASON => control.reason = reader.text(wire_type)?,
+            field::HOLD_MS => control.hold_ms = reader.uint(wire_type)? as u32,
             _ => reader.skip(wire_type)?,
         }
     }
@@ -550,7 +554,7 @@ mod tests {
     #[test]
     fn an_unknown_envelope_kind_is_refused() {
         let mut bytes = vec![MAGIC, CODEC_ID, CODEC_VERSION, 0];
-        bytes.extend_from_slice(&[0x08, 0x01, 0x18, 0x0a]);
+        bytes.extend_from_slice(&[0x08, 0x01, 0x18, 0x0b]);
         assert_eq!(decode(&bytes, MAX_ENVELOPE_BYTES).unwrap_err().message, "unknown envelope kind");
     }
 }

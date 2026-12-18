@@ -69,7 +69,7 @@ namespace cam::transport {
 		if (p_envelope.m_version_major != 1) {
 			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion, "unsupported envelope version");
 		}
-		if (static_cast<std::uint8_t>(p_envelope.m_kind) > static_cast<std::uint8_t>(EnvelopeKind::Reply)) {
+		if (static_cast<std::uint8_t>(p_envelope.m_kind) > static_cast<std::uint8_t>(EnvelopeKind::AgentCommitted)) {
 			return invalid_envelope("unknown envelope kind");
 		}
 		if (static_cast<std::uint8_t>(p_envelope.m_stream_kind) > static_cast<std::uint8_t>(StreamKind::All)) {
@@ -141,7 +141,8 @@ namespace cam::transport {
 				return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "agent state larger than the configured maximum");
 			}
 		} else if (p_envelope.m_kind == EnvelopeKind::AgentAccept || p_envelope.m_kind == EnvelopeKind::AgentReject ||
-				   p_envelope.m_kind == EnvelopeKind::AgentCommit || p_envelope.m_kind == EnvelopeKind::AgentAbort) {
+				   p_envelope.m_kind == EnvelopeKind::AgentCommit || p_envelope.m_kind == EnvelopeKind::AgentAbort ||
+				   p_envelope.m_kind == EnvelopeKind::AgentCommitted) {
 			const auto* l_control = std::get_if<AgentControl>(&p_envelope.m_payload);
 			if (!l_control) {
 				return invalid_envelope("agent control without control payload");
