@@ -78,11 +78,16 @@ request failed; any other field of it may be missing then.
  "namespace": "admin-probe", "node": "a1b2c3d4", "mode": "parallel", "boundaries": 1532, "agents": 3,
  "statistics": {"sent": 12, "received": 9, "delivered": 9, "duplicates": 0, "out_of_order": 0, "lost": 0,
                 "rejected": 0, "inbox_overflow": 0, "outbox_overflow": 0, "forwarded": 0,
-                "unknown_destination": 0, "migrations_completed": 0}}
+                "unknown_destination": 0, "stale_control": 0, "migrations_completed": 0,
+                "migrations_failed": 0, "migrations_unconfirmed": 0}}
 ```
 
 `mode` is `parallel`, `sequential` or `sequential_random`; `boundaries` counts the turn boundaries seen so far;
-`statistics` are those of its transport (empty on the loopback joined without configuration).
+`statistics` are those of its transport (empty on the loopback joined without configuration). Of the migrations:
+`migrations_completed` counts the agents that arrived and started, and those that left once their destination proved
+their start; `migrations_failed` the refused, timed out and released ones; `migrations_unconfirmed` the agents that left
+without that proof (they run in their destination, or nowhere if it crashed); `stale_control` the answers about a
+migration already over ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 
 ### `agents`
 
