@@ -79,7 +79,7 @@ the network transports but Zenoh and runs the MQTT tests against a broker (Zenoh
 | macOS | one runner: Rust 1.100 and clippy on `tools/`, Apple clang, `core` preset (Debug), then the library for iOS (`ios` preset, arm64) | every type, `rust` among them; nothing runs for iOS |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
-| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors; a Mosquitto 2.1.2 broker in a container (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`) | every type but `rust` (the jobs of the Rust tools run it); `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
+| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors; a Mosquitto 2.1.2 broker in a container (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`), stopped and started again by the reconnection case (`CAM_MQTT_BROKER_CONTROL`) | every type but `rust` (the jobs of the Rust tools run it), then `rust.cam.mqtt` (Rust 1.100), which no job of the Rust tools can run; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
 | Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure` |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
 | Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |
@@ -143,4 +143,4 @@ Notes:
   Windows: `zenohc.dll` must be next to the executable or in the `PATH`.
 - `network.mqtt` skips (exit code 77) without `CAM_MQTT_HOST` and `CAM_MQTT_PORT`. Its reconnection case calls the
   script named by `CAM_MQTT_BROKER_CONTROL` with `stop` and `start`: give a `.cmd` that does so, or leave the variable
-  empty to skip that case.
+  empty to skip that case. Every test of the broker takes the CTest lock `mqtt-broker`: none runs while it is stopped.

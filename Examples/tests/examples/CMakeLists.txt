@@ -125,11 +125,12 @@ if (TARGET Wanderers)
 	set_tests_properties(examples.Wanderers.bad_scenario PROPERTIES LABELS examples
 		PASS_REGULAR_EXPRESSION "cannot read the scenario [^$]*no-such-scenario.json[^$]*cam: exit code 2" FAIL_REGULAR_EXPRESSION "ready" TIMEOUT 60)
 endif()
-# Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one
+# Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one; never while network.mqtt stops it
 if (TARGET MqttAdapter)
 	add_test(NAME examples.MqttAdapter COMMAND $<TARGET_FILE:MqttAdapter>)
 	set_tests_properties(examples.MqttAdapter PROPERTIES LABELS "examples;network;mqtt" SKIP_RETURN_CODE 77
-		PASS_REGULAR_EXPRESSION "station 07 setpoint: 32\noperator answer: [^\n]*supervised" TIMEOUT 60)
+		PASS_REGULAR_EXPRESSION "station 07 setpoint: 32\noperator answer: [^\n]*supervised" TIMEOUT 60
+		RESOURCE_LOCK mqtt-broker)
 	cam_apply_tsan_suppressions(examples.MqttAdapter)
 	cam_fail_on_sanitizer_report(examples.MqttAdapter)
 endif()

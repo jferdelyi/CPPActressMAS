@@ -1,7 +1,8 @@
 # Tests of CPPActressMAS on macOS, Linux (x86-64 and arm64) and Windows, under ASan and TSan on Linux and under ASan on
 # Windows, the Rust tools on Linux, macOS and Windows, and builds of the library for iOS and Android (tests/README.md).
 # The core alone, but one Linux job that builds the MQTT transport, its adapter and the REST adapter, and runs their
-# tests against a Mosquitto broker in a container; the runners have no Zenoh, so its tests skip.
+# tests and the Rust tools over MQTT against a Mosquitto broker in a container; the runners have no Zenoh, so its tests
+# skip.
 name: tests
 
 on:
@@ -86,7 +87,8 @@ jobs:
 
   # The network transports but Zenoh, which the runner does not have: the MQTT transport and its adapter
   # (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST
-  # adapter. No broker: the network tests skip. The OpenSSL of the system is the one structure.openssl builds against
+  # adapter. Their tests, and the Rust tools over MQTT, run against a broker in a container, which a script stops and
+  # starts again for the reconnection case. The OpenSSL of the system is the one structure.openssl builds against
   linux-mqtt:
     name: Linux, gcc, MQTT
     runs-on: ubuntu-24.04
@@ -109,13 +111,23 @@ jobs:
           docker run -d --name mosquitto -p 127.0.0.1:1883:1883 \
             -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2.1.2-alpine
           timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/1883) 2>/dev/null; do sleep 1; done'
+          # The script of the reconnection case: "stop" and "start" the same container, its configuration kept
+          printf 'docker "$1" mosquitto\n' > "$RUNNER_TEMP/broker-control.sh"
+      # The version of tools/Cargo.toml (rust-version), whatever the runner has: found when the project is configured
+      - name: Rust 1.100
+        run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100
       - name: Configure
         run: cmake --preset debug -DCAM_TRANSPORT_ZENOH=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
       - name: Build
         run: cmake --build --preset debug
-      # Not the Rust tests: the jobs of the Rust tools run them
+      # Not the Rust tests: the jobs of the Rust tools run them, but over MQTT (next step)
       - name: Test
+        env:
+          CAM_MQTT_BROKER_CONTROL: bash ${{ runner.temp }}/broker-control.sh
         run: ctest --preset debug -j4 -LE rust
+      # The Rust tools over MQTT, which no job of the Rust tools can run: a missing test fails the step
+      - name: Test the Rust tools over MQTT
+        run: ctest --preset debug -R '^rust\.cam\.mqtt$' --no-tests=error --output-on-failure
       - name: Log of the broker
         if: failure()
         run: docker logs mosquitto 2>&1 | tail -n 200

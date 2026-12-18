@@ -44,6 +44,7 @@ endif()
 if (CAM_TRANSPORT_MQTT)
 	add_test(NAME rust.cam.mqtt COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored --nocapture over_mqtt)
 	set_tests_properties(rust.cam.mqtt PROPERTIES LABELS "rust;mqtt" TIMEOUT 600 RUN_SERIAL TRUE DEPENDS rust.cam SKIP_REGULAR_EXPRESSION "SKIP: CAM_MQTT_HOST"
+		RESOURCE_LOCK mqtt-broker
 		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_TOY_HOST=$<TARGET_FILE:cam_toy_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
 	cam_apply_tsan_suppressions(rust.cam.mqtt)
 endif()

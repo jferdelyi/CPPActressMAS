@@ -1,11 +1,13 @@
 # Network tests (label network, plus the transport: mqtt or zenoh). Each program registers the transports of this build
 # (CPPActressMAS_transports) and skips (exit code 77) when its transport is not built or, for MQTT, when no broker is given; ctest -LE network keeps a run off the network.
 
-# MQTT: needs a broker, CAM_MQTT_HOST and CAM_MQTT_PORT in the environment.
+# MQTT: needs a broker, CAM_MQTT_HOST and CAM_MQTT_PORT in the environment. Its reconnection case stops the broker
+# (CAM_MQTT_BROKER_CONTROL): every test of the broker takes the lock mqtt-broker, so that none runs meanwhile.
 add_executable(cam_network_tests network_tests.cpp)
 target_link_libraries(cam_network_tests CPPActressMAS::test_support CPPActressMAS_transports)
 add_test(NAME network.mqtt COMMAND cam_network_tests)
-set_tests_properties(network.mqtt PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120)
+set_tests_properties(network.mqtt PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120
+	RESOURCE_LOCK mqtt-broker)
 cam_apply_tsan_suppressions(network.mqtt)
 
 # Zenoh: two peers of the process on 127.0.0.1, explicit endpoints, no multicast; opens sockets.
@@ -32,7 +34,8 @@ if (CAM_ADAPTER_MQTT)
 	add_executable(cam_mqtt_adapter_tests mqtt_adapter_tests.cpp)
 	target_link_libraries(cam_mqtt_adapter_tests CPPActressMAS::test_support CPPActressMAS_mqtt_adapter)
 	add_test(NAME network.mqtt_adapter COMMAND cam_mqtt_adapter_tests)
-	set_tests_properties(network.mqtt_adapter PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120)
+	set_tests_properties(network.mqtt_adapter PROPERTIES LABELS "network;mqtt" SKIP_RETURN_CODE 77 TIMEOUT 120
+		RESOURCE_LOCK mqtt-broker)
 	cam_apply_tsan_suppressions(network.mqtt_adapter)
 endif()
 
