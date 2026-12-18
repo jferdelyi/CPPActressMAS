@@ -7,8 +7,9 @@ fields of 100 x 100 to 1131 x 1131, 200 steps), on ActressMAS v3.0 and .NET Fram
 ActressMAS v3.1 (`ActressMas.Ref`), against their C++ ports `tests/bench/Wsg.cpp` and `tests/bench/Flockers.cpp`.
 
 The sources come from https://github.com/isislab-unisa/ABM_Comparison (folder `ActressMAS/`, commit `eaf5dcd`), under
-the Apache License 2.0 (its `LICENSE` file); the files of `PredatorPreyConsole` keep the GNU General Public License
-header of the ActressMAS example they were adapted from ("Copyright (c) 2018, Florin Leon"). `csharp-ref.sh` clones the
+the Apache License 2.0 (its `LICENSE` file); six files of `PredatorPreyConsole` and three of `flockers` (`Program.cs`,
+`Settings.cs`, `WorldEnvironment.cs`) keep the GNU General Public License header of the ActressMAS example they were
+adapted from ("Copyright (c) 2018, Florin Leon"). `csharp-ref.sh` clones the
 repository into `WORKDIR/ABM_Comparison` and only reads it: nothing of it is copied into this repository, the projects
 compile the original files (`Abm.props`).
 

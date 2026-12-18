@@ -18,4 +18,5 @@ line of less than 25 cells, the program prints an error and exits with code 1, w
 exception.
 
 `patterns.txt` comes unchanged from ActressMAS v3.1 (`Examples/E13 Game of Life/bin/Release/patterns.txt`),
-https://github.com/florinleon/ActressMas, by Florin Leon, under the Apache License 2.0.
+https://github.com/florinleon/ActressMas, by Florin Leon, a repository distributed under the Apache License 2.0; the
+file carries no notice of its own.
