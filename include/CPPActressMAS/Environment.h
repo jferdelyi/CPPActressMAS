@@ -201,7 +201,8 @@ namespace cam {
 		};
 
 		/**
-		 * A migration started here, waiting for the destination.
+		 * A migration started here, waiting for the destination: for its answer, then, when it holds the agent, for the
+		 * proof that it started it. The agent stays here, in transit, until then.
 		 **/
 		struct Transit {
 			/**
@@ -215,10 +216,26 @@ namespace cam {
 			std::string m_target;
 
 			/**
-			 * When the move fails without an answer (EndpointConfig::m_migration_timeout).
+			 * When the move fails without an answer (EndpointConfig::m_migration_timeout); once accepted with a hold,
+			 * when the agent leaves without the proof (that hold, plus the migration timeout).
 			 **/
 			std::chrono::steady_clock::time_point m_deadline;
 			std::vector<MessagePointer> m_carried;  ///< messages sent with the offer, given back if the move fails
+
+			/**
+			 * True once the destination accepted with a hold: the confirmation is sent until it proves the start.
+			 **/
+			bool m_confirming = false;
+
+			/**
+			 * While confirming: when the confirmation is sent again (EndpointConfig::m_commit_retry).
+			 **/
+			std::chrono::steady_clock::time_point m_retry;
+
+			/**
+			 * While confirming: the turn boundary of the last confirmation sent, never sent twice in one.
+			 **/
+			std::uint64_t m_retry_boundary = 0;
 		};
 
 		/**
@@ -237,6 +254,42 @@ namespace cam {
 
 			/**
 			 * When its migration fails without the confirmation of its origin (EndpointConfig::m_accept_hold_timeout).
+			 **/
+			std::chrono::steady_clock::time_point m_deadline;
+
+			/**
+			 * True when the origin speaks 1.3: it is told that the agent started, or that it is released.
+			 **/
+			bool m_confirm = false;
+		};
+
+		/**
+		 * A migration received here and ended, remembered for a hold: a confirmation its origin sends again gets the
+		 * same answer.
+		 **/
+		struct ConcludedArrival {
+			/**
+			 * Environment the agent came from.
+			 **/
+			std::string m_origin;
+
+			/**
+			 * The agent.
+			 **/
+			AgentId m_agent_id;
+
+			/**
+			 * True if the agent started here, false if it was released.
+			 **/
+			bool m_started = false;
+
+			/**
+			 * Why it was released, if it was.
+			 **/
+			std::string m_reason;
+
+			/**
+			 * When it is forgotten.
 			 **/
 			std::chrono::steady_clock::time_point m_deadline;
 		};
@@ -409,6 +462,11 @@ namespace cam {
 		 * Migrations received here and waiting for the confirmation of their origin, by transfer id.
 		 **/
 		std::unordered_map<std::string, PendingArrival> m_arrivals;
+
+		/**
+		 * Migrations received here and ended, for an origin that speaks 1.3, by transfer id.
+		 **/
+		std::unordered_map<std::string, ConcludedArrival> m_concluded_arrivals;
 
 		/**
 		 * Agents that left, with their new host, for the forwarding grace period.
@@ -742,7 +800,8 @@ namespace cam {
 		 * Ends the simulation at its next turn boundary, from any thread, whether it runs turns or idles with no agent
 		 * (EnvironmentConfig::m_stop_if_empty); simulation_finished() is called as usual. A stop asked while no
 		 * simulation runs ends the next one at its first boundary. An agent arriving by migration whose confirmation has
-		 * not come by then is dropped, counted in Statistics::m_migrations_failed.
+		 * not come by then is dropped, counted in Statistics::m_migrations_failed, and given back to an origin that
+		 * speaks 1.3.
 		 **/
 		void stop();
 
@@ -1137,7 +1196,8 @@ namespace cam {
 		void list_present_agents(std::vector<std::pair<std::string, std::string>>& p_agents) const;
 
 		/**
-		 * Migrations cannot survive the transport: agents leaving resume here, agents arriving are dropped.
+		 * Migrations cannot survive the transport: agents leaving resume here, unless their destination may have
+		 * started them (they leave, counted apart); agents arriving are released.
 		 **/
 		void before_detach();
 
@@ -1380,7 +1440,7 @@ namespace cam {
 										   const AgentId& p_receiver_id, MessageContent&& p_content, const std::string& p_sender_environment);
 
 		//###############################################################
-		//	Migration (three steps: offer, accept or reject, commit or abort)
+		//	Migration (offer, accept or reject, commit or abort, then the proof of the start since 1.3)
 		//###############################################################
 
 		/**
@@ -1399,22 +1459,44 @@ namespace cam {
 		void process_move_requests();
 
 		/**
-		 * Turn boundary: give up the migrations whose deadline passed (origin: restore; destination: discard),
-		 * forget the moved agents past the forwarding grace.
+		 * Turn boundary: confirm again the migrations not proved yet, give up those whose deadline passed (origin:
+		 * restore, or let the agent go without the proof; destination: release), forget the moved agents past the
+		 * forwarding grace.
 		 **/
 		void expire_migrations();
 
 		/**
-		 * Queue a control envelope (accept, reject, commit, abort) about a transfer.
+		 * Queue a control envelope (accept, reject, commit, abort, committed) about a transfer.
 		 * @param p_kind The kind of control
 		 * @param p_environment_id The environment it goes to
 		 * @param p_transfer_id The transfer
 		 * @param p_agent_id The agent on the move
 		 * @param p_accepted True if the agent is accepted
 		 * @param p_reason Why it is refused or abandoned, if it is
+		 * @param p_hold_ms In an acceptance, how long the agent is held here, in milliseconds (0: not announced)
 		 **/
 		void send_control(transport::EnvelopeKind p_kind, const std::string& p_environment_id, const std::string& p_transfer_id,
-						  const AgentId& p_agent_id, bool p_accepted, const std::string& p_reason);
+						  const AgentId& p_agent_id, bool p_accepted, const std::string& p_reason,
+						  std::uint32_t p_hold_ms = 0);
+
+		/**
+		 * End of a transit with the agent gone: removed here, the messages it received while leaving forwarded to its
+		 * destination, located there.
+		 * @param p_transit The transit
+		 * @param p_unproved Without the proof that the destination started it, why: counted apart and reported to
+		 * on_delivery_failure()
+		 **/
+		void complete_departure(const Transit& p_transit, const std::optional<transport::Error>& p_unproved);
+
+		/**
+		 * End of an arrival without the confirmation of its origin: counted failed, and an origin that speaks 1.3 gets
+		 * its agent back.
+		 * @param p_transfer_id The transfer
+		 * @param p_arrival The arrival
+		 * @param p_why Why the agent is released
+		 **/
+		void release_arrival(const std::string& p_transfer_id, const PendingArrival& p_arrival,
+							 const std::string& p_why);
 
 		/**
 		 * End of a transit without success: the agent runs here again with all its messages.
@@ -1433,12 +1515,13 @@ namespace cam {
 
 		/**
 		 * Apply an agent offer: rebuild the agent and accept it, held until its origin commits the move, or refuse it.
+		 * An offer of an agent this environment waits to see proved started by the sender is that proof.
 		 * @param p_envelope The offer
 		 **/
 		void apply_agent_offer(const transport::Envelope& p_envelope);
 
 		/**
-		 * Apply an answer or a confirmation of a migration (accept, reject, commit, abort).
+		 * Apply an answer, a confirmation or a proof of a migration (accept, reject, commit, abort, committed).
 		 * @param p_envelope The control
 		 **/
 		void apply_agent_control(const transport::Envelope& p_envelope);

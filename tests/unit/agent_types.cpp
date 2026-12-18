@@ -130,8 +130,9 @@ TEST_SUITE("agent_types") {
 		l_a.start();  // move: offer
 		l_b.start();  // offer accepted: the catalogue builds the agent
 		l_a.start();  // commit
-		l_b.start();  // inserted, setup again
+		l_b.start();  // inserted, setup again, proof sent to A
 		l_b.start();  // runs at B
+		l_a.start();  // proof: the agent leaves A
 		CHECK(g_catalogue_recorder.contains("m:move:ok"));
 		CHECK(g_catalogue_recorder.contains("m:running"));
 		CHECK(l_a.agents_count() == 0);

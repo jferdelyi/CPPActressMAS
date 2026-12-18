@@ -650,11 +650,11 @@ void cam::Environment::run_turns(const int p_no_turns) {
 		throw;
 	}
 	// Ended by stop(): a confirmation already received brings its agent in; an arrival still waiting for its own will
-	// never be applied, so it is dropped and counted now, not at the disconnect
+	// never be applied, so it is released and counted now, not at the disconnect (its origin hears it below)
 	if (m_stop_requested.load() && m_member.m_endpoint) {
 		m_member.apply_incoming();
-		for (std::size_t i = 0; i < m_arrivals.size(); i++) {
-			m_member.m_endpoint->count_migration_failed();
+		for (const auto& [l_transfer_id, l_arrival]: m_arrivals) {
+			release_arrival(l_transfer_id, l_arrival, "the destination stopped");
 		}
 		m_arrivals.clear();
 	}
@@ -761,6 +761,9 @@ std::optional<std::chrono::steady_clock::time_point> cam::Environment::next_dead
 	};
 	for (const auto& [l_transfer, l_transit]: m_transits) {
 		l_keep(l_transit.m_deadline);
+		if (l_transit.m_confirming) {
+			l_keep(l_transit.m_retry);
+		}
 	}
 	for (const auto& [l_transfer, l_arrival]: m_arrivals) {
 		l_keep(l_arrival.m_deadline);
@@ -1041,14 +1044,26 @@ void cam::Environment::before_detach() {
 		}
 		m_move_requests.clear();
 	}
+	// Sent before the transport goes: a last confirmation, the releases
 	for (const auto& [l_transfer_id, l_transit]: m_transits) {
-		restore_agent(l_transit, make_error(ErrorCategory::State, ErrorCode::NotConnected, "disconnected during the move"));
+		if (!l_transit.m_confirming) {
+			restore_agent(l_transit,
+						  make_error(ErrorCategory::State, ErrorCode::NotConnected, "disconnected during the move"));
+			continue;
+		}
+		// The destination may have started the agent: it leaves, never to run in two places
+		send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_transfer_id, l_transit.m_agent_id,
+					 true, "");
+		complete_departure(l_transit, make_error(ErrorCategory::State, ErrorCode::NotConnected,
+												 "disconnected before " + l_transit.m_target + " proved that agent " +
+														 l_transit.m_agent_id.str() + " started there"));
 	}
 	m_transits.clear();
-	for (std::size_t i = 0; i < m_arrivals.size(); i++) {
-		m_member.m_endpoint->count_migration_failed();
+	for (const auto& [l_transfer_id, l_arrival]: m_arrivals) {
+		release_arrival(l_transfer_id, l_arrival, "the destination disconnected");
 	}
 	m_arrivals.clear();
+	m_concluded_arrivals.clear();
 }
 
 bool cam::Environment::is_connected() const {
@@ -1388,17 +1403,20 @@ void cam::Environment::process_move_requests() {
 
 void cam::Environment::send_control(const transport::EnvelopeKind p_kind, const std::string& p_environment_id,
 									const std::string& p_transfer_id, const AgentId& p_agent_id, const bool p_accepted,
-									const std::string& p_reason) {
+									const std::string& p_reason, const std::uint32_t p_hold_ms) {
 	transport::AgentControl l_control;
 	l_control.m_transfer_id = p_transfer_id;
 	l_control.m_agent_id = p_agent_id.str();
 	l_control.m_accepted = p_accepted;
 	l_control.m_reason = p_reason;
+	l_control.m_hold_ms = p_hold_ms;
 	transport::Endpoint& l_endpoint = m_member.endpoint_for(p_environment_id);
 	transport::Envelope l_envelope = l_endpoint.make_envelope(p_kind);
 	l_envelope.m_payload = std::move(l_control);
 	// Decisions of the destination go to the origin's inbox; orders of the origin go to the destination's agent key.
-	const bool l_to_origin = p_kind == transport::EnvelopeKind::AgentAccept || p_kind == transport::EnvelopeKind::AgentReject;
+	const bool l_to_origin = p_kind == transport::EnvelopeKind::AgentAccept ||
+							 p_kind == transport::EnvelopeKind::AgentReject ||
+							 p_kind == transport::EnvelopeKind::AgentCommitted;
 	const auto l_kind = l_to_origin ? transport::AddressKind::EnvIn : transport::AddressKind::EnvAgent;
 	const auto l_address = l_endpoint.address(l_kind, p_environment_id);
 	if (const auto l_result = l_endpoint.enqueue(l_address, std::move(l_envelope)); !l_result) {
@@ -1422,6 +1440,35 @@ void cam::Environment::restore_agent(const Transit& p_transit, const transport::
 	on_delivery_failure(p_error);
 }
 
+void cam::Environment::complete_departure(const Transit& p_transit, const std::optional<transport::Error>& p_unproved) {
+	if (const AgentPointer l_agent = m_agent_collection.get(p_transit.m_agent_id); l_agent) {
+		const auto l_held = l_agent->take_messages();
+		m_agent_collection.remove(p_transit.m_agent_id);
+		forward_messages(p_transit.m_agent_id, p_transit.m_target, l_held);
+	}
+	m_member.endpoint_for(p_transit.m_target).set_agent_location(p_transit.m_agent_id.str(), p_transit.m_target);
+	m_moved_agents[p_transit.m_agent_id] = MovedAgent{p_transit.m_target, m_boundary};
+	if (!p_unproved) {
+		m_member.m_endpoint->count_migration_completed();
+		return;
+	}
+	m_member.m_endpoint->count_migration_unconfirmed();
+	on_delivery_failure(*p_unproved);
+}
+
+void cam::Environment::release_arrival(const std::string& p_transfer_id, const PendingArrival& p_arrival,
+									   const std::string& p_why) {
+	m_member.m_endpoint->count_migration_failed();
+	if (!p_arrival.m_confirm) {
+		return;  // an origin before 1.3 removed its agent at the acceptance: nothing to give back
+	}
+	const std::string l_reason = "released: " + p_why;
+	const AgentId l_agent_id = p_arrival.m_agent->get_id();
+	send_control(transport::EnvelopeKind::AgentReject, p_arrival.m_origin, p_transfer_id, l_agent_id, false, l_reason);
+	const auto l_forget = std::chrono::steady_clock::now() + m_member.m_endpoint->config().m_accept_hold_timeout;
+	m_concluded_arrivals[p_transfer_id] = ConcludedArrival{p_arrival.m_origin, l_agent_id, false, l_reason, l_forget};
+}
+
 void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::string& p_host,
 										const std::vector<MessagePointer>& p_messages) {
 	transport::Endpoint& l_endpoint = m_member.endpoint_for(p_host);
@@ -1437,23 +1484,41 @@ void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::st
 void cam::Environment::expire_migrations() {
 	const auto l_now = std::chrono::steady_clock::now();
 	for (auto l_it = m_transits.begin(); l_it != m_transits.end();) {
-		if (l_now >= l_it->second.m_deadline) {
-			send_control(transport::EnvelopeKind::AgentAbort, l_it->second.m_target, l_it->first, l_it->second.m_agent_id, false, "timeout");
-			restore_agent(l_it->second, make_error(ErrorCategory::Transport, ErrorCode::Timeout,
-												   "no answer from " + l_it->second.m_target + " for agent " + l_it->second.m_agent_id.str()));
-			l_it = m_transits.erase(l_it);
-		} else {
+		Transit& l_transit = l_it->second;
+		if (l_now < l_transit.m_deadline) {
+			// The confirmation or its proof may be lost: confirmed again until the proof
+			if (l_transit.m_confirming && l_now >= l_transit.m_retry && m_boundary > l_transit.m_retry_boundary) {
+				send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_it->first,
+							 l_transit.m_agent_id, true, "");
+				l_transit.m_retry = l_now + m_member.endpoint_for(l_transit.m_target).config().m_commit_retry;
+				l_transit.m_retry_boundary = m_boundary;
+			}
 			++l_it;
+			continue;
 		}
+		if (l_transit.m_confirming) {
+			// Neither the proof nor a release within the hold of the destination: the agent leaves without the proof
+			complete_departure(l_transit, make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+													 "no proof from " + l_transit.m_target + " that agent " +
+															 l_transit.m_agent_id.str() + " started there"));
+		} else {
+			send_control(transport::EnvelopeKind::AgentAbort, l_transit.m_target, l_it->first, l_transit.m_agent_id,
+						 false, "timeout");
+			restore_agent(l_transit, make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+												"no answer from " + l_transit.m_target + " for agent " +
+														l_transit.m_agent_id.str()));
+		}
+		l_it = m_transits.erase(l_it);
 	}
 	for (auto l_it = m_arrivals.begin(); l_it != m_arrivals.end();) {
 		if (l_now >= l_it->second.m_deadline) {
-			m_member.m_endpoint->count_migration_failed();
+			release_arrival(l_it->first, l_it->second, "no confirmation within the hold");
 			l_it = m_arrivals.erase(l_it);
 		} else {
 			++l_it;
 		}
 	}
+	std::erase_if(m_concluded_arrivals, [l_now](const auto& p_entry) { return l_now >= p_entry.second.m_deadline; });
 	const std::uint64_t l_grace = m_member.m_endpoint->config().m_forward_grace_turns;
 	for (auto l_it = m_moved_agents.begin(); l_it != m_moved_agents.end();) {
 		if (m_boundary - l_it->second.m_boundary > l_grace) {
@@ -1495,8 +1560,17 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 		m_member.m_endpoint->count_migration_failed();
 		return;
 	}
-	if (m_arrivals.contains(l_transfer->m_transfer_id)) {
+	if (m_arrivals.contains(l_transfer->m_transfer_id) || m_concluded_arrivals.contains(l_transfer->m_transfer_id)) {
 		return;  // the same offer twice: already answered
+	}
+	// The agent comes back from a destination that has not proved its start yet: the offer is that proof
+	for (auto l_it = m_transits.begin(); l_it != m_transits.end(); ++l_it) {
+		if (l_it->second.m_confirming && l_it->second.m_agent_id == *l_agent_id && l_it->second.m_target == l_origin) {
+			const Transit l_transit = std::move(l_it->second);
+			m_transits.erase(l_it);
+			complete_departure(l_transit, std::nullopt);
+			break;
+		}
 	}
 	if (m_agent_collection.contains(*l_agent_id)) {
 		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
@@ -1540,12 +1614,19 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 		l_agent->receive(make_message(*l_sender, l_queued.m_sender_name, *l_agent_id, std::move(l_content.value()),
 									  l_queued.effective_sender_environment()));
 	}
+	// An origin that speaks 1.3 learns how long the agent is held here, and that its start will be proved
+	const auto l_hold = m_member.m_endpoint->config().m_accept_hold_timeout;
 	PendingArrival l_arrival;
 	l_arrival.m_agent = l_agent;
 	l_arrival.m_origin = l_origin;
-	l_arrival.m_deadline = std::chrono::steady_clock::now() + m_member.m_endpoint->config().m_accept_hold_timeout;
+	l_arrival.m_deadline = std::chrono::steady_clock::now() + l_hold;
+	l_arrival.m_confirm = p_envelope.m_version_minor >= 3;
+	constexpr std::chrono::milliseconds::rep l_longest = std::numeric_limits<std::uint32_t>::max();
+	const auto l_announced = std::clamp(l_hold.count(), decltype(l_longest){1}, l_longest);
+	const auto l_hold_ms = l_arrival.m_confirm ? static_cast<std::uint32_t>(l_announced) : std::uint32_t{0};
 	m_arrivals.emplace(l_transfer->m_transfer_id, std::move(l_arrival));
-	send_control(transport::EnvelopeKind::AgentAccept, l_origin, l_transfer->m_transfer_id, *l_agent_id, true, "");
+	send_control(transport::EnvelopeKind::AgentAccept, l_origin, l_transfer->m_transfer_id, *l_agent_id, true, "",
+				 l_hold_ms);
 }
 
 void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope) {
@@ -1557,10 +1638,31 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 	}
 	switch (p_envelope.m_kind) {
 		case EnvelopeKind::AgentAccept:
-		case EnvelopeKind::AgentReject: {
+		case EnvelopeKind::AgentReject:
+		case EnvelopeKind::AgentCommitted: {
 			const auto l_it = m_transits.find(l_control->m_transfer_id);
 			if (l_it == m_transits.end() || l_it->second.m_target != p_envelope.m_sender_environment) {
 				m_member.m_endpoint->count_stale_control();
+				return;
+			}
+			// An acceptance answers the offer, a proof the confirmation; a refusal or a release ends either
+			const bool l_proof = p_envelope.m_kind == EnvelopeKind::AgentCommitted;
+			if (p_envelope.m_kind != EnvelopeKind::AgentReject && l_proof != l_it->second.m_confirming) {
+				m_member.m_endpoint->count_stale_control();
+				return;
+			}
+			if (p_envelope.m_kind == EnvelopeKind::AgentAccept && l_control->m_hold_ms != 0) {
+				// The destination holds the agent and will prove its start: it stays here, in transit, until then
+				Transit& l_transit = l_it->second;
+				const auto l_now = std::chrono::steady_clock::now();
+				const auto& l_config = m_member.endpoint_for(l_transit.m_target).config();
+				l_transit.m_confirming = true;
+				const std::chrono::milliseconds l_hold(l_control->m_hold_ms);
+				l_transit.m_deadline = l_now + l_hold + l_config.m_migration_timeout;
+				l_transit.m_retry = l_now + l_config.m_commit_retry;
+				l_transit.m_retry_boundary = m_boundary;
+				send_control(EnvelopeKind::AgentCommit, l_transit.m_target, l_control->m_transfer_id,
+							 l_transit.m_agent_id, true, "");
 				return;
 			}
 			const Transit l_transit = std::move(l_it->second);
@@ -1571,21 +1673,28 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 													"move refused by " + l_transit.m_target + ": " + l_control->m_reason));
 				return;
 			}
-			send_control(EnvelopeKind::AgentCommit, l_transit.m_target, l_control->m_transfer_id, l_transit.m_agent_id, true, "");
-			if (const AgentPointer l_agent = m_agent_collection.get(l_transit.m_agent_id); l_agent) {
-				const auto l_held = l_agent->take_messages();
-				m_agent_collection.remove(l_transit.m_agent_id);
-				forward_messages(l_transit.m_agent_id, l_transit.m_target, l_held);
+			if (!l_proof) {
+				// A destination before 1.3 proves nothing: the agent leaves at its acceptance
+				send_control(EnvelopeKind::AgentCommit, l_transit.m_target, l_control->m_transfer_id,
+							 l_transit.m_agent_id, true, "");
 			}
-			m_member.endpoint_for(l_transit.m_target).set_agent_location(l_transit.m_agent_id.str(), l_transit.m_target);
-			m_moved_agents[l_transit.m_agent_id] = MovedAgent{l_transit.m_target, m_boundary};
-			m_member.m_endpoint->count_migration_completed();
+			complete_departure(l_transit, std::nullopt);
 			return;
 		}
 		case EnvelopeKind::AgentCommit:
 		case EnvelopeKind::AgentAbort: {
 			const auto l_it = m_arrivals.find(l_control->m_transfer_id);
 			if (l_it == m_arrivals.end() || l_it->second.m_origin != p_envelope.m_sender_environment) {
+				// A confirmation sent again after the end of its arrival gets the same answer, nothing runs twice
+				const auto l_done = m_concluded_arrivals.find(l_control->m_transfer_id);
+				if (p_envelope.m_kind == EnvelopeKind::AgentCommit && l_done != m_concluded_arrivals.end() &&
+					l_done->second.m_origin == p_envelope.m_sender_environment) {
+					const ConcludedArrival& l_answer = l_done->second;
+					const auto l_kind = l_answer.m_started ? EnvelopeKind::AgentCommitted : EnvelopeKind::AgentReject;
+					send_control(l_kind, l_answer.m_origin, l_control->m_transfer_id, l_answer.m_agent_id,
+								 l_answer.m_started, l_answer.m_reason);
+					return;
+				}
 				m_member.m_endpoint->count_stale_control();
 				return;
 			}
@@ -1607,6 +1716,15 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 			l_event.m_previous_environment_id = l_arrival.m_origin;
 			m_member.publish_directory(l_event);
 			m_member.m_endpoint->count_migration_completed();
+			if (l_arrival.m_confirm) {
+				const AgentId l_agent_id = l_arrival.m_agent->get_id();
+				const std::string& l_transfer_id = l_control->m_transfer_id;
+				send_control(EnvelopeKind::AgentCommitted, l_arrival.m_origin, l_transfer_id, l_agent_id, true, "");
+				const auto l_hold = m_member.m_endpoint->config().m_accept_hold_timeout;
+				const auto l_forget = std::chrono::steady_clock::now() + l_hold;
+				m_concluded_arrivals[l_transfer_id] =
+						ConcludedArrival{l_arrival.m_origin, l_agent_id, true, "", l_forget};
+			}
 			return;
 		}
 		default:
