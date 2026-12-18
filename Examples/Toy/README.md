@@ -104,7 +104,8 @@ that a stop ended counts as a failed move.
 2. With the walls open, a wanderer of `zone-2` that reaches its lower side goes on into `zone-5`.
 3. Choose `zone-5`, then "Stop the zone…": a dialog says that it stops with its agents, how many, and that it cannot
    be undone; the focus is on "Cancel". "Stop": `zone-5` leaves the map, and the neighbours are those of four zones
-   again. A wanderer on its way into the zone when it stops is lost.
+   again. A wanderer on its way into the zone when it stops stays in the zone it left, or comes back to it, unless it
+   had already started in `zone-5`: it then stops with the others.
 4. "Load…" a file that names `zone-5`: the dialog says it is created first; the loading creates it, then fills it.
 
 ## The scenario file
@@ -231,6 +232,5 @@ cargo run --manifest-path tools/Cargo.toml -p cam-toy --example toy-captures -- 
 
 - The positions are read, not pushed: a reading awaits the turns of the environments, so the dots move by one of their
   steps about sixteen times a second; they do not glide from one reading to the next.
-- No environment created from the window: a loading leaves out the zones of its file missing here, and says so.
 - The file is typed in the field, not chosen in a dialog of the system.
 - The walls open for every wanderer at once, not for one zone.

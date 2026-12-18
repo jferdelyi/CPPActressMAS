@@ -6,7 +6,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 |---|---|---|
 | [`unit/`](unit/README.md) | `unit` | The pieces of the library alone |
 | [`integration/`](integration/README.md) | `integration` | Several environments of one process, through the loopback transport: messages, directory, migration; and of two processes of one machine (`integration.machine`), with no service |
-| [`../transports/tests/network/`](../transports/tests/network/README.md) | `network`, plus `mqtt` or `zenoh` | The network transports; skipped without them or without their broker. With the transports, in `transports/tests/` (also their unit tests and the REST adapter) |
+| [`../transports/tests/network/`](../transports/tests/network/README.md) | `network`, plus `mqtt`, `zenoh` or `actressmas` | The network transports; skipped without them or without their broker. With the transports, in `transports/tests/` (also their unit tests and the REST adapter, label `rest`) |
 | [`characterization/`](characterization/README.md) | `characterization` | The known defects, and the tests of the fixed ones, kept as regression tests |
 | [`../Examples/tests/iso/`](../Examples/tests/iso/README.md) | `iso`, plus `stat` | The behaviour of ActressMAS v3.1 (C#): its examples ported as they are, compared with the output of the C# originals; `stat` marks the 6 tests that compare distributions of runs |
 | [`../Examples/tests/examples/`](../Examples/tests/examples/README.md) | `examples` | The programs of `Examples/`, when they are built |
@@ -67,20 +67,24 @@ Environment variables read by the tests:
 
 - **macOS** (Apple clang): every preset.
 - **Linux** (gcc and clang): every preset; `tests/run.sh --linux` runs them in a container.
-- **Windows** (MSVC): the `msvc` preset, core only (no network transport), and `msvc-asan`, the same under AddressSanitizer (MSVC has neither UBSan nor TSan); the loopback of the machine uses `AF_UNIX` sockets (Windows 10 version 1803 or later).
+- **Windows** (MSVC): the `msvc` preset, the core with the ActressMAS transport and the REST adapter, without the MQTT
+  and Zenoh transports, and `msvc-asan`, the same under AddressSanitizer (MSVC has neither UBSan nor TSan); the loopback
+  of the machine uses `AF_UNIX` sockets (Windows 10 version 1803 or later).
 
 ## Continuous integration
 
-`.github/workflows/tests.yml` runs at every push and pull request, on the core alone but in one Linux job, which builds
-the network transports but Zenoh and runs the MQTT tests against a broker (Zenoh is not on the runners: its tests skip):
+`.github/workflows/tests.yml` runs at every push and pull request, without the MQTT and Zenoh transports but in one
+Linux job, which builds the network transports but Zenoh and runs the MQTT tests against a broker (Zenoh is not on the
+runners: its tests skip). The `core` preset builds the core alone; the sanitizer and Windows presets add the ActressMAS
+transport and the REST adapter, which need no system library, and the iOS and Android presets the ActressMAS transport:
 
 | Job | Configuration | Tests |
 |---|---|---|
 | macOS | one runner: Rust 1.100 and clippy on `tools/`, Apple clang, `core` preset (Debug), then the library for iOS (`ios` preset, arm64) | every type, `rust` among them; nothing runs for iOS |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
-| Linux sanitizers | gcc, `asan` and `tsan` presets | every type |
+| Linux sanitizers | gcc, `asan` and `tsan` presets without MQTT and Zenoh | every type |
 | Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors; a Mosquitto 2.1.2 broker in a container (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`), stopped and started again by the reconnection case (`CAM_MQTT_BROKER_CONTROL`) | every type but `rust` (the jobs of the Rust tools run it), then `rust.cam.mqtt` (Rust 1.100), which no job of the Rust tools can run; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
-| Windows | MSVC, `msvc` preset (Debug) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure` |
+| Windows | MSVC, `msvc` preset (Debug); then the core as a DLL with the examples, and the transport benchmark (Release) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure`; two examples over the DLL (`Exemple1`, `MultipleMessages`); `bench_Transport` once, short and untimed, across two processes |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
 | Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |
 | Android | NDK clang, arm64-v8a, `android` preset, warnings as errors | none: the libraries only |
@@ -113,7 +117,7 @@ The third-party libraries are git submodules (`ThirdParty/`). If a clone fails o
 ```powershell
 git submodule update --init --depth 1
 
-# Static library and tests, core only, Debug (the msvc preset; start here)
+# Static library and tests, Debug, without the MQTT and Zenoh transports (the msvc preset; start here)
 tests\run.ps1
 
 # With the MQTT transport

@@ -121,9 +121,9 @@ The example `MqttAdapter` (`Examples/Features`) plays a site of charging station
 ## The REST adapter
 
 `cam::RestAdapter` ([`adapter/rest/RestAdapter.h`](../transports/adapter/rest/RestAdapter.h)), built with the option
-`CAM_ADAPTER_REST` (cpp-httplib 0.69.0, one header, fetched by CMake), the library `CPPActressMAS_rest_adapter`, serves
+`CAM_ADAPTER_REST` (cpp-httplib 0.71.0, one header, fetched by CMake), the library `CPPActressMAS_rest_adapter`, serves
 HTTP/1.1. It listens on `127.0.0.1` by
-default: the machine only, since version 1 has no rights.
+default: the machine only, since version 1 checks no identity.
 
 ``` cpp
 auto l_web = std::make_shared<cam::RestAdapter>("web", cam::RestAdapterConfig{
@@ -169,7 +169,9 @@ that is not an order, a request no agent could take, a request beyond `m_max_que
 
 ## Rights
 
-Version 1 has no rights: the REST adapter listens on the machine only by default. When they come, an adapter authenticates at the edge with the means of its bus (a token over
+Version 1 checks no identity: the REST adapter listens on the machine only by default, and the administration service
+reads through an adapter unless the adapter is attached with the role `act` ([`ADMIN.md`](ADMIN.md), Who can read and
+act). When identities come, an adapter authenticates at the edge with the means of its bus (a token over
 HTTPS, the users and ACLs of an MQTT broker, the users of OPC UA) and may filter its routes; the environment authorises,
 because a client of the protocol passes through no adapter. A message from an adapter already carries the id of the
 adapter as sender.

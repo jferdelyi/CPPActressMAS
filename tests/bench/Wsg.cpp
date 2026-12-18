@@ -18,12 +18,12 @@
 // Wolf, Sheep and Grass benchmark of Antelmi et al., "Experimenting with Agent-Based Model Simulation Tools", Applied
 // Sciences 13(1), 13, 2023 (https://github.com/isislab-unisa/ABM_Comparison, ActressMAS/PredatorPreyConsole,
 // Apache-2.0): the console Predator-Prey example of ActressMAS adapted by its authors, ported from that C# with the
-// driver of its C# counterpart (tools/csharp-ref/ref/Abm/Wsg). The v3.1 has no public RunTurn, so the 200 turns run
-// through start() and the grass grows in turn_finished(), after the populations are written, as between two RunTurn
-// of the original. Wolves and sheep move at random and lose one energy per turn; a wolf eats an adjacent sheep (+20),
-// a sheep the grass of its cell once grown (+4); each breeds into an empty adjacent cell with probability 0.4 (half
-// its energy to the offspring, half kept) and dies without energy. A sheep that dies still eats and breeds in the same
-// action, as in the C#. Settings.Verbose and ShowWorld are false in the C#: their output is left out.
+// driver of its C# counterpart (Examples/tests/tools/csharp-ref/ref/Abm/Wsg). The v3.1 has no public RunTurn, so the
+// 200 turns run through start() and the grass grows in turn_finished(), after the populations are written, as between
+// two RunTurn of the original. Wolves and sheep move at random and lose one energy per turn; a wolf eats an adjacent
+// sheep (+20), a sheep the grass of its cell once grown (+4); each breeds into an empty adjacent cell with probability
+// 0.4 (half its energy to the offspring, half kept) and dies without energy. A sheep that dies still eats and breeds in
+// the same action, as in the C#. Settings.Verbose and ShowWorld are false in the C#: their output is left out.
 // --agents N (1 000 by default): 60 % sheep and 40 % wolves (Settings.cs), on a field of side floor(sqrt(10 N)), Table
 // 8 of the article (density about 10 %); sequential in a random order, 200 turns. The stopwatch covers the agents and
 // start(), as the C#; the elapsed time is printed in ms. --seed N seeds the generators.

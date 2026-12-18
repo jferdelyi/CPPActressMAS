@@ -26,3 +26,9 @@ Minor versions of the envelope (`version_minor`, the same major version for ever
   an environment. A presence without a kind is that of an environment, so a 1.2 decoder reads the presences written
   before. A compact 1.1 decoder refuses the presence of a client (trailing bytes); protobuf and JSON 1.1 decoders ignore
   the kind and read a client as an environment.
+- 1.3: the proof that a moved agent started (`AgentCommitted`, kind 10) and the hold of an acceptance (`hold_ms`, how
+  long the destination keeps the agent waiting for its confirmation). Compact: four bytes at the end of the control,
+  written only in a 1.3 envelope and not when 0; protobuf: field 5 of `AgentControl`, absent when 0; JSON: key
+  `hold_ms`, absent when 0. A 1.3 decoder reads the envelopes written before (no hold). A destination announces a hold,
+  and a proof, only to a 1.3 offer: a compact 1.2 decoder would refuse the hold (trailing bytes), and every 1.2 decoder
+  refuses kind 10.

@@ -97,8 +97,8 @@ if (CAM_BUILD_TESTS)
 	endif()
 
 	# Faster than the C# (label perf): a benchmark runs 10 times and the median of its runs is compared with the median
-	# of its C# original measured on the same machine (CAM_BENCH_REFERENCE, written by tools/csharp-ref benchref);
-	# skipped without that reference. Run alone, so that no other test shares the machine.
+	# of its C# original measured on the same machine (CAM_BENCH_REFERENCE, written by Examples/tests/tools/csharp-ref
+	# benchref); skipped without that reference. Run alone, so that no other test shares the machine.
 	add_executable(cam_bench_compare ${CMAKE_CURRENT_LIST_DIR}/compare.cpp)
 	target_include_directories(cam_bench_compare PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../support)
 	function(cam_add_bench_comparison p_name p_program)

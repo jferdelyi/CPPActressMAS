@@ -38,9 +38,9 @@ is an argument of the port (`adjacent` for BDI, `calculate` for Shapley: `iso.sh
 calculator alone on the examples of the Shapley value); the example itself runs unchanged without it.
 
 **Over the ActressMAS transport.** `iso.RemoteMessages.actressmas` runs the port of E20 with each container connected
-under its name to the relay of the tests (`tests/support/ActressMasRelay.hpp`), which follows the rules of the C#
-server; its rules compare the remote sender as `name@container`, as the C# writes it. The C# server relays each message
-on a thread of its pool, so the two answers of the pong agent may come in either order:
+under its name to the relay of the tests (`tests/support/ActressMasRelay.hpp` of the core), which follows the rules of
+the C# server; its rules compare the remote sender as `name@container`, as the C# writes it. The C# server relays each
+message on a thread of its pool, so the two answers of the pong agent may come in either order:
 `iso.RemoteMessages.actressmas.unordered` has the relay swap them (`--swap`) and compares the messages received as a
 multiset. `Examples/tests/tools/csharp-ref/csharp-ref.sh e20cpp` runs the same port against the C# server itself.
 

@@ -1,7 +1,7 @@
 # Unit tests: the pieces of the library alone, one doctest program each (label unit). Their data are under vectors/:
 # envelope/<codec>/v1, the binary vectors of the envelope codecs (CAM_WRITE_VECTORS=1 in the environment writes them
 # again), rng/, the series of the seeded System.Random of .NET and the turn orders of the C#, and order/, the order of a
-# ConcurrentDictionary of .NET, produced by tools/csharp-ref.
+# ConcurrentDictionary of .NET, produced by Examples/tests/tools/csharp-ref.
 set(CAM_TEST_TYPE unit)
 
 cam_add_doctest(smoke cam_tests smoke.cpp)
@@ -79,7 +79,7 @@ cam_add_doctest(dotnet_random cam_dotnet_random_tests dotnet_random.cpp)
 target_compile_definitions(cam_dotnet_random_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")
 
 # Order of a ConcurrentDictionary of .NET (the agents of a parallel environment in the C#): the hashes and the orders
-# of vectors/order/, produced by tools/csharp-ref (OrderVectors) at four processor counts.
+# of vectors/order/, produced by Examples/tests/tools/csharp-ref (OrderVectors) at four processor counts.
 cam_add_doctest(dotnet_concurrent_order cam_dotnet_concurrent_order_tests dotnet_concurrent_order.cpp)
 target_compile_definitions(cam_dotnet_concurrent_order_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_CURRENT_LIST_DIR}/vectors")
 

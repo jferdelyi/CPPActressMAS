@@ -16,14 +16,14 @@
  **************************************************************************/
 
 // PingPong by pairs, the variant that the ActressMAS article cites without its code ("pairs of agents, 100 messages"),
-// with the same definition as its C# counterpart (tools/csharp-ref/ref/PingPong.Pairs): 500 pairs of agents, no turn
-// limit, 5 trials, a new environment per trial, the stopwatch covers the creation of the environment, the agents and
-// start(). In each pair, the first agent sends "msg" by name to the second at setup; each agent replies to every message
-// (by id: the C++ sender of a message is its identifier, the C# one its name) until it has sent half of the messages of
-// its pair, and stops once it has also received as many. The simulation ends when every agent has stopped, after
-// exactly pairs * messages messages. The counter is atomic (relaxed); the time of a trial is printed to the microsecond,
-// the workload being short.
-// Options: --sequential (Sequential mode, fixed order, no pool), --pairs, --messages (per pair, even), --trials, --csv.
+// with the same definition as its C# counterpart (Examples/tests/tools/csharp-ref/ref/PingPong.Pairs): 500 pairs of
+// agents, no turn limit, 5 trials, a new environment per trial, the stopwatch covers the creation of the environment,
+// the agents and start(). In each pair, the first agent sends "msg" by name to the second at setup; each agent replies
+// to every message (by id: the C++ sender of a message is its identifier, the C# one its name) until it has sent half
+// of the messages of its pair, and stops once it has also received as many. The simulation ends when every agent has
+// stopped, after exactly pairs * messages messages. The counter is atomic (relaxed); the time of a trial is printed to
+// the microsecond, the workload being short. Options: --sequential (Sequential mode, fixed order, no pool), --pairs,
+// --messages (per pair, even), --trials, --csv.
 
 #include <atomic>
 #include <iomanip>

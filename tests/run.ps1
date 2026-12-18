@@ -1,5 +1,5 @@
-# Runs the tests of CPPActressMAS by hand on Windows (MSVC): configures and builds the msvc preset (core only, no network
-# transport), then runs the tests of the types given, or all of them.
+# Runs the tests of CPPActressMAS by hand on Windows (MSVC): configures and builds the msvc preset (without the MQTT and
+# Zenoh transports), then runs the tests of the types given, or all of them.
 #
 # Usage: tests\run.ps1 [-Preset msvc|msvc-asan] [-Configuration Debug|Release] [type...]
 #   type    unit, integration, network, characterization, iso, examples, rust or structure (the CTest labels,

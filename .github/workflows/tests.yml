@@ -1,8 +1,8 @@
 # Tests of CPPActressMAS on macOS, Linux (x86-64 and arm64) and Windows, under ASan and TSan on Linux and under ASan on
 # Windows, the Rust tools on Linux, macOS and Windows, and builds of the library for iOS and Android (tests/README.md).
-# The core alone, but one Linux job that builds the MQTT transport, its adapter and the REST adapter, and runs their
-# tests and the Rust tools over MQTT against a Mosquitto broker in a container; the runners have no Zenoh, so its tests
-# skip.
+# Without the MQTT and Zenoh transports, but in one Linux job that builds the MQTT transport and its adapter, and runs
+# their tests and the Rust tools over MQTT against a Mosquitto broker in a container; the runners have no Zenoh, so its
+# tests skip.
 name: tests
 
 on:

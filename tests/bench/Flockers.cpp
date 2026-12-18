@@ -17,11 +17,12 @@
 
 // Flockers benchmark of Antelmi et al., "Experimenting with Agent-Based Model Simulation Tools", Applied Sciences
 // 13(1), 13, 2023 (https://github.com/isislab-unisa/ABM_Comparison, ActressMAS/flockers, Apache-2.0), ported from that
-// C# with the driver and the corrections of its C# counterpart (tools/csharp-ref/ref/Abm/Flockers): one agent class
-// (the C# names it AntAgent in World.cs and Program.cs, FlockAgent in FlockAgent.cs), and the neighbourhood bounded by
-// the side of the field instead of 1131, written by hand in the C# for the largest field. Each bird moves at every turn
-// from the avoidance, cohesion, consistency, randomness and momentum of the birds in the 8 cells around it, as published
-// (consistency divided twice by the count, avoidance divided by an integer), then takes the next free cell.
+// C# with the driver and the corrections of its C# counterpart (Examples/tests/tools/csharp-ref/ref/Abm/Flockers): one
+// agent class (the C# names it AntAgent in World.cs and Program.cs, FlockAgent in FlockAgent.cs), and the neighbourhood
+// bounded by the side of the field instead of 1131, written by hand in the C# for the largest field. Each bird moves at
+// every turn from the avoidance, cohesion, consistency, randomness and momentum of the birds in the 8 cells around it,
+// as published (consistency divided twice by the count, avoidance divided by an integer), then takes the next free
+// cell.
 // --agents N (1 000 by default) on a field of side floor(sqrt(10 N)), Table 8 of the article (density about 10 %);
 // sequential in a random order, 200 turns. The stopwatch covers the agents and start(), as the C#; the elapsed time is
 // printed in ms. --seed N seeds the generators.

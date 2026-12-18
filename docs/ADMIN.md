@@ -76,6 +76,7 @@ request failed; any other field of it may be missing then.
 ```json
 {"cam-admin": 1, "op": "environment", "id": "44f90293-9299-4c04-bfd1-0a4fa4f1ad0d", "name": "site",
  "namespace": "admin-probe", "node": "a1b2c3d4", "mode": "parallel", "boundaries": 1532, "agents": 3,
+ "paused": false, "role": "act",
  "statistics": {"sent": 12, "received": 9, "delivered": 9, "duplicates": 0, "out_of_order": 0, "lost": 0,
                 "rejected": 0, "inbox_overflow": 0, "outbox_overflow": 0, "forwarded": 0,
                 "unknown_destination": 0, "stale_control": 0, "migrations_completed": 0,
@@ -83,6 +84,7 @@ request failed; any other field of it may be missing then.
 ```
 
 `mode` is `parallel`, `sequential` or `sequential_random`; `boundaries` counts the turn boundaries seen so far;
+`paused` says whether the environment is paused (below), `role` what the client may do there (Who can read and act);
 `statistics` are those of its transport (empty on the loopback joined without configuration). Of the migrations:
 `migrations_completed` counts the agents that arrived and started, and those that left once their destination proved
 their start; `migrations_failed` the refused, timed out and released ones; `migrations_unconfirmed` the agents that left
@@ -205,9 +207,10 @@ boundary.
 ```
 
 The migration of the agent to the environment `to` (an id), as if the agent called `move()` itself, started at once, even
-while the environment is paused. The answer says it started: the agent then shows `"transit"` here, and once the
-destination accepts it, it shows in the `agents` of the destination, where its `setup()` runs again. If the destination
-refuses it, it stays here and resumes.
+while the environment is paused. The answer says it started: the agent then shows `"transit"` here while the offer
+waits. Once the destination accepts it, it is listed nowhere until it starts there: it then shows in the `agents` of
+the destination, where its `setup()` runs again. If the destination refuses it, or releases it, it stays here, or comes
+back, and resumes ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 
 ### `create`
 
@@ -247,7 +250,7 @@ Its agents stop with it.
 | another version | `{"cam-admin": 1, "error": "version 2 unknown, this environment speaks version 1"}` |
 | no `op`, or an unknown one | `{"cam-admin": 1, "error": "no \"op\""}`, `{"cam-admin": 1, "op": "freeze", "error": "unknown operation freeze"}` |
 | an operation the role of the client does not allow | `{"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"}` |
-| `agent`, `remove` or `move` without `id`, or an unknown one (or one already removed) | `"no agent \"id\""`, `"unknown agent"` |
+| `agent`, `remove` or `move` without `id`, or an unknown one (one already removed, or one that left and waits for the proof of its start elsewhere) | `"no agent \"id\""`, `"unknown agent"` |
 | `agents` with an `observables` that is not `true` or `false` | `"\"observables\" is true or false"` |
 | `step` with a `turns` that is not a whole number from 1 to 2147483647 | `"\"turns\" is a whole number from 1 to 2147483647"` |
 | `add` without `type` or `name` | `"no agent \"type\""`, `"no agent \"name\""` |

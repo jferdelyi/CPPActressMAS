@@ -160,10 +160,11 @@ the loopback of the machine, what an environment joins without a network configu
 
 ## Zenoh
 
-`zenoh://host:port/<namespace>` (`transport/zenoh/ZenohTransport.cpp`; Zenoh 1.7.1). A session in peer mode by default
-(`?mode=client` for a client), linked to `tcp/host:port` (7447 by default), or listening (`?listen=tcp/host:port`), or
-looking for the others by multicast (`?scouting=multicast`); several endpoints are separated by commas. A session that
-names peers waits for its first link, at most its connect timeout: a peer that nobody listens to is an error.
+`zenoh://host:port/<namespace>` (`transports/transport/zenoh/ZenohTransport.cpp`; Zenoh 1.7.1). A session in peer
+mode by default (`?mode=client` for a client), linked to `tcp/host:port` (7447 by default), or listening
+(`?listen=tcp/host:port`), or looking for the others by multicast (`?scouting=multicast`); several endpoints are
+separated by commas. A session that names peers waits for its first link, at most its connect timeout: a peer that
+nobody listens to is an error.
 
 - **Keys**: the keys of the addresses above, as they are; an envelope is the payload of a `put` (congestion control
   block, priority data). A process hears only the other processes (allowed origin: remote).
@@ -177,9 +178,9 @@ names peers waits for its first link, at most its connect timeout: a peer that n
 
 ## MQTT
 
-`mqtt://host:port/<namespace>` (1883 by default) and `mqtts://` with TLS (8883), MQTT 5 (`transport/mqtt/MqttTransport.cpp`).
-URL options: `user`, `password`, `ca` (the certificate of the authority, otherwise those of the system), `cert` and
-`key` (a client certificate).
+`mqtt://host:port/<namespace>` (1883 by default) and `mqtts://` with TLS (8883), MQTT 5
+(`transports/transport/mqtt/MqttTransport.cpp`). URL options: `user`, `password`, `ca` (the certificate of the
+authority, otherwise those of the system), `cert` and `key` (a client certificate).
 
 - **Topics**: the keys of the addresses; QoS 1. The client id is `cam-<namespace>-<node>`.
 - **Subscriptions**, without the messages of the process itself (no local): `cam/v1/<ns>/all/in`,

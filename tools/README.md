@@ -32,7 +32,7 @@ builds their C++ host first.
 
 | Crate | Version | Why | Licence |
 |---|---|---|---|
-| `serde_json` | 1.0.151 | the JSON values of the administration channel; `std` only, no derive macros | MIT or Apache-2.0 |
+| `serde_json` | 1.0.157 | the JSON values of the administration channel; `std` only, no derive macros | MIT or Apache-2.0 |
 | `itoa`, `memchr`, `serde_core`, `zmij` | those of `Cargo.lock` | the dependencies of `serde_json` | MIT or Apache-2.0; `memchr`: MIT or Unlicense; `zmij`: MIT |
 | `eframe`, `egui` | 0.36.2 | the windows of `cam-console` and `cam-toy`: OpenGL (glow), AccessKit, the settings kept, X11 and Wayland | MIT or Apache-2.0 |
 | `winit` | 0.30.13 | under Linux only, its own features that eframe leaves out: the title bar drawn under Wayland, libwayland loaded at run time | Apache-2.0 |
