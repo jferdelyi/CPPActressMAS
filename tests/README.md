@@ -77,10 +77,11 @@ Environment variables read by the tests:
 
 ## Continuous integration
 
-`.github/workflows/tests.yml` runs at every push and pull request, without the MQTT and Zenoh transports but in one
-Linux job, which builds the network transports but Zenoh and runs the MQTT tests against a broker (Zenoh is not on the
-runners: its tests skip). The `core` preset builds the core alone; the sanitizer and Windows presets add the ActressMAS
-transport and the REST adapter, which need no system library, and the iOS and Android presets the ActressMAS transport:
+`.github/workflows/tests.yml` runs at every push and pull request, without the MQTT and Zenoh transports but in two
+Linux jobs: one builds the network transports but Zenoh and runs the MQTT tests against a broker, the other builds the
+Zenoh transport from the release archives of Eclipse and runs its tests. The `core` preset builds the core alone; the
+sanitizer and Windows presets add the ActressMAS transport and the REST adapter, which need no system library, and the
+iOS and Android presets the ActressMAS transport:
 
 | Job | Configuration | Tests |
 |---|---|---|
@@ -88,6 +89,7 @@ transport and the REST adapter, which need no system library, and the iOS and An
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets without MQTT and Zenoh | every type |
 | Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors; a Mosquitto 2.1.2 broker in a container (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`), stopped and started again by the reconnection case (`CAM_MQTT_BROKER_CONTROL`), with a listener over TLS (`CAM_MQTT_TLS_PORT`, certificates of `tools/mqtt-tls-certificates.sh`) | every type but `rust` (the jobs of the Rust tools run it), then `rust.cam.mqtt` (Rust 1.100), which no job of the Rust tools can run; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
+| Linux Zenoh | gcc, `debug` and `tsan` presets without MQTT: the Zenoh transport from the zenoh-c and zenoh-cpp 1.7.1 release archives (x86-64 Linux, SHA-256 pinned in the workflow, unpacked into one prefix, `CMAKE_PREFIX_PATH`), zenoh-c linked as a shared library, the ActressMAS transport and the REST adapter, warnings as errors | every type but `rust`, then `rust.cam.zenoh` (Rust 1.100); under TSan, the suppressions of `support/tsan_suppressions.txt` |
 | Windows | MSVC, `msvc` preset (Debug); then the core as a DLL with the examples, and the transport benchmark (Release) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure`; two examples over the DLL (`Exemple1`, `MultipleMessages`); `bench_Transport` once, short and untimed, across two processes |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
 | Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |

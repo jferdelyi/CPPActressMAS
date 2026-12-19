@@ -1,8 +1,8 @@
 # Tests of CPPActressMAS on macOS, Linux (x86-64 and arm64) and Windows, under ASan and TSan on Linux and under ASan on
 # Windows, the Rust tools on Linux, macOS and Windows, and builds of the library for iOS and Android (tests/README.md).
 # Without the MQTT and Zenoh transports, but in one Linux job that builds the MQTT transport and its adapter, and runs
-# their tests and the Rust tools over MQTT against a Mosquitto broker in a container; the runners have no Zenoh, so its
-# tests skip.
+# their tests and the Rust tools over MQTT against a Mosquitto broker in a container, and in one Linux job that builds
+# the Zenoh transport from the release archives of Eclipse, pinned by their SHA-256, and runs its tests, under TSan too.
 name: tests
 
 on:
@@ -142,6 +142,54 @@ jobs:
       - name: Log of the broker
         if: failure()
         run: docker logs mosquitto 2>&1 | tail -n 200
+
+  # The Zenoh transport, from the release archives of zenoh-c and zenoh-cpp (the version find_package asks for),
+  # checked against their SHA-256 and unpacked into one prefix; zenoh-c is linked as a shared library. Every test of the
+  # build, then the Rust tools over Zenoh; under TSan, the suppressions of tests/support/tsan_suppressions.txt keep
+  # the reports of the Rust runtime of zenoh-c out
+  linux-zenoh:
+    name: Linux, gcc, Zenoh, ${{ matrix.preset }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, tsan]
+    env:
+      CC: gcc
+      CXX: g++
+      ZENOH_VERSION: 1.7.1
+      ZENOH_C_SHA256: 7100340ded2115eb7402f5e31d0cffeeef986049d5abc891b50ee4b557236b54
+      ZENOH_CPP_SHA256: 3fad82774be69b469c612983fab4e5ae27c8e6b0f0283f0cf4d5aec7994ab799
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: Reduce the mmap randomisation
+        if: matrix.preset == 'tsan'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Zenoh
+        run: |
+          l_c=https://github.com/eclipse-zenoh/zenoh-c/releases/download/$ZENOH_VERSION/zenoh-c-$ZENOH_VERSION
+          l_cpp=https://github.com/eclipse-zenoh/zenoh-cpp/releases/download/$ZENOH_VERSION/zenohcpp-$ZENOH_VERSION
+          curl -fsSL -o "$RUNNER_TEMP/zenoh-c.zip" "$l_c-x86_64-unknown-linux-gnu-standalone.zip"
+          curl -fsSL -o "$RUNNER_TEMP/zenoh-cpp.zip" "$l_cpp-standalone.zip"
+          echo "$ZENOH_C_SHA256  $RUNNER_TEMP/zenoh-c.zip" | sha256sum -c
+          echo "$ZENOH_CPP_SHA256  $RUNNER_TEMP/zenoh-cpp.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/zenoh-c.zip" -d "$RUNNER_TEMP/zenoh"
+          unzip -q -o "$RUNNER_TEMP/zenoh-cpp.zip" -d "$RUNNER_TEMP/zenoh"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/zenoh" >> "$GITHUB_ENV"
+      - name: Rust 1.100
+        run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DCAM_TRANSPORT_MQTT=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      # Not the Rust tools: the jobs of the Rust tools run them, but over Zenoh (next step)
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }} -j4 -LE rust
+      # A missing test fails the step
+      - name: Test the Rust tools over Zenoh
+        run: ctest --preset ${{ matrix.preset }} -R '^rust\.cam\.zenoh$' --no-tests=error --output-on-failure
 
   rust-tools:
     name: Rust tools, ${{ matrix.system }}
