@@ -228,7 +228,8 @@ namespace cam::transport {
 		std::size_t m_max_envelope_bytes = 1u << 20;
 
 		/**
-		 * TLS connection (mqtts).
+		 * TLS connection (mqtts). It makes SIGPIPE ignored for the process when its action is still the default, a
+		 * handler of the application stays: OpenSSL writes the end of a connection on a socket shut for writing.
 		 **/
 		bool m_tls = false;
 

@@ -12,4 +12,7 @@ Built when `CAM_TRANSPORT_MQTT=ON` (OFF by default), as the library `CPPActressM
 
 ## Notes
 - **Broker**: any MQTT 5 broker; the tests use a local Mosquitto with `set_tcp_nodelay true` (`network.mqtt`, skipped without `CAM_MQTT_HOST`).
+- **SIGPIPE**: over TLS, OpenSSL answers the closing alert of the broker on a socket that libmosquitto shut for
+  writing after the DISCONNECT; the transport makes SIGPIPE ignored for the process when its action is still the
+  default, a handler of the application stays (zenoh-c ignores it for the whole process when it loads).
 - **Dependencies**: libmosquitto (EPL-2.0 or EDL-1.0, that is BSD-3-Clause), cJSON (MIT), OpenSSL for TLS (Apache-2.0).

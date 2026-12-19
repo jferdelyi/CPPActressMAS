@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -40,6 +41,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if !defined(_WIN32)
+#include <signal.h>
+#endif
 
 #include <CPPActressMAS/Client.h>
 #include <CPPActressMAS/Environment.h>
@@ -326,6 +330,37 @@ namespace {
 		return l_result;
 	}
 
+	/**
+	 * The default action of SIGPIPE, which ends the program, for the time of a scope (nothing on Windows, which has no
+	 * SIGPIPE). zenoh-c ignores SIGPIPE for the whole process when it loads: in this program, which links it, a write
+	 * that raises SIGPIPE would pass unseen, while it ends a program without Zenoh.
+	 **/
+	class DefaultSigpipe {
+	public:
+		DefaultSigpipe() {
+#if !defined(_WIN32)
+			m_previous = std::signal(SIGPIPE, SIG_DFL);
+#endif
+		}
+
+		~DefaultSigpipe() {
+#if !defined(_WIN32)
+			std::signal(SIGPIPE, m_previous);
+#endif
+		}
+
+		DefaultSigpipe(const DefaultSigpipe&) = delete;
+		DefaultSigpipe& operator=(const DefaultSigpipe&) = delete;
+
+	private:
+#if !defined(_WIN32)
+		/**
+		 * The action before.
+		 **/
+		void (*m_previous)(int) = SIG_DFL;
+#endif
+	};
+
 	// This program, started again as a peer: --peer serve <broker port> <namespace>
 	std::string g_self;
 
@@ -432,6 +467,7 @@ TEST_SUITE("mqtt") {
 			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
 			return;
 		}
+		const DefaultSigpipe l_sigpipe;  // as in a program without Zenoh
 		g_recorder.clear();
 		auto l_network = mqtt("cam-test-tls");
 		l_network.m_protocol = cam::Protocol::Mqtts;
@@ -461,6 +497,7 @@ TEST_SUITE("mqtt") {
 			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
 			return;
 		}
+		const DefaultSigpipe l_sigpipe;  // as in a program without Zenoh
 		const std::string l_namespace = "cam-test-tls-" + process_suffix();
 		const std::string l_url = "mqtts://" + g_host + ":" + std::to_string(g_tls_port) + "/" + l_namespace;
 		SUBCASE("another authority: refused") {
@@ -484,6 +521,7 @@ TEST_SUITE("mqtt") {
 			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
 			return;
 		}
+		const DefaultSigpipe l_sigpipe;  // as in a program without Zenoh
 		const std::string l_namespace = "cam-test-tls-system-" + process_suffix();
 		const std::string l_url = "mqtts://" + g_host + ":" + std::to_string(g_tls_port) + "/" + l_namespace;
 		// OpenSSL reads the file of the authorities of the system in SSL_CERT_FILE
@@ -509,6 +547,37 @@ TEST_SUITE("mqtt") {
 			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		}
 	}
+
+#if !defined(_WIN32)
+	TEST_CASE("over TLS the transport ignores a default SIGPIPE and keeps a handler of the application") {
+		if (g_tls_port == 0) {
+			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
+			return;
+		}
+		const DefaultSigpipe l_sigpipe;  // as in a program without Zenoh
+		const std::string l_url = "mqtts://" + g_host + ":" + std::to_string(g_tls_port) + "/cam-test-tls-sigpipe-" +
+								  process_suffix() + "?ca=" + g_ca_file;
+		const auto l_action = [] {
+			struct sigaction l_current{};
+			(void) sigaction(SIGPIPE, nullptr, &l_current);
+			return l_current.sa_handler;
+		};
+		SUBCASE("the default action: ignored") {
+			const auto l_opened = cam::transport::open_unshared(l_url);
+			REQUIRE(l_opened);
+			CHECK(l_action() == SIG_IGN);
+			CHECK(l_opened.value()->close(2s));
+		}
+		SUBCASE("a handler of the application: kept") {
+			void (*const l_handler)(int) = [](int) {};
+			std::signal(SIGPIPE, l_handler);
+			const auto l_opened = cam::transport::open_unshared(l_url);
+			REQUIRE(l_opened);
+			CHECK(l_action() == l_handler);
+			CHECK(l_opened.value()->close(2s));
+		}
+	}
+#endif
 
 #if CAM_TRANSPORT_MQTT
 	TEST_CASE("the broker keeps an envelope beyond the maximum of a receiver, and delivers one of exactly that size") {

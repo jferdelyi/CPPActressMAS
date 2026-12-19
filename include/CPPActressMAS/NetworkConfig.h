@@ -32,6 +32,8 @@ namespace cam {
 	/**
 	 * Protocol of an environment: None keeps it on the loopback of the process, joined without connect at its first
 	 * start(); Loopback connects it to that loopback explicitly; the others reach the environments of other processes.
+	 * Mqtts makes SIGPIPE ignored for the process when its action is still the default, a handler of the application
+	 * stays (transport::TransportConfig::m_tls).
 	 **/
 	enum class Protocol {
 		None,

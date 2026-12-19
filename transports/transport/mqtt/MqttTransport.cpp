@@ -28,6 +28,10 @@
 #include <set>
 #include <thread>
 
+#if !defined(_WIN32)
+#include <signal.h>
+#endif
+
 #include <mosquitto.h>
 
 #include <CPPActressMAS/util/Clock.h>
@@ -48,6 +52,24 @@ namespace cam::transport {
 
 		// The longest id of an environment or of a node (is_valid_identifier)
 		constexpr std::size_t LONGEST_IDENTIFIER = 128;
+
+		// Over TLS, OpenSSL writes to the socket of libmosquitto without MSG_NOSIGNAL: once libmosquitto shut it for
+		// writing after a DISCONNECT, the closing alert that answers the one of the broker raises SIGPIPE. Its default
+		// action, which ends the process, becomes "ignored", so that the write fails with EPIPE as libmosquitto
+		// expects; a handler of the application stays. zenoh-c ignores SIGPIPE for the whole process when it loads.
+		void ignore_sigpipe_if_default() {
+#if !defined(_WIN32)
+			struct sigaction l_current{};
+			if (sigaction(SIGPIPE, nullptr, &l_current) != 0 || (l_current.sa_flags & SA_SIGINFO) != 0 ||
+				l_current.sa_handler != SIG_DFL) {
+				return;
+			}
+			struct sigaction l_ignore{};
+			l_ignore.sa_handler = SIG_IGN;
+			sigemptyset(&l_ignore.sa_mask);
+			(void) sigaction(SIGPIPE, &l_ignore, nullptr);
+#endif
+		}
 
 		// A libmosquitto return code, with the system error when the library only says "errno".
 		Error library_error(const std::string& p_what, const int p_rc) {
@@ -460,6 +482,7 @@ namespace cam::transport {
 			}
 		}
 		if (m_config.m_tls) {
+			ignore_sigpipe_if_default();
 			mosquitto_tls_opts_set(l_handle, m_config.m_verify_peer ? 1 : 0, nullptr, nullptr);
 			mosquitto_tls_insecure_set(l_handle, !m_config.m_verify_peer);
 		}
