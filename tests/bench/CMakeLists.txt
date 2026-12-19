@@ -52,9 +52,9 @@ if (CAM_BUILD_TESTS)
 	set_tests_properties(perf.smoke.Transport.Shared PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "msg/ms" TIMEOUT 300)
 	set(l_transport_smokes perf.smoke.Transport perf.smoke.Transport.Shared)
 	if (CAM_TRANSPORT_ZENOH)
-		# The pong in another process (this program with --serve), on 127.0.0.1:17474
+		# The pong in another process (this program with --serve), on 127.0.0.1:17411
 		add_test(NAME perf.smoke.Transport.ZenohPeer
-			COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Transport> --transport zenoh --port 17474 --peer --pings 50 --trials 2)
+			COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Transport> --transport zenoh --port 17411 --peer --pings 50 --trials 2)
 		set_tests_properties(perf.smoke.Transport.ZenohPeer PROPERTIES LABELS "perf;network;zenoh" PASS_REGULAR_EXPRESSION "msg/ms" TIMEOUT 300)
 		list(APPEND l_transport_smokes perf.smoke.Transport.ZenohPeer)
 	endif()

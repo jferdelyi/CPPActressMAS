@@ -15,6 +15,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | `structure.boundaries` | `structure` | The folders of the future repositories (`transports/`, `Examples/`) see the core only through its public targets (`support/check_boundaries.cmake`) |
 | `structure.text_files` | `structure` | The files that git tracks have LF line endings, and only a script is executable (`support/check_text_files.cmake`; skipped outside a git checkout) |
 | `structure.test_types` | `structure` | The scripts and the presets that run the tests know every type of this table: `run.sh` all of them; `run.ps1` and the presets of `CMakePresets.json` (`type-<type>`, the workflow `<type>`, `<preset>-<type>`) all but `perf`, which the `bench` preset runs (`support/check_test_types.cmake`) |
+| `structure.ports` | `structure` | No two files of the tests name the same port of the band 17400 to 17599, where the tests that open sockets take theirs, one range per program, so that ctest can run them at once (`support/check_ports.cmake`) |
 | `structure.release_flags` | `structure` | The Release options of the core as CMake writes them, with the compilers of the build: no `-march=native` unless `CAM_NATIVE_ARCH` asks for it (GCC and Clang; MSVC has no such option), link-time optimization where the toolchain supports it (`support/check_release_flags.cmake`) |
 | `structure.headers` | `structure` | The core is split into its public headers (`include/CPPActressMAS`) and its sources (`src/CPPActressMAS`); each header compiles alone, as a project outside CPPActressMAS includes it, a public one without the internal headers, without the transitive includes of the standard library under libc++ (`support/check_headers.cmake`, `support/header-check/`) |
 | `structure.install` | `structure` | The core installed static and shared (the headers of `include/CPPActressMAS`, no other), found by `find_package`, then added as a subproject; a program built against it each time, and an include other than `<CPPActressMAS/…>`, or of an internal header, refused (`support/check_install.cmake`, `support/install-consumer/`) |
@@ -142,9 +143,13 @@ Notes:
   incremental linking).
 - The crash probes of `characterization/` have a verdict under a sanitizer only; without one, only the probes that
   must run to completion and the value cases of `known_defects.cpp` run.
-- `network.zenoh` opens TCP sockets on 127.0.0.1 (ports 17447 to 17455 and 17460), no multicast: the Windows firewall
-  may ask for permission at the first run; `-LE network` keeps a run off the network. Zenoh is linked dynamically on
-  Windows: `zenohc.dll` must be next to the executable or in the `PATH`.
+- The tests that open TCP sockets on 127.0.0.1 take their ports from 17400 to 17599, one range per program, so that
+  ctest can run them at once: 17410 to 17419 the transport benchmark, 17440 to 17489 the network tests of the
+  transports, 17490 to 17499 the tests of the toy, 17500 to 17529 the tests of the Rust tools. `structure.ports` fails
+  when one port appears in two files of the tests.
+- `network.zenoh` uses no multicast: the Windows firewall may ask for permission at the first run; `-LE network` keeps
+  a run off the network. Zenoh is linked dynamically on Windows: `zenohc.dll` must be next to the executable or in the
+  `PATH`.
 - `network.mqtt` skips (exit code 77) without `CAM_MQTT_HOST` and `CAM_MQTT_PORT`. Its reconnection case calls the
   script named by `CAM_MQTT_BROKER_CONTROL` with `stop` and `start`: give a `.cmd` that does so, or leave the variable
   empty to skip that case. Every test of the broker takes the CTest lock `mqtt-broker`: none runs while it is stopped.

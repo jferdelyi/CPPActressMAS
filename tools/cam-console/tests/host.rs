@@ -152,11 +152,11 @@ fn the_window_shows_a_cpp_host_read_over_zenoh() {
     // The field of the namespace holds a URL: the header names the network, the dashboard is the same
     let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let host = Host::start_with(&admin_host(), &folder, "console-zenoh", &["zenoh", "17484"]);
-    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17484/console-zenoh".into() };
+    let host = Host::start_with(&admin_host(), &folder, "console-zenoh", &["zenoh", "17510"]);
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17510/console-zenoh".into() };
     let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::from_settings(cc, settings));
     let read = draw_until(&mut harness, |texts| {
-        texts.iter().any(|text| text.contains("Zenoh · tcp/127.0.0.1:17484 · console-zenoh · 1 processus")) && texts.iter().any(|text| text.contains("3 vivants, 0 en transit"))
+        texts.iter().any(|text| text.contains("Zenoh · tcp/127.0.0.1:17510 · console-zenoh · 1 processus")) && texts.iter().any(|text| text.contains("3 vivants, 0 en transit"))
     });
     assert!(read, "{:?}", texts(&harness));
     harness.get_by_role_and_label(Role::Button, "sensor-2").click();
@@ -310,11 +310,11 @@ fn the_window_adds_an_environment_through_the_program_of_another_then_stops_it()
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_zenoh() {
-    // The host listens on 127.0.0.1:17491; a network reads by default (docs/ADMIN.md)
+    // The host listens on 127.0.0.1:17511; a network reads by default (docs/ADMIN.md)
     let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-act-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let host = Host::start_with(&admin_host(), &folder, "console-zenoh-act", &["zenoh", "17491", "labo"]);
-    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17491/console-zenoh-act".into() };
+    let host = Host::start_with(&admin_host(), &folder, "console-zenoh-act", &["zenoh", "17511", "labo"]);
+    let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17511/console-zenoh-act".into() };
     let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::from_settings(cc, settings));
     assert!(draw_until(&mut harness, |texts| shows(texts, "labo") && shows(texts, "site")), "{:?}", texts(&harness));
     click(&mut harness, "site");

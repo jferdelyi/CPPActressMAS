@@ -43,6 +43,13 @@ add_test(NAME structure.test_types
 	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_test_types.cmake)
 set_tests_properties(structure.test_types PROPERTIES LABELS structure TIMEOUT 60)
 
+# No two files of the tests name the same port of the band where the tests that open sockets take theirs, one range
+# per program (support/check_ports.cmake): ctest runs the programs at once
+add_test(NAME structure.ports
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/..
+	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_ports.cmake)
+set_tests_properties(structure.ports PROPERTIES LABELS structure TIMEOUT 60)
+
 # The Release options of the core as CMake writes them (support/check_release_flags.cmake): no -march=native unless
 # CAM_NATIVE_ARCH asks for it, link-time optimization where the toolchain supports it, in a multi-configuration
 # generator too; the core is configured in a scratch folder, nothing is built

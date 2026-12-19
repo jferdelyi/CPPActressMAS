@@ -232,10 +232,10 @@ fn main() {
         println!("{}", labo.stop().trim_end());
     }
 
-    // The same host, its namespace read over Zenoh (it listens on 127.0.0.1:17486)
+    // The same host, its namespace read over Zenoh (it listens on 127.0.0.1:17512)
     if over_zenoh {
-        let zenoh_host = host::Host::start_with(&program, &rendezvous, "site-zenoh", &["zenoh", "17486"]);
-        let url = "zenoh://127.0.0.1:17486/site-zenoh";
+        let zenoh_host = host::Host::start_with(&program, &rendezvous, "site-zenoh", &["zenoh", "17512"]);
+        let url = "zenoh://127.0.0.1:17512/site-zenoh";
         let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: url.into() };
         let config = ReaderConfig { period: Duration::from_millis(200), timeout: Duration::from_secs(5), ..ReaderConfig::of_text(url) };
         capture(settings, config, sizes[0].1, folder.join("console-zenoh-clair-fr-1440x900.png"));

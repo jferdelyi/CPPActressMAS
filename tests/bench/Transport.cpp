@@ -31,7 +31,7 @@
 // Usage: bench_Transport [--transport loopback|mqtt|zenoh] [--host HOST] [--port PORT] [--pings N] [--trials N]
 //                        [--shared] [--peer | --peer-command CMD | --serve] | --idle-cpu S
 // The host and the port of the meeting point: 127.0.0.1 and, for MQTT, CAM_MQTT_HOST and CAM_MQTT_PORT or 1883, for
-// Zenoh 17460 (the first one listens on it, the other connects to it). Exit code 77 when the transport is not compiled
+// Zenoh 17410 (the first one listens on it, the other connects to it). Exit code 77 when the transport is not compiled
 // in or the broker does not answer (skipped).
 
 #include <atomic>
@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
 		}
 	}
 	if (l_settings.m_transport == "zenoh" && l_settings.m_port == 0) {
-		l_settings.m_port = 17460;
+		l_settings.m_port = 17410;
 	}
 	if (l_settings.m_host.empty()) {
 		l_settings.m_host = "127.0.0.1";

@@ -196,8 +196,8 @@ fn a_cpp_client_alone_in_its_process_is_heard_and_listed_nowhere() {
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn a_cpp_client_alone_in_its_process_is_heard_and_listed_nowhere_over_zenoh() {
     let folder = private_dir();
-    let host = Host::start_with(&folder, "rs-zenoh-client", &["zenoh", "17488", "client"]);
-    let network = Network::parse("zenoh://127.0.0.1:17488/rs-zenoh-client").unwrap().network;
+    let host = Host::start_with(&folder, "rs-zenoh-client", &["zenoh", "17506", "client"]);
+    let network = Network::parse("zenoh://127.0.0.1:17506/rs-zenoh-client").unwrap().network;
     let client = AdminClient::join(ClientConfig { namespace: "rs-zenoh-client".into(), network, ..ClientConfig::default() }).unwrap();
     a_cpp_client_alone_is_heard_and_listed_nowhere(host, client);
     let _ = std::fs::remove_dir_all(&folder);
@@ -206,11 +206,11 @@ fn a_cpp_client_alone_in_its_process_is_heard_and_listed_nowhere_over_zenoh() {
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn the_client_reads_a_cpp_host_over_zenoh() {
-    // The host listens on 127.0.0.1:17480 (the meeting point of its NetworkConfig); the client connects there, as
-    // cam --url zenoh://127.0.0.1:17480/rs-zenoh-host does
+    // The host listens on 127.0.0.1:17505 (the meeting point of its NetworkConfig); the client connects there, as
+    // cam --url zenoh://127.0.0.1:17505/rs-zenoh-host does
     let folder = private_dir();
-    let host = Host::start_with(&folder, "rs-zenoh-host", &["zenoh", "17480"]);
-    let network = Network::parse("zenoh://127.0.0.1:17480/rs-zenoh-host").unwrap().network;
+    let host = Host::start_with(&folder, "rs-zenoh-host", &["zenoh", "17505"]);
+    let network = Network::parse("zenoh://127.0.0.1:17505/rs-zenoh-host").unwrap().network;
     let mut client = AdminClient::join(ClientConfig { namespace: "rs-zenoh-host".into(), network, ..ClientConfig::default() }).unwrap();
     discover_one(&mut client);
     let environments = client.environments();
