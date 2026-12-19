@@ -361,6 +361,19 @@ namespace {
 #endif
 	};
 
+	// A broker over TLS whose certificate is refused: the failure comes at once with the reason of the library, not as
+	// a broker that does not answer at the end of the connection timeout (5 s by default)
+	void check_certificate_refused(const std::string& p_url) {
+		const auto l_start = std::chrono::steady_clock::now();
+		const auto l_refused = cam::transport::open_unshared(p_url);
+		const auto l_elapsed = std::chrono::steady_clock::now() - l_start;
+		REQUIRE_FALSE(l_refused);
+		INFO(l_refused.error().m_message);
+		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_refused.error().m_message.find("certificate") != std::string::npos);
+		CHECK(l_elapsed < 2s);
+	}
+
 	// This program, started again as a peer: --peer serve <broker port> <namespace>
 	std::string g_self;
 
@@ -501,8 +514,7 @@ TEST_SUITE("mqtt") {
 		const std::string l_namespace = "cam-test-tls-" + process_suffix();
 		const std::string l_url = "mqtts://" + g_host + ":" + std::to_string(g_tls_port) + "/" + l_namespace;
 		SUBCASE("another authority: refused") {
-			const auto l_refused = cam::transport::open_unshared(l_url + "?ca=" + g_other_ca_file);
-			CHECK_FALSE(l_refused);
+			check_certificate_refused(l_url + "?ca=" + g_other_ca_file);
 		}
 		SUBCASE("the check off: accepted, encrypted but trusting anyone") {
 			const auto l_accepted = cam::transport::open_unshared(l_url + "?ca=" + g_other_ca_file + "&verify=0");
@@ -533,8 +545,7 @@ TEST_SUITE("mqtt") {
 		}
 		SUBCASE("no authority of the system signed it: refused") {
 			const cam::test::ScopedVariable l_system("SSL_CERT_FILE", g_other_ca_file);
-			const auto l_refused = cam::transport::open_unshared(l_url);
-			CHECK_FALSE(l_refused);
+			check_certificate_refused(l_url);
 		}
 		SUBCASE("the check off: accepted") {
 			const auto l_accepted = cam::transport::open_unshared(l_url + "?verify=0");

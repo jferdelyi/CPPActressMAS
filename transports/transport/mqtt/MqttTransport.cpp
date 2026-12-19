@@ -144,6 +144,21 @@ namespace cam::transport {
 		int m_connack_reason = 0;
 
 		/**
+		 * The connection was lost before any CONNACK (reason below), as when the certificate of the broker is refused.
+		 **/
+		bool m_lost = false;
+
+		/**
+		 * Reason given by libmosquitto for that loss.
+		 **/
+		int m_lost_reason = 0;
+
+		/**
+		 * The last error that libmosquitto wrote to its log while open() waited for the broker.
+		 **/
+		std::string m_library_error;
+
+		/**
 		 * Message ids acknowledged by a SUBACK.
 		 **/
 		std::set<int> m_subscribed;
@@ -180,6 +195,16 @@ namespace cam::transport {
 
 		static void on_disconnect(struct mosquitto*, void* p_object, const int p_reason, const mosquitto_property*) {
 			self(p_object).on_disconnected(p_reason);
+		}
+
+		// Set while open() waits for the broker only: the library formats every line of its log for it.
+		static void on_log(struct mosquitto*, void* p_object, const int p_level, const char* p_text) {
+			const auto& l_client = self(p_object).m_client;
+			if (p_level != MOSQ_LOG_ERR || !p_text || !l_client) {
+				return;
+			}
+			const std::lock_guard<std::mutex> l_lock(l_client->m_mutex);
+			l_client->m_library_error = p_text;
 		}
 
 		static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message, const mosquitto_property*) {
@@ -358,6 +383,16 @@ namespace cam::transport {
 
 	void MqttTransport::on_disconnected(const int p_reason) {
 		m_client->m_connected.store(false);
+		{
+			// Before any CONNACK, open() waits: a broker that cuts the connection, as on a refused certificate,
+			// will not answer, so open() fails at once
+			const std::lock_guard<std::mutex> l_lock(m_client->m_mutex);
+			if (!m_client->m_connack) {
+				m_client->m_lost = true;
+				m_client->m_lost_reason = p_reason;
+			}
+		}
+		m_client->m_condition.notify_all();
 		if (p_reason != 0) {
 			// Unexpected: the loop reconnects by itself, the endpoints hear about the gap.
 			m_registry.for_each(nullptr, [](Endpoint& p_endpoint) { p_endpoint.push_event(TransportEvent::Disconnected); });
@@ -498,6 +533,8 @@ namespace cam::transport {
 										 static_cast<std::uint32_t>(std::min(l_packet, l_largest)));
 		}
 		mosquitto_threaded_set(l_handle, true);
+		// The errors of the library while it connects: the reason of a failure, a refused certificate for one
+		mosquitto_log_callback_set(l_handle, &Client::on_log);
 		const int l_rc = mosquitto_connect_bind_v5(l_handle, l_host.c_str(), l_port, static_cast<int>(m_options.m_keep_alive.count()), nullptr, l_properties);
 		mosquitto_property_free_all(&l_properties);
 		if (l_rc != MOSQ_ERR_SUCCESS) {
@@ -508,10 +545,19 @@ namespace cam::transport {
 		m_client->m_loop = std::thread([l_handle] { (void) mosquitto_loop_forever(l_handle, -1, 1); });
 		{
 			std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
-			if (!m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, [&] { return m_client->m_connack; })) {
+			const auto l_answered = [&] { return m_client->m_connack || m_client->m_lost; };
+			if (!m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, l_answered)) {
 				l_lock.unlock();
 				shutdown();
 				return make_error(ErrorCategory::Transport, ErrorCode::Timeout, "no answer from the broker " + m_config.m_endpoint);
+			}
+			if (!m_client->m_connack) {
+				const int l_reason = m_client->m_lost_reason;
+				const std::string l_error = m_client->m_library_error;
+				l_lock.unlock();
+				shutdown();
+				return transport_failure("connection to " + m_config.m_endpoint + " lost before the broker answered" +
+										 (l_error.empty() ? std::string() : ": " + l_error), l_reason);
 			}
 			if (m_client->m_connack_reason != 0) {
 				const int l_reason = m_client->m_connack_reason;
@@ -521,6 +567,7 @@ namespace cam::transport {
 									   (m_options.m_mqtt5 ? mosquitto_reason_string(l_reason) : mosquitto_connack_string(l_reason)), l_reason);
 			}
 		}
+		mosquitto_log_callback_set(l_handle, nullptr);  // the broker answered: the log is not needed any more
 		// The shared keys are subscribed and acknowledged here, before the first publication of any environment.
 		if (const auto l_result = subscribe(shared_keys()); !l_result) {
 			shutdown();
