@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace cam::test {
 
@@ -43,5 +44,47 @@ namespace cam::test {
 		return l_value != nullptr ? std::optional<std::string>(l_value) : std::nullopt;
 #endif
 	}
+
+	/**
+	 * Sets an environment variable for the time of a scope, then gives it back its value (or unsets it).
+	 **/
+	class ScopedVariable {
+	public:
+		/**
+		 * Sets the variable.
+		 * @param p_name Name of the variable
+		 * @param p_value Its value for the time of the scope
+		 **/
+		ScopedVariable(std::string p_name, const std::string& p_value) : m_name(std::move(p_name)) {
+			if (auto l_old = environment_variable(m_name.c_str())) {
+				m_old = std::move(*l_old);
+			}
+			set(p_value);
+		}
+
+		/**
+		 * Gives the variable back its value, or unsets it.
+		 **/
+		~ScopedVariable() { set(m_old.value_or("")); }
+
+		ScopedVariable(const ScopedVariable&) = delete;
+		ScopedVariable& operator=(const ScopedVariable&) = delete;
+
+	private:
+		void set(const std::string& p_value) const {
+#if defined(_WIN32)
+			_putenv_s(m_name.c_str(), p_value.c_str());
+#else
+			if (p_value.empty()) {
+				unsetenv(m_name.c_str());
+			} else {
+				setenv(m_name.c_str(), p_value.c_str(), 1);
+			}
+#endif
+		}
+
+		std::string m_name;
+		std::optional<std::string> m_old;
+	};
 
 }

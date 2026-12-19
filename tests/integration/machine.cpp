@@ -214,31 +214,7 @@ namespace {
 		return false;
 	}
 
-	// Sets an environment variable for the time of a scope
-	class ScopedVariable {
-	public:
-		ScopedVariable(std::string p_name, const std::string& p_value) : m_name(std::move(p_name)) {
-			if (auto l_old = cam::test::environment_variable(m_name.c_str())) {
-				m_old = std::move(*l_old);
-			}
-			set(p_value);
-		}
-		~ScopedVariable() { set(m_old.value_or("")); }
-	private:
-		void set(const std::string& p_value) const {
-#if defined(_WIN32)
-			_putenv_s(m_name.c_str(), p_value.c_str());
-#else
-			if (p_value.empty()) {
-				unsetenv(m_name.c_str());
-			} else {
-				setenv(m_name.c_str(), p_value.c_str(), 1);
-			}
-#endif
-		}
-		std::string m_name;
-		std::optional<std::string> m_old;
-	};
+	using cam::test::ScopedVariable;
 
 } // namespace
 

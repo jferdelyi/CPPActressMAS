@@ -233,12 +233,13 @@ namespace cam::transport {
 		bool m_tls = false;
 
 		/**
-		 * File of the certificate authority that signed the certificate of the broker (TLS).
+		 * File of the certificate authority that signed the certificate of the broker (TLS). Empty: the system ones,
+		 * the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR or its own store).
 		 **/
 		std::string m_ca_file{};
 
 		/**
-		 * File of the certificate of the client (TLS).
+		 * File of the certificate of the client (TLS), only with m_ca_file.
 		 **/
 		std::string m_certificate_file{};
 

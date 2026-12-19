@@ -198,7 +198,8 @@ nobody listens to is an error.
 
 `mqtt://host:port/<namespace>` (1883 by default) and `mqtts://` with TLS (8883), MQTT 5
 (`transports/transport/mqtt/MqttTransport.cpp`). URL options: `user`, `password`, `ca` (the certificate of the
-authority, otherwise those of the system), `cert` and `key` (a client certificate).
+authority, otherwise those of the system, the default ones of OpenSSL), `cert` and `key` (a client certificate,
+only with `ca`), `verify=0` (no check of the certificate of the broker).
 
 - **Topics**: the keys of the addresses; QoS 1. The client id is `cam-<namespace>-<node>`.
 - **Subscriptions**, without the messages of the process itself (no local): `cam/v1/<ns>/all/in`,

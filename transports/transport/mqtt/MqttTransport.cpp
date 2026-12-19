@@ -441,14 +441,25 @@ namespace cam::transport {
 		if (!m_config.m_username.empty()) {
 			mosquitto_username_pw_set(l_handle, m_config.m_username.c_str(), m_config.m_password.empty() ? nullptr : m_config.m_password.c_str());
 		}
-		if (m_config.m_tls) {
-			const int l_rc = mosquitto_tls_set(l_handle, m_config.m_ca_file.empty() ? nullptr : m_config.m_ca_file.c_str(), nullptr,
+		if (m_config.m_tls && m_config.m_ca_file.empty()) {
+			// No file of the authority: those of the system, the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR).
+			// libmosquitto takes a certificate of the client only with a file of the authority.
+			if (!m_config.m_certificate_file.empty() || !m_config.m_key_file.empty()) {
+				m_client.reset();
+				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+								  "a certificate of the client needs the file of the authority (ca=)");
+			}
+			mosquitto_int_option(l_handle, MOSQ_OPT_TLS_USE_OS_CERTS, 1);
+		} else if (m_config.m_tls) {
+			const int l_rc = mosquitto_tls_set(l_handle, m_config.m_ca_file.c_str(), nullptr,
 											   m_config.m_certificate_file.empty() ? nullptr : m_config.m_certificate_file.c_str(),
 											   m_config.m_key_file.empty() ? nullptr : m_config.m_key_file.c_str(), nullptr);
 			if (l_rc != MOSQ_ERR_SUCCESS) {
 				m_client.reset();
 				return library_error("TLS configuration failed", l_rc);
 			}
+		}
+		if (m_config.m_tls) {
 			mosquitto_tls_opts_set(l_handle, m_config.m_verify_peer ? 1 : 0, nullptr, nullptr);
 			mosquitto_tls_insecure_set(l_handle, !m_config.m_verify_peer);
 		}

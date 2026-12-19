@@ -479,6 +479,37 @@ TEST_SUITE("mqtt") {
 		}
 	}
 
+	TEST_CASE("without an authority file, a broker over TLS is checked against the authorities of the system") {
+		if (g_tls_port == 0) {
+			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
+			return;
+		}
+		const std::string l_namespace = "cam-test-tls-system-" + process_suffix();
+		const std::string l_url = "mqtts://" + g_host + ":" + std::to_string(g_tls_port) + "/" + l_namespace;
+		// OpenSSL reads the file of the authorities of the system in SSL_CERT_FILE
+		SUBCASE("an authority of the system signed it: accepted") {
+			const cam::test::ScopedVariable l_system("SSL_CERT_FILE", g_ca_file);
+			const auto l_accepted = cam::transport::open_unshared(l_url);
+			REQUIRE(l_accepted);
+			CHECK(l_accepted.value()->close(2s));
+		}
+		SUBCASE("no authority of the system signed it: refused") {
+			const cam::test::ScopedVariable l_system("SSL_CERT_FILE", g_other_ca_file);
+			const auto l_refused = cam::transport::open_unshared(l_url);
+			CHECK_FALSE(l_refused);
+		}
+		SUBCASE("the check off: accepted") {
+			const auto l_accepted = cam::transport::open_unshared(l_url + "?verify=0");
+			REQUIRE(l_accepted);
+			CHECK(l_accepted.value()->close(2s));
+		}
+		SUBCASE("a certificate of the client without the file of the authority: refused before connecting") {
+			const auto l_refused = cam::transport::open_unshared(l_url + "?cert=" + g_ca_file + "&key=" + g_ca_file);
+			REQUIRE_FALSE(l_refused);
+			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		}
+	}
+
 #if CAM_TRANSPORT_MQTT
 	TEST_CASE("the broker keeps an envelope beyond the maximum of a receiver, and delivers one of exactly that size") {
 		// The receiver takes 64 KiB, its sender 1 MiB; the longest namespace and ids: the longest topic of a message

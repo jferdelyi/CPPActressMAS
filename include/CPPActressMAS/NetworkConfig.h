@@ -126,12 +126,13 @@ namespace cam {
 		std::string m_password{};
 
 		/**
-		 * MQTTS: certificate of the authority that signed the broker (empty: the system ones).
+		 * MQTTS: certificate of the authority that signed the broker (empty: the system ones, the default ones of
+		 * OpenSSL: SSL_CERT_FILE, SSL_CERT_DIR or its own store). A certificate of the client needs it.
 		 **/
 		std::string m_ca_file{};
 
 		/**
-		 * MQTTS: certificate of the client (empty: none).
+		 * MQTTS: certificate of the client (empty: none); only with m_ca_file.
 		 **/
 		std::string m_certificate_file{};
 
