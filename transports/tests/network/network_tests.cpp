@@ -42,7 +42,12 @@
 #include <thread>
 #include <vector>
 #if !defined(_WIN32)
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 #include <CPPActressMAS/Client.h>
@@ -374,6 +379,190 @@ namespace {
 		CHECK(l_elapsed < 2s);
 	}
 
+#if CAM_TRANSPORT_MQTT && !defined(_WIN32)
+	/**
+	 * A TCP relay on 127.0.0.1 to a broker, which resets on demand the connections it carries (RST, as a broken link
+	 * would): the client reads the reset, then writes on a connection already gone.
+	 **/
+	class ResettingRelay {
+	public:
+		/**
+		 * Listens on a free port of 127.0.0.1 and relays each connection to the broker.
+		 * @param p_host Host of the broker
+		 * @param p_port Port of the broker
+		 **/
+		ResettingRelay(std::string p_host, const std::uint16_t p_port) : m_host(std::move(p_host)), m_port(p_port) {
+			m_listener = ::socket(AF_INET, SOCK_STREAM, 0);
+			sockaddr_in l_address{};
+			l_address.sin_family = AF_INET;
+			l_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+			socklen_t l_length = sizeof(l_address);
+			if (m_listener < 0 || ::bind(m_listener, reinterpret_cast<sockaddr*>(&l_address), l_length) != 0 ||
+				::listen(m_listener, 4) != 0 ||
+				::getsockname(m_listener, reinterpret_cast<sockaddr*>(&l_address), &l_length) != 0) {
+				return;
+			}
+			m_listen_port = ntohs(l_address.sin_port);
+			m_thread = std::thread(&ResettingRelay::run, this);
+		}
+
+		ResettingRelay(const ResettingRelay&) = delete;
+		ResettingRelay& operator=(const ResettingRelay&) = delete;
+
+		~ResettingRelay() {
+			m_stop = true;
+			if (m_thread.joinable()) {
+				m_thread.join();
+			}
+			if (m_listener >= 0) {
+				::close(m_listener);
+			}
+		}
+
+		/**
+		 * @return The port it listens on, 0 if it could not listen
+		 **/
+		[[nodiscard]] std::uint16_t port() const { return m_listen_port; }
+
+		/**
+		 * Resets the connections it carries now; the next ones are relayed again.
+		 **/
+		void reset() { m_reset = true; }
+
+	private:
+		/**
+		 * A connection of a client and the one it opened to the broker.
+		 **/
+		struct Pair {
+			int m_client = -1;
+			int m_broker = -1;
+		};
+
+		// A connection to the broker, -1 if it does not answer
+		[[nodiscard]] int connect_broker() const {
+			addrinfo l_hints{};
+			l_hints.ai_family = AF_INET;
+			l_hints.ai_socktype = SOCK_STREAM;
+			addrinfo* l_result = nullptr;
+			if (getaddrinfo(m_host.c_str(), std::to_string(m_port).c_str(), &l_hints, &l_result) != 0 || !l_result) {
+				return -1;
+			}
+			int l_socket = ::socket(l_result->ai_family, l_result->ai_socktype, l_result->ai_protocol);
+			if (l_socket >= 0 && ::connect(l_socket, l_result->ai_addr, l_result->ai_addrlen) != 0) {
+				::close(l_socket);
+				l_socket = -1;
+			}
+			freeaddrinfo(l_result);
+			return l_socket;
+		}
+
+		// Copies what one side sent to the other; false once either side is gone
+		static bool forward(const int p_from, const int p_to) {
+			char l_buffer[16384];
+			const ssize_t l_read = ::recv(p_from, l_buffer, sizeof(l_buffer), 0);
+			if (l_read <= 0) {
+				return false;
+			}
+			for (ssize_t l_done = 0; l_done < l_read;) {
+				const ssize_t l_sent =
+					::send(p_to, l_buffer + l_done, static_cast<std::size_t>(l_read - l_done), MSG_NOSIGNAL);
+				if (l_sent <= 0) {
+					return false;
+				}
+				l_done += l_sent;
+			}
+			return true;
+		}
+
+		static void close_pair(const Pair& p_pair) {
+			::close(p_pair.m_client);
+			::close(p_pair.m_broker);
+		}
+
+		void run() {
+			std::vector<Pair> l_pairs;
+			while (!m_stop) {
+				if (m_reset.exchange(false)) {
+					for (const Pair& l_pair: l_pairs) {
+						const linger l_abort{1, 0};  // the close sends a RST, not a FIN
+						setsockopt(l_pair.m_client, SOL_SOCKET, SO_LINGER, &l_abort, sizeof(l_abort));
+						close_pair(l_pair);
+					}
+					l_pairs.clear();
+				}
+				std::vector<pollfd> l_polled{{m_listener, POLLIN, 0}};
+				for (const Pair& l_pair: l_pairs) {
+					l_polled.push_back({l_pair.m_client, POLLIN, 0});
+					l_polled.push_back({l_pair.m_broker, POLLIN, 0});
+				}
+				if (::poll(l_polled.data(), static_cast<nfds_t>(l_polled.size()), 20) <= 0) {
+					continue;
+				}
+				std::vector<Pair> l_kept;
+				for (std::size_t l_index = 0; l_index < l_pairs.size(); ++l_index) {
+					const Pair& l_pair = l_pairs[l_index];
+					const bool l_alive =
+						(l_polled[1 + 2 * l_index].revents == 0 || forward(l_pair.m_client, l_pair.m_broker)) &&
+						(l_polled[2 + 2 * l_index].revents == 0 || forward(l_pair.m_broker, l_pair.m_client));
+					if (l_alive) {
+						l_kept.push_back(l_pair);
+					} else {
+						close_pair(l_pair);
+					}
+				}
+				l_pairs = std::move(l_kept);
+				if ((l_polled[0].revents & POLLIN) != 0) {
+					const int l_client = ::accept(m_listener, nullptr, nullptr);
+					const int l_broker = l_client >= 0 ? connect_broker() : -1;
+					if (l_broker >= 0) {
+						l_pairs.push_back({l_client, l_broker});
+					} else if (l_client >= 0) {
+						::close(l_client);
+					}
+				}
+			}
+			for (const Pair& l_pair: l_pairs) {
+				close_pair(l_pair);
+			}
+		}
+
+		/**
+		 * Host of the broker.
+		 **/
+		std::string m_host;
+
+		/**
+		 * Port of the broker.
+		 **/
+		std::uint16_t m_port;
+
+		/**
+		 * The socket it listens on.
+		 **/
+		int m_listener = -1;
+
+		/**
+		 * The port it listens on, 0 if it could not listen.
+		 **/
+		std::uint16_t m_listen_port = 0;
+
+		/**
+		 * Set to stop the relay.
+		 **/
+		std::atomic<bool> m_stop{false};
+
+		/**
+		 * Set to reset the connections carried now.
+		 **/
+		std::atomic<bool> m_reset{false};
+
+		/**
+		 * The thread that relays.
+		 **/
+		std::thread m_thread;
+	};
+#endif
+
 	// This program, started again as a peer: --peer serve <broker port> <namespace>
 	std::string g_self;
 
@@ -587,6 +776,61 @@ TEST_SUITE("mqtt") {
 			CHECK(l_action() == l_handler);
 			CHECK(l_opened.value()->close(2s));
 		}
+	}
+#endif
+
+#if CAM_TRANSPORT_MQTT && !defined(_WIN32)
+	TEST_CASE("a connection over TLS reset under the transport is reported and recovered and the process goes on") {
+		if (g_tls_port == 0) {
+			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
+			return;
+		}
+		const DefaultSigpipe l_sigpipe;  // as in a program without Zenoh
+		ResettingRelay l_relay(g_host, g_tls_port);
+		REQUIRE(l_relay.port() != 0);
+		g_recorder.clear();
+		auto l_network = mqtt("cam-test-tls-reset");
+		l_network.m_protocol = cam::Protocol::Mqtts;
+		l_network.m_host = "127.0.0.1";
+		l_network.m_port = l_relay.port();
+		l_network.m_ca_file = g_ca_file;
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect(l_env_a, l_network));
+		REQUIRE(connect(l_env_b, mqtt("cam-test-tls-reset")));
+		const cam::AgentId l_receiver = l_env_b.add<Receiver>("receiver");
+		l_env_b.add<Keeper>("keeper-b");
+		l_env_a.add<Pinger>("pinger", l_receiver);
+		l_env_a.add<Keeper>("keeper-a");
+		const auto l_pings = [] {
+			std::set<std::string> l_found;
+			for (const auto& l_entry: g_recorder.entries()) {
+				if (l_entry.rfind("receiver:\"ping", 0) == 0) {
+					l_found.insert(l_entry);
+				}
+			}
+			return l_found.size();
+		};
+
+		g_stop_keepers = false;
+		std::thread l_thread_b(&cam::Environment::start, &l_env_b);
+		std::thread l_thread_a(&cam::Environment::start, &l_env_a);
+		const bool l_first = cam::test::wait_until([] { return g_recorder.contains("receiver:\"ping1\""); }, 15s);
+		CHECK(l_first);
+
+		l_relay.reset();
+		const bool l_lost = cam::test::wait_until([] { return g_recorder.contains("A:transport:disconnected"); }, 30s);
+		CHECK(l_lost);
+		const bool l_back = cam::test::wait_until([] { return g_recorder.contains("A:transport:reconnected"); }, 60s);
+		CHECK(l_back);
+		const std::size_t l_before = l_pings();
+		const bool l_again = cam::test::wait_until([&l_pings, l_before] { return l_pings() > l_before; }, 30s);
+		CHECK(l_again);
+		g_stop_keepers = true;
+		l_thread_a.join();
+		l_thread_b.join();
+		REQUIRE(l_env_a.disconnect());
+		REQUIRE(l_env_b.disconnect());
 	}
 #endif
 
