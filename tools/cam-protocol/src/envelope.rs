@@ -23,8 +23,9 @@ use crate::error::{Error, Result};
 pub const VERSION_MAJOR: u8 = 1;
 
 /// The minor version written by this library: 1.1 carries the name of the sender agent, 1.2 the kind of a presence,
-/// 1.3 the proof that a migrated agent started and the hold announced by an acceptance.
-pub const VERSION_MINOR: u8 = 3;
+/// 1.3 the proof that a migrated agent started and the hold announced by an acceptance, 1.4 the messages of network
+/// scope that a migrated agent got at its origin.
+pub const VERSION_MINOR: u8 = 4;
 
 /// The longest string of an envelope, in bytes.
 pub const MAX_STRING_BYTES: usize = 65535;
@@ -149,6 +150,21 @@ pub struct AgentControl {
     /// In an acceptance, since 1.3: how long the destination keeps the agent waiting for its confirmation, in
     /// milliseconds, and its promise to answer that confirmation with a proof of arrival; 0 when not announced.
     pub hold_ms: u32,
+    /// In a confirmation, since 1.4: how far the origin had delivered the messages of network scope of each sender
+    /// when the agent left it; empty when not announced.
+    pub delivered: Vec<StreamPosition>,
+}
+
+/// How far an environment had delivered the messages of network scope of a sender: its stream to all, up to a
+/// sequence (since 1.4).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StreamPosition {
+    /// The environment that sent them.
+    pub environment_id: String,
+    /// The epoch of its stream.
+    pub epoch: u32,
+    /// The last sequence delivered.
+    pub sequence: u64,
 }
 
 /// The payload of a presence: a member of the space (an environment, or a client since 1.2) announces itself and its
@@ -356,6 +372,9 @@ pub fn validate(envelope: &Envelope, max_content_bytes: usize) -> Result<()> {
             };
             if !is_valid_identifier(&control.transfer_id) || !is_valid_identifier(&control.agent_id) {
                 return Err(Error::invalid("invalid agent control"));
+            }
+            if control.delivered.iter().any(|position| !is_valid_identifier(&position.environment_id)) {
+                return Err(Error::invalid("invalid delivered position in agent control"));
             }
         }
         EnvelopeKind::Presence => {

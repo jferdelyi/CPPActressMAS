@@ -87,6 +87,15 @@ namespace cam::transport {
 				if (l_control->m_hold_ms != 0) {
 					l_result["hold_ms"] = l_control->m_hold_ms;  // since 1.3
 				}
+				if (!l_control->m_delivered.empty()) {
+					json l_delivered = json::array();  // since 1.4
+					for (const auto& l_position: l_control->m_delivered) {
+						l_delivered.push_back({{"environment_id", l_position.m_environment_id},
+											   {"epoch", l_position.m_epoch},
+											   {"sequence", l_position.m_sequence}});
+					}
+					l_result["delivered"] = l_delivered;
+				}
 				return l_result;
 			}
 			if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload)) {
@@ -362,6 +371,24 @@ namespace cam::transport {
 				l_control.m_reason = l_reader.text(*l_control_object, "reason");
 				// Since 1.3, 0 when absent
 				l_control.m_hold_ms = static_cast<std::uint32_t>(l_reader.uint(*l_control_object, "hold_ms"));
+				// Since 1.4, empty when absent
+				const auto l_delivered = l_control_object->find("delivered");
+				if (l_delivered != l_control_object->end() && !l_delivered->is_null()) {
+					if (!l_delivered->is_array()) {
+						return invalid_envelope("delivered is not an array");
+					}
+					if (l_delivered->size() > ENVELOPE_MAX_LIST_ITEMS) {
+						return invalid_envelope("too many delivered positions");
+					}
+					for (const auto& l_position: *l_delivered) {
+						if (!l_position.is_object()) {
+							return invalid_envelope("delivered position is not an object");
+						}
+						l_control.m_delivered.push_back({l_reader.text(l_position, "environment_id"),
+														 static_cast<std::uint32_t>(l_reader.uint(l_position, "epoch")),
+														 l_reader.uint(l_position, "sequence")});
+					}
+				}
 				l_envelope.m_payload = std::move(l_control);
 			} else if (const json* l_presence_object = l_reader.object(p_json, "presence")) {
 				Presence l_presence;

@@ -314,6 +314,13 @@ namespace cam::transport {
 		[[nodiscard]] std::uint32_t epoch() const { return m_epoch; }
 
 		/**
+		 * Last sequence given to an envelope sent to an address, on this epoch.
+		 * @param p_address The address
+		 * @return The sequence, 0 before the first envelope
+		 **/
+		[[nodiscard]] std::uint64_t last_sequence(const Address& p_address) const;
+
+		/**
 		 * True if attached to a transport.
 		 * @return True if attached
 		 **/

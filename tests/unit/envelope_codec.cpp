@@ -91,6 +91,16 @@ namespace {
 			if (l_control->m_hold_ms != 0) {
 				l_result["hold_ms"] = l_control->m_hold_ms;
 			}
+			// Since 1.4, and only when announced
+			if (!l_control->m_delivered.empty()) {
+				json l_delivered = json::array();
+				for (const auto& l_position: l_control->m_delivered) {
+					l_delivered.push_back({{"environment_id", l_position.m_environment_id},
+										   {"epoch", l_position.m_epoch},
+										   {"sequence", l_position.m_sequence}});
+				}
+				l_result["delivered"] = l_delivered;
+			}
 			return l_result;
 		}
 		if (const auto* l_presence = std::get_if<cam::transport::Presence>(&p_envelope.m_payload)) {
@@ -180,6 +190,13 @@ namespace {
 			l_control.m_accepted = l_payload.at("accepted").get<bool>();
 			l_control.m_reason = l_payload.at("reason").get<std::string>();
 			l_control.m_hold_ms = l_payload.value("hold_ms", std::uint32_t{0});
+			if (l_payload.contains("delivered")) {
+				for (const auto& l_position: l_payload.at("delivered")) {
+					l_control.m_delivered.push_back({l_position.at("environment_id").get<std::string>(),
+													 l_position.at("epoch").get<std::uint32_t>(),
+													 l_position.at("sequence").get<std::uint64_t>()});
+				}
+			}
 			l_envelope.m_payload = std::move(l_control);
 		} else if (l_type == "presence") {
 			cam::transport::Presence l_presence;
@@ -417,6 +434,20 @@ namespace {
 		return l_envelope;
 	}
 
+	// Version 1.4: the confirmation of an origin, with how far it had delivered the messages of network scope of two
+	// senders, itself included, when the agent left its agents
+	cam::transport::Envelope agent_commit_with_positions() {
+		cam::transport::Envelope l_envelope = agent_accept();
+		l_envelope.m_version_minor = 4;
+		l_envelope.m_kind = cam::transport::EnvelopeKind::AgentCommit;
+		l_envelope.m_sender_environment = ENV_A;
+		l_envelope.m_stream_kind = cam::transport::StreamKind::Agent;
+		l_envelope.m_stream_target = ENV_B;
+		l_envelope.m_sequence = 10;
+		std::get<cam::transport::AgentControl>(l_envelope.m_payload).m_delivered = {{ENV_A, 77, 41}, {ENV_B, 12, 3}};
+		return l_envelope;
+	}
+
 	struct Sample {
 		const char* m_name;
 		cam::transport::Envelope (*m_make)();
@@ -438,6 +469,7 @@ namespace {
 			{"presence_client", presence_client},
 			{"agent_accept_with_hold", agent_accept_with_hold},
 			{"agent_committed", agent_committed},
+			{"agent_commit_with_positions", agent_commit_with_positions},
 	};
 
 	std::vector<std::uint8_t> read_file(const std::string& p_path) {
@@ -672,6 +704,44 @@ TEST_SUITE("envelope_codec") {
 			REQUIRE_MESSAGE(l_committed.has_value(), (l_committed ? std::string() : l_committed.error().m_message));
 			CHECK(l_committed.value().m_kind == cam::transport::EnvelopeKind::AgentCommitted);
 			CHECK(std::holds_alternative<cam::transport::AgentControl>(l_committed.value().m_payload));
+		}
+	}
+
+	TEST_CASE("the positions of a confirmation travel from version 1.4 on, a control written before has none") {
+		for (const auto& l_name: cam::transport::codec_names()) {
+			CAPTURE(l_name);
+			const auto l_codec = cam::transport::make_codec(l_name);
+			const auto l_decoded = l_codec->decode(encode(*l_codec, agent_commit_with_positions()), MAX_BYTES);
+			REQUIRE_MESSAGE(l_decoded.has_value(), (l_decoded ? std::string() : l_decoded.error().m_message));
+			const auto& l_control = std::get<cam::transport::AgentControl>(l_decoded.value().m_payload);
+			REQUIRE(l_control.m_delivered.size() == 2);
+			CHECK(l_control.m_delivered[0].m_environment_id == ENV_A);
+			CHECK(l_control.m_delivered[0].m_epoch == 77);
+			CHECK(l_control.m_delivered[0].m_sequence == 41);
+			CHECK(l_control.m_delivered[1].m_environment_id == ENV_B);
+			CHECK(l_control.m_hold_ms == 0);
+			// The controls pinned before 1.4 have none
+			for (const std::string l_vector: {"agent_accept", "agent_accept_with_hold", "agent_committed"}) {
+				CAPTURE(l_vector);
+				const std::string l_directory = std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/";
+				const auto l_bin = read_file(l_directory + l_vector + ".bin");
+				REQUIRE_FALSE(l_bin.empty());
+				const auto l_pinned = l_codec->decode(l_bin, MAX_BYTES);
+				REQUIRE(l_pinned.has_value());
+				CHECK(std::get<cam::transport::AgentControl>(l_pinned.value().m_payload).m_delivered.empty());
+			}
+			// A 1.3 control has no positions: the compact codec does not even write them, and a reader of 1.3 reads it
+			cam::transport::Envelope l_old = agent_commit_with_positions();
+			l_old.m_version_minor = 3;
+			const auto l_old_decoded = l_codec->decode(encode(*l_codec, l_old), MAX_BYTES);
+			REQUIRE(l_old_decoded.has_value());
+			if (l_name == "compact") {
+				CHECK(std::get<cam::transport::AgentControl>(l_old_decoded.value().m_payload).m_delivered.empty());
+			}
+			// A position whose sender is not an environment id is refused
+			cam::transport::Envelope l_invalid = agent_commit_with_positions();
+			std::get<cam::transport::AgentControl>(l_invalid.m_payload).m_delivered[0].m_environment_id = "not an id";
+			CHECK_FALSE(l_codec->decode(encode(*l_codec, l_invalid), MAX_BYTES).has_value());
 		}
 	}
 

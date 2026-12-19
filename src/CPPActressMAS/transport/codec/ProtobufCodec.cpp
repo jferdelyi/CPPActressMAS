@@ -36,7 +36,8 @@ namespace cam::transport {
 			constexpr std::uint64_t TRANSFER_ID = 1, TYPE_NAME = 2, AGENT_ID = 3, AGENT_NAME = 4, STATE_ENCODING = 5, STATE = 6, QUEUE = 7,
 								   USES_OBSERVABLES = 8, OBSERVABLES = 9;
 			constexpr std::uint64_t CONTROL_TRANSFER_ID = 1, CONTROL_AGENT_ID = 2, ACCEPTED = 3, REASON = 4,
-								   HOLD_MS = 5;
+								   HOLD_MS = 5, DELIVERED = 6;
+			constexpr std::uint64_t POSITION_ENVIRONMENT_ID = 1, POSITION_EPOCH = 2, POSITION_SEQUENCE = 3;
 			constexpr std::uint64_t NODE_ID = 1, ENVIRONMENT_ID = 2, ENVIRONMENT_NAME = 3, NAMESPACE = 4, ONLINE = 5, HAS_TURN = 6, TURN = 7,
 								   TIMESTAMP_MS = 8, AGENTS = 9, PRESENCE_KIND = 10;
 			constexpr std::uint64_t ENTRY_ID = 1, ENTRY_NAME = 2;
@@ -314,6 +315,15 @@ namespace cam::transport {
 			if (p_control.m_hold_ms != 0) {
 				l_writer.uint(field::HOLD_MS, p_control.m_hold_ms);
 			}
+			// Since 1.4, absent when not announced
+			for (const auto& l_position: p_control.m_delivered) {
+				std::vector<std::uint8_t> l_entry;
+				Writer l_entry_writer(l_entry);
+				l_entry_writer.text(field::POSITION_ENVIRONMENT_ID, l_position.m_environment_id);
+				l_entry_writer.uint(field::POSITION_EPOCH, l_position.m_epoch);
+				l_entry_writer.uint(field::POSITION_SEQUENCE, l_position.m_sequence);
+				l_writer.message(field::DELIVERED, l_entry);
+			}
 			return l_out;
 		}
 
@@ -444,6 +454,34 @@ namespace cam::transport {
 					case field::ACCEPTED: l_control.m_accepted = l_reader.uint(l_wire) != 0; break;
 					case field::REASON: l_control.m_reason = l_reader.text(l_wire); break;
 					case field::HOLD_MS: l_control.m_hold_ms = static_cast<std::uint32_t>(l_reader.uint(l_wire)); break;
+					case field::DELIVERED: {
+						const auto l_entry = l_reader.message(l_wire);
+						if (l_reader.error()) {
+							break;
+						}
+						if (l_control.m_delivered.size() >= ENVELOPE_MAX_LIST_ITEMS) {
+							l_reader.fail("too many delivered positions");
+							break;
+						}
+						std::string l_id;
+						std::uint64_t l_epoch = 0, l_sequence = 0;
+						Reader l_entry_reader(l_entry);
+						std::uint64_t l_entry_field = 0, l_entry_wire = 0;
+						while (l_entry_reader.next(l_entry_field, l_entry_wire)) {
+							switch (l_entry_field) {
+								case field::POSITION_ENVIRONMENT_ID: l_id = l_entry_reader.text(l_entry_wire); break;
+								case field::POSITION_EPOCH: l_epoch = l_entry_reader.uint(l_entry_wire); break;
+								case field::POSITION_SEQUENCE: l_sequence = l_entry_reader.uint(l_entry_wire); break;
+								default: l_entry_reader.skip(l_entry_wire); break;
+							}
+						}
+						if (l_entry_reader.error()) {
+							return *l_entry_reader.error();
+						}
+						const auto l_epoch_32 = static_cast<std::uint32_t>(l_epoch);
+						l_control.m_delivered.push_back({std::move(l_id), l_epoch_32, l_sequence});
+						break;
+					}
 					default: l_reader.skip(l_wire); break;
 				}
 			}

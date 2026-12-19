@@ -32,6 +32,7 @@
 #include <tuple>
 #include <typeindex>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -239,6 +240,12 @@ namespace cam {
 			 * While confirming: the turn boundary of the last confirmation sent, never sent twice in one.
 			 **/
 			std::uint64_t m_retry_boundary = 0;
+
+			/**
+			 * Accepted by a destination of 1.4: how far this environment had delivered the messages of network scope of
+			 * each sender when the agent left its agents, sent with every confirmation.
+			 **/
+			std::vector<transport::StreamPosition> m_delivered;
 		};
 
 		/**
@@ -264,6 +271,21 @@ namespace cam {
 			 * True when the origin speaks 1.3: it is told that the agent started, or that it is released.
 			 **/
 			bool m_confirm = false;
+		};
+
+		/**
+		 * The messages of network scope an agent arrived here got at its origin.
+		 **/
+		struct ArrivedPositions {
+			/**
+			 * How far its origin had delivered those of each sender when the agent left it.
+			 **/
+			std::vector<transport::StreamPosition> m_positions;
+
+			/**
+			 * When they are forgotten: a copy delayed beyond reaches the agent again.
+			 **/
+			std::chrono::steady_clock::time_point m_deadline;
 		};
 
 		/**
@@ -475,6 +497,19 @@ namespace cam {
 		 * Agents that left, with their new host, for the forwarding grace period.
 		 **/
 		std::unordered_map<AgentId, MovedAgent> m_moved_agents;
+
+		/**
+		 * How far this environment delivered the messages of network scope of each sender, by sender and epoch
+		 * (simulation thread, at the turn boundary).
+		 **/
+		std::unordered_map<std::string, transport::StreamPosition> m_network_positions;
+
+		/**
+		 * Agents arrived with how far their origin had delivered to them the messages of network scope: those they got
+		 * there, which they do not get again here, for as long as a confirmation is remembered (simulation thread, at
+		 * the turn boundary).
+		 **/
+		std::unordered_map<AgentId, ArrivedPositions> m_arrived_positions;
 
 		/**
 		 * Number of turn boundaries seen (forwarding grace is counted in boundaries).
@@ -1337,9 +1372,11 @@ namespace cam {
 		 * @param p_name The name, or a fragment of it
 		 * @param p_is_fragment If true, the names that contain p_name
 		 * @param p_hold Holds the agent when it is added and not inserted yet, as long as the caller uses it
+		 * @param p_skip Agents passed over, if given
 		 * @return The agent, or null
 		 **/
-		[[nodiscard]] Agent* find_first_agent(const std::string& p_name, bool p_is_fragment, AgentPointer& p_hold) const;
+		[[nodiscard]] Agent* find_first_agent(const std::string& p_name, bool p_is_fragment, AgentPointer& p_hold,
+											  const std::unordered_set<AgentId>* p_skip = nullptr) const;
 
 		/**
 		 * The name of an agent, added and not inserted yet included; without the lock (an agent during a turn, or the
@@ -1383,11 +1420,13 @@ namespace cam {
 		 * @param p_is_fragment If true, every agent whose name contains p_receiver_name
 		 * @param p_first_only If true, the first matching agent only
 		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_skip Agents that already got it, if given: passed over
 		 * @return True if at least one agent received it
 		 **/
 		bool deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 							 const std::string& p_receiver_name, MessageContent p_content, bool p_is_fragment, bool p_first_only,
-							 const std::string& p_sender_environment = {}) const;
+							 const std::string& p_sender_environment = {},
+							 const std::unordered_set<AgentId>* p_skip = nullptr) const;
 
 		/**
 		 * Deliver a message to every local agent but the sender, unless it asks for its own copy.
@@ -1396,9 +1435,11 @@ namespace cam {
 		 * @param p_content The content, copied for every receiver but the last, which takes it
 		 * @param p_include_sender If true, the sender receives it too
 		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_skip Agents that already got it, if given: passed over
 		 **/
 		void deliver_broadcast(const AgentId& p_sender_id, const std::string& p_sender_name, MessageContent p_content,
-							   bool p_include_sender, const std::string& p_sender_environment = {}) const;
+							   bool p_include_sender, const std::string& p_sender_environment = {},
+							   const std::unordered_set<AgentId>* p_skip = nullptr) const;
 
 		/**
 		 * Queue a request for the administration service, sent to its name from this environment (any thread).
@@ -1494,10 +1535,31 @@ namespace cam {
 		 * @param p_accepted True if the agent is accepted
 		 * @param p_reason Why it is refused or abandoned, if it is
 		 * @param p_hold_ms In an acceptance, how long the agent is held here, in milliseconds (0: not announced)
+		 * @param p_delivered In a confirmation, how far the agent got the messages of network scope here (empty: none)
 		 **/
 		void send_control(transport::EnvelopeKind p_kind, const std::string& p_environment_id, const std::string& p_transfer_id,
 						  const AgentId& p_agent_id, bool p_accepted, const std::string& p_reason,
-						  std::uint32_t p_hold_ms = 0);
+						  std::uint32_t p_hold_ms = 0, const std::vector<transport::StreamPosition>& p_delivered = {});
+
+		/**
+		 * How far this environment delivered the messages of network scope of each sender, its own included: what an
+		 * agent leaving its agents now got here (simulation thread).
+		 * @return One position per sender and epoch
+		 **/
+		[[nodiscard]] std::vector<transport::StreamPosition> delivered_positions() const;
+
+		/**
+		 * A message of network scope delivered here: its sender has come that far (simulation thread).
+		 * @param p_envelope The message, received on a stream to all
+		 **/
+		void note_network_position(const transport::Envelope& p_envelope);
+
+		/**
+		 * The agents arrived here that got a message of network scope at their origin already (simulation thread).
+		 * @param p_envelope The message, received on a stream to all
+		 * @return Their ids; empty most of the time
+		 **/
+		[[nodiscard]] std::unordered_set<AgentId> already_delivered(const transport::Envelope& p_envelope) const;
 
 		/**
 		 * End of a simulation by stop(), after the last reading: an offer not answered is withdrawn, its agent stays;

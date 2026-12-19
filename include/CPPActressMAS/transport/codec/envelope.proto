@@ -108,6 +108,13 @@ message AgentTransfer {
   bytes observables = 9;
 }
 
+// Since 1.4: how far an environment had delivered the messages of network scope of a sender (its stream to all).
+message StreamPosition {
+  string environment_id = 1;
+  uint32 epoch = 2;
+  uint64 sequence = 3;
+}
+
 // Payload of AGENT_ACCEPT, AGENT_REJECT, AGENT_COMMIT, AGENT_ABORT and AGENT_COMMITTED.
 message AgentControl {
   string transfer_id = 1;
@@ -115,6 +122,8 @@ message AgentControl {
   bool accepted = 3;
   string reason = 4;
   uint32 hold_ms = 5;  // since 1.3, in an acceptance: how long the destination holds the agent; absent: 0
+  // Since 1.4, in a confirmation sent to a destination of 1.4: what the agent got at its origin, never given again
+  repeated StreamPosition delivered = 6;
 }
 
 // Payload of a PRESENCE: a member of the space, an environment or a client (or a node, whose environment_id is its

@@ -62,6 +62,19 @@ fn describe(envelope: &Envelope) -> Value {
             if control.hold_ms != 0 {
                 value["hold_ms"] = json!(control.hold_ms);
             }
+            // Since 1.4, and only when announced
+            if !control.delivered.is_empty() {
+                value["delivered"] = control
+                    .delivered
+                    .iter()
+                    .map(|position| {
+                        json!({
+                            "environment_id": position.environment_id, "epoch": position.epoch,
+                            "sequence": position.sequence
+                        })
+                    })
+                    .collect();
+            }
             value
         }
         Payload::Presence(presence) => {
@@ -104,11 +117,34 @@ fn describe(envelope: &Envelope) -> Value {
 }
 
 #[test]
-fn the_fifteen_protobuf_vectors_are_read() {
+fn the_sixteen_protobuf_vectors_are_read() {
     let names: Vec<String> = vectors().into_iter().map(|(name, _, _)| name).collect();
-    assert_eq!(names.len(), 15, "{names:?}");
+    assert_eq!(names.len(), 16, "{names:?}");
     assert!(names.contains(&"presence_online".to_string()));
     assert!(names.contains(&"presence_client".to_string()));
+}
+
+#[test]
+fn a_confirmation_carries_the_positions_of_its_origin_and_the_controls_written_before_have_none() {
+    for (name, bytes, _) in vectors() {
+        let envelope = protobuf::decode(&bytes, MAX_ENVELOPE_BYTES).unwrap();
+        if let Payload::Control(control) = envelope.payload {
+            if name == "agent_commit_with_positions" {
+                assert_eq!(envelope.version_minor, 4);
+                let positions: Vec<(u32, u64)> =
+                    control.delivered.iter().map(|position| (position.epoch, position.sequence)).collect();
+                assert_eq!(positions, vec![(77, 41), (12, 3)]);
+            } else {
+                assert!(control.delivered.is_empty(), "{name}");
+            }
+        }
+    }
+    // A position whose sender is not an environment id is refused, as the C++ validation does
+    let (_, bytes, _) = vectors().into_iter().find(|(name, _, _)| name == "agent_commit_with_positions").unwrap();
+    let mut envelope = protobuf::decode(&bytes, MAX_ENVELOPE_BYTES).unwrap();
+    let Payload::Control(control) = &mut envelope.payload else { panic!("no control") };
+    control.delivered[0].environment_id = "not an id".to_string();
+    assert!(protobuf::decode(&protobuf::encode(&envelope), MAX_ENVELOPE_BYTES).is_err());
 }
 
 #[test]

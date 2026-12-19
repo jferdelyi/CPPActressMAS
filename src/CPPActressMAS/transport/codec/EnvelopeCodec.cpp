@@ -150,6 +150,14 @@ namespace cam::transport {
 			if (!is_valid_identifier(l_control->m_transfer_id) || !is_valid_identifier(l_control->m_agent_id)) {
 				return invalid_envelope("invalid agent control");
 			}
+			if (l_control->m_delivered.size() > ENVELOPE_MAX_LIST_ITEMS) {
+				return invalid_envelope("too many delivered positions");
+			}
+			for (const auto& l_position: l_control->m_delivered) {
+				if (!is_valid_identifier(l_position.m_environment_id)) {
+					return invalid_envelope("invalid environment id in a delivered position");
+				}
+			}
 		} else if (p_envelope.m_kind == EnvelopeKind::Presence) {
 			const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload);
 			if (!l_presence) {

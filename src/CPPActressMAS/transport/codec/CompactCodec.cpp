@@ -218,8 +218,17 @@ namespace cam::transport {
 				p_writer.u8(l_control->m_accepted ? 1 : 0);
 				p_writer.text(l_control->m_reason);
 				// Since 1.3, the last bytes of the envelope, and only when announced: a reader of 1.2 still reads the
-				// control
-				if (p_envelope.m_version_minor >= 3 && l_control->m_hold_ms != 0) {
+				// control. Since 1.4, the positions after the hold, which is then written even when 0; they are sent
+				// only to a reader of 1.4
+				if (p_envelope.m_version_minor >= 4 && !l_control->m_delivered.empty()) {
+					p_writer.u32(l_control->m_hold_ms);
+					p_writer.u32(static_cast<std::uint32_t>(l_control->m_delivered.size()));
+					for (const auto& l_position: l_control->m_delivered) {
+						p_writer.text(l_position.m_environment_id);
+						p_writer.u32(l_position.m_epoch);
+						p_writer.u64(l_position.m_sequence);
+					}
+				} else if (p_envelope.m_version_minor >= 3 && l_control->m_hold_ms != 0) {
 					p_writer.u32(l_control->m_hold_ms);
 				}
 			} else if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload)) {
@@ -331,6 +340,20 @@ namespace cam::transport {
 					l_control.m_reason = p_reader.text();
 					if (p_envelope.m_version_minor >= 3 && !p_reader.error() && !p_reader.finished()) {
 						l_control.m_hold_ms = p_reader.u32();
+					}
+					if (p_envelope.m_version_minor >= 4 && !p_reader.error() && !p_reader.finished()) {
+						const std::uint32_t l_count = p_reader.u32();
+						if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
+							p_reader.fail("too many delivered positions");
+							return;
+						}
+						for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
+							StreamPosition l_position;
+							l_position.m_environment_id = p_reader.text();
+							l_position.m_epoch = p_reader.u32();
+							l_position.m_sequence = p_reader.u64();
+							l_control.m_delivered.push_back(std::move(l_position));
+						}
 					}
 					p_envelope.m_payload = std::move(l_control);
 					break;

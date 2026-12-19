@@ -1,4 +1,4 @@
-# The wire protocol (version 1.3)
+# The wire protocol (version 1.4)
 
 What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
 and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
@@ -25,8 +25,8 @@ fields in their number order, except `sender_name` (24), written last; a decoder
 
 - **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
   (`sender_name`), 2 since the kind of a presence (`kind`, below), 3 since the proof that a migrated agent started
-  (`AGENT_COMMITTED`) and the hold of an acceptance (`hold_ms`, both under Migration). A 1.3 decoder reads a 1.0 to 1.2
-  envelope.
+  (`AGENT_COMMITTED`) and the hold of an acceptance (`hold_ms`, both under Migration), 4 since the positions of a
+  confirmation (`delivered`, under Migration). A 1.4 decoder reads a 1.0 to 1.3 envelope.
 - **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
 - **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
   characters among `a` to `z`, `0` to `9` and `-`.
@@ -95,7 +95,7 @@ started it.
 |---|---|---|---|
 | 1 | `AGENT_OFFER` | A to the EnvAgent of B | a transfer: the type, the state, the messages the agent had not read yet |
 | 2 | `AGENT_ACCEPT` or `AGENT_REJECT` | B to the EnvIn of A | a control; an acceptance announces in `hold_ms` how long B keeps the agent waiting (15 s by default) |
-| 3 | `AGENT_COMMIT` | A to the EnvAgent of B | a control; sent again every second by default until the proof |
+| 3 | `AGENT_COMMIT` | A to the EnvAgent of B | a control; sent again every second by default until the proof; since 1.4, the positions of A (below) |
 | 4 | `AGENT_COMMITTED` | B to the EnvIn of A | a control: B started the agent; to a repeated commit, B answers again without starting it twice |
 
 At the proof, A drops the agent it kept apart, locates it in B and sends B the messages that waited for it; it counts
@@ -125,17 +125,35 @@ Messages keep their order within a flow only, a flow being one sender environmen
 in A reaches B from A after the proof; one sent to B directly by a third environment that already knows the new place
 may arrive before it.
 
+A message of network scope (a broadcast, a send by name or by fragment to the whole space) reaches A and B on the
+stream to all of its sender, each copy on its own path. Since 1.4, the commit carries the positions of A (`delivered`):
+for each sender and epoch of a stream to all, A itself included, the last sequence A had delivered when the agent left
+its agents, at the acceptance. Once B started the agent, it does not give it a message of network scope at or before
+those positions: the agent had it in A already, in its mailbox if it came during the offer. B keeps the positions for
+its hold plus its migration timeout; a copy delayed beyond reaches the agent again. The agent sees each stream as its
+last host saw it: a message A had delivered before the agent arrived there, or while it travelled, does not reach it in
+B either.
+
 With a 1.2 peer, the exchange stays the one of 1.2: B announces a hold, and confirms, only to a 1.3 offer; A keeps the
 agent apart and waits for the proof only after an acceptance that announces a hold. In 1.2, A removes the agent at the
 acceptance, and B starts it at the commit: a commit lost, or B stopped in between, loses the agent.
 
 | Codec | The hold of an acceptance | A control without it |
 |---|---|---|
-| compact | four bytes, low first, at the end of the control; written only in a 1.3 envelope, and not when 0 | 0; a compact 1.2 decoder refuses a control with a hold (bytes left over), which only a 1.3 offer receives |
+| compact | four bytes, low first, at the end of the control; written only in a 1.3 envelope, and not when 0 unless positions follow | 0; a compact 1.2 decoder refuses a control with a hold (bytes left over), which only a 1.3 offer receives |
 | protobuf | field 5 of `AgentControl`, varint; 0 is omitted | 0; a 1.2 decoder skips the field |
 | json | key `"hold_ms"`; absent when 0 | 0; a 1.2 decoder ignores the key |
 
 `AGENT_COMMITTED` is kind 10; a 1.2 decoder refuses it as an unknown kind, and only a 1.3 origin receives it.
+
+A sends its positions only to a destination whose acceptance is a 1.4 envelope; with a 1.3 destination, the commit is
+the one of 1.3, and the agent may get in B a message of network scope it had in A.
+
+| Codec | The positions of a commit | A control without them |
+|---|---|---|
+| compact | after the hold (four bytes, even when 0), their count on four bytes, then for each the environment id (a string), the epoch (four bytes) and the sequence (eight bytes), low first; written only in a 1.4 envelope, and not when empty | none; a compact 1.3 decoder refuses a control with positions (bytes left over), which only a 1.4 destination receives |
+| protobuf | field 6 of `AgentControl`, repeated `StreamPosition` (`environment_id` 1, `epoch` 2, `sequence` 3) | none; a 1.3 decoder skips the field |
+| json | key `"delivered"`: an array of objects with the keys `"environment_id"`, `"epoch"` and `"sequence"`; absent when empty | none; a 1.3 decoder ignores the key |
 
 ## The machine bus
 

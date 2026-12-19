@@ -1151,6 +1151,50 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.disconnect());
 	}
 
+	TEST_CASE("a destination of version 1.3: the confirmation carries no positions, which its decoder may refuse") {
+		g_recorder.clear();
+		for (const std::uint8_t l_minor: {std::uint8_t{3}, std::uint8_t{4}}) {
+			INFO(int{l_minor});
+			auto l_commits = std::make_shared<std::atomic<int>>(0);
+			auto l_positions = std::make_shared<std::atomic<int>>(0);
+			cam::transport::LoopbackOptions l_options;
+			l_options.m_rewrite = [l_minor, l_commits, l_positions](cam::transport::Envelope& p_envelope) {
+				if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept)) {
+					p_envelope.m_version_minor = l_minor;
+				}
+				if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit)) {
+					++*l_commits;
+					if (!std::get<cam::transport::AgentControl>(p_envelope.m_payload).m_delivered.empty()) {
+						++*l_positions;
+					}
+				}
+			};
+			auto l_transport = open_loopback(l_options);
+			TestEnvironment l_a("A");
+			TestEnvironment l_b("B");
+			l_a.register_agent_type<MovingReceiver>("MovingReceiver");
+			l_b.register_agent_type<MovingReceiver>("MovingReceiver");
+			REQUIRE(l_b.connect(l_transport, config("B")));
+			REQUIRE(l_a.connect(l_transport, config("A")));
+			l_a.add<MovingReceiver>("r", l_b.get_id());
+			l_a.add<NetworkCaller>("d", "b", "");
+			l_b.start();
+			l_a.start();
+			l_a.start();  // r: move; d: b1 to the space
+			l_b.start();  // accept, as 1.3 or 1.4
+			l_a.start();  // commit
+			l_b.start();  // r started
+			l_a.start();  // proof
+			CHECK(l_b.agents_count() == 1);
+			CHECK(l_a.statistics().m_migrations_completed == 1);
+			CHECK(*l_commits >= 1);
+			// A has delivered its own b1: a destination of 1.4 learns it, one of 1.3 gets the commit of 1.3
+			CHECK(l_positions->load() == (l_minor >= 4 ? l_commits->load() : 0));
+			REQUIRE(l_a.disconnect());
+			REQUIRE(l_b.disconnect());
+		}
+	}
+
 	TEST_CASE("the origin waits for the proof as long as its destination announced, not its own hold") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
@@ -1246,6 +1290,50 @@ TEST_SUITE("migration") {
 			l_b.start();
 			CHECK(l_transport->release_held() >= 1);
 			l_a.start();  // proof; d: b4
+			l_b.start();
+			l_b.start();
+			for (const std::string l_text: {"b1", "b2", "b3", "b4"}) {
+				INFO(l_text);
+				CHECK(g_recorder.contains("d:" + l_text + ":ok"));
+				CHECK(handled("r", l_text) == 1);
+			}
+			REQUIRE(l_a.disconnect());
+			REQUIRE(l_b.disconnect());
+		}
+	}
+
+	TEST_CASE("a broadcast or a send by name that reaches the destination after the agent started is handled once") {
+		for (const std::string l_receiver_name: {"", "r"}) {
+			const std::string l_way = l_receiver_name.empty() ? "broadcast" : "send by name";
+			INFO(l_way);
+			g_recorder.clear();
+			// The first message of network scope is held on its way to B: r gets it in its mailbox at A, which the
+			// offer carries, then a second time at B once it started there, unless B knows that it already had it
+			auto l_held_one = std::make_shared<std::atomic<bool>>(false);
+			cam::transport::LoopbackOptions l_options;
+			l_options.m_hold_if = [l_held_one](const cam::transport::Envelope& p_envelope) {
+				return is_kind(p_envelope, cam::transport::EnvelopeKind::Message) &&
+					   p_envelope.m_stream_kind == cam::transport::StreamKind::All && !l_held_one->exchange(true);
+			};
+			auto l_transport = open_loopback(l_options);
+			TestEnvironment l_a("A");
+			TestEnvironment l_b("B");
+			l_a.register_agent_type<MovingReceiver>("MovingReceiver");
+			l_b.register_agent_type<MovingReceiver>("MovingReceiver");
+			REQUIRE(l_b.connect(l_transport, config("B")));
+			REQUIRE(l_a.connect(l_transport, config("A")));
+			l_a.add<MovingReceiver>("r", l_b.get_id());
+			l_a.add<NetworkCaller>("d", "b", l_receiver_name);
+			l_b.start();
+			l_a.start();  // inserted, setup
+			l_a.start();  // r: move; d: b1, in the mailbox of r, carried by the offer; held on its way to B
+			l_b.start();  // accept
+			l_a.start();  // commit; d: b2, to A and to B
+			l_b.start();  // r started, with b1 from its mailbox; b2 after the commit
+			l_a.start();  // proof; d: b3
+			CHECK(l_transport->release_held() == 1);
+			l_b.start();  // b1 at last, then b3
+			l_a.start();  // d: b4
 			l_b.start();
 			l_b.start();
 			for (const std::string l_text: {"b1", "b2", "b3", "b4"}) {

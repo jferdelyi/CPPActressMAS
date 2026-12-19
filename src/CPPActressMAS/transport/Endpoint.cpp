@@ -136,6 +136,12 @@ namespace cam::transport {
 		return {};
 	}
 
+	std::uint64_t Endpoint::last_sequence(const Address& p_address) const {
+		const std::lock_guard<std::mutex> l_lock(m_outbox_mutex);
+		const auto l_it = m_sequences.find(p_address.to_key());
+		return l_it == m_sequences.end() ? 0 : l_it->second;
+	}
+
 	std::vector<Error> Endpoint::flush_outbox() {
 		std::vector<Error> l_errors;
 		if (!m_transport) {

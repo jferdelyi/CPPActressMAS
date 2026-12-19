@@ -135,6 +135,27 @@ namespace cam::transport {
 	};
 
 	/**
+	 * How far an environment had delivered the messages of network scope of a sender: its stream to all
+	 * (AddressKind::AllIn), up to a sequence.
+	 **/
+	struct StreamPosition {
+		/**
+		 * Id of the sender environment.
+		 **/
+		std::string m_environment_id;
+
+		/**
+		 * Epoch of the sender: its sequences start again with a new one.
+		 **/
+		std::uint32_t m_epoch = 0;
+
+		/**
+		 * Last sequence of that stream delivered.
+		 **/
+		std::uint64_t m_sequence = 0;
+	};
+
+	/**
 	 * Payload of AgentAccept, AgentReject, AgentCommit, AgentAbort and AgentCommitted.
 	 **/
 	struct AgentControl {
@@ -163,6 +184,13 @@ namespace cam::transport {
 		 * milliseconds, and its promise to answer that confirmation with AgentCommitted. 0: not announced.
 		 **/
 		std::uint32_t m_hold_ms = 0;
+
+		/**
+		 * In a confirmation, since 1.4: how far the origin had delivered the messages of network scope of each sender
+		 * when the agent left its agents. The agent got those at the origin: the destination does not give them to it
+		 * again. Empty: not announced.
+		 **/
+		std::vector<StreamPosition> m_delivered{};
 	};
 
 	/**
@@ -248,9 +276,10 @@ namespace cam::transport {
 
 	/**
 	 * Minor version of the envelopes this library creates: 1 adds the name of the sender of a message, 2 the kind of a
-	 * presence, 3 the proof that a migrated agent started (AgentCommitted) and the hold of an acceptance.
+	 * presence, 3 the proof that a migrated agent started (AgentCommitted) and the hold of an acceptance, 4 the
+	 * messages of network scope that a migrated agent got at its origin (the positions of a confirmation).
 	 **/
-	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 3;
+	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 4;
 
 	/**
 	 * The envelope. Identifiers are the strings used by the core (canonical UUIDs for environments

@@ -32,3 +32,10 @@ Minor versions of the envelope (`version_minor`, the same major version for ever
   `hold_ms`, absent when 0. A 1.3 decoder reads the envelopes written before (no hold). A destination announces a hold,
   and a proof, only to a 1.3 offer: a compact 1.2 decoder would refuse the hold (trailing bytes), and every 1.2 decoder
   refuses kind 10.
+- 1.4: the positions of a confirmation (`delivered`): how far the origin had delivered the messages of network scope of
+  each sender when the agent left it, so that the destination does not give them to the agent again. Compact: after the
+  hold (written then even when 0), a count and, for each, the environment id, the epoch and the sequence, written only
+  in a 1.4 envelope and not when empty; protobuf: field 6 of `AgentControl`, a repeated `StreamPosition`; JSON: key
+  `delivered`, absent when empty. A 1.4 decoder reads the envelopes written before (no positions). An origin sends
+  positions only to a destination whose acceptance is a 1.4 envelope: a compact 1.3 decoder would refuse them (trailing
+  bytes); protobuf and JSON 1.3 decoders ignore them.

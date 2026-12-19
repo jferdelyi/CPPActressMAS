@@ -230,7 +230,8 @@ bool cam::Environment::deliver_local(const AgentId& p_sender_id, const std::stri
 
 void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::string& p_sender_name,
 										 MessageContent p_content, const bool p_include_sender,
-										 const std::string& p_sender_environment) const {
+										 const std::string& p_sender_environment,
+										 const std::unordered_set<AgentId>* p_skip) const {
 	// Each receiver is served once the next one is known: the last one takes the content without a copy. In Parallel mode
 	// the order of the dictionary of the C# (AllAgents), the agents added included; otherwise the agents added and not
 	// inserted yet come last, as in the order of addition of the C#
@@ -239,7 +240,7 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 	const AgentId* l_last_id = nullptr;
 	const AgentPointer* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, const AgentPointer& p_agent) {
-		if ((p_include_sender || p_id != p_sender_id) && !p_agent->is_dead()) {
+		if ((p_include_sender || p_id != p_sender_id) && !p_agent->is_dead() && (!p_skip || !p_skip->contains(p_id))) {
 			if (l_last_agent) {
 				(*l_last_agent)->receive(make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_sender_environment));
 			}
@@ -266,7 +267,8 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 
 bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 									   const std::string& p_receiver_name, MessageContent p_content, const bool p_is_fragment,
-									   const bool p_first_only, const std::string& p_sender_environment) const {
+									   const bool p_first_only, const std::string& p_sender_environment,
+									   const std::unordered_set<AgentId>* p_skip) const {
 	// The administration service by its exact name, reserved: from this environment only (an agent or an adapter), the
 	// network asks it by the id of the environment; an envelope that names this environment as its origin is not one of
 	// its own, which never come back through the transport
@@ -280,7 +282,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 	// The first agent is the one a search finds first, whatever the order of the name index
 	if (p_first_only) {
 		AgentPointer l_hold;
-		Agent* const l_first = find_first_agent(p_receiver_name, p_is_fragment, l_hold);
+		Agent* const l_first = find_first_agent(p_receiver_name, p_is_fragment, l_hold, p_skip);
 		if (!l_first) {
 			// No agent of that name: the first adapter of that name
 			return m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, true, p_sender_environment);
@@ -296,7 +298,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 	const AgentId* l_last_id = nullptr;
 	Agent* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, Agent* p_agent) {
-		if (!p_agent || p_agent->is_dead()) {
+		if (!p_agent || p_agent->is_dead() || (p_skip && p_skip->contains(p_id))) {
 			return;
 		}
 		if (l_last_agent) {
@@ -914,14 +916,17 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 	return l_found;
 }
 
-cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const bool p_is_fragment, AgentPointer& p_hold) const {
+cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const bool p_is_fragment,
+											   AgentPointer& p_hold, const std::unordered_set<AgentId>* p_skip) const {
 	// The collection holds its agents under the lock of the caller: a raw pointer, without a count of references
 	const auto& l_agents = m_agent_collection.m_agents;
+	const auto l_skipped = [p_skip](const AgentId& p_id) { return p_skip && p_skip->contains(p_id); };
 	if (p_is_fragment && m_agent_collection.has_parallel_order()) {
 		// The first of FilteredAgents in the order of the dictionary of the C#, the agents added included: p_hold keeps it
 		const auto l_order = m_agent_collection.parallel_order();  // kept: another thread may replace the cached copy
 		for (const auto& l_agent: *l_order) {
-			if (!l_agent->is_dead() && l_agent->get_name().find(p_name) != std::string::npos) {
+			if (!l_agent->is_dead() && !l_skipped(l_agent->get_id()) &&
+				l_agent->get_name().find(p_name) != std::string::npos) {
 				p_hold = l_agent;
 				return p_hold.get();
 			}
@@ -930,7 +935,7 @@ cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const 
 	}
 	if (p_is_fragment) {
 		for (const auto& [l_id, l_agent]: l_agents) {
-			if (!l_agent->is_dead() && l_agent->get_name().find(p_name) != std::string::npos) {
+			if (!l_agent->is_dead() && !l_skipped(l_id) && l_agent->get_name().find(p_name) != std::string::npos) {
 				return l_agent.get();
 			}
 		}
@@ -940,7 +945,8 @@ cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const 
 		const auto [l_begin, l_end] = m_agent_collection.m_agents_by_name.equal_range(p_name);
 		for (auto l_it = l_begin; l_it != l_end; ++l_it) {
 			const auto l_agent = l_agents.find(l_it->second);
-			if (l_agent != l_agents.end() && !l_agent->second->is_dead() && (l_first == l_agents.end() || l_agent < l_first)) {
+			if (l_agent != l_agents.end() && !l_agent->second->is_dead() && !l_skipped(l_agent->first) &&
+				(l_first == l_agents.end() || l_agent < l_first)) {
 				l_first = l_agent;
 			}
 		}
@@ -950,7 +956,8 @@ cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const 
 	}
 	// The agents added and not inserted yet come from a copy of their list: p_hold keeps the one found alive
 	for (const auto& l_agent: p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
-		if (!l_agent->is_dead() && (!p_is_fragment || l_agent->get_name().find(p_name) != std::string::npos)) {
+		if (!l_agent->is_dead() && !l_skipped(l_agent->get_id()) &&
+			(!p_is_fragment || l_agent->get_name().find(p_name) != std::string::npos)) {
 			p_hold = l_agent;
 			return p_hold.get();
 		}
@@ -1076,7 +1083,7 @@ void cam::Environment::before_detach() {
 		}
 		// The destination may have started the agent: it leaves, never to run in two places
 		send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_transfer_id, l_transit.m_agent_id,
-					 true, "");
+					 true, "", 0, l_transit.m_delivered);
 		complete_departure(l_transit, make_error(ErrorCategory::State, ErrorCode::NotConnected,
 												 "disconnected before " + l_transit.m_target + " proved that agent " +
 														 l_transit.m_agent_id.str() + " started there"));
@@ -1087,6 +1094,9 @@ void cam::Environment::before_detach() {
 	}
 	m_arrivals.clear();
 	m_concluded_arrivals.clear();
+	// A new connection numbers its streams again, under new epochs
+	m_network_positions.clear();
+	m_arrived_positions.clear();
 }
 
 bool cam::Environment::is_connected() const {
@@ -1183,6 +1193,10 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 				break;
 			}
 			const std::string& l_sender_name = p_envelope.m_sender_name;
+			// A message of network scope: an agent arrived here that got it at its origin does not get it again
+			const bool l_network_scope = p_envelope.m_stream_kind == transport::StreamKind::All;
+			const auto l_skip = l_network_scope ? already_delivered(p_envelope) : std::unordered_set<AgentId>{};
+			const std::unordered_set<AgentId>* const l_skipped = l_skip.empty() ? nullptr : &l_skip;
 			switch (p_envelope.m_target_kind) {
 				case TargetKind::Id:
 					deliver_local(*l_sender, l_sender_name, *l_target, std::move(l_content.value()), l_origin);
@@ -1190,15 +1204,20 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 				case TargetKind::Name:
 				case TargetKind::Fragment:
 					deliver_by_name(*l_sender, l_sender_name, p_envelope.m_target_name, std::move(l_content.value()),
-									p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin);
+									p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin,
+									l_skipped);
 					break;
 				case TargetKind::Broadcast:
-					deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_origin);
+					deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_origin,
+									  l_skipped);
 					break;
 				case TargetKind::Environment:
 				default:
 					m_member.m_endpoint->count_rejected();
 					break;
+			}
+			if (l_network_scope) {
+				note_network_position(p_envelope);
 			}
 			break;
 		}
@@ -1428,13 +1447,15 @@ void cam::Environment::process_move_requests() {
 
 void cam::Environment::send_control(const transport::EnvelopeKind p_kind, const std::string& p_environment_id,
 									const std::string& p_transfer_id, const AgentId& p_agent_id, const bool p_accepted,
-									const std::string& p_reason, const std::uint32_t p_hold_ms) {
+									const std::string& p_reason, const std::uint32_t p_hold_ms,
+									const std::vector<transport::StreamPosition>& p_delivered) {
 	transport::AgentControl l_control;
 	l_control.m_transfer_id = p_transfer_id;
 	l_control.m_agent_id = p_agent_id.str();
 	l_control.m_accepted = p_accepted;
 	l_control.m_reason = p_reason;
 	l_control.m_hold_ms = p_hold_ms;
+	l_control.m_delivered = p_delivered;
 	transport::Endpoint& l_endpoint = m_member.endpoint_for(p_environment_id);
 	transport::Envelope l_envelope = l_endpoint.make_envelope(p_kind);
 	l_envelope.m_payload = std::move(l_control);
@@ -1447,6 +1468,48 @@ void cam::Environment::send_control(const transport::EnvelopeKind p_kind, const 
 	if (const auto l_result = l_endpoint.enqueue(l_address, std::move(l_envelope)); !l_result) {
 		on_delivery_failure(l_result.error());
 	}
+}
+
+std::vector<cam::transport::StreamPosition> cam::Environment::delivered_positions() const {
+	std::vector<transport::StreamPosition> l_positions;
+	l_positions.reserve(m_network_positions.size() + 2);
+	for (const auto& [l_key, l_position]: m_network_positions) {
+		l_positions.push_back(l_position);
+	}
+	// Its own messages of network scope reach its agents when they are sent: as far as each of its endpoints numbered
+	for (const transport::Endpoint* l_endpoint: {m_member.m_endpoint.get(), m_member.m_loopback_endpoint.get()}) {
+		if (l_endpoint) {
+			const auto l_sequence = l_endpoint->last_sequence(l_endpoint->address(transport::AddressKind::AllIn));
+			if (l_sequence != 0) {
+				l_positions.push_back({m_member.m_id, l_endpoint->epoch(), l_sequence});
+			}
+		}
+	}
+	return l_positions;
+}
+
+void cam::Environment::note_network_position(const transport::Envelope& p_envelope) {
+	const std::string l_key = p_envelope.m_sender_environment + '|' + std::to_string(p_envelope.m_epoch);
+	auto& l_position = m_network_positions[l_key];
+	if (l_position.m_environment_id.empty()) {
+		l_position = {p_envelope.m_sender_environment, p_envelope.m_epoch, p_envelope.m_sequence};
+	} else if (p_envelope.m_sequence > l_position.m_sequence) {
+		l_position.m_sequence = p_envelope.m_sequence;
+	}
+}
+
+std::unordered_set<cam::AgentId> cam::Environment::already_delivered(const transport::Envelope& p_envelope) const {
+	std::unordered_set<AgentId> l_agents;
+	for (const auto& [l_agent_id, l_arrived]: m_arrived_positions) {
+		for (const auto& l_position: l_arrived.m_positions) {
+			if (l_position.m_environment_id == p_envelope.m_sender_environment &&
+				l_position.m_epoch == p_envelope.m_epoch && p_envelope.m_sequence <= l_position.m_sequence) {
+				l_agents.insert(l_agent_id);
+				break;
+			}
+		}
+	}
+	return l_agents;
 }
 
 void cam::Environment::restore_agent(const Transit& p_transit, const transport::Error& p_error) {
@@ -1559,7 +1622,7 @@ void cam::Environment::expire_migrations() {
 			// The confirmation or its proof may be lost: confirmed again until the proof
 			if (l_transit.m_confirming && l_now >= l_transit.m_retry && m_boundary > l_transit.m_retry_boundary) {
 				send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_it->first,
-							 l_transit.m_agent_id, true, "");
+							 l_transit.m_agent_id, true, "", 0, l_transit.m_delivered);
 				l_transit.m_retry = l_now + m_member.endpoint_for(l_transit.m_target).config().m_commit_retry;
 				l_transit.m_retry_boundary = m_boundary;
 			}
@@ -1589,6 +1652,7 @@ void cam::Environment::expire_migrations() {
 		}
 	}
 	std::erase_if(m_concluded_arrivals, [l_now](const auto& p_entry) { return l_now >= p_entry.second.m_deadline; });
+	std::erase_if(m_arrived_positions, [l_now](const auto& p_entry) { return l_now >= p_entry.second.m_deadline; });
 	const std::uint64_t l_grace = m_member.m_endpoint->config().m_forward_grace_turns;
 	for (auto l_it = m_moved_agents.begin(); l_it != m_moved_agents.end();) {
 		if (m_boundary - l_it->second.m_boundary > l_grace) {
@@ -1741,8 +1805,12 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 				l_transit.m_deadline = l_now + l_hold + l_config.m_migration_timeout;
 				l_transit.m_retry = l_now + l_config.m_commit_retry;
 				l_transit.m_retry_boundary = m_boundary;
+				// A destination of 1.4 learns what the agent got here of the messages of network scope: not again there
+				if (p_envelope.m_version_minor >= 4) {
+					l_transit.m_delivered = delivered_positions();
+				}
 				send_control(EnvelopeKind::AgentCommit, l_transit.m_target, l_control->m_transfer_id,
-							 l_transit.m_agent_id, true, "");
+							 l_transit.m_agent_id, true, "", 0, l_transit.m_delivered);
 				return;
 			}
 			const Transit l_transit = std::move(l_it->second);
@@ -1786,6 +1854,16 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 			}
 			l_arrival.m_agent->reset();  // setup runs again on arrival (C#: MustRunSetup)
 			m_agent_collection.insert(l_arrival.m_agent);
+			// What the agent got at its origin of the messages of network scope: a copy that reaches this environment
+			// only now, the network delaying it, is not given to it again
+			if (l_control->m_delivered.empty()) {
+				m_arrived_positions.erase(l_arrival.m_agent->get_id());
+			} else {
+				const auto& l_config = m_member.m_endpoint->config();
+				const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
+				const auto l_forget = std::chrono::steady_clock::now() + l_keep;
+				m_arrived_positions[l_arrival.m_agent->get_id()] = ArrivedPositions{l_control->m_delivered, l_forget};
+			}
 			m_moved_agents.erase(l_arrival.m_agent->get_id());
 			m_member.m_endpoint->set_agent_location(l_arrival.m_agent->get_id().str(), m_member.m_id);
 			transport::DirectoryEvent l_event;

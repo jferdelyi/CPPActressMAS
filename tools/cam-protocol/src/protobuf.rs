@@ -20,7 +20,7 @@
 
 use crate::envelope::{
     AgentControl, AgentEntry, AgentTransfer, ContentEncoding, DirectoryEvent, DirectoryEventKind, Envelope, EnvelopeKind, MAX_LIST_ITEMS,
-    MAX_STRING_BYTES, Payload, Presence, PresenceKind, Scope, StreamKind, TargetKind, validate,
+    MAX_STRING_BYTES, Payload, Presence, PresenceKind, Scope, StreamKind, StreamPosition, TargetKind, validate,
 };
 use crate::error::{Error, ErrorKind, Result};
 
@@ -93,6 +93,11 @@ mod field {
     pub const ACCEPTED: u64 = 3;
     pub const REASON: u64 = 4;
     pub const HOLD_MS: u64 = 5;
+    pub const DELIVERED: u64 = 6;
+
+    pub const POSITION_ENVIRONMENT_ID: u64 = 1;
+    pub const POSITION_EPOCH: u64 = 2;
+    pub const POSITION_SEQUENCE: u64 = 3;
 
     pub const NODE_ID: u64 = 1;
     pub const ENVIRONMENT_ID: u64 = 2;
@@ -249,6 +254,15 @@ fn write_control(writer: &mut Writer<'_>, control: &AgentControl) {
     writer.text(field::REASON, &control.reason);
     // Since 1.3, absent when not announced
     writer.uint(field::HOLD_MS, u64::from(control.hold_ms));
+    // Since 1.4, absent when not announced
+    for position in &control.delivered {
+        let entry = nested(|nested| {
+            nested.text(field::POSITION_ENVIRONMENT_ID, &position.environment_id);
+            nested.uint(field::POSITION_EPOCH, u64::from(position.epoch));
+            nested.uint(field::POSITION_SEQUENCE, position.sequence);
+        });
+        writer.message(field::DELIVERED, &entry);
+    }
 }
 
 fn write_presence(writer: &mut Writer<'_>, presence: &Presence) {
@@ -470,6 +484,23 @@ fn read_control(bytes: &[u8]) -> Result<AgentControl> {
             field::ACCEPTED => control.accepted = reader.uint(wire_type)? != 0,
             field::REASON => control.reason = reader.text(wire_type)?,
             field::HOLD_MS => control.hold_ms = reader.uint(wire_type)? as u32,
+            field::DELIVERED => {
+                let position_bytes = reader.message(wire_type)?;
+                if control.delivered.len() >= MAX_LIST_ITEMS {
+                    return Err(Error::invalid("too many delivered positions"));
+                }
+                let mut position = StreamPosition::default();
+                let mut entry_reader = Reader::new(position_bytes);
+                while let Some((entry_number, entry_wire_type)) = entry_reader.next()? {
+                    match entry_number {
+                        field::POSITION_ENVIRONMENT_ID => position.environment_id = entry_reader.text(entry_wire_type)?,
+                        field::POSITION_EPOCH => position.epoch = entry_reader.uint(entry_wire_type)? as u32,
+                        field::POSITION_SEQUENCE => position.sequence = entry_reader.uint(entry_wire_type)?,
+                        _ => entry_reader.skip(entry_wire_type)?,
+                    }
+                }
+                control.delivered.push(position);
+            }
             _ => reader.skip(wire_type)?,
         }
     }
