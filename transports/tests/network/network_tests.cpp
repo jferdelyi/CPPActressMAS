@@ -65,6 +65,11 @@ namespace {
 	std::string g_host;
 	std::uint16_t g_port = 0;
 	std::string g_broker_control;
+	// A listener of the broker for MQTTS, the authority that signed it and another one (CAM_MQTT_TLS_PORT,
+	// CAM_MQTT_CA_FILE, CAM_MQTT_OTHER_CA_FILE): the TLS cases are skipped without them
+	std::uint16_t g_tls_port = 0;
+	std::string g_ca_file;
+	std::string g_other_ca_file;
 	cam::test::Recorder g_recorder;
 
 	constexpr int TURN_DELAY_MS = 20;
@@ -420,6 +425,58 @@ TEST_SUITE("mqtt") {
 		// Nothing listens on port 1: the connection is refused at once, no broker involved.
 		const auto l_refused = cam::transport::open("mqtt://127.0.0.1:1/cam-test-open");
 		CHECK_FALSE(l_refused);
+	}
+
+	TEST_CASE("a message crosses a broker over TLS, whose certificate is checked against the authority given") {
+		if (g_tls_port == 0) {
+			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
+			return;
+		}
+		g_recorder.clear();
+		auto l_network = mqtt("cam-test-tls");
+		l_network.m_protocol = cam::Protocol::Mqtts;
+		l_network.m_port = g_tls_port;
+		l_network.m_ca_file = g_ca_file;
+		TestEnvironment l_env_a("A");
+		TestEnvironment l_env_b("B");
+		REQUIRE(connect(l_env_a, l_network));
+		REQUIRE(connect(l_env_b, l_network));
+
+		const cam::AgentId l_receiver = l_env_b.add<Receiver>("receiver");
+		l_env_b.add<Keeper>("keeper-b");
+		l_env_a.add<RemoteSender>("sender", l_receiver);
+		l_env_a.add<Keeper>("keeper-a");
+
+		const auto l_arrived = [] { return g_recorder.contains("receiver:\"hello from afar\""); };
+		const bool l_delivered = run_until({&l_env_b, &l_env_a}, l_arrived, 15s);
+		CHECK(l_delivered);
+		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
+		CHECK(l_env_b.statistics().m_rejected == 0);
+		REQUIRE(l_env_a.disconnect());
+		REQUIRE(l_env_b.disconnect());
+	}
+
+	TEST_CASE("a broker over TLS whose certificate another authority signed is refused, unless the check is off") {
+		if (g_tls_port == 0) {
+			MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
+			return;
+		}
+		const std::string l_namespace = "cam-test-tls-" + process_suffix();
+		const std::string l_url = "mqtts://" + g_host + ":" + std::to_string(g_tls_port) + "/" + l_namespace;
+		SUBCASE("another authority: refused") {
+			const auto l_refused = cam::transport::open_unshared(l_url + "?ca=" + g_other_ca_file);
+			CHECK_FALSE(l_refused);
+		}
+		SUBCASE("the check off: accepted, encrypted but trusting anyone") {
+			const auto l_accepted = cam::transport::open_unshared(l_url + "?ca=" + g_other_ca_file + "&verify=0");
+			REQUIRE(l_accepted);
+			CHECK(l_accepted.value()->close(2s));
+		}
+		SUBCASE("the authority that signed it: accepted") {
+			const auto l_accepted = cam::transport::open_unshared(l_url + "?ca=" + g_ca_file);
+			REQUIRE(l_accepted);
+			CHECK(l_accepted.value()->close(2s));
+		}
 	}
 
 #if CAM_TRANSPORT_MQTT
@@ -1035,6 +1092,14 @@ int main(int argc, char** argv) {
 	g_port = static_cast<std::uint16_t>(std::atoi(l_port->c_str()));
 	if (const auto l_control = cam::test::environment_variable("CAM_MQTT_BROKER_CONTROL"); l_control) {
 		g_broker_control = *l_control;
+	}
+	const auto l_tls_port = cam::test::environment_variable("CAM_MQTT_TLS_PORT");
+	const auto l_ca_file = cam::test::environment_variable("CAM_MQTT_CA_FILE");
+	const auto l_other_ca_file = cam::test::environment_variable("CAM_MQTT_OTHER_CA_FILE");
+	if (l_tls_port && l_ca_file && l_other_ca_file) {
+		g_tls_port = static_cast<std::uint16_t>(std::atoi(l_tls_port->c_str()));
+		g_ca_file = *l_ca_file;
+		g_other_ca_file = *l_other_ca_file;
 	}
 	g_self = std::filesystem::absolute(argv[0]).string();
 	if (argc == 5 && std::string(argv[1]) == "--peer") {

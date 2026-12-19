@@ -58,6 +58,9 @@ Coverage of the library (Clang): `cmake --workflow --preset coverage` writes one
 Environment variables read by the tests:
 - `CAM_MQTT_HOST`, `CAM_MQTT_PORT`, `CAM_MQTT_BROKER_CONTROL`: the MQTT broker of `network.mqtt`, which skips without them,
   on every platform (so the MQTT transport is covered only with a broker).
+- `CAM_MQTT_TLS_PORT`, `CAM_MQTT_CA_FILE`, `CAM_MQTT_OTHER_CA_FILE`: the listener of that broker for MQTTS, the
+  authority that signed it and another one (`tools/mqtt-tls-certificates.sh`); the TLS cases of `network.mqtt` skip
+  without them.
 - `CAM_LOCAL_DIR`: the rendezvous folder of the loopback of the machine. CTest gives each test its own (`/tmp/cam-tests-<user>/<hash>`, `cam_isolate_machine_bus` in `support/CamTests.cmake`): the tests run at once and would otherwise meet in the namespace `default`.
 - `CAM_SEED`: the base of the seeds of the oracle tests (0 by default, as their oracles; see `Examples/tests/iso/README.md`).
 - `CAM_WRITE_VECTORS=1`: writes the binary vectors of the envelope codecs again (`unit/vectors/`).
@@ -84,7 +87,7 @@ transport and the REST adapter, which need no system library, and the iOS and An
 | macOS | one runner: Rust 1.100 and clippy on `tools/`, Apple clang, `core` preset (Debug), then the library for iOS (`ios` preset, arm64) | every type, `rust` among them; nothing runs for iOS |
 | Linux | gcc and clang, Debug and Release, warnings as errors | every type |
 | Linux sanitizers | gcc, `asan` and `tsan` presets without MQTT and Zenoh | every type |
-| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors; a Mosquitto 2.1.2 broker in a container (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`), stopped and started again by the reconnection case (`CAM_MQTT_BROKER_CONTROL`) | every type but `rust` (the jobs of the Rust tools run it), then `rust.cam.mqtt` (Rust 1.100), which no job of the Rust tools can run; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
+| Linux MQTT | gcc, `debug` preset without Zenoh: the MQTT transport and its adapter (libmosquitto and cJSON fetched by CMake, the OpenSSL of the system), the ActressMAS transport and the REST adapter, warnings as errors; a Mosquitto 2.1.2 broker in a container (`CAM_MQTT_HOST`, `CAM_MQTT_PORT`), stopped and started again by the reconnection case (`CAM_MQTT_BROKER_CONTROL`), with a listener over TLS (`CAM_MQTT_TLS_PORT`, certificates of `tools/mqtt-tls-certificates.sh`) | every type but `rust` (the jobs of the Rust tools run it), then `rust.cam.mqtt` (Rust 1.100), which no job of the Rust tools can run; `structure.openssl` against the OpenSSL of the system (`CAM_TEST_OPENSSL_ROOTS=/usr`) |
 | Windows | MSVC, `msvc` preset (Debug); then the core as a DLL with the examples, and the transport benchmark (Release) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure`; two examples over the DLL (`Exemple1`, `MultipleMessages`); `bench_Transport` once, short and untimed, across two processes |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
 | Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |

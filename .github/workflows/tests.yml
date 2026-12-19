@@ -103,14 +103,25 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: true
-      # The broker of a workstation: anonymous, small packets sent at once
+      # The broker of a workstation: anonymous, small packets sent at once; over TLS too, on 8883, with certificates
+      # made here (an authority, the broker it signs, another authority that a client must refuse)
       - name: Start an MQTT broker
         run: |
+          tests/tools/mqtt-tls-certificates.sh "$RUNNER_TEMP/mqtt-tls"
           printf 'listener 1883\nallow_anonymous true\nconnection_messages true\nset_tcp_nodelay true\n' \
             > "$RUNNER_TEMP/mosquitto.conf"
-          docker run -d --name mosquitto -p 127.0.0.1:1883:1883 \
-            -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2.1.2-alpine
+          printf 'listener 8883\ncafile %s\ncertfile %s\nkeyfile %s\n' /mosquitto/certs/ca.crt \
+            /mosquitto/certs/server.crt /mosquitto/certs/server.key >> "$RUNNER_TEMP/mosquitto.conf"
+          docker run -d --name mosquitto -p 127.0.0.1:1883:1883 -p 127.0.0.1:8883:8883 \
+            -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            -v "$RUNNER_TEMP/mqtt-tls:/mosquitto/certs:ro" eclipse-mosquitto:2.1.2-alpine
           timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/1883) 2>/dev/null; do sleep 1; done'
+          timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/8883) 2>/dev/null; do sleep 1; done'
+          {
+            echo "CAM_MQTT_TLS_PORT=8883"
+            echo "CAM_MQTT_CA_FILE=$RUNNER_TEMP/mqtt-tls/ca.crt"
+            echo "CAM_MQTT_OTHER_CA_FILE=$RUNNER_TEMP/mqtt-tls/other-ca.crt"
+          } >> "$GITHUB_ENV"
           # The script of the reconnection case: "stop" and "start" the same container, its configuration kept
           printf 'docker "$1" mosquitto\n' > "$RUNNER_TEMP/broker-control.sh"
       # The version of tools/Cargo.toml (rust-version), whatever the runner has: found when the project is configured
