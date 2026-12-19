@@ -45,6 +45,9 @@
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <transport/all/Transports.h>
+#if CAM_TRANSPORT_MQTT
+#include <transport/mqtt/MqttTransport.h>
+#endif
 
 #include "Peer.hpp"
 #include "PeerProcess.hpp"
@@ -418,6 +421,83 @@ TEST_SUITE("mqtt") {
 		const auto l_refused = cam::transport::open("mqtt://127.0.0.1:1/cam-test-open");
 		CHECK_FALSE(l_refused);
 	}
+
+#if CAM_TRANSPORT_MQTT
+	TEST_CASE("the broker keeps an envelope beyond the maximum of a receiver, and delivers one of exactly that size") {
+		// The receiver takes 64 KiB, its sender 1 MiB; the longest namespace and ids: the longest topic of a message
+		constexpr std::size_t LIMIT = 64 * 1024;
+		const std::string l_namespace = ("cam-test-packet-" + process_suffix() + std::string(32, 'x')).substr(0, 32);
+		cam::transport::TransportConfig l_small;
+		l_small.m_max_envelope_bytes = LIMIT;
+		const auto l_receiving = cam::transport::open_unshared(g_url + "/" + l_namespace, l_small);
+		const auto l_sending = cam::transport::open_unshared(g_url + "/" + l_namespace);
+		REQUIRE(l_receiving);
+		REQUIRE(l_sending);
+		const std::string l_large_id(128, 'l');
+		const std::string l_exact_id(128, 'e');
+		cam::transport::Endpoint l_large(l_large_id, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_exact(l_exact_id, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_sender(std::string(128, 's'), cam::transport::EndpointConfig{});
+		REQUIRE(l_large.attach(l_receiving.value()));
+		REQUIRE(l_exact.attach(l_receiving.value()));
+		REQUIRE(l_sender.attach(l_sending.value()));
+
+		// A message to an endpoint, its content as long as it takes to bring the envelope to its size
+		const auto l_message = [&l_sender, &l_sending](const std::string& p_target, const std::size_t p_size) {
+			cam::transport::Envelope l_envelope = l_sender.make_envelope(cam::transport::EnvelopeKind::Message);
+			l_envelope.m_stream_kind = cam::transport::StreamKind::In;
+			l_envelope.m_stream_target = p_target;
+			l_envelope.m_sequence = 1;
+			l_envelope.m_sender_agent = std::string(128, 'a');
+			l_envelope.m_target_kind = cam::transport::TargetKind::Id;
+			l_envelope.m_target_id = std::string(128, 'r');
+			l_envelope.m_content_encoding = cam::ContentEncoding::Raw;
+			for (int i = 0; i < 4; i++) {
+				// The length of the content is written before it: it may grow with it
+				const std::size_t l_size = l_sending.value()->codec()->encode(l_envelope).value().size();
+				if (l_size == p_size) {
+					break;
+				}
+				l_envelope.m_content.resize(l_envelope.m_content.size() + p_size - l_size, 'c');
+			}
+			return l_envelope;
+		};
+		const auto l_too_large = l_message(l_large_id, 2 * LIMIT);
+		const auto l_at_limit = l_message(l_exact_id, LIMIT);
+		CHECK(l_sending.value()->codec()->encode(l_at_limit).value().size() == LIMIT);
+		const cam::transport::Address l_to_large{cam::transport::AddressKind::EnvIn, l_namespace, l_large_id};
+		const cam::transport::Address l_to_exact{cam::transport::AddressKind::EnvIn, l_namespace, l_exact_id};
+		REQUIRE(l_sending.value()->publish(l_sender, l_to_large, l_too_large));
+		REQUIRE(l_sending.value()->publish(l_sender, l_to_exact, l_at_limit));
+
+		// The messages an endpoint got (each one gets the presence of the node of the sender too)
+		using Envelopes = std::vector<cam::transport::Envelope>;
+		const auto l_messages = [](cam::transport::Endpoint& p_endpoint, Envelopes& p_messages) {
+			for (auto& l_envelope: p_endpoint.drain()) {
+				if (l_envelope.m_kind == cam::transport::EnvelopeKind::Message) {
+					p_messages.push_back(std::move(l_envelope));
+				}
+			}
+			return p_messages.size();
+		};
+		Envelopes l_at_exact;
+		const bool l_exact_arrived = cam::test::wait_until([&] { return l_messages(l_exact, l_at_exact) != 0; }, 10s);
+		CHECK(l_exact_arrived);
+		REQUIRE(l_at_exact.size() == 1);
+		CHECK(l_at_exact[0].m_content.size() == l_at_limit.m_content.size());
+		// Published first on the same connection, the larger one reached the broker first: it never came here
+		const auto* l_mqtt = dynamic_cast<const cam::transport::MqttTransport*>(l_receiving.value().get());
+		REQUIRE(l_mqtt);
+		CHECK(l_mqtt->oversized() == 0);
+		Envelopes l_at_large;
+		CHECK(l_messages(l_large, l_at_large) == 0);
+		REQUIRE(l_large.detach());
+		REQUIRE(l_exact.detach());
+		REQUIRE(l_sender.detach());
+		CHECK(l_receiving.value()->close(2s));
+		CHECK(l_sending.value()->close(2s));
+	}
+#endif
 
 	TEST_CASE("the envelope codec is chosen by the network, per namespace") {
 		for (const auto& [l_name, l_codec]: {std::pair{"compact", cam::Codec::Compact}, std::pair{"json", cam::Codec::Json}}) {

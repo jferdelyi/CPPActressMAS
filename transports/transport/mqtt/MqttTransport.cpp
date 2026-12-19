@@ -17,10 +17,12 @@
 
 #include "MqttTransport.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <set>
@@ -39,6 +41,13 @@ namespace cam::transport {
 	namespace {
 
 		constexpr int QOS = 1;
+
+		// What a PUBLISH packet holds besides its envelope and its topic: the fixed header (5 bytes at most), the
+		// length of the topic (2), the packet id (2), and room for the properties a publisher may set
+		constexpr std::size_t PUBLISH_OVERHEAD = 5 + 2 + 2 + 1024;
+
+		// The longest id of an environment or of a node (is_valid_identifier)
+		constexpr std::size_t LONGEST_IDENTIFIER = 128;
 
 		// A libmosquitto return code, with the system error when the library only says "errno".
 		Error library_error(const std::string& p_what, const int p_rc) {
@@ -446,6 +455,13 @@ namespace cam::transport {
 		mosquitto_property* l_properties = nullptr;
 		if (m_options.m_mqtt5) {
 			mosquitto_property_add_int32(&l_properties, MQTT_PROP_SESSION_EXPIRY_INTERVAL, static_cast<std::uint32_t>(m_config.m_session_expiry.count()));
+			// The largest packet read here, an envelope of the configured maximum on the longest topic of the
+			// namespace: the broker keeps a larger one instead of sending it only to be dropped on arrival
+			const std::size_t l_topic = key_of(AddressKind::NodePresence, std::string(LONGEST_IDENTIFIER, 'x')).size();
+			const std::size_t l_packet = m_config.m_max_envelope_bytes + l_topic + PUBLISH_OVERHEAD;
+			constexpr std::size_t l_largest = std::numeric_limits<std::uint32_t>::max();
+			mosquitto_property_add_int32(&l_properties, MQTT_PROP_MAXIMUM_PACKET_SIZE,
+										 static_cast<std::uint32_t>(std::min(l_packet, l_largest)));
 		}
 		mosquitto_threaded_set(l_handle, true);
 		const int l_rc = mosquitto_connect_bind_v5(l_handle, l_host.c_str(), l_port, static_cast<int>(m_options.m_keep_alive.count()), nullptr, l_properties);
