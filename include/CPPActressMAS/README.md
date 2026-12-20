@@ -13,6 +13,7 @@ The network transports and the adapters to external buses are libraries of their
 | File | Role |
 |---|---|
 | `Environment.{h,cpp}` | The environment: adds and removes agents, runs the turns (`start`) and holds them (`pause`, `step`, `resume`), delivers messages locally (by id, by name or fragment, broadcast), connects to the transport of its network (`connect`, `set_network`) and handles agent migration. |
+| `EnvironmentMigration.cpp` (in `src/`) | The migration of the agents of an environment, apart from the rest of `Environment.cpp`: the moves asked by its agents, the offers that arrive, and what each side keeps until a move is settled. |
 | `EnvironmentConfig.h` | The configuration of an environment, given to its constructor (`cam::EnvironmentConfig`, written with designated initializers), and its two choices: the execution mode of the turns (`cam::EnvironmentMasMode`) and the generator of the random order (`cam::RandomEngine`); `Environment.h` includes it. |
 | `Agent.{h,cpp}` | Base class of the agents: `setup`, `see`, `action`, `default_action`; `send`, `send_to_many`, `send_by_name`, `send_by_fragment_name`, `broadcast`, `move`, `can_move`, `all_agents`; the mailbox of incoming messages; the copy of its observables published for the others. |
 | `AggregateException.{h,cpp}` | The exceptions thrown by the agents of a `Parallel` turn, thrown together once the turn is over, as `Parallel.Invoke` in the C#. |

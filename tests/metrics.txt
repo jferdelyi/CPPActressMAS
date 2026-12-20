@@ -5,8 +5,8 @@
 limit source 1500
 limit test 2000
 
-# The files over their limit, each with its ceiling of today: it may come down, not go up
-file src/CPPActressMAS/Environment.cpp 1895
+# A file over its limit is written here with its ceiling of today (file <path> <lines>): it may come down, not go up.
+# None today.
 
 # The module graphs: C++ includes (a header and its source are one module), Rust paths crate::<module>
 graph cpp include src
