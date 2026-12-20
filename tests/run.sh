@@ -3,36 +3,69 @@
 # of the types given, or all of them.
 #
 # Usage: tests/run.sh [--linux [--compiler gcc|clang]] [preset] [type...]
+#        tests/run.sh --quick
 #   preset    debug (default), release, core, asan, tsan, coverage or bench (CMakePresets.json)
 #   type      unit, integration, network, characterization, iso, examples, rust, perf or structure (the CTest labels,
 #             tests/README.md)
 #   --linux   runs the same in a Linux container of the Podman machine: connection CAM_PODMAN_CONNECTION (cam by
 #             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh by default), build folder
 #             build/linux-<compiler>-<preset>
+#   --quick   the checks that build nothing, in a few seconds, one line PASS, FAIL or NOT RUN each: line endings
+#             and modes, types of tests, ports, the ratchet of tests/metrics.txt; fails if one fails
 # The network tests skip without their broker: CAM_MQTT_HOST and CAM_MQTT_PORT give it. The perf.vs_csharp tests skip
 # without the C# reference of the machine: CAM_BENCH_REFERENCE (tests/bench/README.md).
 #
 # Examples: tests/run.sh                  every test of the debug preset
 #           tests/run.sh asan unit iso    the unit and oracle tests under AddressSanitizer
 #           tests/run.sh --linux tsan     every test under ThreadSanitizer, in the Linux container
+#           tests/run.sh --quick          the quick gate, before a commit
 set -euo pipefail
 
 readonly s_root="$(cd "$(dirname "$0")/.." && pwd)"
 readonly s_types="unit integration network characterization iso examples rust perf structure"
 
 l_linux=0
+l_quick=0
 l_compiler=gcc
 l_arguments=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--linux) l_linux=1 ;;
 		--compiler) l_compiler="${2:?--compiler needs gcc or clang}"; shift ;;
-		-h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		--quick) l_quick=1 ;;
+		-h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "unknown option: $1" >&2; exit 2 ;;
 		*) l_arguments+=("$1") ;;
 	esac
 	shift
 done
+
+# The quick gate: each check of the structure that builds nothing, run where it is, without a CMake build folder
+if [ "$l_quick" = 1 ]; then
+	cd "$s_root"
+	l_failed=0
+	cam_check() {
+		local l_name="$1"
+		shift
+		if ! command -v "$1" > /dev/null; then
+			echo "NOT RUN  $l_name ($1 not found)"
+			return
+		fi
+		local l_output
+		if l_output="$("$@" 2>&1)"; then
+			echo "PASS     $l_name"
+		else
+			echo "FAIL     $l_name"
+			printf '%s\n' "$l_output" | grep -E 'FAIL|Error|error|wrong' | sed 's/^/         /' | head -20
+			l_failed=1
+		fi
+	}
+	cam_check text_files cmake -DCAM_ROOT=. -P tests/support/check_text_files.cmake
+	cam_check test_types cmake -DCAM_ROOT=. -P tests/support/check_test_types.cmake
+	cam_check ports cmake -DCAM_ROOT=. -P tests/support/check_ports.cmake
+	cam_check metrics python3 -I tests/support/check_metrics.py .
+	exit "$l_failed"
+fi
 
 l_preset=debug
 l_selected=()
