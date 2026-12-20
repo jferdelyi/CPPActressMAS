@@ -6,7 +6,6 @@ limit source 1500
 limit test 2000
 
 # The files over their limit, each with its ceiling of today: it may come down, not go up
-file include/CPPActressMAS/Environment.h 1535
 file src/CPPActressMAS/Environment.cpp 1895
 
 # The module graphs: C++ includes (a header and its source are one module), Rust paths crate::<module>
