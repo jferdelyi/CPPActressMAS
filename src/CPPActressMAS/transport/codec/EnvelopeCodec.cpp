@@ -17,34 +17,7 @@
 
 #include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
-#include <CPPActressMAS/transport/codec/CompactCodec.h>
-#include <CPPActressMAS/transport/codec/JsonCodec.h>
-#include <CPPActressMAS/transport/codec/ProtobufCodec.h>
-
 namespace cam::transport {
-
-	namespace {
-
-	} // namespace
-
-	// ---------------------------------------------------------------- codecs
-
-	std::shared_ptr<const EnvelopeCodec> make_codec(const std::string_view p_name) {
-		if (p_name == "protobuf") {
-			return std::make_shared<ProtobufCodec>();
-		}
-		if (p_name == "compact") {
-			return std::make_shared<CompactCodec>();
-		}
-		if (p_name == "json") {
-			return std::make_shared<JsonCodec>();
-		}
-		return nullptr;
-	}
-
-	std::vector<std::string> codec_names() {
-		return {"protobuf", "compact", "json"};
-	}
 
 	// ---------------------------------------------------------------- header and validation (EnvelopeCodec.h)
 

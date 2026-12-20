@@ -5,7 +5,8 @@ header (magic, codec id, version); a transport uses one codec, chosen by the URL
 
 | File | Role |
 |---|---|
-| `EnvelopeCodec.{h,cpp}` | The codec interface, the 4-byte envelope header, envelope validation and `make_codec`. |
+| `EnvelopeCodec.{h,cpp}` | The codec interface, the 4-byte envelope header, envelope validation, and the declaration of `make_codec`. |
+| `Codecs.cpp` (in `src/`) | `make_codec` and `codec_names`: the only file that knows every codec, so that no codec depends on another. |
 | `CompactCodec.{h,cpp}`, internal | Codec 1: fixed-width little-endian fields, no dependency. |
 | `ProtobufCodec.{h,cpp}` | Codec 2, the default: the proto3 wire format of `envelope.proto`, written by hand (no libprotobuf). |
 | `JsonCodec.{h,cpp}`, internal | Codec 3: readable JSON, bytes in base64 (`util/Base64`). |
