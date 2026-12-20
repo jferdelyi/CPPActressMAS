@@ -14,6 +14,10 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+# Read the repository, nothing more
+permissions:
+  contents: read
+
 jobs:
   # Everything macOS asks of one runner: the macOS arm64 runners are scarce, and each job that waits for one may be
   # given none (the job is then cancelled, the run fails)
@@ -21,7 +25,7 @@ jobs:
     name: macOS, Apple clang, Debug, Rust tools, iOS
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The version of tools/Cargo.toml (rust-version), whatever the runner has
@@ -49,7 +53,7 @@ jobs:
       CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The X11 and OpenGL headers of the examples with a window (raylib, and the GLFW it embeds)
@@ -77,7 +81,7 @@ jobs:
       CC: gcc
       CXX: g++
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The sanitizers place their shadow memory at fixed addresses, which the 32 bits of mmap randomisation of the
@@ -112,7 +116,7 @@ jobs:
       CAM_MQTT_HOST: 127.0.0.1
       CAM_MQTT_PORT: 1883
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The X11 and OpenGL headers of the examples with a window (raylib, and the GLFW it embeds)
@@ -179,7 +183,7 @@ jobs:
       ZENOH_C_SHA256: 7100340ded2115eb7402f5e31d0cffeeef986049d5abc891b50ee4b557236b54
       ZENOH_CPP_SHA256: 3fad82774be69b469c612983fab4e5ae27c8e6b0f0283f0cf4d5aec7994ab799
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       - name: Reduce the mmap randomisation
@@ -225,7 +229,7 @@ jobs:
           - { os: ubuntu-24.04, system: Linux, preset: core }
           - { os: windows-latest, system: Windows, preset: msvc }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The version of tools/Cargo.toml (rust-version), whatever the runner has
@@ -245,7 +249,7 @@ jobs:
     name: Android arm64-v8a, NDK clang, libraries
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The NDK installed on the runner (ANDROID_NDK_HOME); the libraries only, nothing runs
@@ -256,7 +260,7 @@ jobs:
     name: Windows, MSVC, Debug
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       # The structure tests: the layout of the headers, the boundaries of the folders, and the core installed and found
@@ -304,7 +308,7 @@ jobs:
     name: Windows, MSVC, asan
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
       - name: Configure, build, and run the unit, integration and characterization tests under AddressSanitizer

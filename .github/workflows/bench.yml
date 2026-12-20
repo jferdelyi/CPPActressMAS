@@ -12,6 +12,10 @@ on:
         description: Executions of each benchmark, on each side
         default: "10"
 
+# Read the repository, nothing more
+permissions:
+  contents: read
+
 jobs:
   linux:
     name: Linux, gcc, against .NET 10
@@ -23,10 +27,10 @@ jobs:
       # A scheduled run has no inputs: 10 executions
       CAM_BENCH_RUNS: ${{ inputs.runs || '10' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: true
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.x
       - name: C# reference, ActressMAS v3.1 on this runner
