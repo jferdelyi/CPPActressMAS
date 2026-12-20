@@ -43,6 +43,19 @@ add_test(NAME structure.test_types
 	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_test_types.cmake)
 set_tests_properties(structure.test_types PROPERTIES LABELS structure TIMEOUT 60)
 
+# The ratchet (support/check_metrics.py, figures in metrics.txt): no file over its ceiling, no new cycle between the
+# modules, none that grows; without Python 3, the check is skipped
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if (Python3_Interpreter_FOUND)
+	add_test(NAME structure.metrics
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_metrics.py
+			${CMAKE_CURRENT_LIST_DIR}/..)
+	set_tests_properties(structure.metrics PROPERTIES LABELS structure TIMEOUT 60)
+else()
+	add_test(NAME structure.metrics COMMAND ${CMAKE_COMMAND} -E echo "metrics: skipped, no Python 3")
+	set_tests_properties(structure.metrics PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
+endif()
+
 # No two files of the tests name the same port of the band where the tests that open sockets take theirs, one range
 # per program (support/check_ports.cmake): ctest runs the programs at once
 add_test(NAME structure.ports

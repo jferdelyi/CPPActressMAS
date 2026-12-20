@@ -1,0 +1,28 @@
+# The ratchet of the repository (support/check_metrics.py, test structure.metrics): what may not get worse. A figure
+# goes down with the change that improves it, never up without a decision written here.
+
+# Lines of a code file that git tracks, by kind: a test file is under a folder named tests
+limit source 1500
+limit test 2000
+
+# The files over their limit, each with its ceiling of today: it may come down, not go up
+file include/CPPActressMAS/Environment.h 1635
+file src/CPPActressMAS/Environment.cpp 1895
+
+# The module graphs: C++ includes (a header and its source are one module), Rust paths crate::<module>
+graph cpp include src
+graph cpp transports
+graph rust tools/cam/src
+graph rust tools/cam-console/src
+graph rust tools/cam-protocol/src
+graph rust Examples/Toy/cam-toy/src
+
+# The cycles of today, each named by its graph (its first folder) and a name, its modules on one line or more: one may
+# shrink, not grow, and no other may appear
+cycle include core CPPActressMAS/Agent CPPActressMAS/AgentTypes CPPActressMAS/Environment CPPActressMAS/detail/Admin
+cycle include core CPPActressMAS/detail/AgentCollection CPPActressMAS/detail/Member CPPActressMAS/detail/TurnPool
+cycle include codecs CPPActressMAS/transport/codec/CompactCodec CPPActressMAS/transport/codec/EnvelopeCodec
+cycle include codecs CPPActressMAS/transport/codec/JsonCodec CPPActressMAS/transport/codec/ProtobufCodec
+cycle tools/cam-console/src shared model reader
+cycle tools/cam-protocol/src links machine_bus mqtt_link network zenoh_link
+cycle Examples/Toy/cam-toy/src shared scenario scene
