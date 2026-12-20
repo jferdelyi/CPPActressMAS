@@ -21,13 +21,21 @@ function(apply_compile_options target)
     cam_release_options(${target})
 endfunction()
 
+# The compile options of a rewritten example: it sees the core only, without the helpers of the harness
+function(apply_example_options target)
+    target_compile_options(${target} PRIVATE ${CAM_WARNING_OPTIONS})
+    cam_release_options(${target})
+endfunction()
+
 # The programs (BUILD_EXAMPLES). Without them, the tests of the behaviour of the C# (tests/iso) are built still: they
 # need only the core.
 if (BUILD_EXAMPLES)
-    add_executable(Exemple1 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple1.cpp)
-    target_link_libraries(Exemple1 CPPActressMAS::CPPActressMAS)
-    apply_compile_options(Exemple1)
+    # The examples, in the order they are read: each shows one idea of CAM (README.md)
+    add_executable(Hello ${CMAKE_CURRENT_LIST_DIR}/01-hello/main.cpp)
+    target_link_libraries(Hello CPPActressMAS::CPPActressMAS)
+    apply_example_options(Hello)
 
+    # The ports of the examples of ActressMAS, until each is rewritten above
     add_executable(Exemple2 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple2.cpp)
     target_link_libraries(Exemple2 CPPActressMAS::CPPActressMAS)
     apply_compile_options(Exemple2)

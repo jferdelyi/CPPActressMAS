@@ -4,7 +4,6 @@ Ports of the ActressMAS v3.1 `E00` examples.
 
 | File | Executable | C# example | What it shows | Port |
 |---|---|---|---|---|
-| `Exemple1.cpp` | `Exemple1` | E00/Agents1 | Two agents send ten messages each to a monitor during their setup, with random pauses. | complete, same behaviour as the C#: test `iso.Agents1` (parallel: invariants) |
 | `Exemple2.cpp` | `Exemple2` | E00/Agents2 | Two agents exchanging messages between `setup` and `action`, in a random order at each turn. | complete, same behaviour as the C#: test `iso.Agents2` (exact trace) |
 | `Exemple3.cpp` | `Exemple3` | E00/Agents3 | A monitor that runs three start/done rounds with four agents; the environment reports each turn. | complete, same behaviour as the C#: test `iso.Agents3` (parallel: invariants); the monitor addresses the agents in the order of insertion, the C# in the order of its dictionary |
 | `Exemple4.cpp` | `Exemple4` | E00/Agents4 | Five agents write three messages per turn to a writer, then stop. | complete, same behaviour as the C# in `legacy`: tests `iso.Agents4`, `examples.Exemple4.fixed.oracle`, `examples.Exemple4.fixed` |
@@ -14,8 +13,8 @@ Ports of the ActressMAS v3.1 `E00` examples.
 
 The ports print the texts of the C# (`Agent::format` for the messages) and use the names of its agents. The parallel
 examples write each line in one piece (`cam::dotnet::write_line`, `tests/iso/DotNet.hpp`), as `Console.WriteLine`
-does, so that the lines of two agents never mix. Random draws (pauses of `Exemple1`, order of `Exemple2`) come from the
-seeds of the C# oracles (`CAM_SEED` in the environment, 0 by default).
+does, so that the lines of two agents never mix. Random draws (the order of `Exemple2`) come from the seeds of the C#
+oracles (`CAM_SEED` in the environment, 0 by default).
 
 **WARNING: two of these examples keep a bug of the C# by default.** Their argument chooses: `legacy` (the default)
 behaves as the C#, `fixed` corrects the bug.

@@ -1,11 +1,24 @@
 # CPPActressMAS: examples
 
-C++ ports of the examples shipped with ActressMAS v3.1 (C#), built with `-DBUILD_EXAMPLES=ON` (one executable each,
-in `build/<preset>/Examples/`). Each folder has its own README with the C# example it ports and how far the port goes.
+Built with `-DBUILD_EXAMPLES=ON`, one executable each, in `build/<preset>/Examples/`.
+
+## The examples, in the order they are read
+
+Each shows one idea of CAM, in a program that reads from top to bottom; its README says how to run it, what it shows
+and which functions of CAM it uses.
+
+| Folder | Executable | The idea |
+|---|---|---|
+| [`01-hello/`](01-hello/README.md) | `Hello` | One agent in an environment: its setup, its turns, its stop |
+
+## The ports of the examples of ActressMAS
+
+C++ ports of the examples shipped with ActressMAS v3.1 (C#), until each is rewritten above. Each folder has its own
+README with the C# example it ports and how far the port goes.
 
 | Folder | Examples | Topic |
 |---|---|---|
-| [`Simples/`](Simples/README.md) | `Exemple1` to `Exemple5`, `MultipleMessages`, `SendingObjects` | First steps: setup, actions, messages by name and id, stopping, objects in messages |
+| [`Simples/`](Simples/README.md) | `Exemple2` to `Exemple5`, `MultipleMessages`, `SendingObjects` | First steps: setup, actions, messages by name and id, stopping, objects in messages |
 | [`Observables/`](Observables/README.md) | `ColorGame`, `NumberGame` | Agents that see the observable properties of the others |
 | [`MAS/`](MAS/README.md) | `Reactive` | Reactive explorers bringing samples back to a base |
 | [`Mobiles/`](Mobiles/README.md) | `Mobile`, `MobilePingPong` | Several environments: agent migration and remote messages |

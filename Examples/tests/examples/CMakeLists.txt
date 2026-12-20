@@ -26,8 +26,10 @@ function(cam_add_approval p_example p_sort)
 	endif()
 endfunction()
 
-# Only Serialization is deterministic: the other examples draw at random or run in parallel, and their lines change
-# from one run to the next.
+# The rewritten examples whose output is the same at each run
+cam_add_approval(Hello OFF)
+# Of the ports, only Serialization is deterministic: the others draw at random or run in parallel, and their lines
+# change from one run to the next.
 cam_add_approval(Serialization OFF)
 if (TARGET Skynet)
 	add_test(NAME examples.Skynet.sum COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Skynet>)
