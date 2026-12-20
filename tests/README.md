@@ -81,7 +81,9 @@ Environment variables read by the tests:
 Linux jobs: one builds the network transports but Zenoh and runs the MQTT tests against a broker, the other builds the
 Zenoh transport from the release archives of Eclipse and runs its tests. The `core` preset builds the core alone; the
 sanitizer and Windows presets add the ActressMAS transport and the REST adapter, which need no system library, and the
-iOS and Android presets the ActressMAS transport:
+iOS and Android presets the ActressMAS transport. The Linux jobs that build the examples install the development
+packages of X11 and OpenGL, which the examples with a window need (raylib); the job of the Rust tools, which builds
+the hosts alone, goes without them (`CAM_EXAMPLES_GUI=OFF`):
 
 | Job | Configuration | Tests |
 |---|---|---|

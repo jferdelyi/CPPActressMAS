@@ -71,7 +71,8 @@ foreach (l_project IN ITEMS Agents1 Agents2 Agents3 Agents4 Agents5 MultipleMess
 endforeach()
 # GameOfLife reads its initial pattern from the working directory, as the C#
 add_custom_command(TARGET iso_GameOfLife POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/../../GameOfLife/patterns.txt $<TARGET_FILE_DIR:iso_GameOfLife>)
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/data/patterns.txt
+		$<TARGET_FILE_DIR:iso_GameOfLife>)
 # LrtaStar reads its map from the working directory, as the C#: the map files of the C# example (data/README.md), when
 # they are in data/
 set(CAM_ISO_LRTA_MAPS ${CMAKE_CURRENT_LIST_DIR}/data/Pendulum.grx ${CMAKE_CURRENT_LIST_DIR}/data/Pendulum.grh)

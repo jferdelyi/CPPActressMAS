@@ -27,6 +27,43 @@ function(apply_example_options target)
     cam_release_options(${target})
 endfunction()
 
+# The windows of the examples: raylib 6.2 and raygui 5.0 (zlib licence), built by the project from pinned archives,
+# static whatever BUILD_SHARED_LIBS says. Neither project publishes a checksum: each SHA-256 below was computed on the
+# GitHub tag archive the day it was pinned (2026-12-19). Under Linux, raylib needs the development packages of X11 and
+# OpenGL.
+option(CAM_EXAMPLES_GUI "Build the examples that open a window (raylib)" ON)
+if (BUILD_EXAMPLES AND CAM_EXAMPLES_GUI)
+    include(FetchContent)
+    if (POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)  # timestamps of the extracted archive: time of extraction
+    endif()
+    FetchContent_Declare(raylib
+        URL https://github.com/raysan5/raylib/archive/refs/tags/6.2.tar.gz
+        URL_HASH SHA256=df7a13129b1bec9e73a6962efff170beba310ee6eab8f94cd000b7316b4db5ee)
+    # A single header, included by the program that draws the controls
+    FetchContent_Declare(raygui
+        URL https://github.com/raysan5/raygui/archive/refs/tags/5.0.tar.gz
+        URL_HASH SHA256=0f194c4a5e837c0930aca0b6315db45d00f76fa0052d841eea94598d390c39d6
+        SOURCE_SUBDIR not-added-here)
+    # In a function, so that its settings stay there: BUILD_EXAMPLES here means the examples of raylib
+    function(fetch_raylib)
+        set(BUILD_EXAMPLES OFF)
+        set(BUILD_SHARED_LIBS OFF)
+        FetchContent_MakeAvailable(raylib raygui)
+    endfunction()
+    fetch_raylib()
+    FetchContent_GetProperties(raylib SOURCE_DIR CAM_RAYLIB_DIR)
+    FetchContent_GetProperties(raygui SOURCE_DIR CAM_RAYGUI_DIR)
+    # raylib gives the GLFW it embeds as a system header, which clang searches after /usr/local/include: a GLFW
+    # installed there would be read instead. raylib includes it between quotes, so its own folder goes first (-iquote).
+    target_compile_options(raylib PRIVATE
+        "$<$<NOT:$<C_COMPILER_ID:MSVC>>:SHELL:-iquote ${CAM_RAYLIB_DIR}/src/external/glfw/include>")
+    # The warnings of a dependency are its own: counted apart, never errors, its headers included as system headers
+    set_target_properties(raylib glfw PROPERTIES COMPILE_WARNING_AS_ERROR OFF)
+    get_target_property(l_raylib_include raylib INTERFACE_INCLUDE_DIRECTORIES)
+    set_target_properties(raylib PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${l_raylib_include}")
+endif()
+
 # The programs (BUILD_EXAMPLES). Without them, the tests of the behaviour of the C# (tests/iso) are built still: they
 # need only the core.
 if (BUILD_EXAMPLES)
@@ -34,6 +71,15 @@ if (BUILD_EXAMPLES)
     add_executable(Hello ${CMAKE_CURRENT_LIST_DIR}/01-hello/main.cpp)
     target_link_libraries(Hello CPPActressMAS::CPPActressMAS)
     apply_example_options(Hello)
+
+    # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
+    if (CAM_EXAMPLES_GUI)
+        add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
+            ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/GameOfLife.hpp)
+        target_link_libraries(GameOfLife CPPActressMAS::CPPActressMAS raylib)
+        target_include_directories(GameOfLife SYSTEM PRIVATE ${CAM_RAYGUI_DIR}/src)
+        apply_example_options(GameOfLife)
+    endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above
     add_executable(Exemple2 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple2.cpp)
@@ -105,13 +151,6 @@ if (BUILD_EXAMPLES)
     add_executable(BDI ${CMAKE_CURRENT_LIST_DIR}/BDI/BDI.cpp)
     target_link_libraries(BDI CPPActressMAS::CPPActressMAS)
     apply_compile_options(BDI)
-
-    add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/GameOfLife.cpp)
-    target_link_libraries(GameOfLife CPPActressMAS::CPPActressMAS)
-    apply_compile_options(GameOfLife)
-    # The initial pattern is read from the working directory, as the C#: copied next to the executable
-    add_custom_command(TARGET GameOfLife POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_LIST_DIR}/GameOfLife/patterns.txt $<TARGET_FILE_DIR:GameOfLife>)
 
     add_executable(TransportRoundTrip ${CMAKE_CURRENT_LIST_DIR}/Features/TransportRoundTrip.cpp)
     target_link_libraries(TransportRoundTrip CPPActressMAS_transports)
