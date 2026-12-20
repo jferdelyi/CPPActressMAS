@@ -25,6 +25,8 @@
 //! its sender as target, no payload. Right after its hello, a process sends the presences it keeps.
 
 use crate::error::{Error, Result};
+// Defined with the link they make up; their paths here stay
+pub use crate::link::{AddressKind, BusEvent, Frame};
 use std::io::{Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -39,69 +41,6 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
-/// The kind of address of a frame (AddressKind of the C++), from its key in the fixed-level scheme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AddressKind {
-    /// `cam/v1/<ns>/env/<id>/in`: a message to one environment, a reply.
-    EnvIn = 0,
-    /// `cam/v1/<ns>/env/<id>/agent`: an incoming migration.
-    EnvAgent = 1,
-    /// `cam/v1/<ns>/env/<id>/query`: a request (transports with request and reply).
-    EnvQuery = 2,
-    /// `cam/v1/<ns>/env/<id>/presence`: the presence of an environment, its directory events.
-    EnvPresence = 3,
-    /// `cam/v1/<ns>/all/in`: the network scope (broadcast, name, fragment).
-    AllIn = 4,
-    /// `cam/v1/<ns>/node/<id>/presence`: the presence of a node.
-    NodePresence = 5,
-}
-
-impl AddressKind {
-    /// The kind of a frame byte, or nothing for a byte that is not an address.
-    pub fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            0 => Some(Self::EnvIn),
-            1 => Some(Self::EnvAgent),
-            2 => Some(Self::EnvQuery),
-            3 => Some(Self::EnvPresence),
-            4 => Some(Self::AllIn),
-            5 => Some(Self::NodePresence),
-            _ => None,
-        }
-    }
-
-    /// The key of an address of this kind (Address::to_key of the C++), for a namespace and a target.
-    pub fn key(self, namespace: &str, target: &str) -> String {
-        match self {
-            Self::EnvIn => format!("cam/v1/{namespace}/env/{target}/in"),
-            Self::EnvAgent => format!("cam/v1/{namespace}/env/{target}/agent"),
-            Self::EnvQuery => format!("cam/v1/{namespace}/env/{target}/query"),
-            Self::EnvPresence => format!("cam/v1/{namespace}/env/{target}/presence"),
-            Self::AllIn => format!("cam/v1/{namespace}/all/in"),
-            Self::NodePresence => format!("cam/v1/{namespace}/node/{target}/presence"),
-        }
-    }
-
-    /// The kind and the target of a key of a namespace (Address::parse of the C++), or nothing for another key.
-    pub fn parse_key(key: &str, namespace: &str) -> Option<(Self, String)> {
-        let rest = key.strip_prefix("cam/v1/")?.strip_prefix(namespace)?.strip_prefix('/')?;
-        if rest == "all/in" {
-            return Some((Self::AllIn, String::new()));
-        }
-        let (scope, rest) = rest.split_once('/')?;
-        let (target, leaf) = rest.split_once('/')?;
-        let kind = match (scope, leaf) {
-            ("env", "in") => Self::EnvIn,
-            ("env", "agent") => Self::EnvAgent,
-            ("env", "query") => Self::EnvQuery,
-            ("env", "presence") => Self::EnvPresence,
-            ("node", "presence") => Self::NodePresence,
-            _ => return None,
-        };
-        crate::envelope::is_valid_identifier(target).then(|| (kind, target.to_string()))
-    }
-}
-
 /// The kind of the first frame of a link.
 pub const HELLO: u8 = 0xFF;
 
@@ -114,17 +53,6 @@ pub const STALE_AFTER: Duration = Duration::from_secs(2);
 
 /// The acceptor sleeps that long between two looks at the listening socket; closing wakes it at once.
 const ACCEPT_SLEEP: Duration = Duration::from_millis(20);
-
-/// A frame of the bus.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame {
-    /// The kind of its address (an AddressKind), or HELLO.
-    pub kind: u8,
-    /// The target of its address (an environment or node id), or the node id of a hello.
-    pub target: String,
-    /// The encoded envelope.
-    pub payload: Vec<u8>,
-}
 
 /// A frame as bytes.
 pub fn encode_frame(kind: u8, target: &str, payload: &[u8]) -> Vec<u8> {
@@ -259,17 +187,6 @@ fn age(path: &Path) -> Duration {
         .ok()
         .and_then(|written| SystemTime::now().duration_since(written).ok())
         .unwrap_or_default()
-}
-
-/// What the bus hands to its owner.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BusEvent {
-    /// A frame of another process (never a hello).
-    Frame(Frame),
-    /// Another process is gone: the node id it announced.
-    NodeLost(String),
-    /// An environment of another process is gone, the process still there (a Zenoh liveliness token withdrawn).
-    EnvironmentLost(String),
 }
 
 struct Link {
@@ -538,7 +455,7 @@ fn lose_link(shared: &Shared, link: &Arc<Link>) {
     }
 }
 
-impl crate::network::Link for MachineBus {
+impl crate::link::Link for MachineBus {
     fn publish(&self, kind: AddressKind, target: &str, payload: &[u8]) {
         MachineBus::publish(self, kind, target, payload);
     }

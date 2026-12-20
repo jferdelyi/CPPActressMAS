@@ -23,6 +23,8 @@
 //! loading pauses them, replaces the agents of the environments the file names, then lets them run again.
 
 use crate::scene::ToyReading;
+// Defined with the scene, which reads the states; its path here stays
+pub use crate::scene::SavedStates;
 use cam_console::app::quoted;
 use cam_console::model::{AgentRow, AgentState, EnvironmentReading, Lang, Reading, counted, number};
 use cam_console::reader::{Act, Action, Names, Outcome};
@@ -36,10 +38,6 @@ pub const VERSION: u64 = 1;
 
 /// The readings a job waits at most, for the environments to be still or for the states it asked: then it gives up.
 pub const JOB_READINGS: u32 = 30;
-
-/// The states the agents saved, by the ids of their environment and their own: what `save_state()` gave, `null` when it
-/// failed.
-pub type SavedStates = HashMap<(String, String), Value>;
 
 /// An agent of a scenario.
 #[derive(Debug, Clone, PartialEq)]

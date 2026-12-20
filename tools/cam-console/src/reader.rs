@@ -20,8 +20,10 @@
 //! and each outcome to the window, which never waits for the network.
 
 use crate::model::{AgentRow, EnvironmentReading, Lang, Reading, said};
+// Defined with the view model, which checks the actions a person asks; its path here stays
+pub use crate::model::Action;
 use cam_protocol::action::{self, Aim};
-use cam_protocol::admin::{AdminClient, ClientConfig, MessageContent};
+use cam_protocol::admin::{AdminClient, ClientConfig};
 use cam_protocol::network::Network;
 use cam_protocol::request;
 use cam_protocol::{Error, ErrorKind};
@@ -29,69 +31,6 @@ use serde_json::Value;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-
-/// What an action does to an environment (docs/ADMIN.md); the agents and the destination by their ids.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Action {
-    /// No more turns; the environment still answers.
-    Pause,
-    /// The turns go on again.
-    Resume,
-    /// One turn, then paused.
-    Step,
-    /// An agent of a type the program registered, with the state given to its `load_state()`.
-    Add {
-        /// The wire name of its type.
-        agent_type: String,
-        /// Its name.
-        name: String,
-        /// Its saved state, when one is given.
-        saved_state: Option<Value>,
-    },
-    /// An agent stops and leaves, at the turn boundary.
-    Remove {
-        /// Its id.
-        agent: String,
-    },
-    /// An agent goes to another environment of the namespace.
-    Move {
-        /// Its id.
-        agent: String,
-        /// The id of the destination.
-        to: String,
-    },
-    /// An environment of the program of the environment asked, made by the factory of that program.
-    Create {
-        /// Its name.
-        name: String,
-    },
-    /// The simulation ends at the turn boundary; the program decides what comes next.
-    Stop,
-    /// A message to an agent, outside the channel: not an action of the channel, any role may send it.
-    Send {
-        /// Its id.
-        agent: String,
-        /// The content, a text or JSON.
-        content: MessageContent,
-    },
-}
-
-impl Action {
-    /// The request of the channel; none for a message, which is not one.
-    pub fn request(&self) -> Option<Value> {
-        Some(match self {
-            Self::Pause => request::pause(),
-            Self::Resume => request::resume(),
-            Self::Step => request::step(1),
-            Self::Add { agent_type, name, saved_state } => request::add(agent_type, name, saved_state.as_ref()),
-            Self::Remove { agent } => request::remove(agent),
-            Self::Move { agent, to } => request::move_agent(agent, to),
-            Self::Create { name } => request::create(name),
-            Self::Stop => request::stop(),
-            Self::Send { .. } => return None,
-        })
-    }
-}
 
 /// The names an action is said with, those a person sees: the environment, the agent, its type, the destination.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -425,6 +364,7 @@ fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<C
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cam_protocol::admin::MessageContent;
 
     #[test]
     fn a_namespace_that_cannot_be_joined_gives_a_reading_that_says_why() {

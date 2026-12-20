@@ -20,6 +20,3 @@ graph rust Examples/Toy/cam-toy/src
 # shrink, not grow, and no other may appear
 cycle include core CPPActressMAS/Agent CPPActressMAS/AgentTypes CPPActressMAS/Environment CPPActressMAS/detail/Admin
 cycle include core CPPActressMAS/detail/AgentCollection CPPActressMAS/detail/Member CPPActressMAS/detail/TurnPool
-cycle tools/cam-console/src shared model reader
-cycle tools/cam-protocol/src links machine_bus mqtt_link network zenoh_link
-cycle Examples/Toy/cam-toy/src shared scenario scene

@@ -27,11 +27,14 @@ use cam_protocol::action::{self, Aim};
 use cam_protocol::admin::{AdminClient, MessageContent};
 use cam_protocol::request;
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
-use crate::scenario::SavedStates;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The states the agents saved, by the ids of their environment and their own: what `save_state()` gave, `null` when it
+/// failed.
+pub type SavedStates = HashMap<(String, String), Value>;
 
 /// The place of each agent that publishes one, x and y from 0 to 1, by the ids of its environment and its own.
 pub type Positions = HashMap<(String, String), (f64, f64)>;

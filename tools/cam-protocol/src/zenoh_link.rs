@@ -21,8 +21,7 @@
 //! As in the C++, only what another process sends is heard, and nothing is sent back to this one.
 
 use crate::error::{Error, ErrorKind, Result};
-use crate::machine_bus::{AddressKind, BusEvent, Frame};
-use crate::network::{Joining, Link, ZenohMode, ZenohOptions};
+use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, ZenohMode, ZenohOptions};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

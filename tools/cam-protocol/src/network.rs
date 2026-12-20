@@ -22,53 +22,11 @@
 
 use crate::envelope::is_valid_namespace;
 use crate::error::{Error, ErrorKind, Result};
-use crate::machine_bus::{AddressKind, BusEvent};
+use crate::link::{AddressKind, BusEvent};
+// Defined with the link, below every network; their paths here stay
+pub use crate::link::{Joining, Link, MqttSettings, ZenohMode, ZenohOptions};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
-
-/// The mode of a Zenoh session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ZenohMode {
-    /// A peer, the default: it links to the others directly.
-    Peer,
-    /// A client of a router or a peer.
-    Client,
-}
-
-/// How a Zenoh session meets the others (ZenohOptions of the C++).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ZenohOptions {
-    /// Its mode.
-    pub mode: ZenohMode,
-    /// The endpoints it connects to (`tcp/host:port`).
-    pub connect: Vec<String>,
-    /// The endpoints it listens on.
-    pub listen: Vec<String>,
-    /// Whether it looks for the others by multicast.
-    pub multicast_scouting: bool,
-}
-
-/// How a client reaches an MQTT broker (TransportConfig of the C++, its MQTT part).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MqttSettings {
-    /// The broker.
-    pub host: String,
-    /// Its port: 1883, 8883 with TLS.
-    pub port: u16,
-    /// TLS (`mqtts://`).
-    pub tls: bool,
-    /// The user name, empty for none.
-    pub username: String,
-    /// The password, empty for none.
-    pub password: String,
-    /// TLS: the certificate of the authority that signed the broker (empty: the certificates of the system).
-    pub ca_file: String,
-    /// TLS: the certificate of the client (empty: none).
-    pub certificate_file: String,
-    /// TLS: the private key of the client (empty: none).
-    pub key_file: String,
-}
 
 /// A network a namespace is reached through.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,40 +195,6 @@ impl Network {
         let parsed = Self::parse(text)?;
         Ok((parsed.network, parsed.namespace.unwrap_or_else(|| namespace.to_string())))
     }
-}
-
-/// What the administration client asks of a network: publish to an address, know the processes there, leave. What
-/// comes in arrives on the receiver given with the link.
-pub trait Link: Send {
-    /// Send an encoded envelope to an address of the namespace.
-    fn publish(&self, kind: AddressKind, target: &str, payload: &[u8]);
-
-    /// The node ids of the processes of the namespace this link knows.
-    fn linked_nodes(&self) -> Vec<String>;
-
-    /// The announcements the link still waits for (a link without its hello, a presence asked and not answered yet):
-    /// discovery is over when there is none left and every process has announced an environment.
-    fn pending(&self) -> usize;
-
-    /// Stop and leave.
-    fn close(&mut self);
-}
-
-/// What a client gives a network to join it: who it is and its presence, which the network hands to the others.
-#[derive(Debug, Clone)]
-pub struct Joining {
-    /// The namespace.
-    pub namespace: String,
-    /// The node id of the client.
-    pub node_id: String,
-    /// The id of the environment the client announces.
-    pub environment_id: String,
-    /// Its presence, encoded.
-    pub presence: Vec<u8>,
-    /// The largest envelope accepted.
-    pub max_envelope_bytes: usize,
-    /// How long the first link to a peer named by the URL is awaited.
-    pub connect_timeout: Duration,
 }
 
 /// Join a network: the link and what comes in.

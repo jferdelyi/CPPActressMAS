@@ -22,8 +22,7 @@
 
 use crate::envelope::{Envelope, EnvelopeKind, Payload, Presence, PresenceKind, StreamKind, VERSION_MINOR};
 use crate::error::{Error, ErrorKind, Result};
-use crate::machine_bus::{AddressKind, BusEvent, Frame};
-use crate::network::{Joining, Link, MqttSettings};
+use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, MqttSettings};
 use crate::protobuf;
 use rumqttc::v5::mqttbytes::QoS;
 use rumqttc::v5::mqttbytes::v5::{Filter, LastWill, Packet};

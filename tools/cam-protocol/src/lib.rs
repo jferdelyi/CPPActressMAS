@@ -32,6 +32,8 @@ pub mod error;
 pub mod identity;
 pub mod lang;
 #[cfg(any(unix, windows))]
+pub mod link;
+#[cfg(any(unix, windows))]
 pub mod machine_bus;
 #[cfg(any(unix, windows))]
 pub mod mqtt_link;

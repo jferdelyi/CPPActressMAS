@@ -18,14 +18,77 @@
 //! The view model of the console (the dashboard, P1): from the successive readings of the administration channel, what
 //! each part shows. Pure functions, tested without a window: the rates come from two readings, never from a guess.
 
-use crate::reader::Action;
 use cam_protocol::action::{self, Aim};
 use cam_protocol::admin::{EnvironmentInfo, MessageContent};
 use cam_protocol::error::{Error, ErrorKind};
+use cam_protocol::request;
 use serde_json::Value;
 use std::collections::VecDeque;
 
 pub use cam_protocol::lang::Lang;
+
+/// What an action does to an environment (docs/ADMIN.md); the agents and the destination by their ids.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// No more turns; the environment still answers.
+    Pause,
+    /// The turns go on again.
+    Resume,
+    /// One turn, then paused.
+    Step,
+    /// An agent of a type the program registered, with the state given to its `load_state()`.
+    Add {
+        /// The wire name of its type.
+        agent_type: String,
+        /// Its name.
+        name: String,
+        /// Its saved state, when one is given.
+        saved_state: Option<Value>,
+    },
+    /// An agent stops and leaves, at the turn boundary.
+    Remove {
+        /// Its id.
+        agent: String,
+    },
+    /// An agent goes to another environment of the namespace.
+    Move {
+        /// Its id.
+        agent: String,
+        /// The id of the destination.
+        to: String,
+    },
+    /// An environment of the program of the environment asked, made by the factory of that program.
+    Create {
+        /// Its name.
+        name: String,
+    },
+    /// The simulation ends at the turn boundary; the program decides what comes next.
+    Stop,
+    /// A message to an agent, outside the channel: not an action of the channel, any role may send it.
+    Send {
+        /// Its id.
+        agent: String,
+        /// The content, a text or JSON.
+        content: MessageContent,
+    },
+}
+
+impl Action {
+    /// The request of the channel; none for a message, which is not one.
+    pub fn request(&self) -> Option<Value> {
+        Some(match self {
+            Self::Pause => request::pause(),
+            Self::Resume => request::resume(),
+            Self::Step => request::step(1),
+            Self::Add { agent_type, name, saved_state } => request::add(agent_type, name, saved_state.as_ref()),
+            Self::Remove { agent } => request::remove(agent),
+            Self::Move { agent, to } => request::move_agent(agent, to),
+            Self::Create { name } => request::create(name),
+            Self::Stop => request::stop(),
+            Self::Send { .. } => return None,
+        })
+    }
+}
 
 /// The state of an agent, as the administration channel says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
