@@ -54,6 +54,7 @@ namespace life {
 			}
 	};
 
+	//! [cell]
 	class Cell final : public cam::Agent {
 		private:
 			Board& m_board;
@@ -109,6 +110,7 @@ namespace life {
 				m_looking = !m_looking;
 			}
 	};
+	//! [cell]
 
 	// One cell per square of the board, living where p_living says (row after row)
 	inline void populate(cam::Environment& p_environment, Board& p_board, const std::vector<bool>& p_living) {

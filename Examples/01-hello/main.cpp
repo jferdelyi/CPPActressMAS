@@ -25,6 +25,7 @@
 
 namespace {
 
+	//! [agent]
 	class Greeter final : public cam::Agent {
 		private:
 			int m_turn = 0;
@@ -47,12 +48,15 @@ namespace {
 				}
 			}
 	};
+	//! [agent]
 
 } // namespace
 
 int main() {
+	//! [environment]
 	cam::Environment l_environment;
 	l_environment.add<Greeter>("greeter");
 	l_environment.start();  // returns once no agent is left
+	//! [environment]
 	return 0;
 }

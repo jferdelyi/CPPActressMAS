@@ -1,0 +1,10 @@
+/**
+ * @example 01-hello/main.cpp
+ * One agent in an environment: its setup, its turns, its stop.
+ *
+ * @example 13-game-of-life/main.cpp
+ * A window in the program: the environment on its own thread, driven by Play, Pause and Step.
+ *
+ * @example 13-game-of-life/GameOfLife.hpp
+ * The cells of the game of life: one agent per cell, which sees its neighbours through their observables.
+ **/

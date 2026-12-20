@@ -67,6 +67,7 @@ int main() {
 	for (int i = 0; i < c_size * c_size; i++) {
 		l_living.push_back(l_random() % 3 == 0);
 	}
+	//! [window]
 	cam::Environment l_environment({.m_delay_after_turn = 50});  // milliseconds after each turn
 	life::populate(l_environment, l_board, l_living);
 
@@ -106,5 +107,6 @@ int main() {
 
 	l_environment.stop();
 	l_simulation.join();
+	//! [window]
 	return 0;
 }

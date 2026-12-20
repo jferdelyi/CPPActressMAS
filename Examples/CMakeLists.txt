@@ -64,6 +64,17 @@ if (BUILD_EXAMPLES AND CAM_EXAMPLES_GUI)
     set_target_properties(raylib PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${l_raylib_include}")
 endif()
 
+# The reference of CAM (docs/Doxyfile.in), whose functions quote these examples: cmake --build --target cam_docs, into
+# docs/ of the build folder. Only when Doxygen is found.
+find_package(Doxygen QUIET)
+if (DOXYGEN_FOUND)
+    set(CAM_DOCS_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
+    set(CAM_DOCS_OUTPUT ${CMAKE_BINARY_DIR}/docs)
+    configure_file(${CAM_DOCS_ROOT}/docs/Doxyfile.in ${CAM_DOCS_OUTPUT}/Doxyfile @ONLY)
+    add_custom_target(cam_docs COMMAND Doxygen::doxygen ${CAM_DOCS_OUTPUT}/Doxyfile
+        WORKING_DIRECTORY ${CAM_DOCS_OUTPUT} COMMENT "The reference of CAM, in ${CAM_DOCS_OUTPUT}/html" VERBATIM)
+endif()
+
 # The programs (BUILD_EXAMPLES). Without them, the tests of the behaviour of the C# (tests/iso) are built still: they
 # need only the core.
 if (BUILD_EXAMPLES)

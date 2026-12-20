@@ -1,0 +1,21 @@
+# The reference of CAM, generated from its public headers by the target cam_docs (Examples/CMakeLists.txt). The
+# functions quote the examples that call them (@snippet); the folder of the build gets the HTML.
+PROJECT_NAME           = CPPActressMAS
+PROJECT_BRIEF          = "A C++20 multi-agent framework based on the actor model"
+OUTPUT_DIRECTORY       = @CAM_DOCS_OUTPUT@
+INPUT                  = @CAM_DOCS_ROOT@/include/CPPActressMAS @CAM_DOCS_ROOT@/docs/examples.dox
+RECURSIVE              = YES
+FILE_PATTERNS          = *.h *.dox
+# The internals: not part of the interface
+EXCLUDE                = @CAM_DOCS_ROOT@/include/CPPActressMAS/detail
+STRIP_FROM_PATH        = @CAM_DOCS_ROOT@/include
+STRIP_FROM_INC_PATH    = @CAM_DOCS_ROOT@/include
+EXAMPLE_PATH           = @CAM_DOCS_ROOT@/Examples
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO

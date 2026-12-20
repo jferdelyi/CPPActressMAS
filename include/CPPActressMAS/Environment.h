@@ -100,6 +100,7 @@ namespace cam {
 
 		/**
 		 * Delay after each turn, in milliseconds.
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		int m_delay_after_turn = 0;
 
@@ -613,6 +614,7 @@ namespace cam {
 		 * @param p_delay_after_turn A delay (in milliseconds) after each turn.
 		 * @param p_seed A random number generator seed for non-deterministic but
 		 * repeatable experiments.
+		 * @snippet 01-hello/main.cpp environment
 		 **/
 		explicit Environment(int p_no_turns = 0, const EnvironmentMasMode& p_mode = EnvironmentMasMode::Parallel,
 							 int p_delay_after_turn = 0, unsigned int p_seed = std::random_device()());
@@ -621,6 +623,7 @@ namespace cam {
 		 * Initializes a new instance of the Environment class from its configuration, for instance
 		 * cam::Environment l_environment({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Sequential}).
 		 * @param p_config The configuration
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		explicit Environment(const EnvironmentConfig& p_config);
 
@@ -636,6 +639,7 @@ namespace cam {
 		 * @param p_args Argument to create a new agent
 		 * @return Id of the agent, a copy that stays valid after the agent is gone
 		 * @throw std::invalid_argument for an agent named "cam-admin", the name of the administration service
+		 * @snippet 01-hello/main.cpp environment
 		 **/
 		template<ConceptAgent T>
 		AgentId add(auto&& ... p_args) {
@@ -837,6 +841,8 @@ namespace cam {
 		 * Starts the simulation. An exception thrown by an agent leaves it, as in the C#: at once in the Sequential modes,
 		 * and in Parallel mode once every agent of the turn has run, together with those of the other agents of the turn,
 		 * in an AggregateException; turn_finished() and simulation_finished() are not called then.
+		 * @snippet 01-hello/main.cpp environment
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		void start();
 
@@ -850,6 +856,7 @@ namespace cam {
 		 * proof, its release or its deadline (the hold its destination announced plus
 		 * EndpointConfig::m_migration_timeout, 20 s by default), no turn running. Environments that stop together never
 		 * wait for each other.
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		void stop();
 
@@ -858,11 +865,13 @@ namespace cam {
 		 * environment still takes in messages, agents added or removed, the administration channel and its adapters;
 		 * stop() ends it, and an empty one ends or waits as EnvironmentConfig::m_stop_if_empty says. A pause asked while
 		 * no simulation runs holds the next one at its first boundary; it stays until resume(). Not in the C#.
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		void pause();
 
 		/**
 		 * Runs the turns of a paused simulation again, from any thread; the turns still asked by step() are dropped.
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		void resume();
 
@@ -871,12 +880,14 @@ namespace cam {
 		 * turns asked add to those not run yet; on a running one, it holds after that many more turns.
 		 * @param p_turns The number of turns, at least one
 		 * @throw std::invalid_argument for fewer than one turn
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		void step(int p_turns = 1);
 
 		/**
 		 * True from pause() or step() until resume(), whether the simulation holds already or still runs the turns asked.
 		 * @return True if paused
+		 * @snippet 13-game-of-life/main.cpp window
 		 **/
 		[[nodiscard]] bool is_paused() const;
 
@@ -1092,7 +1103,7 @@ namespace cam {
 		 * processing after a turn of the simulation has finished.
 		 * @param p_turn The turn that has just finished
 		 **/
-		virtual void turn_finished(int) {}
+		virtual void turn_finished([[maybe_unused]] int p_turn) {}
 
 		// Delete copy constructor
 		Environment(const Environment&) = delete;
@@ -1176,19 +1187,19 @@ namespace cam {
 		 * Handler called when the connection of the transport changes (connected, lost, recovered).
 		 * @param p_event The event
 		 **/
-		virtual void on_transport_event(transport::TransportEvent) {}
+		virtual void on_transport_event([[maybe_unused]] transport::TransportEvent p_event) {}
 
 		/**
 		 * Handler called when another environment appears on the transport.
 		 * @param p_environment The environment
 		 **/
-		virtual void on_environment_joined(const transport::EnvironmentInfo&) {}
+		virtual void on_environment_joined([[maybe_unused]] const transport::EnvironmentInfo& p_environment) {}
 
 		/**
 		 * Handler called when another environment leaves the transport, or when its node dies.
 		 * @param p_environment The environment
 		 **/
-		virtual void on_environment_left(const transport::EnvironmentInfo&) {}
+		virtual void on_environment_left([[maybe_unused]] const transport::EnvironmentInfo& p_environment) {}
 
 		/**
 		 * Handler called when an envelope could not be published at the end of a turn, when a migration started
@@ -1197,7 +1208,7 @@ namespace cam {
 		 * stays alone, or on its network alone.
 		 * @param p_error The error
 		 **/
-		virtual void on_delivery_failure(const transport::Error&) {}
+		virtual void on_delivery_failure([[maybe_unused]] const transport::Error& p_error) {}
 
 	private:
 

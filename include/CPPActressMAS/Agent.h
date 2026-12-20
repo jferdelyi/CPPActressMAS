@@ -132,6 +132,7 @@ namespace cam {
 		/**
 		 * Observable properties of this agent, written by the agent itself; the other agents see the copy published
 		 * after each of its turns.
+		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		std::shared_ptr<Observables> m_observables;
 
@@ -140,6 +141,8 @@ namespace cam {
 		 * Create a new agent.
 		 * @param p_name Name of the new agent
 		 * @param p_using_observables If true, this agent perceives the observable properties of the other agents (see())
+		 * @snippet 01-hello/main.cpp agent
+		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		explicit Agent(std::string p_name, bool p_using_observables = false);
 
@@ -157,6 +160,7 @@ namespace cam {
 		/**
 		 * Return name.
 		 * @return Name of the agent
+		 * @snippet 01-hello/main.cpp agent
 		 **/
 		[[nodiscard]] const std::string& get_name() const { return m_name; }
 
@@ -196,6 +200,7 @@ namespace cam {
 		 * Use the Stop method instead of Environment.Remove when the decision to be stopped belongs to the agent itself.
 		 * The agent is no longer counted, found by name nor sent to; it finishes its current turn and is
 		 * destroyed at the turn boundary. Stopping twice does nothing.
+		 * @snippet 01-hello/main.cpp agent
 		 **/
 		void stop();
 
@@ -439,17 +444,21 @@ namespace cam {
 		 * Perception filter.
 		 * @param p_observed Observed properties
 		 * @return True if the agent is observable
+		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		[[nodiscard]] virtual bool perception_filter(const ObservablesPointer& p_observed) const;
 
 		/**
 		 * Setup the agent.
+		 * @snippet 01-hello/main.cpp agent
+		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		virtual void setup();
 
 		/**
 		 * Compute see.
 		 * @param p_observable_agents The list of observable agents
+		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		virtual void see(const std::vector<ObservablesPointer>& p_observable_agents);
 
@@ -461,6 +470,8 @@ namespace cam {
 
 		/**
 		 * Compute action if there is no message.
+		 * @snippet 01-hello/main.cpp agent
+		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		virtual void default_action();
 
