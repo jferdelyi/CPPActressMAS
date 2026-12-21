@@ -209,6 +209,7 @@ if (l_transport->open()) {
 ## Tests
 
 One folder of `tests/` per type of test, one CTest label per type: `unit`, `integration`, `network`, `characterization`, `iso` (the C# examples ported as they are, compared with the output of the C# originals), `examples`, `rust` (the Rust tools against a C++ environment, when cargo is found), `structure` (the layout of the repository, its headers, its installation) and `perf`; the tests of a transport or an adapter also carry its label (`mqtt`, `zenoh`, `actressmas`, `rest`). How to run them, by hand and on each platform: [tests/README.md](tests/README.md).
+The rules of a change (the gate, the ratchet, the tests, the format, the commits): [CONTRIBUTING.md](CONTRIBUTING.md).
 ``` bash
 cmake --workflow --preset debug        # every test
 cmake --workflow --preset iso          # one type
