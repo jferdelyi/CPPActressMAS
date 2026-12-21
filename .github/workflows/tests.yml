@@ -19,6 +19,20 @@ permissions:
   contents: read
 
 jobs:
+  # The checks that build nothing (tests/run.sh --quick): the structure, the ratchet and the format
+  quick:
+    name: Quick gate, format included
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The version of .clang-format, from PyPI; rustfmt of the version of tools/Cargo.toml
+      - name: clang-format 23.1.4 and Rust 1.100 with rustfmt
+        run: >-
+          pipx install clang-format==23.1.4
+          && rustup toolchain install 1.100 --profile minimal --component rustfmt && rustup default 1.100
+      - name: Quick gate
+        run: tests/run.sh --quick
+
   # Everything macOS asks of one runner: the macOS arm64 runners are scarce, and each job that waits for one may be
   # given none (the job is then cancelled, the run fails)
   macos:

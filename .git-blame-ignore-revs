@@ -1,0 +1,3 @@
+# The commits that only reformat the sources, skipped by git blame --ignore-revs-file .git-blame-ignore-revs
+# [QA] Format the sources
+258bb2694c6b522ec018e38349fbf29885c91be1

@@ -45,7 +45,7 @@ The presets need CMake 3.25 or later.
 | `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples`, `rust`, `structure` |
 | `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` for `msvc`) |
 | `tests/run.sh [preset] [type...]` | macOS and Linux: configures, builds and runs the types given (all of them by default) |
-| `tests/run.sh --quick` | macOS and Linux, in a few seconds and without a build: the checks of the structure that build nothing (line endings and modes, types of tests, ports, the ratchet of `metrics.txt`), one line `PASS`, `FAIL` or `NOT RUN` each; it fails if one fails. To run before each commit |
+| `tests/run.sh --quick` | macOS and Linux, in a few seconds and without a build: the checks of the structure that build nothing (line endings and modes, types of tests, ports, the ratchet of `metrics.txt`, the format of the C++ by clang-format 23.1.4 and of the Rust by rustfmt), one line `PASS`, `FAIL` or `NOT RUN` each; it fails if one fails. To run before each commit |
 | `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>` |
 | `tests\run.ps1 [-Preset msvc\|msvc-asan] [-Configuration Debug] [type...]` | Windows (MSVC, `msvc` preset, or `msvc-asan` under AddressSanitizer: the script puts the ASan runtime of MSVC on the `PATH`). Outside a developer environment of Visual Studio, the script opens that of the latest Visual Studio (`Launch-VsDevShell.ps1`), where the structure tests find MSVC for Ninja |
 
