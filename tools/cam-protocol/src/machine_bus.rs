@@ -512,6 +512,8 @@ mod tests {
         assert!(FrameReader::new(1 << 20).push(&[2, 0, 0, 0, 1, 0]).is_err());
         assert!(FrameReader::new(16).push(&(4096_u32).to_le_bytes()).is_err());
         assert!(FrameReader::new(1 << 20).push(&[3, 0, 0, 0, 1, 9, 0]).is_err());
+        // A target one byte longer than the frame holds
+        assert!(FrameReader::new(1 << 20).push(&[4, 0, 0, 0, 1, 2, 0, b'a']).is_err());
     }
 
     /// A rendezvous folder of the test alone, short enough for a socket path.

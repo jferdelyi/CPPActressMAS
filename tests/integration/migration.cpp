@@ -173,6 +173,23 @@ namespace {
 		bool m_moved = false;
 	};
 
+	// Agent that asks to move twice in its first default_action: the second request finds it already moving.
+	struct DoubleHopper final : cam::Agent {
+		explicit DoubleHopper(const std::string& p_name) : Agent(p_name) {}
+		DoubleHopper(const std::string& p_name, std::string p_target) : Agent(p_name), m_target(std::move(p_target)) {}
+		void default_action() override {
+			if (!m_moved) {
+				m_moved = true;
+				g_recorder.record(get_name() + ":first:" + code(move(m_target)));
+				g_recorder.record(get_name() + ":second:" + code(move(m_target)));
+			}
+		}
+
+	private:
+		std::string m_target;
+		bool m_moved = false;
+	};
+
 	// Receiver that moves once at its first default_action and records every message it handles.
 	struct MovingReceiver final : cam::Agent {
 		explicit MovingReceiver(const std::string& p_name) : Agent(p_name) {}
@@ -387,6 +404,18 @@ TEST_SUITE("migration") {
 			CHECK(g_recorder.contains("h1:move:unknown destination"));
 			CHECK(g_recorder.contains("h2:move:invalid target"));
 			REQUIRE(l_a.disconnect());
+		}
+		SUBCASE("a second move while the first is under way: InTransit") {
+			l_a.register_agent_type<DoubleHopper>("DoubleHopper");
+			REQUIRE(l_b.connect(l_transport, config("B")));
+			REQUIRE(l_a.connect(l_transport, config("A")));
+			l_a.add<DoubleHopper>("d", l_b.get_id());
+			l_a.start();
+			l_a.start();
+			CHECK(g_recorder.contains("d:first:ok"));
+			CHECK(g_recorder.contains("d:second:agent in transit"));
+			REQUIRE(l_a.disconnect());
+			REQUIRE(l_b.disconnect());
 		}
 		SUBCASE("type not registered at the origin") {
 			REQUIRE(l_b.connect(l_transport, config("B")));

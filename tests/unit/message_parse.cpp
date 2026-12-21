@@ -97,6 +97,13 @@ TEST_SUITE("message_parse") {
 		CHECK(g_recorder.contains("list go:[north][now][\xC3\xA9\xE2\x86\x92x]"));
 	}
 
+	TEST_CASE("a character cut at the end of the text is read byte by byte, never past the end") {
+		// The first two bytes of EN SPACE (E2 80 80): read past the end, they would make a space
+		exchange("go\xE2\x80");
+		CHECK(g_recorder.contains("list go\xE2\x80:"));
+		CHECK(g_recorder.contains("one throws"));
+	}
+
 	TEST_CASE("a single word has no parameter, parse_one throws as Parse1P") {
 		exchange("ping");
 		CHECK(g_recorder.contains("list ping:"));

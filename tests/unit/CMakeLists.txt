@@ -17,6 +17,9 @@ target_compile_definitions(cam_transport_tests PRIVATE CAM_VECTORS_DIR="${CMAKE_
 cam_add_doctest(connect cam_connect_tests connect.cpp)
 # The registry of the schemes: a transport joins the core by registering its scheme. Links no transport library.
 cam_add_doctest(transport_registry cam_transport_registry_tests transport_registry.cpp)
+# The transport a URL shares in the process: the same for the same endpoints, whatever the empty values of their lists.
+# Registers the scheme zenoh on the loopback, so alone in its program.
+cam_add_doctest(meeting_point cam_meeting_point_tests meeting_point.cpp)
 
 # The network of an environment: defaults, the URL and the configuration of each protocol, the role of Zenoh, refusals.
 cam_add_doctest(network_config cam_network_config_tests network_config.cpp)
@@ -114,7 +117,7 @@ set_tests_properties(unit.run_checked_reports_exit_code PROPERTIES LABELS unit P
 # The tests that reach internal headers of the core (the loopback transport, the compact and json codecs, the test
 # hooks)
 foreach (l_target IN ITEMS cam_transport_tests cam_connect_tests cam_transport_registry_tests cam_network_config_tests
-		cam_admin_tests cam_agent_types_tests cam_adapter_tests)
+		cam_admin_tests cam_agent_types_tests cam_adapter_tests cam_meeting_point_tests)
 	target_link_libraries(${l_target} cam_core_internal)
 endforeach()
 
