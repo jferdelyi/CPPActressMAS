@@ -241,6 +241,13 @@ mod tests {
     }
 
     #[test]
+    fn the_empty_values_of_a_list_of_endpoints_are_left_out() {
+        let (options, _) = zenoh("zenoh://?listen=,tcp/127.0.0.1:7447,,tcp/0.0.0.0:7450,&connect=,");
+        assert_eq!(options.listen, ["tcp/127.0.0.1:7447", "tcp/0.0.0.0:7450"]);
+        assert!(options.connect.is_empty());
+    }
+
+    #[test]
     fn an_mqtt_url_names_its_broker_its_port_and_its_namespace_as_in_the_cpp() {
         let NetworkUrl { network: Network::Mqtt(settings), namespace } = Network::parse("mqtt://broker.local/tournesol").unwrap() else { panic!("not mqtt") };
         assert_eq!((settings.host.as_str(), settings.port, settings.tls, namespace.as_deref()), ("broker.local", 1883, false, Some("tournesol")));

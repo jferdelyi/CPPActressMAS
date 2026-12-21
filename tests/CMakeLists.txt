@@ -51,9 +51,15 @@ if (Python3_Interpreter_FOUND)
 		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_metrics.py
 			${CMAKE_CURRENT_LIST_DIR}/..)
 	set_tests_properties(structure.metrics PROPERTIES LABELS structure TIMEOUT 60)
+	# The ratchet itself, on small folders made for each case (support/check_metrics_test.py)
+	add_test(NAME structure.metrics_check
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_metrics_test.py)
+	set_tests_properties(structure.metrics_check PROPERTIES LABELS structure TIMEOUT 60)
 else()
 	add_test(NAME structure.metrics COMMAND ${CMAKE_COMMAND} -E echo "metrics: skipped, no Python 3")
 	set_tests_properties(structure.metrics PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
+	add_test(NAME structure.metrics_check COMMAND ${CMAKE_COMMAND} -E echo "metrics: skipped, no Python 3")
+	set_tests_properties(structure.metrics_check PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
 endif()
 
 # No two files of the tests name the same port of the band where the tests that open sockets take theirs, one range
