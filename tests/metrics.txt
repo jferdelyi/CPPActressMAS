@@ -1,11 +1,11 @@
-# The ratchet of the repository (support/check_metrics.py, test structure.metrics): what may not get worse. A figure
-# goes down with the change that improves it, never up without a decision written here.
+# The ratchet of the repository (support/check_metrics.py, test structure.metrics): the figures of today. A figure
+# goes down here with the change that improves it, or the test fails; it never goes up without a decision written here.
 
 # Lines of a code file that git tracks, by kind: a test file is under a folder named tests
 limit source 1500
 limit test 2000
 
-# A file over its limit is written here with its ceiling of today (file <path> <lines>): it may come down, not go up.
+# A file over its limit is written here with its ceiling of today (file <path> <lines>): it comes down, never up.
 # None today.
 
 # The module graphs: C++ includes (a header and its source are one module), Rust paths crate::<module>

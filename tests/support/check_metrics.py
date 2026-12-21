@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-# check_metrics.py - the ratchet of the repository: no metric of tests/metrics.txt gets worse. A source file stays under
-# its ceiling, a test file under its own, and no cycle appears between the modules of a graph, nor grows; a figure that
-# is not good yet never fails, as long as it does not get worse. The files read are those git tracks or would track (a
-# new file not added yet, not an ignored one); outside a git checkout, every file under the root but the build folders
-# and the third parties.
+# check_metrics.py - the ratchet of the repository: tests/metrics.txt holds the figures of today, in both directions. A
+# source file stays under its ceiling, a test file under its own, and no cycle appears between the modules of a graph,
+# nor grows; a figure that is not good yet never fails, as long as it does not get worse. A figure that got better
+# fails too until the metrics file is brought down with it: a ceiling above the file, an admitted cycle no longer whole,
+# a file of the metrics gone. The files read are those git tracks or would track (a new file not added yet, not an
+# ignored one); outside a git checkout, every file under the root but the build folders and the third parties.
 # Usage: python3 -I check_metrics.py <source folder> [metrics file]
 import os, re, subprocess, sys
 
@@ -122,7 +123,7 @@ def main():
             else:
                 sys.exit(f'{metrics}:{number}: not understood: {line.strip()}')
     files = tracked_files(root)
-    failures, notes = [], []
+    failures = []
 
     for path in files:
         kind = 'test' if is_test(path) else 'source'
@@ -131,10 +132,10 @@ def main():
         if lines > ceiling:
             failures.append(f'{path}: {lines} lines, its ceiling is {ceiling} ({kind})')
         elif path in ceilings and lines < ceiling:
-            notes.append(f'{path}: {lines} lines, its ceiling of {ceiling} can come down')
+            failures.append(f'{path}: {lines} lines, its ceiling of {ceiling} must come down to {lines}')
     for path in ceilings:
         if path not in files:
-            notes.append(f'{path}: in the metrics, not in the repository')
+            failures.append(f'{path}: in the metrics, not in the repository: its line must go')
 
     for kind, folders in graphs:
         name = ' '.join(folders)
@@ -148,12 +149,10 @@ def main():
                 failures.append(f'{kind} {name}: a cycle of {len(group)} modules not admitted: {" ".join(group)}')
         for cycle in allowed:
             if not any(set(group) == cycle for group in groups):
-                notes.append(f'{kind} {name}: the admitted cycle {" ".join(sorted(cycle))} is no longer whole, it can'
-                             ' come down')
+                failures.append(f'{kind} {name}: the admitted cycle {" ".join(sorted(cycle))} is no longer whole, it'
+                                ' must come down to the cycles of today')
         print(f'{kind} {name}: {len(groups)} cycles' + ''.join(f', {len(g)} modules' for g in groups))
 
-    for note in notes:
-        print(f'NOTE {note}')
     for failure in failures:
         print(f'FAIL {failure}')
     print(f'metrics: {"wrong" if failures else "right"}, {len(files)} code files read')
