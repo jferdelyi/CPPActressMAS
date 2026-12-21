@@ -30,7 +30,8 @@ namespace {
 	std::mt19937_64& generator() {
 		thread_local std::mt19937_64 s_generator = [] {
 			std::random_device l_device;
-			std::seed_seq l_seed{l_device(), l_device(), l_device(), l_device(), l_device(), l_device(), l_device(), l_device()};
+			std::seed_seq l_seed{l_device(), l_device(), l_device(), l_device(),
+								 l_device(), l_device(), l_device(), l_device()};
 			return std::mt19937_64(l_seed);
 		}();
 		return s_generator;

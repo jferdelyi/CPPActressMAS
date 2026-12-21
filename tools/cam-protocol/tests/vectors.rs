@@ -131,8 +131,7 @@ fn a_confirmation_carries_the_positions_of_its_origin_and_the_controls_written_b
         if let Payload::Control(control) = envelope.payload {
             if name == "agent_commit_with_positions" {
                 assert_eq!(envelope.version_minor, 4);
-                let positions: Vec<(u32, u64)> =
-                    control.delivered.iter().map(|position| (position.epoch, position.sequence)).collect();
+                let positions: Vec<(u32, u64)> = control.delivered.iter().map(|position| (position.epoch, position.sequence)).collect();
                 assert_eq!(positions, vec![(77, 41), (12, 3)]);
             } else {
                 assert!(control.delivered.is_empty(), "{name}");

@@ -70,6 +70,7 @@ namespace cam::test::peer {
 				stop();
 			}
 		}
+
 	private:
 		void reply() {
 			while (!m_pending.empty() && send(m_pending.front(), json("pong"))) {
@@ -85,13 +86,18 @@ namespace cam::test::peer {
 	 **/
 	struct Listener final : cam::Agent {
 		Listener(const std::string& p_name, Recorder& p_recorder, const std::atomic<bool>& p_stop) :
-				Agent(p_name), m_recorder(p_recorder), m_stop(p_stop) {}
-		void action(const cam::MessagePointer& p_message) override { m_recorder.record(get_name() + ":" + p_message->to_string()); }
+				Agent(p_name),
+				m_recorder(p_recorder),
+				m_stop(p_stop) {}
+		void action(const cam::MessagePointer& p_message) override {
+			m_recorder.record(get_name() + ":" + p_message->to_string());
+		}
 		void default_action() override {
 			if (m_stop.load()) {
 				stop();
 			}
 		}
+
 	private:
 		Recorder& m_recorder;
 		const std::atomic<bool>& m_stop;
@@ -101,9 +107,15 @@ namespace cam::test::peer {
 	 * Sends "ping" by id to a remote agent, every turn until the transport takes it, and records the answers.
 	 **/
 	struct Caller final : cam::Agent {
-		Caller(const std::string& p_name, const cam::AgentId p_target, Recorder& p_recorder, const std::atomic<bool>& p_stop) :
-				Agent(p_name), m_target(p_target), m_recorder(p_recorder), m_stop(p_stop) {}
-		void action(const cam::MessagePointer& p_message) override { m_recorder.record(get_name() + ":" + p_message->to_string()); }
+		Caller(const std::string& p_name, const cam::AgentId p_target, Recorder& p_recorder,
+			   const std::atomic<bool>& p_stop) :
+				Agent(p_name),
+				m_target(p_target),
+				m_recorder(p_recorder),
+				m_stop(p_stop) {}
+		void action(const cam::MessagePointer& p_message) override {
+			m_recorder.record(get_name() + ":" + p_message->to_string());
+		}
 		void default_action() override {
 			if (!m_sent) {
 				m_sent = static_cast<bool>(send(m_target, json("ping")));
@@ -112,6 +124,7 @@ namespace cam::test::peer {
 				stop();
 			}
 		}
+
 	private:
 		cam::AgentId m_target;
 		Recorder& m_recorder;
@@ -124,7 +137,9 @@ namespace cam::test::peer {
 	 **/
 	struct Waver final : cam::Agent {
 		Waver(const std::string& p_name, const std::size_t p_environments, const std::atomic<bool>& p_stop) :
-				Agent(p_name), m_environments(p_environments), m_stop(p_stop) {}
+				Agent(p_name),
+				m_environments(p_environments),
+				m_stop(p_stop) {}
 		void default_action() override {
 			if (!m_done) {
 				std::size_t l_online = 0;
@@ -132,13 +147,15 @@ namespace cam::test::peer {
 					l_online += l_environment.m_online ? 1 : 0;
 				}
 				if (l_online >= m_environments) {
-					m_done = static_cast<bool>(broadcast(json("wave"), cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network}));
+					m_done = static_cast<bool>(broadcast(
+						json("wave"), cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network}));
 				}
 			}
 			if (m_stop.load()) {
 				stop();
 			}
 		}
+
 	private:
 		std::size_t m_environments;
 		const std::atomic<bool>& m_stop;
@@ -150,11 +167,21 @@ namespace cam::test::peer {
 	 **/
 	struct PeerEnvironment final : cam::Environment {
 		PeerEnvironment(std::string p_label, Recorder& p_recorder) :
-				Environment({.m_turns = 0, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = 20, .m_endpoint = {.m_name = p_label}}),
-				m_label(std::move(p_label)), m_recorder(p_recorder) {}
+				Environment({.m_turns = 0,
+							 .m_mode = cam::EnvironmentMasMode::Sequential,
+							 .m_delay_after_turn = 20,
+							 .m_endpoint = {.m_name = p_label}}),
+				m_label(std::move(p_label)),
+				m_recorder(p_recorder) {}
+
 	protected:
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { m_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { m_recorder.record(m_label + ":left:" + p_info.m_name); }
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+			m_recorder.record(m_label + ":joined:" + p_info.m_name);
+		}
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+			m_recorder.record(m_label + ":left:" + p_info.m_name);
+		}
+
 	private:
 		std::string m_label;
 		Recorder& m_recorder;
@@ -211,7 +238,8 @@ namespace cam::test::peer {
 	 * @return The exit code of the program
 	 **/
 	template<typename Traveler>
-	int serve(const cam::NetworkConfig& p_network, Recorder& p_recorder, std::atomic<bool>& p_stop, const bool p_with_client = false) {
+	int serve(const cam::NetworkConfig& p_network, Recorder& p_recorder, std::atomic<bool>& p_stop,
+			  const bool p_with_client = false) {
 		std::cout << "pid " << CAM_PEER_GETPID() << std::endl;
 		p_stop = false;
 		std::optional<cam::Client> l_client;
@@ -247,10 +275,12 @@ namespace cam::test::peer {
 				std::cout << "record " << l_entries[l_printed] << std::endl;
 			}
 		};
-		(void) wait_until([&] {
-			l_print();
-			return p_recorder.contains("peer-a:left:parent") || p_recorder.contains("listener-a:bye");
-		}, DEADLINE);
+		(void) wait_until(
+			[&] {
+				l_print();
+				return p_recorder.contains("peer-a:left:parent") || p_recorder.contains("listener-a:bye");
+			},
+			DEADLINE);
 		p_stop = true;
 		l_thread_a.join();
 		l_thread_b.join();

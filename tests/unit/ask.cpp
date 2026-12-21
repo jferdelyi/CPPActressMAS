@@ -63,7 +63,8 @@ namespace {
 		void default_action() override {
 			if (m_slow_sender && std::chrono::steady_clock::now() >= m_slow_at) {
 				const auto l_sent = send(*m_slow_sender, std::string("re:slow"));
-				g_recorder.record(l_sent ? "late:sent" : std::string("late:") + cam::transport::to_string(l_sent.error().m_code));
+				g_recorder.record(l_sent ? "late:sent"
+										 : std::string("late:") + cam::transport::to_string(l_sent.error().m_code));
 				m_slow_sender.reset();
 			}
 			if (g_stop.load()) {
@@ -97,10 +98,11 @@ namespace {
 			return "not resolved";
 		}
 		const auto l_result = p_reply.get();
-		return l_result ? l_result.value()->as_text() : std::string("error:") + cam::transport::to_string(l_result.error().m_code);
+		return l_result ? l_result.value()->as_text()
+						: std::string("error:") + cam::transport::to_string(l_result.error().m_code);
 	}
 
-} // namespace
+}  // namespace
 
 TEST_CASE("an agent asked from outside answers its sender, and the reply resolves the request") {
 	for (const Mode l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {

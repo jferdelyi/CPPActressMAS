@@ -101,7 +101,8 @@ namespace cam::transport {
 		/**
 		 * Assembly written in every message; any other one is refused.
 		 **/
-		static constexpr std::string_view ASSEMBLY = "ActressMas, Version=3.1.0.0, Culture=neutral, PublicKeyToken=null";
+		static constexpr std::string_view ASSEMBLY =
+			"ActressMas, Version=3.1.0.0, Culture=neutral, PublicKeyToken=null";
 
 		/**
 		 * Command of a container that registers under its name (Info of a ContainerMessage).
@@ -146,7 +147,8 @@ namespace cam::transport {
 		 * @param p_max_bytes Largest frame accepted
 		 * @return The total size, header included, or a validation error (marker, size)
 		 **/
-		[[nodiscard]] static Result<std::size_t> read_frame_size(std::span<const std::uint8_t> p_header, std::size_t p_max_bytes);
+		[[nodiscard]] static Result<std::size_t> read_frame_size(std::span<const std::uint8_t> p_header,
+																 std::size_t p_max_bytes);
 
 		/**
 		 * Decode a whole frame.
@@ -154,7 +156,8 @@ namespace cam::transport {
 		 * @param p_max_bytes Largest frame accepted
 		 * @return The container message, or a validation error
 		 **/
-		[[nodiscard]] static Result<ContainerMessage> decode_frame(std::span<const std::uint8_t> p_frame, std::size_t p_max_bytes);
+		[[nodiscard]] static Result<ContainerMessage> decode_frame(std::span<const std::uint8_t> p_frame,
+																   std::size_t p_max_bytes);
 
 		/**
 		 * Encode a Message for the content of a "Send Remote Message": Base64(MS-NRBF(Message)).

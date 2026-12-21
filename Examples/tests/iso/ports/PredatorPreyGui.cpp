@@ -43,33 +43,33 @@
 #include <CPPActressMAS/util/DotnetRandom.h>
 
 struct Settings {
-	static constexpr int s_grid_size = 20;
-	static constexpr int s_no_turns = 200;
-	static constexpr int s_no_ants = 100;
-	static constexpr int s_no_doodlebugs = 2;
-	static constexpr bool s_show_world = false;
-	static constexpr bool s_verbose = false;
-	static inline const std::string s_world_state_file_name = "world-state.txt";
+		static constexpr int s_grid_size = 20;
+		static constexpr int s_no_turns = 200;
+		static constexpr int s_no_ants = 100;
+		static constexpr int s_no_doodlebugs = 2;
+		static constexpr bool s_show_world = false;
+		static constexpr bool s_verbose = false;
+		static inline const std::string s_world_state_file_name = "world-state.txt";
 
-	// Settings.RandNoGen, the static Random of the C#
-	static cam::DotnetRandom& rand_no_gen() {
-		static cam::DotnetRandom s_rand(cam::dotnet::next_site_seed("Settings.cs:31"));
-		return s_rand;
-	}
-
-	// As Enumerable.Range(0, n).OrderBy(x => RandNoGen.Next()): one key drawn per element in order, then a stable sort
-	static std::vector<int> random_permutation(const int p_n) {
-		std::vector<std::int32_t> l_keys(static_cast<std::size_t>(p_n));
-		for (auto& l_key: l_keys) {
-			l_key = rand_no_gen().next();
+		// Settings.RandNoGen, the static Random of the C#
+		static cam::DotnetRandom& rand_no_gen() {
+			static cam::DotnetRandom s_rand(cam::dotnet::next_site_seed("Settings.cs:31"));
+			return s_rand;
 		}
-		std::vector<int> l_order(static_cast<std::size_t>(p_n));
-		std::iota(l_order.begin(), l_order.end(), 0);
-		std::stable_sort(l_order.begin(), l_order.end(), [&l_keys](const int p_a, const int p_b) {
-			return l_keys[static_cast<std::size_t>(p_a)] < l_keys[static_cast<std::size_t>(p_b)];
-		});
-		return l_order;
-	}
+
+		// As Enumerable.Range(0, n).OrderBy(x => RandNoGen.Next()): one key drawn per element in order, then a stable sort
+		static std::vector<int> random_permutation(const int p_n) {
+			std::vector<std::int32_t> l_keys(static_cast<std::size_t>(p_n));
+			for (auto& l_key: l_keys) {
+				l_key = rand_no_gen().next();
+			}
+			std::vector<int> l_order(static_cast<std::size_t>(p_n));
+			std::iota(l_order.begin(), l_order.end(), 0);
+			std::stable_sort(l_order.begin(), l_order.end(), [&l_keys](const int p_a, const int p_b) {
+				return l_keys[static_cast<std::size_t>(p_a)] < l_keys[static_cast<std::size_t>(p_b)];
+			});
+			return l_order;
+		}
 };
 
 enum class CellState { Empty, Ant, Doodlebug };
@@ -77,8 +77,8 @@ enum class CellState { Empty, Ant, Doodlebug };
 enum class Direction { Up, Down, Left, Right };
 
 struct Cell {
-	cam::AgentId m_agent_in_cell;
-	CellState m_state = CellState::Empty;
+		cam::AgentId m_agent_in_cell;
+		CellState m_state = CellState::Empty;
 };
 
 class InsectAgent;
@@ -128,9 +128,7 @@ class World final : public cam::Environment {
 			}
 		}
 
-		std::string create_name(const bool p_ant) {
-			return (p_ant ? "a" : "d") + std::to_string(m_current_id++);
-		}
+		std::string create_name(const bool p_ant) { return (p_ant ? "a" : "d") + std::to_string(m_current_id++); }
 
 		void die(const InsectAgent& p_doodlebug);
 
@@ -157,16 +155,15 @@ class World final : public cam::Environment {
 			std::this_thread::sleep_for(std::chrono::milliseconds(m_pause));
 		}
 
-		bool valid_movement(const InsectAgent& p_agent, Direction p_direction, CellState p_desired_state, int& p_new_line, int& p_new_column);
+		bool valid_movement(const InsectAgent& p_agent, Direction p_direction, CellState p_desired_state,
+							int& p_new_line, int& p_new_column);
 };
 
 class InsectAgent : public cam::Agent {
 	protected:
 		int m_turns_survived = 0;
 
-		[[nodiscard]] World& world() const {
-			return *static_cast<World*>(get_environment());
-		}
+		[[nodiscard]] World& world() const { return *static_cast<World*>(get_environment()); }
 
 		bool try_to_move() {
 			const auto l_direction = static_cast<Direction>(Settings::rand_no_gen().next(4));
@@ -188,7 +185,8 @@ class InsectAgent : public cam::Agent {
 			int l_new_column = 0;
 
 			for (int i = 0; i < 4; i++) {
-				if (world().valid_movement(*this, static_cast<Direction>(i), CellState::Empty, l_new_line, l_new_column)) {
+				if (world().valid_movement(*this, static_cast<Direction>(i), CellState::Empty, l_new_line,
+										   l_new_column)) {
 					l_allowed_directions.push_back(static_cast<Direction>(i));
 				}
 			}
@@ -198,7 +196,8 @@ class InsectAgent : public cam::Agent {
 			}
 
 			const int l_r = Settings::rand_no_gen().next(static_cast<std::int32_t>(l_allowed_directions.size()));
-			world().valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Empty, l_new_line, l_new_column);
+			world().valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Empty,
+								   l_new_line, l_new_column);
 			world().breed(*this, l_new_line, l_new_column);
 			return true;
 		}
@@ -208,7 +207,10 @@ class InsectAgent : public cam::Agent {
 		int m_line;
 		int m_column;
 
-		InsectAgent(const std::string& p_name, const int p_line, const int p_column) : Agent(p_name), m_line(p_line), m_column(p_column) {}
+		InsectAgent(const std::string& p_name, const int p_line, const int p_column) :
+				Agent(p_name),
+				m_line(p_line),
+				m_column(p_column) {}
 
 		[[nodiscard]] virtual bool is_ant() const = 0;
 };
@@ -234,7 +236,8 @@ class AntAgent final : public InsectAgent {
 		}
 
 	public:
-		AntAgent(const std::string& p_name, const int p_line, const int p_column) : InsectAgent(p_name, p_line, p_column) {}
+		AntAgent(const std::string& p_name, const int p_line, const int p_column) :
+				InsectAgent(p_name, p_line, p_column) {}
 
 		[[nodiscard]] bool is_ant() const override { return true; }
 
@@ -242,16 +245,15 @@ class AntAgent final : public InsectAgent {
 			m_turns_survived = 0;
 
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("AntAgent " + get_name() + " started in (" + std::to_string(m_line) + "," + std::to_string(m_column) + ")");
+				cam::dotnet::write_line("AntAgent " + get_name() + " started in (" + std::to_string(m_line) + "," +
+										std::to_string(m_column) + ")");
 			}
 		}
 
 		void default_action() override {
 			try {
 				ant_action();
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -297,7 +299,8 @@ class DoodlebugAgent final : public InsectAgent {
 			int l_new_column = 0;
 
 			for (int i = 0; i < 4; i++) {
-				if (world().valid_movement(*this, static_cast<Direction>(i), CellState::Ant, l_new_line, l_new_column)) {
+				if (world().valid_movement(*this, static_cast<Direction>(i), CellState::Ant, l_new_line,
+										   l_new_column)) {
 					l_allowed_directions.push_back(static_cast<Direction>(i));
 				}
 			}
@@ -307,7 +310,8 @@ class DoodlebugAgent final : public InsectAgent {
 			}
 
 			const int l_r = Settings::rand_no_gen().next(static_cast<std::int32_t>(l_allowed_directions.size()));
-			world().valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Ant, l_new_line, l_new_column);
+			world().valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Ant,
+								   l_new_line, l_new_column);
 			world().eat(*this, l_new_line, l_new_column);
 			return true;
 		}
@@ -321,7 +325,8 @@ class DoodlebugAgent final : public InsectAgent {
 		}
 
 	public:
-		DoodlebugAgent(const std::string& p_name, const int p_line, const int p_column) : InsectAgent(p_name, p_line, p_column) {}
+		DoodlebugAgent(const std::string& p_name, const int p_line, const int p_column) :
+				InsectAgent(p_name, p_line, p_column) {}
 
 		[[nodiscard]] bool is_ant() const override { return false; }
 
@@ -330,24 +335,24 @@ class DoodlebugAgent final : public InsectAgent {
 			m_last_eaten = 0;
 
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("DoodlebugAgent " + get_name() + " started in (" + std::to_string(m_line) + "," + std::to_string(m_column) + ")");
+				cam::dotnet::write_line("DoodlebugAgent " + get_name() + " started in (" + std::to_string(m_line) +
+										"," + std::to_string(m_column) + ")");
 			}
 		}
 
 		void default_action() override {
 			try {
 				doodlebug_action();
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 void World::breed(const InsectAgent& p_agent, const int p_new_line, const int p_new_column) {
 	const bool l_ant = p_agent.is_ant();
 	const std::string l_name = create_name(l_ant);
-	const cam::AgentId l_id = l_ant ? add<AntAgent>(l_name, p_new_line, p_new_column)  // Add is from ActressMas.Environment
-									: add<DoodlebugAgent>(l_name, p_new_line, p_new_column);
+	const cam::AgentId l_id =
+		l_ant ? add<AntAgent>(l_name, p_new_line, p_new_column)  // Add is from ActressMas.Environment
+			  : add<DoodlebugAgent>(l_name, p_new_line, p_new_column);
 	add_agent_to_map(l_ant, l_id, p_new_line, p_new_column);
 
 	if (Settings::s_verbose) {
@@ -392,8 +397,8 @@ void World::move(InsectAgent& p_agent, const int p_new_line, const int p_new_col
 	p_agent.m_column = p_new_column;
 }
 
-bool World::valid_movement(const InsectAgent& p_agent, const Direction p_direction, const CellState p_desired_state, int& p_new_line,
-						   int& p_new_column) {
+bool World::valid_movement(const InsectAgent& p_agent, const Direction p_direction, const CellState p_desired_state,
+						   int& p_new_line, int& p_new_column) {
 	const int l_current_line = p_agent.m_line;
 	const int l_current_column = p_agent.m_column;
 	p_new_line = l_current_line;
@@ -408,7 +413,8 @@ bool World::valid_movement(const InsectAgent& p_agent, const Direction p_directi
 			return true;
 
 		case Direction::Down:
-			if (l_current_line == Settings::s_grid_size - 1 || cell(l_current_line + 1, l_current_column).m_state != p_desired_state) {
+			if (l_current_line == Settings::s_grid_size - 1 ||
+				cell(l_current_line + 1, l_current_column).m_state != p_desired_state) {
 				return false;
 			}
 			p_new_line = l_current_line + 1;
@@ -422,7 +428,8 @@ bool World::valid_movement(const InsectAgent& p_agent, const Direction p_directi
 			return true;
 
 		case Direction::Right:
-			if (l_current_column == Settings::s_grid_size - 1 || cell(l_current_line, l_current_column + 1).m_state != p_desired_state) {
+			if (l_current_column == Settings::s_grid_size - 1 ||
+				cell(l_current_line, l_current_column + 1).m_state != p_desired_state) {
 				return false;
 			}
 			p_new_column = l_current_column + 1;
@@ -445,7 +452,8 @@ int main(int argc, char** argv) {
 		const std::string l_name = l_world_env.create_name(false);  // unique name
 		const int l_line = l_rand_vect[static_cast<std::size_t>(i)] / Settings::s_grid_size;
 		const int l_column = l_rand_vect[static_cast<std::size_t>(i)] % Settings::s_grid_size;
-		l_world_env.add_agent_to_map(false, l_world_env.add<DoodlebugAgent>(l_name, l_line, l_column), l_line, l_column);
+		l_world_env.add_agent_to_map(false, l_world_env.add<DoodlebugAgent>(l_name, l_line, l_column), l_line,
+									 l_column);
 	}
 
 	for (int i = Settings::s_no_doodlebugs; i < Settings::s_no_doodlebugs + Settings::s_no_ants; i++) {

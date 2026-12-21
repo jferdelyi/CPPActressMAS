@@ -523,7 +523,9 @@ impl ToyApp {
             let empty = match self.dashboard.reading().and_then(|reading| reading.error.as_ref()) {
                 Some(error) => said(error, &namespace, lang),
                 None if self.dashboard.reading().is_none() => String::new(),
-                None => lang.pick(&format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/Toy/README.md)."), &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/Toy/README.md).")).to_string(),
+                None => {
+                    lang.pick(&format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/Toy/README.md)."), &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/Toy/README.md).")).to_string()
+                }
             };
             ui.scope_builder(UiBuilder::new().max_rect(area.shrink(40.0)).layout(Layout::top_down(Align::Center)), |ui| ui.add(egui::Label::new(RichText::new(empty).color(colors.text_muted)).wrap()));
             self.scene = scene;
@@ -702,9 +704,13 @@ impl ToyApp {
         }
         field_error(ui, colors, self.zone_name_error.as_deref());
         let acts = |zone: &Zone| zone.card.controls(self.busy(&zone.card.id), lang).act;
-        let asked = self.scene.zones.iter().find(|zone| acts(zone).is_ok()).map(|zone| (zone.card.id.clone(), zone.card.name.clone())).ok_or_else(|| {
-            self.scene.zones.first().and_then(|zone| acts(zone).err()).unwrap_or_else(|| lang.pick("Aucune zone lue pour l'instant.", "No zone read yet.").to_string())
-        });
+        let asked = self
+            .scene
+            .zones
+            .iter()
+            .find(|zone| acts(zone).is_ok())
+            .map(|zone| (zone.card.id.clone(), zone.card.name.clone()))
+            .ok_or_else(|| self.scene.zones.first().and_then(|zone| acts(zone).err()).unwrap_or_else(|| lang.pick("Aucune zone lue pour l'instant.", "No zone read yet.").to_string()));
         ui.add_space(4.0);
         if action_button(ui, icons::PLUS, lang.pick("Ajouter une zone", "Add a zone"), asked.is_ok()).clicked()
             && let Ok((environment, asker)) = &asked
@@ -810,13 +816,8 @@ impl ToyApp {
         ui.heading(&dot.name);
         ui.add_space(4.0);
         let place = |value: Option<f64>| value.map_or_else(|| "·".to_string(), |value| number(value, 2, lang));
-        let facts = [
-            ("Type", dot.type_name.clone().unwrap_or_else(|| "·".into())),
-            ("Zone", zone.card.name.clone()),
-            (lang.pick("État", "State"), dot.state.word(lang)),
-            ("x", place(dot.position.map(|(x, _)| x))),
-            ("y", place(dot.position.map(|(_, y)| y))),
-        ];
+        let facts =
+            [("Type", dot.type_name.clone().unwrap_or_else(|| "·".into())), ("Zone", zone.card.name.clone()), (lang.pick("État", "State"), dot.state.word(lang)), ("x", place(dot.position.map(|(x, _)| x))), ("y", place(dot.position.map(|(_, y)| y)))];
         egui::Grid::new("cam-toy.agent-facts").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
             for (label, value) in facts {
                 ui.label(RichText::new(label).color(colors.text_muted));
@@ -1054,10 +1055,7 @@ impl ToyApp {
             ui.ctx().set_theme(wanted);
         }
         let colors = Colors::of_ui(ui);
-        egui::Panel::top("cam-toy.header")
-            .exact_size(56.0)
-            .frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border)))
-            .show(ui, |ui| self.header(ui, &colors));
+        egui::Panel::top("cam-toy.header").exact_size(56.0).frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border))).show(ui, |ui| self.header(ui, &colors));
         egui::CentralPanel::default().frame(Frame::new().fill(colors.bg)).show(ui, |ui| {
             // The map, then the panel on its right: drawn in this order, Tab reaches them in the order they are read
             let whole = ui.max_rect();

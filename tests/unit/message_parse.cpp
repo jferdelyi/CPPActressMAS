@@ -50,9 +50,7 @@ namespace {
 			try {
 				const auto [l_action_one, l_parameter] = p_message->parse_one();
 				g_recorder.record("one " + l_action_one + ":[" + l_parameter + "]");
-			} catch (const std::out_of_range&) {
-				g_recorder.record("one throws");
-			}
+			} catch (const std::out_of_range&) { g_recorder.record("one throws"); }
 			g_recorder.record("format " + format(p_message));
 		}
 	};
@@ -61,6 +59,7 @@ namespace {
 	struct Writer final : cam::Agent {
 		Writer(const std::string& p_name, std::string p_text) : Agent(p_name), m_text(std::move(p_text)) {}
 		void setup() override { send_by_name("reader", m_text); }
+
 	private:
 		std::string m_text;
 	};

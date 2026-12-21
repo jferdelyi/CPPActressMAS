@@ -60,8 +60,7 @@ namespace cam {
 	 * the randomized hash after more than 100 collisions), without the values. A name may come several times (the
 	 * dictionary of the C# refuses it): each entry is a node of its own. Not thread-safe.
 	 **/
-	template<typename T>
-	class DotnetConcurrentOrder final {
+	template<typename T> class DotnetConcurrentOrder final {
 		/**
 		 * No node: the end of a bucket, or of the free nodes.
 		 **/
@@ -162,12 +161,15 @@ namespace cam {
 			if (p_resize_desired) {
 				// A table still mostly empty keeps its size: only the budget doubles
 				if (!l_upgrade && m_count < m_heads.size() / 4) {
-					m_budget = m_budget > std::numeric_limits<std::size_t>::max() / 2 ? std::numeric_limits<std::size_t>::max() : 2 * m_budget;
+					m_budget = m_budget > std::numeric_limits<std::size_t>::max() / 2
+								   ? std::numeric_limits<std::size_t>::max()
+								   : 2 * m_budget;
 					return;
 				}
 				l_length = dotnet_prime(m_heads.size() * 2);
 			}
-			const std::size_t l_locks = m_count_per_lock.size() < 1024 ? m_count_per_lock.size() * 2 : m_count_per_lock.size();
+			const std::size_t l_locks =
+				m_count_per_lock.size() < 1024 ? m_count_per_lock.size() * 2 : m_count_per_lock.size();
 			m_randomized = m_randomized || l_upgrade;
 			m_generation++;
 
@@ -234,8 +236,7 @@ namespace cam {
 		explicit DotnetConcurrentOrder(const std::size_t p_processor_count) :
 				m_heads(dotnet_prime(std::max<std::size_t>(31, std::max<std::size_t>(1, p_processor_count))), NONE),
 				m_count_per_lock(std::max<std::size_t>(1, p_processor_count), 0),
-				m_budget(m_heads.size() / m_count_per_lock.size()) {
-		}
+				m_budget(m_heads.size() / m_count_per_lock.size()) {}
 
 		/**
 		 * Add an entry, as TryAdd of a new key.
@@ -332,8 +333,7 @@ namespace cam {
 		 * @param p_is Predicate on the value of an entry of this name
 		 * @return True if an entry was removed
 		 **/
-		template<typename F>
-		bool remove(const std::string_view p_name, F p_is) {
+		template<typename F> bool remove(const std::string_view p_name, F p_is) {
 			return remove(p_name, dotnet_string_hash(p_name), p_is);
 		}
 
@@ -381,8 +381,7 @@ namespace cam {
 		 * Visit the entries in the order of the dictionary.
 		 * @param p_visit Called with the name and the value of each entry
 		 **/
-		template<typename F>
-		void for_each(F p_visit) const {
+		template<typename F> void for_each(F p_visit) const {
 			for (const std::uint32_t l_head: m_heads) {
 				for (std::uint32_t l_node = l_head; l_node != NONE; l_node = m_nodes[l_node].m_next) {
 					p_visit(m_nodes[l_node].m_name, m_nodes[l_node].m_value);

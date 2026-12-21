@@ -377,7 +377,8 @@ namespace cam::transport {
 		 * @param p_address The text
 		 * @return The name and the container, or nothing without '@' or with an empty part
 		 **/
-		[[nodiscard]] static std::optional<std::pair<std::string, std::string>> split_address(std::string_view p_address);
+		[[nodiscard]] static std::optional<std::pair<std::string, std::string>>
+		split_address(std::string_view p_address);
 
 		/**
 		 * Text of the content of a message, as the C# reads it: text as it is, a JSON value as its text, bytes as

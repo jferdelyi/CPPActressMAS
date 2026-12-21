@@ -93,15 +93,14 @@ namespace cam::transport {
 
 	} // namespace
 
-	TcpConnection::TcpConnection() :
-			m_socket(INVALID) {
-	}
+	TcpConnection::TcpConnection() : m_socket(INVALID) {}
 
 	TcpConnection::~TcpConnection() {
 		close();
 	}
 
-	Result<void> TcpConnection::connect(const std::string& p_host, const int p_port, const std::chrono::milliseconds p_timeout) {
+	Result<void> TcpConnection::connect(const std::string& p_host, const int p_port,
+										const std::chrono::milliseconds p_timeout) {
 		if (is_open()) {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "connection already open");
 		}
@@ -162,7 +161,8 @@ namespace cam::transport {
 		freeaddrinfo(l_addresses);
 		if (!is_open()) {
 			if (l_timed_out) {
-				return make_error(ErrorCategory::Transport, ErrorCode::Timeout, "no answer from " + p_host + ":" + l_port);
+				return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+								  "no answer from " + p_host + ":" + l_port);
 			}
 			return transport_failure("connection to " + p_host + ":" + l_port + " refused");
 		}
@@ -176,10 +176,12 @@ namespace cam::transport {
 		std::size_t l_sent = 0;
 		while (l_sent < p_bytes.size()) {
 #if defined(_WIN32)
-			const int l_count = ::send(native(m_socket), reinterpret_cast<const char*>(p_bytes.data() + l_sent), static_cast<int>(p_bytes.size() - l_sent), 0);
+			const int l_count = ::send(native(m_socket), reinterpret_cast<const char*>(p_bytes.data() + l_sent),
+									   static_cast<int>(p_bytes.size() - l_sent), 0);
 #elif defined(MSG_NOSIGNAL)
 			// A write on a lost connection returns an error instead of raising SIGPIPE (Linux)
-			const auto l_count = ::send(native(m_socket), p_bytes.data() + l_sent, p_bytes.size() - l_sent, MSG_NOSIGNAL);
+			const auto l_count =
+				::send(native(m_socket), p_bytes.data() + l_sent, p_bytes.size() - l_sent, MSG_NOSIGNAL);
 #else
 			const auto l_count = ::send(native(m_socket), p_bytes.data() + l_sent, p_bytes.size() - l_sent, 0);
 #endif
@@ -201,9 +203,11 @@ namespace cam::transport {
 		std::size_t l_received = 0;
 		while (l_received < p_buffer.size()) {
 #if defined(_WIN32)
-			const int l_count = ::recv(native(m_socket), reinterpret_cast<char*>(p_buffer.data() + l_received), static_cast<int>(p_buffer.size() - l_received), 0);
+			const int l_count = ::recv(native(m_socket), reinterpret_cast<char*>(p_buffer.data() + l_received),
+									   static_cast<int>(p_buffer.size() - l_received), 0);
 #else
-			const auto l_count = ::recv(native(m_socket), p_buffer.data() + l_received, p_buffer.size() - l_received, 0);
+			const auto l_count =
+				::recv(native(m_socket), p_buffer.data() + l_received, p_buffer.size() - l_received, 0);
 #endif
 			if (l_count <= 0) {
 				if (l_count < 0 && interrupted()) {

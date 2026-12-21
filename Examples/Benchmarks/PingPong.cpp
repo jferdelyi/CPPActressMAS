@@ -26,9 +26,7 @@ static size_t s_message_count = 0;
 
 class MyAgent : public cam::Agent {
 	public:
-		explicit MyAgent(const std::string& p_name) :
-			Agent(p_name) {
-		}
+		explicit MyAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
 			broadcast();
@@ -40,7 +38,7 @@ class MyAgent : public cam::Agent {
 				send(p_message->get_sender());
 				s_message_count++;
 			}
-	}
+		}
 };
 
 int main() {
@@ -58,7 +56,9 @@ int main() {
 
 		const auto& l_start_time = std::chrono::high_resolution_clock::now();
 		l_environment.start();
-		const auto& l_elapsed_time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - l_start_time).count();
+		const auto& l_elapsed_time = std::chrono::duration_cast<std::chrono::milliseconds>(
+										 std::chrono::high_resolution_clock::now() - l_start_time)
+										 .count();
 
 		std::cout << s_message_count << "msg" << std::endl;
 		std::cout << l_elapsed_time << "ms" << std::endl;

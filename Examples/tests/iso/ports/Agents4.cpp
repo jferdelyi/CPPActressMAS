@@ -39,7 +39,8 @@ class MyAgent final : public cam::Agent {
 				stop();  // as the C#, the three messages below are still sent after the stop
 			}
 			for (int i = 1; i <= 3; i++) {
-				send_by_name("writer", "Agent " + get_name() + " turn " + std::to_string(m_turn) + " index " + std::to_string(i));
+				send_by_name("writer",
+							 "Agent " + get_name() + " turn " + std::to_string(m_turn) + " index " + std::to_string(i));
 			}
 			m_turn++;
 		}
@@ -49,18 +50,17 @@ class WriterAgent final : public cam::Agent {
 	public:
 		explicit WriterAgent(const std::string& p_name) : Agent(p_name) {}
 
-		void action(const cam::MessagePointer& p_message) override {
-			cam::dotnet::write_line(format(p_message));
-		}
+		void action(const cam::MessagePointer& p_message) override { cam::dotnet::write_line(format(p_message)); }
 };
 
 int main() {
 	constexpr int l_no_agents = 5;
-	cam::Environment l_environment({.m_turns = 5,
-									.m_mode = cam::EnvironmentMasMode::Parallel,
-									.m_delay_after_turn = 1000,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 5,
+		 .m_mode = cam::EnvironmentMasMode::Parallel,
+		 .m_delay_after_turn = 1000,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<WriterAgent>("writer");
 	for (int i = 1; i <= l_no_agents; i++) {

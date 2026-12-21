@@ -50,9 +50,13 @@ namespace cam::transport {
 		constexpr short READABLE = POLLRDNORM;
 
 		// Closes a socket
-		void close_native(const native_socket p_socket) { ::closesocket(p_socket); }
+		void close_native(const native_socket p_socket) {
+			::closesocket(p_socket);
+		}
 		// Ends both directions of a socket
-		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SD_BOTH); }
+		void shutdown_native(const native_socket p_socket) {
+			::shutdown(p_socket, SD_BOTH);
+		}
 		// Waits for the sockets of p_entries, at most p_timeout_ms
 		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
 			return ::WSAPoll(p_entries, static_cast<ULONG>(p_count), p_timeout_ms);
@@ -69,9 +73,13 @@ namespace cam::transport {
 		constexpr short READABLE = POLLIN;
 
 		// Closes a socket
-		void close_native(const native_socket p_socket) { ::close(p_socket); }
+		void close_native(const native_socket p_socket) {
+			::close(p_socket);
+		}
 		// Ends both directions of a socket
-		void shutdown_native(const native_socket p_socket) { ::shutdown(p_socket, SHUT_RDWR); }
+		void shutdown_native(const native_socket p_socket) {
+			::shutdown(p_socket, SHUT_RDWR);
+		}
 		// Waits for the sockets of p_entries, at most p_timeout_ms
 		int poll_native(poll_entry* p_entries, const std::size_t p_count, const int p_timeout_ms) {
 			return ::poll(p_entries, static_cast<nfds_t>(p_count), p_timeout_ms);
@@ -84,9 +92,13 @@ namespace cam::transport {
 #endif
 
 		// A socket as the handle the bus keeps
-		std::uintptr_t to_handle(const native_socket p_socket) { return static_cast<std::uintptr_t>(p_socket); }
+		std::uintptr_t to_handle(const native_socket p_socket) {
+			return static_cast<std::uintptr_t>(p_socket);
+		}
 		// The socket of a handle the bus keeps
-		native_socket to_native(const std::uintptr_t p_handle) { return static_cast<native_socket>(p_handle); }
+		native_socket to_native(const std::uintptr_t p_handle) {
+			return static_cast<native_socket>(p_handle);
+		}
 
 		// The first frame of a link: the node id of its sender, as target, and no payload
 		constexpr std::uint8_t HELLO = 0xFF;
@@ -164,7 +176,8 @@ namespace cam::transport {
 		}
 
 		// length (4 bytes, little endian), address kind (1), target length (2), target, payload
-		std::vector<std::uint8_t> make_frame(const std::uint8_t p_kind, const std::string& p_target, const std::vector<std::uint8_t>& p_payload) {
+		std::vector<std::uint8_t> make_frame(const std::uint8_t p_kind, const std::string& p_target,
+											 const std::vector<std::uint8_t>& p_payload) {
 			const std::size_t l_rest = 1 + 2 + p_target.size() + p_payload.size();
 			std::vector<std::uint8_t> l_frame(4 + l_rest);
 			for (std::size_t i = 0; i < 4; i++) {
@@ -187,10 +200,14 @@ namespace cam::transport {
 			return ::WSAStartup(MAKEWORD(2, 2), &l_data) == 0;
 		}
 		// Stops Winsock, started by start_sockets
-		void stop_sockets() { ::WSACleanup(); }
+		void stop_sockets() {
+			::WSACleanup();
+		}
 #else
 		// No socket library to start outside Windows
-		bool start_sockets() { return true; }
+		bool start_sockets() {
+			return true;
+		}
 		// Nothing to stop outside Windows
 		void stop_sockets() {}
 #endif
@@ -224,11 +241,15 @@ namespace cam::transport {
 		std::atomic<bool> m_alive{true};
 	};
 
-	MachineBus::MachineBus(std::string p_namespace, std::string p_node_id, const std::chrono::microseconds p_active_read,
-						   const std::size_t p_max_bytes, Handlers p_handlers) :
-			m_namespace(std::move(p_namespace)), m_node_id(std::move(p_node_id)), m_active_read(p_active_read), m_max_bytes(p_max_bytes),
-			m_handlers(std::move(p_handlers)), m_listener(to_handle(INVALID_NATIVE)) {
-	}
+	MachineBus::MachineBus(std::string p_namespace, std::string p_node_id,
+						   const std::chrono::microseconds p_active_read, const std::size_t p_max_bytes,
+						   Handlers p_handlers) :
+			m_namespace(std::move(p_namespace)),
+			m_node_id(std::move(p_node_id)),
+			m_active_read(p_active_read),
+			m_max_bytes(p_max_bytes),
+			m_handlers(std::move(p_handlers)),
+			m_listener(to_handle(INVALID_NATIVE)) {}
 
 	MachineBus::~MachineBus() {
 		close();
@@ -254,19 +275,23 @@ namespace cam::transport {
 		std::error_code l_error;
 		std::filesystem::create_directories(l_folder, l_error);
 		if (l_error) {
-			return invalid_configuration("cannot create the rendezvous folder " + l_folder.string() + ": " + l_error.message());
+			return invalid_configuration("cannot create the rendezvous folder " + l_folder.string() + ": " +
+										 l_error.message());
 		}
 #if defined(_WIN32)
 		// No effect under Windows, where the temporary folder of the user is already closed to the others
-		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all,
+									 std::filesystem::perm_options::replace, l_error);
 #else
 		// The folder is the user's alone, and no one else can replace it: the machine acts in the administration channel
 		// because only its user reaches this folder. The default parent is closed too; one given by CAM_LOCAL_DIR is
 		// checked, not changed
 		if (given_local_dir().empty()) {
-			std::filesystem::permissions(l_folder.parent_path(), std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+			std::filesystem::permissions(l_folder.parent_path(), std::filesystem::perms::owner_all,
+										 std::filesystem::perm_options::replace, l_error);
 		}
-		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, l_error);
+		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all,
+									 std::filesystem::perm_options::replace, l_error);
 		for (const auto& [l_path, l_parent]: {std::pair{l_folder.parent_path(), true}, std::pair{l_folder, false}}) {
 			if (const std::string l_why = unsafe_folder(l_path, l_parent); !l_why.empty()) {
 				return invalid_configuration("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
@@ -276,21 +301,26 @@ namespace cam::transport {
 		m_socket_path = l_folder / (m_node_id.substr(0, SOCKET_NAME_LENGTH) + ".sock");
 		sockaddr_un l_address{};
 		if (!make_address(m_socket_path, l_address)) {
-			return invalid_configuration("socket path too long for the machine bus: " + m_socket_path.string() + " (set CAM_LOCAL_DIR to a shorter folder)");
+			return invalid_configuration("socket path too long for the machine bus: " + m_socket_path.string() +
+										 " (set CAM_LOCAL_DIR to a shorter folder)");
 		}
 		if (!start_sockets()) {
-			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot start the sockets of the machine bus");
+			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
+							  "cannot start the sockets of the machine bus");
 		}
 		const native_socket l_listener = ::socket(AF_UNIX, SOCK_STREAM, 0);
 		if (l_listener == INVALID_NATIVE) {
 			stop_sockets();
-			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot create the socket of the machine bus");
+			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
+							  "cannot create the socket of the machine bus");
 		}
 		std::filesystem::remove(m_socket_path, l_error);
-		if (::bind(l_listener, reinterpret_cast<const sockaddr*>(&l_address), sizeof l_address) != 0 || ::listen(l_listener, 16) != 0) {
+		if (::bind(l_listener, reinterpret_cast<const sockaddr*>(&l_address), sizeof l_address) != 0 ||
+			::listen(l_listener, 16) != 0) {
 			close_native(l_listener);
 			stop_sockets();
-			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "cannot listen on " + m_socket_path.string());
+			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
+							  "cannot listen on " + m_socket_path.string());
 		}
 		m_listener = to_handle(l_listener);
 		m_open = true;
@@ -402,7 +432,8 @@ namespace cam::transport {
 		std::size_t l_done = 0;
 		while (l_done < p_frame.size()) {
 #if defined(_WIN32)
-			const int l_sent = ::send(p_link.m_socket, reinterpret_cast<const char*>(p_frame.data() + l_done), static_cast<int>(p_frame.size() - l_done), 0);
+			const int l_sent = ::send(p_link.m_socket, reinterpret_cast<const char*>(p_frame.data() + l_done),
+									  static_cast<int>(p_frame.size() - l_done), 0);
 #elif defined(MSG_NOSIGNAL)
 			// A write on a link whose other end is gone returns an error instead of raising SIGPIPE (Linux)
 			const auto l_sent = ::send(p_link.m_socket, p_frame.data() + l_done, p_frame.size() - l_done, MSG_NOSIGNAL);
@@ -431,7 +462,8 @@ namespace cam::transport {
 		send_frame(*p_link, make_frame(HELLO, m_node_id, {}));
 		if (m_handlers.m_snapshot) {
 			for (const auto& [l_address, l_bytes]: m_handlers.m_snapshot()) {
-				send_frame(*p_link, make_frame(static_cast<std::uint8_t>(l_address.m_kind), l_address.m_target, l_bytes));
+				send_frame(*p_link,
+						   make_frame(static_cast<std::uint8_t>(l_address.m_kind), l_address.m_target, l_bytes));
 			}
 		}
 	}
@@ -502,7 +534,8 @@ namespace cam::transport {
 				return Read::Nothing;
 			}
 		}
-		const int l_read = ::recv(p_link->m_socket, reinterpret_cast<char*>(l_chunk), static_cast<int>(sizeof l_chunk), 0);
+		const int l_read =
+			::recv(p_link->m_socket, reinterpret_cast<char*>(l_chunk), static_cast<int>(sizeof l_chunk), 0);
 #else
 		const auto l_read = ::recv(p_link->m_socket, l_chunk, sizeof l_chunk, p_wait ? 0 : MSG_DONTWAIT);
 		if (l_read < 0 && !p_wait && (errno == EAGAIN || errno == EWOULDBLOCK)) {
@@ -527,7 +560,8 @@ namespace cam::transport {
 				break;  // the rest comes next
 			}
 			const std::uint8_t l_kind = l_head[4];
-			const std::size_t l_target_size = static_cast<std::size_t>(l_head[5]) | (static_cast<std::size_t>(l_head[6]) << 8);
+			const std::size_t l_target_size =
+				static_cast<std::size_t>(l_head[5]) | (static_cast<std::size_t>(l_head[6]) << 8);
 			if (3 + l_target_size > l_size) {
 				return Read::Closed;
 			}
@@ -537,7 +571,8 @@ namespace cam::transport {
 			if (l_kind == HELLO) {
 				on_hello(p_link, l_target);
 			} else if (l_kind <= static_cast<std::uint8_t>(AddressKind::NodePresence) && m_handlers.m_receive) {
-				m_handlers.m_receive(Address{static_cast<AddressKind>(l_kind), m_namespace, std::move(l_target)}, std::move(l_payload));
+				m_handlers.m_receive(Address{static_cast<AddressKind>(l_kind), m_namespace, std::move(l_target)},
+									 std::move(l_payload));
 			}
 		}
 		if (p_link->m_read_offset == l_buffer.size()) {

@@ -83,70 +83,63 @@ namespace {
 	using Facts = std::map<std::string, std::vector<Tuple>>;
 
 	struct Fact {
-		std::string m_name;
-		std::regex m_regex;
+			std::string m_name;
+			std::regex m_regex;
 	};
 
 	struct Same {
-		std::string m_name;
-		std::string m_mode;
-		std::vector<std::size_t> m_by;
-		int m_numeric_column = -1;
-		double m_tolerance = 0;
-		std::size_t m_first = 0;
-		int m_alias_column = -1;
-		std::regex m_alias;
-		std::string m_aggregate;
+			std::string m_name;
+			std::string m_mode;
+			std::vector<std::size_t> m_by;
+			int m_numeric_column = -1;
+			double m_tolerance = 0;
+			std::size_t m_first = 0;
+			int m_alias_column = -1;
+			std::regex m_alias;
+			std::string m_aggregate;
 	};
 
 	// Node of the expression of "check NAME each": a number, a column of the tuple or of the previous one, or an
 	// operator on its operands
 	struct Expression {
-		enum class Kind {
-			Number,
-			Column,
-			Previous,
-			Negate,
-			Abs,
-			Binary
-		};
+			enum class Kind { Number, Column, Previous, Negate, Abs, Binary };
 
-		Kind m_kind = Kind::Number;
-		double m_number = 0;
-		std::size_t m_column = 0;
-		std::string m_operator;
-		std::vector<Expression> m_operands;
+			Kind m_kind = Kind::Number;
+			double m_number = 0;
+			std::size_t m_column = 0;
+			std::string m_operator;
+			std::vector<Expression> m_operands;
 	};
 
 	struct Check {
-		std::string m_name;
-		std::string m_aggregate;
-		std::vector<std::size_t> m_by;
-		std::string m_operator;
-		std::string m_value;
-		std::shared_ptr<Expression> m_each;
-		bool m_uses_previous = false;
+			std::string m_name;
+			std::string m_aggregate;
+			std::vector<std::size_t> m_by;
+			std::string m_operator;
+			std::string m_value;
+			std::shared_ptr<Expression> m_each;
+			bool m_uses_previous = false;
 	};
 
 	struct Expect {
-		std::string m_name;
-		std::vector<std::string> m_values;
+			std::string m_name;
+			std::vector<std::string> m_values;
 	};
 
 	struct Rules {
-		std::vector<Fact> m_facts;
-		std::vector<std::regex> m_sections;
-		std::vector<std::regex> m_ignored;
-		bool m_cover = false;
-		std::set<std::string> m_optional;
-		std::vector<Same> m_same;
-		std::vector<Check> m_checks;
-		std::vector<Expect> m_expects;
+			std::vector<Fact> m_facts;
+			std::vector<std::regex> m_sections;
+			std::vector<std::regex> m_ignored;
+			bool m_cover = false;
+			std::set<std::string> m_optional;
+			std::vector<Same> m_same;
+			std::vector<Check> m_checks;
+			std::vector<Expect> m_expects;
 	};
 
 	// Thrown for a rules or usage error (exit code 2)
 	struct UsageError final : std::runtime_error {
-		using std::runtime_error::runtime_error;
+			using std::runtime_error::runtime_error;
 	};
 
 	std::string join(const Tuple& p_tuple) {
@@ -216,19 +209,22 @@ namespace {
 						i++;
 					} else if (std::isdigit(static_cast<unsigned char>(l_char)) || l_char == '.') {
 						const std::size_t l_start = i;
-						while (i < p_text.size() && (std::isdigit(static_cast<unsigned char>(p_text[i])) || p_text[i] == '.')) {
+						while (i < p_text.size() &&
+							   (std::isdigit(static_cast<unsigned char>(p_text[i])) || p_text[i] == '.')) {
 							i++;
 						}
 						l_tokens.push_back(p_text.substr(l_start, i - l_start));
 					} else if (std::isalpha(static_cast<unsigned char>(l_char)) || l_char == '$') {
 						// a word, $N, or prev$N
 						const std::size_t l_start = i;
-						while (i < p_text.size() && (std::isalnum(static_cast<unsigned char>(p_text[i])) || p_text[i] == '$')) {
+						while (i < p_text.size() &&
+							   (std::isalnum(static_cast<unsigned char>(p_text[i])) || p_text[i] == '$')) {
 							i++;
 						}
 						l_tokens.push_back(p_text.substr(l_start, i - l_start));
-					} else if (i + 1 < p_text.size() && (p_text.compare(i, 2, "==") == 0 || p_text.compare(i, 2, "!=") == 0 ||
-														   p_text.compare(i, 2, "<=") == 0 || p_text.compare(i, 2, ">=") == 0)) {
+					} else if (i + 1 < p_text.size() &&
+							   (p_text.compare(i, 2, "==") == 0 || p_text.compare(i, 2, "!=") == 0 ||
+								p_text.compare(i, 2, "<=") == 0 || p_text.compare(i, 2, ">=") == 0)) {
 						l_tokens.push_back(p_text.substr(i, 2));
 						i += 2;
 					} else if (std::string("+-*/()<>").find(l_char) != std::string::npos) {
@@ -283,7 +279,8 @@ namespace {
 			Expression parse_comparison() {
 				Expression l_left = parse_sum();
 				const std::string& l_operator = peek();
-				if (l_operator == "==" || l_operator == "!=" || l_operator == "<" || l_operator == "<=" || l_operator == ">" || l_operator == ">=") {
+				if (l_operator == "==" || l_operator == "!=" || l_operator == "<" || l_operator == "<=" ||
+					l_operator == ">" || l_operator == ">=") {
 					const std::string l_name = next();
 					return binary(l_name, std::move(l_left), parse_sum());
 				}
@@ -362,9 +359,7 @@ namespace {
 				return l_expression;
 			}
 
-			[[nodiscard]] bool uses_previous() const {
-				return m_uses_previous;
-			}
+			[[nodiscard]] bool uses_previous() const { return m_uses_previous; }
 	};
 
 	double column_value(const Tuple& p_tuple, const std::size_t p_column) {
@@ -380,18 +375,12 @@ namespace {
 
 	double evaluate(const Expression& p_node, const Tuple& p_tuple, const Tuple* p_previous) {
 		switch (p_node.m_kind) {
-			case Expression::Kind::Number:
-				return p_node.m_number;
-			case Expression::Kind::Column:
-				return column_value(p_tuple, p_node.m_column);
-			case Expression::Kind::Previous:
-				return column_value(*p_previous, p_node.m_column);
-			case Expression::Kind::Negate:
-				return -evaluate(p_node.m_operands[0], p_tuple, p_previous);
-			case Expression::Kind::Abs:
-				return std::fabs(evaluate(p_node.m_operands[0], p_tuple, p_previous));
-			case Expression::Kind::Binary:
-				break;
+			case Expression::Kind::Number: return p_node.m_number;
+			case Expression::Kind::Column: return column_value(p_tuple, p_node.m_column);
+			case Expression::Kind::Previous: return column_value(*p_previous, p_node.m_column);
+			case Expression::Kind::Negate: return -evaluate(p_node.m_operands[0], p_tuple, p_previous);
+			case Expression::Kind::Abs: return std::fabs(evaluate(p_node.m_operands[0], p_tuple, p_previous));
+			case Expression::Kind::Binary: break;
 		}
 		const double l_left = evaluate(p_node.m_operands[0], p_tuple, p_previous);
 		const double l_right = evaluate(p_node.m_operands[1], p_tuple, p_previous);
@@ -479,7 +468,8 @@ namespace {
 					l_rules.m_same.push_back(l_same);
 					continue;
 				}
-				if (l_same.m_mode != "bag" && l_same.m_mode != "seq" && l_same.m_mode != "set" && l_same.m_mode != "count") {
+				if (l_same.m_mode != "bag" && l_same.m_mode != "seq" && l_same.m_mode != "set" &&
+					l_same.m_mode != "count") {
 					throw UsageError("unknown comparison \"" + l_same.m_mode + "\" in: " + l_line);
 				}
 				for (std::string l_word; l_stream >> l_word;) {
@@ -562,7 +552,8 @@ namespace {
 
 	// ---------------------------------------------------------------- facts
 
-	Facts extract(const Rules& p_rules, const std::vector<std::string>& p_lines, std::vector<std::string>& p_uncovered) {
+	Facts extract(const Rules& p_rules, const std::vector<std::string>& p_lines,
+				  std::vector<std::string>& p_uncovered) {
 		Facts l_facts;
 		for (const auto& l_fact: p_rules.m_facts) {
 			l_facts[l_fact.m_name];
@@ -597,8 +588,9 @@ namespace {
 				l_facts[l_fact.m_name].push_back(l_tuple);
 				l_covered = true;
 			}
-			const bool l_ignored = std::any_of(p_rules.m_ignored.begin(), p_rules.m_ignored.end(),
-											   [&](const std::regex& p_regex) { return std::regex_search(l_line, p_regex); });
+			const bool l_ignored =
+				std::any_of(p_rules.m_ignored.begin(), p_rules.m_ignored.end(),
+							[&](const std::regex& p_regex) { return std::regex_search(l_line, p_regex); });
 			if (!l_covered && !l_ignored) {
 				p_uncovered.push_back(l_line);
 			}
@@ -619,9 +611,7 @@ namespace {
 						return false;
 					}
 					continue;
-				} catch (const std::exception&) {
-					return false;
-				}
+				} catch (const std::exception&) { return false; }
 			}
 			if (p_left[i] != p_right[i]) {
 				return false;
@@ -631,16 +621,19 @@ namespace {
 	}
 
 	// Empty when equal, otherwise the first difference
-	std::string compare_lists(const std::vector<Tuple>& p_expected, const std::vector<Tuple>& p_actual, const Same& p_same) {
+	std::string compare_lists(const std::vector<Tuple>& p_expected, const std::vector<Tuple>& p_actual,
+							  const Same& p_same) {
 		const std::size_t l_count = std::min(p_expected.size(), p_actual.size());
 		for (std::size_t i = 0; i < l_count; i++) {
 			if (!equal(p_expected[i], p_actual[i], p_same)) {
-				return "at #" + std::to_string(i) + ": C# " + join(p_expected[i]) + ", C++ " + join(p_actual[i]) + " (" +
-					   std::to_string(p_expected.size()) + " tuples in C#, " + std::to_string(p_actual.size()) + " in C++)";
+				return "at #" + std::to_string(i) + ": C# " + join(p_expected[i]) + ", C++ " + join(p_actual[i]) +
+					   " (" + std::to_string(p_expected.size()) + " tuples in C#, " + std::to_string(p_actual.size()) +
+					   " in C++)";
 			}
 		}
 		if (p_expected.size() != p_actual.size()) {
-			return std::to_string(p_expected.size()) + " tuples in C#, " + std::to_string(p_actual.size()) + " in C++; first extra: " +
+			return std::to_string(p_expected.size()) + " tuples in C#, " + std::to_string(p_actual.size()) +
+				   " in C++; first extra: " +
 				   join(p_expected.size() > l_count ? p_expected[l_count] : p_actual[l_count]);
 		}
 		return {};
@@ -657,7 +650,8 @@ namespace {
 
 	// Exact multisets (sets without duplicates): the tuples left on each side once the equal ones are paired, then the
 	// pairs made by the alias of the rule; p_note tells how many tuples the alias paired
-	std::string compare_multisets(std::vector<Tuple> p_expected, std::vector<Tuple> p_actual, const Same& p_same, std::string& p_note) {
+	std::string compare_multisets(std::vector<Tuple> p_expected, std::vector<Tuple> p_actual, const Same& p_same,
+								  std::string& p_note) {
 		if (p_same.m_mode == "set") {
 			for (auto* l_tuples: {&p_expected, &p_actual}) {
 				std::sort(l_tuples->begin(), l_tuples->end());
@@ -688,17 +682,18 @@ namespace {
 			for (const auto& l_tuple: l_only_actual) {
 				auto l_match = l_only_expected.end();
 				if (l_column < l_tuple.size() && std::regex_match(l_tuple[l_column], p_same.m_alias)) {
-					l_match = std::find_if(l_only_expected.begin(), l_only_expected.end(), [&](const Tuple& p_expected_tuple) {
-						if (p_expected_tuple.size() != l_tuple.size()) {
-							return false;
-						}
-						for (std::size_t i = 0; i < l_tuple.size(); i++) {
-							if (i != l_column && p_expected_tuple[i] != l_tuple[i]) {
-								return false;
-							}
-						}
-						return true;
-					});
+					l_match = std::find_if(l_only_expected.begin(), l_only_expected.end(),
+										   [&](const Tuple& p_expected_tuple) {
+											   if (p_expected_tuple.size() != l_tuple.size()) {
+												   return false;
+											   }
+											   for (std::size_t i = 0; i < l_tuple.size(); i++) {
+												   if (i != l_column && p_expected_tuple[i] != l_tuple[i]) {
+													   return false;
+												   }
+											   }
+											   return true;
+										   });
 				}
 				if (l_match != l_only_expected.end()) {
 					l_only_expected.erase(l_match);
@@ -715,8 +710,10 @@ namespace {
 		if (l_only_expected.empty() && l_only_actual.empty()) {
 			return {};
 		}
-		return std::to_string(l_only_expected.size()) + " tuples only in C#" + (l_only_expected.empty() ? "" : " " + first_tuples(l_only_expected)) +
-			   ", " + std::to_string(l_only_actual.size()) + " only in C++" + (l_only_actual.empty() ? "" : " " + first_tuples(l_only_actual));
+		return std::to_string(l_only_expected.size()) + " tuples only in C#" +
+			   (l_only_expected.empty() ? "" : " " + first_tuples(l_only_expected)) + ", " +
+			   std::to_string(l_only_actual.size()) + " only in C++" +
+			   (l_only_actual.empty() ? "" : " " + first_tuples(l_only_actual));
 	}
 
 	Tuple key(const Tuple& p_tuple, const std::vector<std::size_t>& p_columns) {
@@ -729,15 +726,17 @@ namespace {
 
 	double aggregate(const std::vector<Tuple>& p_tuples, const std::string& p_aggregate);
 
-	std::string compare(const Same& p_same, std::vector<Tuple> p_expected, std::vector<Tuple> p_actual, std::string& p_note) {
+	std::string compare(const Same& p_same, std::vector<Tuple> p_expected, std::vector<Tuple> p_actual,
+						std::string& p_note) {
 		if (p_same.m_first > 0) {
 			// Only the first tuples of each output, in their order
 			p_expected.resize(std::min(p_expected.size(), p_same.m_first));
 			p_actual.resize(std::min(p_actual.size(), p_same.m_first));
 		}
 		if (p_same.m_mode == "count") {
-			return p_expected.size() == p_actual.size() ? std::string() :
-				   std::to_string(p_expected.size()) + " in C#, " + std::to_string(p_actual.size()) + " in C++";
+			return p_expected.size() == p_actual.size()
+					   ? std::string()
+					   : std::to_string(p_expected.size()) + " in C#, " + std::to_string(p_actual.size()) + " in C++";
 		}
 		if (p_same.m_mode == "aggregate") {
 			const double l_expected = aggregate(p_expected, p_same.m_aggregate);
@@ -772,7 +771,8 @@ namespace {
 			l_groups[key(l_tuple, p_same.m_by)].second.push_back(l_tuple);
 		}
 		for (const auto& [l_key, l_lists]: l_groups) {
-			if (const std::string l_difference = compare_lists(l_lists.first, l_lists.second, p_same); !l_difference.empty()) {
+			if (const std::string l_difference = compare_lists(l_lists.first, l_lists.second, p_same);
+				!l_difference.empty()) {
 				return (p_same.m_by.empty() ? std::string() : "group " + join(l_key) + " ") + l_difference;
 			}
 		}
@@ -824,17 +824,20 @@ namespace {
 		throw UsageError("unknown aggregate " + p_aggregate);
 	}
 
-	bool holds(const double p_value, const std::string& p_operator, const std::string& p_reference, const Facts& p_facts) {
+	bool holds(const double p_value, const std::string& p_operator, const std::string& p_reference,
+			   const Facts& p_facts) {
 		if (p_operator == "in") {
 			const auto l_comma = p_reference.find(',');
 			if (p_reference.front() != '[' || p_reference.back() != ']' || l_comma == std::string::npos) {
 				throw UsageError("expected [low,high] after in, got " + p_reference);
 			}
-			return p_value >= std::stod(p_reference.substr(1, l_comma - 1)) && p_value <= std::stod(p_reference.substr(l_comma + 1));
+			return p_value >= std::stod(p_reference.substr(1, l_comma - 1)) &&
+				   p_value <= std::stod(p_reference.substr(l_comma + 1));
 		}
 		double l_reference;
-		if (const auto l_dot = p_reference.find('.'); l_dot != std::string::npos && !std::isdigit(static_cast<unsigned char>(p_reference[0])) &&
-				p_reference[0] != '-') {
+		if (const auto l_dot = p_reference.find('.'); l_dot != std::string::npos &&
+													  !std::isdigit(static_cast<unsigned char>(p_reference[0])) &&
+													  p_reference[0] != '-') {
 			const auto l_other = p_facts.find(p_reference.substr(0, l_dot));
 			if (l_other == p_facts.end()) {
 				throw UsageError("unknown fact in " + p_reference);
@@ -877,7 +880,9 @@ namespace {
 				if (!p_check.m_uses_previous || l_previous != nullptr) {
 					try {
 						if (evaluate(*p_check.m_each, l_tuple, l_previous) == 0) {
-							l_failures.push_back("fails on " + join(l_tuple) + (l_previous != nullptr ? " after " + join(*l_previous) : std::string()));
+							l_failures.push_back(
+								"fails on " + join(l_tuple) +
+								(l_previous != nullptr ? " after " + join(*l_previous) : std::string()));
 							break;
 						}
 					} catch (const std::runtime_error& p_error) {
@@ -908,7 +913,8 @@ namespace {
 			const double l_value = aggregate(l_tuples, p_check.m_aggregate);
 			if (!holds(l_value, p_check.m_operator, p_check.m_value, p_facts)) {
 				std::ostringstream l_text;
-				l_text << (p_check.m_by.empty() ? std::string() : "group " + join(l_key) + " ") << p_check.m_aggregate << " = " << l_value;
+				l_text << (p_check.m_by.empty() ? std::string() : "group " + join(l_key) + " ") << p_check.m_aggregate
+					   << " = " << l_value;
 				l_failures.push_back(l_text.str());
 			}
 		}
@@ -937,7 +943,8 @@ namespace {
 		return l_output;
 	}
 
-	int compare_outputs(const Rules& p_rules, const std::vector<std::string>& p_oracle, const std::vector<std::string>& p_actual) {
+	int compare_outputs(const Rules& p_rules, const std::vector<std::string>& p_oracle,
+						const std::vector<std::string>& p_actual) {
 		std::vector<std::string> l_oracle_uncovered;
 		std::vector<std::string> l_actual_uncovered;
 		const Facts l_oracle = extract(p_rules, p_oracle, l_oracle_uncovered);
@@ -957,18 +964,23 @@ namespace {
 				throw UsageError("same on unknown fact " + l_same.m_name);
 			}
 			std::string l_note;
-			const std::string l_difference = compare(l_same, l_oracle.at(l_same.m_name), l_actual.at(l_same.m_name), l_note);
-			l_report(l_difference.empty(), "same " + l_same.m_name + " " + l_same.m_mode + " (" + std::to_string(l_oracle.at(l_same.m_name).size()) + " tuples)",
+			const std::string l_difference =
+				compare(l_same, l_oracle.at(l_same.m_name), l_actual.at(l_same.m_name), l_note);
+			l_report(l_difference.empty(),
+					 "same " + l_same.m_name + " " + l_same.m_mode + " (" +
+						 std::to_string(l_oracle.at(l_same.m_name).size()) + " tuples)",
 					 l_difference.empty() ? l_note : l_difference);
 		}
 		for (const auto& l_expect: p_rules.m_expects) {
 			if (!l_oracle.contains(l_expect.m_name)) {
 				throw UsageError("expect on unknown fact " + l_expect.m_name);
 			}
-			for (const auto& [l_side, l_facts]: {std::pair<std::string, const Facts*>{"C#", &l_oracle}, {"C++", &l_actual}}) {
+			for (const auto& [l_side, l_facts]:
+				 {std::pair<std::string, const Facts*>{"C#", &l_oracle}, {"C++", &l_actual}}) {
 				const auto& l_tuples = l_facts->at(l_expect.m_name);
 				const bool l_found = std::find(l_tuples.begin(), l_tuples.end(), l_expect.m_values) != l_tuples.end();
-				l_report(l_found, "expect " + l_expect.m_name + " " + join(l_expect.m_values) + " on " + l_side, std::string());
+				l_report(l_found, "expect " + l_expect.m_name + " " + join(l_expect.m_values) + " on " + l_side,
+						 std::string());
 			}
 		}
 		for (const auto& l_check: p_rules.m_checks) {
@@ -979,18 +991,25 @@ namespace {
 			for (const auto l_column: l_check.m_by) {
 				l_by += (l_by.empty() ? " by " : ",") + std::to_string(l_column);
 			}
-			const std::string l_rule = l_check.m_each ? "check " + l_check.m_name + " each" + l_by + " " + l_check.m_value :
-							   "check " + l_check.m_name + " " + l_check.m_aggregate + l_by + " " + l_check.m_operator + " " + l_check.m_value;
-			for (const auto& [l_side, l_facts]: {std::pair<std::string, const Facts*>{"C#", &l_oracle}, {"C++", &l_actual}}) {
+			const std::string l_rule = l_check.m_each
+										   ? "check " + l_check.m_name + " each" + l_by + " " + l_check.m_value
+										   : "check " + l_check.m_name + " " + l_check.m_aggregate + l_by + " " +
+												 l_check.m_operator + " " + l_check.m_value;
+			for (const auto& [l_side, l_facts]:
+				 {std::pair<std::string, const Facts*>{"C#", &l_oracle}, {"C++", &l_actual}}) {
 				const auto l_failed = verify(l_check, *l_facts);
-				l_report(l_failed.empty(), l_rule + " on " + l_side, l_failed.empty() ? std::string() : l_failed.front());
+				l_report(l_failed.empty(), l_rule + " on " + l_side,
+						 l_failed.empty() ? std::string() : l_failed.front());
 			}
 		}
 		if (p_rules.m_cover) {
-			for (const auto& [l_side, l_lines]: {std::pair<std::string, const std::vector<std::string>*>{"C#", &l_oracle_uncovered},
-												  {"C++", &l_actual_uncovered}}) {
+			for (const auto& [l_side, l_lines]:
+				 {std::pair<std::string, const std::vector<std::string>*>{"C#", &l_oracle_uncovered},
+				  {"C++", &l_actual_uncovered}}) {
 				l_report(l_lines->empty(), "cover all on " + l_side,
-						 l_lines->empty() ? std::string() : std::to_string(l_lines->size()) + " lines without fact, first: \"" + l_lines->front() + "\"");
+						 l_lines->empty() ? std::string()
+										  : std::to_string(l_lines->size()) + " lines without fact, first: \"" +
+												l_lines->front() + "\"");
 			}
 		}
 		std::cout << (l_failures == 0 ? "same behaviour\n" : std::to_string(l_failures) + " difference(s)\n");
@@ -1008,12 +1027,13 @@ namespace {
 			return;
 		}
 		const auto l_seed = cam::test::environment_variable("CAM_SEED");
-		const std::string l_name = std::filesystem::path(p_oracle).stem().string() + (l_seed && !l_seed->empty() ? ".seed" + *l_seed : "") + ".out";
+		const std::string l_name = std::filesystem::path(p_oracle).stem().string() +
+								   (l_seed && !l_seed->empty() ? ".seed" + *l_seed : "") + ".out";
 		std::filesystem::create_directories(*l_folder);
 		std::ofstream(std::filesystem::path(*l_folder) / l_name, std::ios::binary) << p_output;
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	try {

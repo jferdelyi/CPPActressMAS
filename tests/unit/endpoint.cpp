@@ -43,7 +43,8 @@ namespace {
 	const std::string NODE = "dddddddd-0000-4000-8000-000000000004";
 
 	// A message from PEER to ME on the unicast stream, with a given epoch and sequence.
-	cam::transport::Envelope message(const std::uint32_t p_epoch, const std::uint64_t p_sequence, const std::string& p_sender = PEER) {
+	cam::transport::Envelope message(const std::uint32_t p_epoch, const std::uint64_t p_sequence,
+									 const std::string& p_sender = PEER) {
 		cam::transport::Envelope l_envelope;
 		l_envelope.m_kind = cam::transport::EnvelopeKind::Message;
 		l_envelope.m_sender_environment = p_sender;
@@ -59,7 +60,8 @@ namespace {
 		return l_envelope;
 	}
 
-	cam::transport::Envelope presence(const std::string& p_environment, const bool p_online, const std::uint64_t p_sequence) {
+	cam::transport::Envelope presence(const std::string& p_environment, const bool p_online,
+									  const std::uint64_t p_sequence) {
 		cam::transport::Envelope l_envelope;
 		l_envelope.m_kind = cam::transport::EnvelopeKind::Presence;
 		l_envelope.m_sender_environment = p_environment;
@@ -79,7 +81,9 @@ namespace {
 	}
 
 	// A directory event of PEER on its presence stream: the agent joins it, or leaves it.
-	cam::transport::Envelope directory(const std::string& p_agent, const std::uint64_t p_sequence, const cam::transport::DirectoryEventKind p_kind = cam::transport::DirectoryEventKind::AgentAdded) {
+	cam::transport::Envelope
+	directory(const std::string& p_agent, const std::uint64_t p_sequence,
+			  const cam::transport::DirectoryEventKind p_kind = cam::transport::DirectoryEventKind::AgentAdded) {
 		cam::transport::Envelope l_envelope;
 		l_envelope.m_kind = cam::transport::EnvelopeKind::Directory;
 		l_envelope.m_sender_environment = PEER;
@@ -111,7 +115,8 @@ namespace {
 	}
 
 	std::shared_ptr<cam::transport::LoopbackTransport> open_loopback(cam::transport::LoopbackOptions p_options = {}) {
-		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{}, std::move(p_options));
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{},
+																			   std::move(p_options));
 		REQUIRE(l_transport->open());
 		return l_transport;
 	}
@@ -360,7 +365,8 @@ TEST_SUITE("endpoint") {
 	TEST_CASE("receiving: control and presence come before messages") {
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
 		l_endpoint.deliver(in_address(), message(1, 1));
-		l_endpoint.deliver(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER}, presence(PEER, true, 1));
+		l_endpoint.deliver(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER},
+						   presence(PEER, true, 1));
 		const auto l_ready = l_endpoint.drain();
 		REQUIRE(l_ready.size() == 2);
 		CHECK(l_ready[0].m_kind == cam::transport::EnvelopeKind::Presence);
@@ -471,7 +477,8 @@ TEST_SUITE("endpoint") {
 			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		}
 		SUBCASE("attach needs an open transport; publish outside the namespace is refused") {
-			auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = "lab-1"});
+			auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
+				cam::transport::TransportConfig{.m_namespace = "lab-1"});
 			cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
 			CHECK_FALSE(l_endpoint.attach(l_transport));
 			REQUIRE(l_transport->open());
@@ -491,7 +498,8 @@ TEST_SUITE("endpoint") {
 			auto l_transport = open_loopback();
 			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
 			REQUIRE(l_peer.attach(l_transport));
-			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER}, presence(PEER, true, 0)));
+			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER},
+								   presence(PEER, true, 0)));
 			CHECK(l_peer.flush_outbox().empty());
 
 			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{});
@@ -501,7 +509,8 @@ TEST_SUITE("endpoint") {
 			CHECK(l_ready[0].m_kind == cam::transport::EnvelopeKind::Presence);
 			CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_online);
 
-			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER}, presence(PEER, false, 0)));
+			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER},
+								   presence(PEER, false, 0)));
 			CHECK(l_peer.flush_outbox().empty());
 			l_ready = l_me.drain();
 			REQUIRE(l_ready.size() == 1);
@@ -576,7 +585,8 @@ TEST_SUITE("endpoint") {
 		}
 	}
 
-	TEST_CASE("a newcomer is given the presence with the directory events since, and continues the stream from the last") {
+	TEST_CASE(
+		"a newcomer is given the presence with the directory events since, and continues the stream from the last") {
 		// PEER announces itself with agent x, then adds y: the presence kept for a newcomer has y and the number of its
 		// event, so the next event follows without a gap, neither lost nor held
 		auto l_transport = open_loopback();
@@ -592,7 +602,8 @@ TEST_SUITE("endpoint") {
 		auto l_ready = l_me.drain();
 		REQUIRE(l_ready.size() == 1);
 		CHECK(l_ready[0].m_sequence == 2);
-		CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}});
+		CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_agents ==
+			  Agents{{"agent-x", "x"}, {"agent-y", "y"}});
 
 		REQUIRE(l_peer.enqueue(l_stream, directory("x", 0, cam::transport::DirectoryEventKind::AgentRemoved)));
 		CHECK(l_peer.flush_outbox().empty());
@@ -621,7 +632,8 @@ TEST_SUITE("endpoint") {
 		auto l_kept = l_cache.find(PEER);
 		REQUIRE(l_kept);
 		CHECK(l_kept->m_sequence == 2);
-		CHECK(std::get<cam::transport::Presence>(l_kept->m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}});
+		CHECK(std::get<cam::transport::Presence>(l_kept->m_payload).m_agents ==
+			  Agents{{"agent-x", "x"}, {"agent-y", "y"}});
 		// An event older than the one kept, delivered late, never takes the number back
 		l_cache.remember(l_stream, directory("z", 3));
 		l_cache.remember(l_stream, directory("y", 1, cam::transport::DirectoryEventKind::AgentRemoved));
@@ -630,7 +642,8 @@ TEST_SUITE("endpoint") {
 		CHECK(l_kept->m_sequence == 3);
 	}
 
-	TEST_CASE("the directory and the known environments are read by other threads while the turn boundary writes them") {
+	TEST_CASE(
+		"the directory and the known environments are read by other threads while the turn boundary writes them") {
 		// A service sends by id from its own thread while the environment applies presences and directory events: under
 		// ThreadSanitizer, a directory without its lock is a data race
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
@@ -655,9 +668,8 @@ TEST_SUITE("endpoint") {
 			});
 		}
 		// Each reader reads once before the first write, however slow the machine: both read all along the writes
-		const bool l_readers_ready = cam::test::wait_until([&l_ready] {
-			return l_ready.load() == 2;
-		}, std::chrono::seconds(5));
+		const bool l_readers_ready =
+			cam::test::wait_until([&l_ready] { return l_ready.load() == 2; }, std::chrono::seconds(5));
 		for (int i = 0; i < 2000; i++) {
 			cam::transport::Presence l_presence;
 			l_presence.m_node_id = "node-peer";

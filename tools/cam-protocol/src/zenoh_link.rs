@@ -96,17 +96,7 @@ impl ZenohLink {
         configured.map_err(|error| zenoh_error("zenoh configuration refused", &error))?;
         let session = zenoh::open(config).wait().map_err(|error| zenoh_error("zenoh session failed", &error))?;
         let (events, receiver) = channel();
-        let mut link = Self {
-            session,
-            namespace: joining.namespace.clone(),
-            known: Arc::new(Mutex::new(Known::default())),
-            subscribers: Vec::new(),
-            queryable: None,
-            tokens: Vec::new(),
-            asks: None,
-            asker: None,
-            closed: false,
-        };
+        let mut link = Self { session, namespace: joining.namespace.clone(), known: Arc::new(Mutex::new(Known::default())), subscribers: Vec::new(), queryable: None, tokens: Vec::new(), asks: None, asker: None, closed: false };
         link.declare(joining, &events)?;
         if !options.connect.is_empty() {
             let deadline = Instant::now() + joining.connect_timeout;
@@ -133,11 +123,7 @@ impl ZenohLink {
         let namespace = joining.namespace.clone();
         let max_bytes = joining.max_envelope_bytes;
         // What is addressed to the client, the network scope, and the presence of every environment
-        for key in [
-            AddressKind::EnvIn.key(&namespace, &joining.environment_id),
-            AddressKind::AllIn.key(&namespace, ""),
-            format!("cam/v1/{namespace}/env/*/presence"),
-        ] {
+        for key in [AddressKind::EnvIn.key(&namespace, &joining.environment_id), AddressKind::AllIn.key(&namespace, ""), format!("cam/v1/{namespace}/env/*/presence")] {
             let events = events.clone();
             let namespace = namespace.clone();
             let subscriber = self

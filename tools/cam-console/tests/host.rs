@@ -84,13 +84,7 @@ fn the_reader_reads_a_cpp_host_and_the_dashboard_shows_its_environment_its_rate_
     let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start(&admin_host(), &folder, "console-read");
-    let reader = Reader::spawn(ReaderConfig {
-        namespace: "console-read".into(),
-        network: Network::Machine { local_dir: Some(folder.clone()) },
-        period: Duration::from_millis(200),
-        timeout: Duration::from_secs(5),
-        refused: None,
-    });
+    let reader = Reader::spawn(ReaderConfig { namespace: "console-read".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None });
     let mut dashboard = Dashboard::default();
 
     // The environment, its three agents, then its rate of turns from two readings
@@ -155,9 +149,7 @@ fn the_window_shows_a_cpp_host_read_over_zenoh() {
     let host = Host::start_with(&admin_host(), &folder, "console-zenoh", &["zenoh", "17510"]);
     let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17510/console-zenoh".into() };
     let mut harness = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ConsoleApp::from_settings(cc, settings));
-    let read = draw_until(&mut harness, |texts| {
-        texts.iter().any(|text| text.contains("Zenoh · tcp/127.0.0.1:17510 · console-zenoh · 1 processus")) && texts.iter().any(|text| text.contains("3 vivants, 0 en transit"))
-    });
+    let read = draw_until(&mut harness, |texts| texts.iter().any(|text| text.contains("Zenoh · tcp/127.0.0.1:17510 · console-zenoh · 1 processus")) && texts.iter().any(|text| text.contains("3 vivants, 0 en transit")));
     assert!(read, "{:?}", texts(&harness));
     harness.get_by_role_and_label(Role::Button, "sensor-2").click();
     assert!(draw_until(&mut harness, |texts| texts.iter().any(|text| text.contains("celsius"))), "{:?}", texts(&harness));

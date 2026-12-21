@@ -21,7 +21,7 @@
 //! topmost wins), the dots being widgets.
 
 use cam_console::model::{AgentRow, AgentState, Dashboard, EnvironmentCard, EnvironmentReading, Lang, Reading};
-use cam_console::reader::{Act, Action, NamespaceSurvey, Names, ReaderConfig, Selection, Survey};
+use cam_console::reader::{Act, Action, Names, NamespaceSurvey, ReaderConfig, Selection, Survey};
 use cam_protocol::Error;
 use cam_protocol::action::{self, Aim};
 use cam_protocol::admin::{AdminClient, MessageContent};
@@ -98,12 +98,7 @@ fn states_of(client: &mut AdminClient, config: &ReaderConfig, answers: &[(String
         .flat_map(|(environment, rows)| rows.into_iter().filter(|row| matches!(row.state, AgentState::Alive | AgentState::Transit)).map(move |row| (environment.clone(), row.id)))
         .collect();
     let requests: Vec<(String, Value)> = agents.iter().map(|(environment, agent)| (environment.clone(), request::agent(agent))).collect();
-    client
-        .ask_all(&requests, config.timeout)
-        .into_iter()
-        .zip(agents)
-        .filter_map(|(answer, key)| Some((key, answer.ok()?.get("saved_state")?.clone())))
-        .collect()
+    client.ask_all(&requests, config.timeout).into_iter().zip(agents).filter_map(|(answer, key)| Some((key, answer.ok()?.get("saved_state")?.clone()))).collect()
 }
 
 impl Survey for ToySurvey {
@@ -144,15 +139,7 @@ impl Survey for ToySurvey {
             let types = self.kept.get(&info.id).cloned().flatten();
             environments.push(EnvironmentReading { agents: answer.as_ref().map(AgentRow::of_answer), info, environment, types });
         }
-        let reading = Reading {
-            at_ms,
-            namespace: config.namespace.clone(),
-            network: config.network.describe(),
-            processes: client.linked_nodes().len(),
-            environments,
-            agent: None,
-            error: None,
-        };
+        let reading = Reading { at_ms, namespace: config.namespace.clone(), network: config.network.describe(), processes: client.linked_nodes().len(), environments, agent: None, error: None };
         ToyReading { reading, positions, walls, saved_states }
     }
 

@@ -118,16 +118,7 @@ pub fn lang_of(arguments: &[String]) -> Lang {
 /// Read a command line (without the program name), with the URL of CAM_URL when it is set: `--url` replaces it; the
 /// namespace comes from `-n`, otherwise from the URL, otherwise `default`.
 pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Options, UsageError> {
-    let mut options = Options {
-        command: Command::Help,
-        namespace: "default".into(),
-        network: Network::default(),
-        verbose: false,
-        json: false,
-        timeout: Duration::from_millis(2000),
-        lang: Lang::default(),
-        report: false,
-    };
+    let mut options = Options { command: Command::Help, namespace: "default".into(), network: Network::default(), verbose: false, json: false, timeout: Duration::from_millis(2000), lang: Lang::default(), report: false };
     let mut words = Vec::new();
     let mut help = false;
     let mut version = false;
@@ -157,9 +148,11 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
             "--version" => version = true,
             "--timeout" => {
                 let text = value(&mut iterator, argument)?;
-                let milliseconds: u64 = text.parse().ok().filter(|milliseconds| *milliseconds > 0).ok_or_else(|| {
-                    UsageError::new(format!("--timeout attend un nombre de millisecondes, pas « {text} »"), format!("--timeout needs a number of milliseconds, not \"{text}\""))
-                })?;
+                let milliseconds: u64 = text
+                    .parse()
+                    .ok()
+                    .filter(|milliseconds| *milliseconds > 0)
+                    .ok_or_else(|| UsageError::new(format!("--timeout attend un nombre de millisecondes, pas « {text} »"), format!("--timeout needs a number of milliseconds, not \"{text}\"")))?;
                 options.timeout = Duration::from_millis(milliseconds);
             }
             "--lang" => {
@@ -190,9 +183,7 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
         (_, _, ["type", "list", environment]) => Command::TypeList((*environment).to_string()),
         (_, _, ["agent", "list", environment]) => Command::AgentList((*environment).to_string()),
         (_, _, ["agent", "info", environment, agent]) => Command::AgentInfo((*environment).to_string(), (*agent).to_string()),
-        (_, _, ["agent", "add", environment, agent_type, name]) => {
-            Command::AgentAdd((*environment).to_string(), (*agent_type).to_string(), (*name).to_string(), saved_state_of(state.as_deref())?)
-        }
+        (_, _, ["agent", "add", environment, agent_type, name]) => Command::AgentAdd((*environment).to_string(), (*agent_type).to_string(), (*name).to_string(), saved_state_of(state.as_deref())?),
         (_, _, ["agent", "remove", environment, agent]) => Command::AgentRemove((*environment).to_string(), (*agent).to_string()),
         (_, _, ["agent", "move", environment, agent, destination]) => Command::AgentMove((*environment).to_string(), (*agent).to_string(), (*destination).to_string()),
         (_, _, ["msg", "send", environment, agent, content]) => Command::MsgSend((*environment).to_string(), (*agent).to_string(), content_of(content, as_json)?),
@@ -208,25 +199,16 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
             return Err(UsageError::new("env step attend l'environnement, puis le nombre de tours s'il en faut plus d'un", "env step needs the environment, then the number of turns when more than one"));
         }
         (_, _, ["env", "create", ..]) => {
-            return Err(UsageError::new(
-                "env create attend l'environnement qui le demande à son programme, puis le nom du nouveau",
-                "env create needs the environment that asks its program, then the name of the new one",
-            ));
+            return Err(UsageError::new("env create attend l'environnement qui le demande à son programme, puis le nom du nouveau", "env create needs the environment that asks its program, then the name of the new one"));
         }
         (_, _, ["agent", "info", ..]) => return Err(UsageError::new("agent info attend l'environnement puis l'agent", "agent info needs the environment then the agent")),
         (_, _, ["agent", "add", ..]) => return Err(UsageError::new("agent add attend l'environnement, le type puis le nom", "agent add needs the environment, the type then the name")),
         (_, _, ["agent", "remove", ..]) => return Err(UsageError::new("agent remove attend l'environnement puis l'agent", "agent remove needs the environment then the agent")),
         (_, _, ["agent", "move", ..]) => {
-            return Err(UsageError::new(
-                "agent move attend l'environnement, l'agent puis l'environnement de destination",
-                "agent move needs the environment, the agent then the environment it goes to",
-            ));
+            return Err(UsageError::new("agent move attend l'environnement, l'agent puis l'environnement de destination", "agent move needs the environment, the agent then the environment it goes to"));
         }
         (_, _, ["msg", "send", ..]) => {
-            return Err(UsageError::new(
-                "msg send attend l'environnement, l'agent puis le contenu, entre guillemets s'il a des espaces",
-                "msg send needs the environment, the agent then the content, in quotes when it has spaces",
-            ));
+            return Err(UsageError::new("msg send attend l'environnement, l'agent puis le contenu, entre guillemets s'il a des espaces", "msg send needs the environment, the agent then the content, in quotes when it has spaces"));
         }
         (_, _, other) => {
             let written = other.join(" ");
@@ -248,10 +230,7 @@ pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Opti
         match parsed.namespace {
             // On the command line, the namespace is given once: by -n or by the URL
             Some(named) if given_namespace && given_url.is_some() && named != options.namespace => {
-                return Err(UsageError::new(
-                    format!("l'espace est donné deux fois : -n {} et l'URL {named}", options.namespace),
-                    format!("the namespace is given twice: -n {} and the URL {named}", options.namespace),
-                ));
+                return Err(UsageError::new(format!("l'espace est donné deux fois : -n {} et l'URL {named}", options.namespace), format!("the namespace is given twice: -n {} and the URL {named}", options.namespace)));
             }
             Some(named) if !given_namespace => options.namespace = named,
             _ => {}
@@ -266,19 +245,15 @@ fn value(iterator: &mut std::slice::Iter<'_, String>, option: &str) -> Result<St
 
 /// The number of turns of `env step`: a whole number from 1 to the bound of the channel.
 fn turns_of(text: &str) -> Result<u32, UsageError> {
-    text.parse::<u32>().ok().filter(|turns| (1..=MAX_TURNS).contains(turns)).ok_or_else(|| {
-        UsageError::new(
-            format!("env step attend un nombre de tours de 1 à {MAX_TURNS}, pas « {text} »"),
-            format!("env step needs a number of turns from 1 to {MAX_TURNS}, not \"{text}\""),
-        )
-    })
+    text.parse::<u32>()
+        .ok()
+        .filter(|turns| (1..=MAX_TURNS).contains(turns))
+        .ok_or_else(|| UsageError::new(format!("env step attend un nombre de tours de 1 à {MAX_TURNS}, pas « {text} »"), format!("env step needs a number of turns from 1 to {MAX_TURNS}, not \"{text}\"")))
 }
 
 /// The saved state of `--state`, read as JSON before anything is sent.
 fn saved_state_of(state: Option<&str>) -> Result<Option<Value>, UsageError> {
-    state
-        .map(|text| serde_json::from_str(text).map_err(|error| UsageError::new(format!("--state attend du JSON : {error}"), format!("--state needs JSON: {error}"))))
-        .transpose()
+    state.map(|text| serde_json::from_str(text).map_err(|error| UsageError::new(format!("--state attend du JSON : {error}"), format!("--state needs JSON: {error}")))).transpose()
 }
 
 /// The content of `msg send`: a text, or JSON read before anything is sent with `--as-json`.
@@ -286,9 +261,7 @@ fn content_of(content: &str, as_json: bool) -> Result<MessageContent, UsageError
     if !as_json {
         return Ok(MessageContent::Text(content.to_string()));
     }
-    serde_json::from_str(content)
-        .map(MessageContent::Json)
-        .map_err(|error| UsageError::new(format!("--as-json : le contenu n'est pas du JSON : {error}"), format!("--as-json: the content is not JSON: {error}")))
+    serde_json::from_str(content).map(MessageContent::Json).map_err(|error| UsageError::new(format!("--as-json : le contenu n'est pas du JSON : {error}"), format!("--as-json: the content is not JSON: {error}")))
 }
 
 #[cfg(test)]
@@ -343,10 +316,7 @@ mod tests {
         assert_eq!(read("env stop essai").unwrap().command, Command::EnvStop("essai".into()));
         assert_eq!(read("type list site").unwrap().command, Command::TypeList("site".into()));
         assert_eq!(read("agent add site Sensor sensor-4").unwrap().command, Command::AgentAdd("site".into(), "Sensor".into(), "sensor-4".into(), None));
-        assert_eq!(
-            read(r#"agent add site Sensor sensor-4 --state {"celsius":19.0}"#).unwrap().command,
-            Command::AgentAdd("site".into(), "Sensor".into(), "sensor-4".into(), Some(serde_json::json!({"celsius": 19.0})))
-        );
+        assert_eq!(read(r#"agent add site Sensor sensor-4 --state {"celsius":19.0}"#).unwrap().command, Command::AgentAdd("site".into(), "Sensor".into(), "sensor-4".into(), Some(serde_json::json!({"celsius": 19.0}))));
         assert_eq!(read("agent remove site sensor-2").unwrap().command, Command::AgentRemove("site".into(), "sensor-2".into()));
         assert_eq!(read("agent move site sensor-2 labo").unwrap().command, Command::AgentMove("site".into(), "sensor-2".into(), "labo".into()));
     }
@@ -355,10 +325,7 @@ mod tests {
     fn a_message_is_a_text_or_with_as_json_a_json_value() {
         assert_eq!(read("msg send site sensor-1 bonjour").unwrap().command, Command::MsgSend("site".into(), "sensor-1".into(), MessageContent::Text("bonjour".into())));
         assert_eq!(read(r#"msg send site sensor-1 {"n":1}"#).unwrap().command, Command::MsgSend("site".into(), "sensor-1".into(), MessageContent::Text(r#"{"n":1}"#.into())));
-        assert_eq!(
-            read(r#"--as-json msg send site sensor-1 {"n":1}"#).unwrap().command,
-            Command::MsgSend("site".into(), "sensor-1".into(), MessageContent::Json(serde_json::json!({"n": 1})))
-        );
+        assert_eq!(read(r#"--as-json msg send site sensor-1 {"n":1}"#).unwrap().command, Command::MsgSend("site".into(), "sensor-1".into(), MessageContent::Json(serde_json::json!({"n": 1}))));
         // After --, a word that starts with a dash is a word, and the options read before it still count
         let line: Vec<String> = ["--lang", "en", "msg", "send", "site", "sensor-1", "--", "-5 degrees"].map(String::from).to_vec();
         let options = parse(&line, None).unwrap();
@@ -405,10 +372,7 @@ mod tests {
         assert!(read("--as-json msg send site s {bad").unwrap_err().text(Lang::En).starts_with("--as-json: the content is not JSON: "));
         assert_eq!(read("env list --state {}").unwrap_err().text(Lang::Fr), "--state ne vaut que pour agent add");
         assert_eq!(read("agent list site --as-json").unwrap_err().text(Lang::En), "--as-json only goes with msg send");
-        assert_eq!(
-            read("msg send site sensor-1 bonjour à tous").unwrap_err().text(Lang::Fr),
-            "msg send attend l'environnement, l'agent puis le contenu, entre guillemets s'il a des espaces"
-        );
+        assert_eq!(read("msg send site sensor-1 bonjour à tous").unwrap_err().text(Lang::Fr), "msg send attend l'environnement, l'agent puis le contenu, entre guillemets s'il a des espaces");
     }
 
     #[test]

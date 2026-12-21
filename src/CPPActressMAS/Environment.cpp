@@ -50,10 +50,10 @@ namespace {
 
 } // namespace
 
-cam::Environment::Environment(const int p_no_turns, const EnvironmentMasMode& p_mode,
-							  const int p_delay_after_turn, const unsigned int p_seed) :
-		Environment(EnvironmentConfig{.m_turns = p_no_turns, .m_mode = p_mode, .m_delay_after_turn = p_delay_after_turn, .m_seed = p_seed}) {
-}
+cam::Environment::Environment(const int p_no_turns, const EnvironmentMasMode& p_mode, const int p_delay_after_turn,
+							  const unsigned int p_seed) :
+		Environment(EnvironmentConfig{
+			.m_turns = p_no_turns, .m_mode = p_mode, .m_delay_after_turn = p_delay_after_turn, .m_seed = p_seed}) {}
 
 cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_no_turns(p_config.m_turns),
@@ -61,13 +61,13 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_agent_collection(p_config.m_mode, p_config.m_seed.value_or(std::random_device()()), p_config.m_random,
 						   p_config.m_run_setup_separately),
 		m_host(*this),
-		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint, transport::PresenceKind::Environment),
+		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint,
+				 transport::PresenceKind::Environment),
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
 		m_boundary(0),
 		m_stop_if_empty(p_config.m_stop_if_empty),
 		m_admin(p_config.m_admin),
-		m_admin_rights(p_config.m_admin_rights) {
-}
+		m_admin_rights(p_config.m_admin_rights) {}
 
 cam::Environment::~Environment() {
 	m_member.close_adapters();
@@ -96,8 +96,9 @@ void cam::Environment::continue_simulation(const int p_no_turns) {
 }
 
 bool cam::Environment::is_agent_type_registered(const std::string& p_type_name) const {
-	const bool l_accepted = !m_accepted_agent_types || std::find(m_accepted_agent_types->begin(), m_accepted_agent_types->end(), p_type_name) !=
-															 m_accepted_agent_types->end();
+	const bool l_accepted = !m_accepted_agent_types ||
+							std::find(m_accepted_agent_types->begin(), m_accepted_agent_types->end(), p_type_name) !=
+								m_accepted_agent_types->end();
 	return l_accepted && static_cast<bool>(AgentTypes::factory_of(p_type_name));
 }
 
@@ -159,16 +160,17 @@ void cam::Environment::remove(const AgentId& p_agent_id) {
 	}
 }
 
-cam::transport::Result<void>
-cam::Environment::send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id, MessageContent p_content,
-							   const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id,
+															MessageContent p_content,
+															const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return send_content(p_sender_id, s_no_name, p_receiver_id, std::move(p_content), p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-							   const AgentId& p_receiver_id, MessageContent p_content, const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::send_content(const AgentId& p_sender_id,
+															const std::string& p_sender_name,
+															const AgentId& p_receiver_id, MessageContent p_content,
+															const transport::SendOptions& p_options) const {
 	// A local receiver takes the content without a copy; the transport needs it otherwise
 	if (Agent* const l_agent = m_agent_collection.find(p_receiver_id)) {
 		if (!l_agent->is_dead()) {
@@ -194,9 +196,9 @@ cam::Environment::send_content(const AgentId& p_sender_id, const std::string& p_
 	return m_member.send(p_sender_id, p_sender_name, p_receiver_id, p_content, p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::send(const AgentId& p_sender_id, const AgentId& p_receiver_id, const uint8_t* p_message,
-					   const size_t& p_length, const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::send(const AgentId& p_sender_id, const AgentId& p_receiver_id,
+													const uint8_t* p_message, const size_t& p_length,
+													const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return send_content(p_sender_id, s_no_name, p_receiver_id, make_content(p_message, p_length), p_options);
 }
@@ -208,7 +210,8 @@ cam::MessagePointer cam::Environment::make_message(const AgentId& p_sender_id, c
 }
 
 bool cam::Environment::deliver_local(const AgentId& p_sender_id, const std::string& p_sender_name,
-									 const AgentId& p_receiver_id, MessageContent p_content, const std::string& p_sender_environment) const {
+									 const AgentId& p_receiver_id, MessageContent p_content,
+									 const std::string& p_sender_environment) const {
 	Agent* l_agent = m_agent_collection.find(p_receiver_id);
 	const AgentPointer l_pending = l_agent ? nullptr : m_agent_collection.get_pending(p_receiver_id);
 	if (l_pending) {
@@ -222,7 +225,8 @@ bool cam::Environment::deliver_local(const AgentId& p_sender_id, const std::stri
 		return false;
 	}
 	if (!l_agent->is_dead()) {
-		l_agent->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+		l_agent->receive(
+			make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
 	}
 	return true;
 }
@@ -235,13 +239,16 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 	// the order of the dictionary of the C# (AllAgents), the agents added included; otherwise the agents added and not
 	// inserted yet come last, as in the order of addition of the C#
 	const auto l_order = m_agent_collection.has_parallel_order() ? m_agent_collection.parallel_order() : nullptr;
-	const std::vector<AgentPointer> l_pending = l_order ? std::vector<AgentPointer>{} : m_agent_collection.pending_agents();
+	const std::vector<AgentPointer> l_pending =
+		l_order ? std::vector<AgentPointer>{} : m_agent_collection.pending_agents();
 	const AgentId* l_last_id = nullptr;
 	const AgentPointer* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, const AgentPointer& p_agent) {
 		if ((p_include_sender || p_id != p_sender_id) && !p_agent->is_dead() && (!p_skip || !p_skip->contains(p_id))) {
 			if (l_last_agent) {
-				(*l_last_agent)->receive(make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_sender_environment));
+				(*l_last_agent)
+					->receive(make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content),
+										   p_sender_environment));
 			}
 			l_last_id = &p_id;
 			l_last_agent = &p_agent;
@@ -260,13 +267,15 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 		}
 	}
 	if (l_last_agent) {
-		(*l_last_agent)->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
+		(*l_last_agent)
+			->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
 	}
 }
 
 bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-									   const std::string& p_receiver_name, MessageContent p_content, const bool p_is_fragment,
-									   const bool p_first_only, const std::string& p_sender_environment,
+									   const std::string& p_receiver_name, MessageContent p_content,
+									   const bool p_is_fragment, const bool p_first_only,
+									   const std::string& p_sender_environment,
 									   const std::unordered_set<AgentId>* p_skip) const {
 	// The administration service by its exact name, reserved: from this environment only (an agent or an adapter), the
 	// network asks it by the id of the environment; an envelope that names this environment as its origin is not one of
@@ -284,16 +293,18 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		Agent* const l_first = find_first_agent(p_receiver_name, p_is_fragment, l_hold, p_skip);
 		if (!l_first) {
 			// No agent of that name: the first adapter of that name
-			return m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, true, p_sender_environment);
+			return m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content,
+														p_is_fragment, true, p_sender_environment);
 		}
-		l_first->receive(make_message(p_sender_id, p_sender_name, l_first->get_id(), std::move(p_content), p_sender_environment));
+		l_first->receive(
+			make_message(p_sender_id, p_sender_name, l_first->get_id(), std::move(p_content), p_sender_environment));
 		return true;
 	}
 	// The adapters of that name take a copy; then every matching agent: each receiver is served once the next one is known,
 	// the last one takes the content without a copy; the agents added and not inserted yet come last, as in the order of
 	// addition of the C#
-	const bool l_adapters = m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, false,
-																 p_sender_environment);
+	const bool l_adapters = m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content,
+																 p_is_fragment, false, p_sender_environment);
 	const AgentId* l_last_id = nullptr;
 	Agent* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, Agent* p_agent) {
@@ -301,7 +312,8 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 			return;
 		}
 		if (l_last_agent) {
-			l_last_agent->receive(make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_sender_environment));
+			l_last_agent->receive(
+				make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_sender_environment));
 		}
 		l_last_id = &p_id;
 		l_last_agent = p_agent;
@@ -320,8 +332,8 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		}
 	}
 	// A name takes the agents of that name only; a fragment, every agent added and not inserted yet
-	const std::vector<AgentPointer> l_pending = p_is_fragment ? m_agent_collection.pending_agents()
-															  : m_agent_collection.pending_named(p_receiver_name);
+	const std::vector<AgentPointer> l_pending =
+		p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_receiver_name);
 	for (const AgentPointer& l_agent: l_pending) {
 		if (!p_is_fragment || l_agent->get_name().find(p_receiver_name) != std::string::npos) {
 			l_visit(l_agent->get_id(), l_agent.get());
@@ -330,59 +342,67 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 	if (!l_last_agent) {
 		return l_adapters;
 	}
-	l_last_agent->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
+	l_last_agent->receive(
+		make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
 	return true;
 }
 
-cam::transport::Result<void>
-cam::Environment::send_content_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-									   MessageContent p_content, const bool p_is_fragment, const bool p_first_only,
-									   const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender_id,
+																	const std::string& p_receiver_name,
+																	MessageContent p_content, const bool p_is_fragment,
+																	const bool p_first_only,
+																	const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return send_content_by_name(p_sender_id, s_no_name, p_receiver_name, std::move(p_content), p_is_fragment, p_first_only, p_options);
+	return send_content_by_name(p_sender_id, s_no_name, p_receiver_name, std::move(p_content), p_is_fragment,
+								p_first_only, p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-									   const std::string& p_receiver_name, MessageContent p_content, const bool p_is_fragment,
-									   const bool p_first_only, const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender_id,
+																	const std::string& p_sender_name,
+																	const std::string& p_receiver_name,
+																	MessageContent p_content, const bool p_is_fragment,
+																	const bool p_first_only,
+																	const transport::SendOptions& p_options) const {
 	if (p_options.m_scope != transport::Scope::Network) {
 		deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, std::move(p_content), p_is_fragment, p_first_only);
 		return {};
 	}
 	deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, p_first_only);
-	return m_member.send_to_network(p_is_fragment ? transport::TargetKind::Fragment : transport::TargetKind::Name, p_receiver_name,
-									p_first_only, p_sender_id, p_sender_name, p_content, p_options);
+	return m_member.send_to_network(p_is_fragment ? transport::TargetKind::Fragment : transport::TargetKind::Name,
+									p_receiver_name, p_first_only, p_sender_id, p_sender_name, p_content, p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-							   const uint8_t* p_message, const size_t& p_length, const bool p_is_fragment,
-							   const bool p_first_only, const transport::SendOptions& p_options) const {
-	return send_content_by_name(p_sender_id, p_receiver_name, make_content(p_message, p_length), p_is_fragment, p_first_only, p_options);
+cam::transport::Result<void> cam::Environment::send_by_name(const AgentId& p_sender_id,
+															const std::string& p_receiver_name,
+															const uint8_t* p_message, const size_t& p_length,
+															const bool p_is_fragment, const bool p_first_only,
+															const transport::SendOptions& p_options) const {
+	return send_content_by_name(p_sender_id, p_receiver_name, make_content(p_message, p_length), p_is_fragment,
+								p_first_only, p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
-									const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
+																 const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return broadcast_content(p_sender_id, s_no_name, std::move(p_content), p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-									MessageContent p_content, const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id,
+																 const std::string& p_sender_name,
+																 MessageContent p_content,
+																 const transport::SendOptions& p_options) const {
 	if (p_options.m_scope != transport::Scope::Network) {
 		deliver_broadcast(p_sender_id, p_sender_name, std::move(p_content), p_options.m_include_sender);
 		return {};
 	}
 	deliver_broadcast(p_sender_id, p_sender_name, p_content, p_options.m_include_sender);
-	return m_member.send_to_network(transport::TargetKind::Broadcast, {}, false, p_sender_id, p_sender_name, p_content, p_options);
+	return m_member.send_to_network(transport::TargetKind::Broadcast, {}, false, p_sender_id, p_sender_name, p_content,
+									p_options);
 }
 
-cam::transport::Result<void>
-cam::Environment::broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
-							const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Environment::broadcast(const AgentId& p_sender_id, const uint8_t* p_message,
+														 const size_t& p_length,
+														 const transport::SendOptions& p_options) const {
 	return broadcast_content(p_sender_id, make_content(p_message, p_length), p_options);
 }
 
@@ -399,29 +419,36 @@ cam::Environment::ask(const AgentId& p_receiver_id, MessageContent p_content, co
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent p_content, const std::chrono::milliseconds p_timeout,
+cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+							  const std::chrono::milliseconds p_timeout,
 							  const transport::SendOptions& p_options) const {
 	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	// With the local scope, no agent, adapter nor service of that name means no reply: said at once rather than at the
 	// deadline
-	if (p_options.m_scope == transport::Scope::Local && find_agents(p_receiver_name, false, true).empty() && p_receiver_name != Admin::NAME && !m_member.has_named_adapter(p_receiver_name)) {
-		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no agent named " + p_receiver_name));
+	if (p_options.m_scope == transport::Scope::Local && find_agents(p_receiver_name, false, true).empty() &&
+		p_receiver_name != Admin::NAME && !m_member.has_named_adapter(p_receiver_name)) {
+		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+												"no agent named " + p_receiver_name));
 		return std::move(l_reply);
 	}
-	if (auto l_sent = send_content_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content), false, true, p_options); !l_sent) {
+	if (auto l_sent =
+			send_content_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content), false, true, p_options);
+		!l_sent) {
 		m_member.fail_ask(l_address, l_sent.error());
 	}
 	return std::move(l_reply);
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Environment::ask_environment(const std::string& p_environment_id, json p_request, const std::chrono::milliseconds p_timeout,
+cam::Environment::ask_environment(const std::string& p_environment_id, json p_request,
+								  const std::chrono::milliseconds p_timeout,
 								  const transport::SendOptions& p_options) const {
 	return m_member.ask_environment(p_environment_id, std::move(p_request), p_timeout, p_options);
 }
 
-void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request, const AdminRole p_role) {
+void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request,
+									const AdminRole p_role) {
 	// The request: a JSON value in any JSON encoding, or a JSON text
 	json l_answer;
 	if (auto l_content = transport::decode_content(p_request.m_content, p_request.m_content_encoding); !l_content) {
@@ -446,8 +473,9 @@ void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::
 		!l_sent && l_sent.error().m_code == ErrorCode::TooLarge) {
 		// Too large for one envelope (many agents, a large state): said in a short answer
 		const json l_short = Admin::error(l_answer.value("op", std::string()), "too large");
-		MessageContent l_small = p_request.m_content_encoding == ContentEncoding::Text ? MessageContent(l_short.dump())
-																					   : MessageContent(std::make_shared<const json>(l_short));
+		MessageContent l_small = p_request.m_content_encoding == ContentEncoding::Text
+									 ? MessageContent(l_short.dump())
+									 : MessageContent(std::make_shared<const json>(l_short));
 		(void) send_content(s_admin, l_name, p_reply_to, std::move(l_small), l_options);
 	}
 }
@@ -486,7 +514,9 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		l_facts.m_id = m_member.m_id;
 		l_facts.m_name = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
 		l_facts.m_namespace = m_member.m_network.m_namespace;
-		l_facts.m_node = m_member.m_endpoint && m_member.m_endpoint->transport() ? m_member.m_endpoint->transport()->node_id() : std::string();
+		l_facts.m_node = m_member.m_endpoint && m_member.m_endpoint->transport()
+							 ? m_member.m_endpoint->transport()->node_id()
+							 : std::string();
 		switch (m_agent_collection.m_environment_mas_mode) {
 			case EnvironmentMasMode::Parallel: l_facts.m_mode = "parallel"; break;
 			case EnvironmentMasMode::Sequential: l_facts.m_mode = "sequential"; break;
@@ -548,14 +578,18 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		if (!m_environment_factory) {
 			return Admin::error(p_operation, "this program creates no environment");
 		}
-		const std::string& l_own = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
-		if (l_name == l_own || std::ranges::any_of(environments(), [&l_name](const auto& p_info) { return p_info.m_online && p_info.m_name == l_name; })) {
+		const std::string& l_own =
+			m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
+		if (l_name == l_own || std::ranges::any_of(environments(), [&l_name](const auto& p_info) {
+				return p_info.m_online && p_info.m_name == l_name;
+			})) {
 			return Admin::error(p_operation, "an environment of this name is online");
 		}
 		try {
 			m_environment_factory(l_name);
 		} catch (const std::exception& p_exception) {
-			return Admin::error(p_operation, std::string("the environment could not be created: ") + p_exception.what());
+			return Admin::error(p_operation,
+								std::string("the environment could not be created: ") + p_exception.what());
 		}
 		return Admin::done(p_operation, p_request);
 	}
@@ -580,9 +614,7 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		}
 		try {
 			add(l_agent);
-		} catch (const std::invalid_argument& p_exception) {
-			return Admin::error(p_operation, p_exception.what());
-		}
+		} catch (const std::invalid_argument& p_exception) { return Admin::error(p_operation, p_exception.what()); }
 		return Admin::added(*l_agent);
 	}
 	// "remove" and "move": an agent named by "id"; unknown, or already removed, it is not there
@@ -709,7 +741,8 @@ void cam::Environment::step(const int p_turns) {
 	{
 		const std::lock_guard<std::mutex> l_lock(m_pause_mutex);
 		m_paused = true;
-		m_steps = p_turns > std::numeric_limits<int>::max() - m_steps ? std::numeric_limits<int>::max() : m_steps + p_turns;
+		m_steps =
+			p_turns > std::numeric_limits<int>::max() - m_steps ? std::numeric_limits<int>::max() : m_steps + p_turns;
 	}
 	wake();
 }
@@ -800,8 +833,8 @@ size_t cam::Environment::agents_count() const {
 	return m_agent_collection.count();
 }
 
-std::vector<cam::AgentId>
-cam::Environment::get_agents_by_name(const std::string& p_name, const bool p_first_only) const {
+std::vector<cam::AgentId> cam::Environment::get_agents_by_name(const std::string& p_name,
+															   const bool p_first_only) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return find_agents(p_name, false, p_first_only);
 }
@@ -873,13 +906,14 @@ std::optional<std::string> cam::Environment::get_agent_name(const AgentId& p_id)
 	return find_agent_name(p_id);
 }
 
-std::vector<cam::AgentId>
-cam::Environment::get_filtered_agents(const std::string& p_fragment_name, const bool p_first_only) const {
+std::vector<cam::AgentId> cam::Environment::get_filtered_agents(const std::string& p_fragment_name,
+																const bool p_first_only) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return find_agents(p_fragment_name, true, p_first_only);
 }
 
-std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_name, const bool p_is_fragment, const bool p_first_only) const {
+std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_name, const bool p_is_fragment,
+														const bool p_first_only) const {
 	if (p_first_only) {
 		AgentPointer l_hold;
 		const Agent* const l_first = find_first_agent(p_name, p_is_fragment, l_hold);
@@ -907,7 +941,8 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 			l_found.push_back(l_id);
 		}
 	}
-	for (const auto& l_agent: p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
+	for (const auto& l_agent:
+		 p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
 		if (l_matches(*l_agent)) {
 			l_found.push_back(l_agent->get_id());
 		}
@@ -954,7 +989,8 @@ cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const 
 		}
 	}
 	// The agents added and not inserted yet come from a copy of their list: p_hold keeps the one found alive
-	for (const auto& l_agent: p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
+	for (const auto& l_agent:
+		 p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
 		if (!l_agent->is_dead() && !l_skipped(l_agent->get_id()) &&
 			(!p_is_fragment || l_agent->get_name().find(p_name) != std::string::npos)) {
 			p_hold = l_agent;
@@ -1050,8 +1086,8 @@ cam::transport::Result<void> cam::Environment::connect() {
 	return m_member.connect();
 }
 
-cam::transport::Result<void>
-cam::Environment::connect(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config) {
+cam::transport::Result<void> cam::Environment::connect(std::shared_ptr<transport::Transport> p_transport,
+													   transport::EndpointConfig p_config) {
 	return m_member.connect(std::move(p_transport), std::move(p_config));
 }
 
@@ -1085,7 +1121,7 @@ void cam::Environment::before_detach() {
 					 true, "", 0, l_transit.m_delivered);
 		complete_departure(l_transit, make_error(ErrorCategory::State, ErrorCode::NotConnected,
 												 "disconnected before " + l_transit.m_target + " proved that agent " +
-														 l_transit.m_agent_id.str() + " started there"));
+													 l_transit.m_agent_id.str() + " started there"));
 	}
 	m_transits.clear();
 	for (const auto& [l_transfer_id, l_arrival]: m_arrivals) {
@@ -1135,7 +1171,8 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 				if (p_envelope.m_target_id == m_member.m_id) {
 					// The machine or the network, by the transport it came through
 					const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
-					answer_admin(*l_sender, p_envelope, l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
+					answer_admin(*l_sender, p_envelope,
+								 l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
 				} else {
 					m_member.m_endpoint->count_rejected();
 				}
@@ -1154,16 +1191,20 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 				!m_agent_collection.get_frozen(*l_target)) {
 				// The reply to a request from outside made here
 				if (m_member.m_ask_count.load() != 0) {
-					if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_reply) {
-						if (m_member.reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_reply.value(), l_origin)) {
+					if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
+						l_reply) {
+						if (m_member.reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_reply.value(),
+												  l_origin)) {
 							break;
 						}
 					}
 				}
 				// An adapter of this environment
 				if (m_member.m_adapter_count.load() != 0) {
-					if (auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_content) {
-						if (m_member.deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(), l_origin)) {
+					if (auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
+						l_content) {
+						if (m_member.deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target,
+														l_content.value(), l_origin)) {
 							break;
 						}
 					}
@@ -1174,9 +1215,11 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 					transport::SendOptions l_options;
 					l_options.m_priority = p_envelope.m_priority;
 					transport::Endpoint& l_endpoint = m_member.endpoint_for(l_moved->second.m_host);
-					if (m_member.enqueue_message(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_moved->second.m_host), TargetKind::Id,
-												 p_envelope.m_target_id, {}, false, p_envelope.m_sender_agent, p_envelope.m_sender_name,
-												 std::move(p_envelope.m_content), p_envelope.m_content_encoding, l_options, l_origin)) {
+					if (m_member.enqueue_message(
+							l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_moved->second.m_host),
+							TargetKind::Id, p_envelope.m_target_id, {}, false, p_envelope.m_sender_agent,
+							p_envelope.m_sender_name, std::move(p_envelope.m_content), p_envelope.m_content_encoding,
+							l_options, l_origin)) {
 						m_member.m_endpoint->count_forwarded();
 					}
 				} else {
@@ -1211,25 +1254,19 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 									  l_skipped);
 					break;
 				case TargetKind::Environment:
-				default:
-					m_member.m_endpoint->count_rejected();
-					break;
+				default: m_member.m_endpoint->count_rejected(); break;
 			}
 			if (l_network_scope) {
 				note_network_position(p_envelope);
 			}
 			break;
 		}
-		case EnvelopeKind::AgentOffer:
-			apply_agent_offer(p_envelope);
-			break;
+		case EnvelopeKind::AgentOffer: apply_agent_offer(p_envelope); break;
 		case EnvelopeKind::AgentAccept:
 		case EnvelopeKind::AgentReject:
 		case EnvelopeKind::AgentCommit:
 		case EnvelopeKind::AgentAbort:
-		case EnvelopeKind::AgentCommitted:
-			apply_agent_control(p_envelope);
-			break;
+		case EnvelopeKind::AgentCommitted: apply_agent_control(p_envelope); break;
 		default:
 			// Queries and replies belong to transports with request/reply.
 			m_member.m_endpoint->count_rejected();
@@ -1241,14 +1278,17 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 //	Adapters
 //###############################################################
 
-cam::transport::Result<void> cam::Environment::adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+cam::transport::Result<void> cam::Environment::adapter_send(const AgentId& p_adapter_id,
+															const std::string& p_adapter_name,
 															const AgentId& p_receiver_id, MessageContent p_content) {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return send_content(p_adapter_id, p_adapter_name, p_receiver_id, std::move(p_content), {});
 }
 
-cam::transport::Result<void> cam::Environment::adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-																	const std::string& p_receiver_name, MessageContent p_content) {
+cam::transport::Result<void> cam::Environment::adapter_send_by_name(const AgentId& p_adapter_id,
+																	const std::string& p_adapter_name,
+																	const std::string& p_receiver_name,
+																	MessageContent p_content) {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	// Offline, the environment knows every agent and adapter: a name nobody has is refused, so that the adapter counts
 	// it (the send of an agent drops it, as in C#)
@@ -1262,17 +1302,19 @@ cam::transport::Result<void> cam::Environment::adapter_send_by_name(const AgentI
 	// Here and in the other environments, where the name may be: the adapter of a client has no agent of its own
 	transport::SendOptions l_options;
 	l_options.m_scope = transport::Scope::Network;
-	return send_content_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content), false, true, l_options);
+	return send_content_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content), false, true,
+								l_options);
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Environment::adapter_ask(const AgentId& p_receiver_id, MessageContent p_content, const std::chrono::milliseconds p_timeout) {
+cam::Environment::adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
+							  const std::chrono::milliseconds p_timeout) {
 	return ask(p_receiver_id, std::move(p_content), p_timeout);
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Environment::adapter_ask_by_name(const AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
-									  const std::chrono::milliseconds p_timeout) {
+cam::Environment::adapter_ask_by_name(const AdminRole p_role, const std::string& p_receiver_name,
+									  MessageContent p_content, const std::chrono::milliseconds p_timeout) {
 	// The reply address of an ask is not the id of the adapter: the administration service is given its role here
 	if (p_receiver_name == Admin::NAME) {
 		auto [l_address, l_reply] = m_member.open_ask(p_timeout);
@@ -1287,7 +1329,8 @@ cam::Environment::adapter_ask_by_name(const AdminRole p_role, const std::string&
 	return ask_by_name(p_receiver_name, std::move(p_content), p_timeout, l_options);
 }
 
-cam::transport::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {
+cam::transport::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Adapter> p_adapter,
+															  const AdminRole p_role) {
 	return m_member.attach(std::move(p_adapter), p_role);
 }
 
@@ -1300,7 +1343,8 @@ cam::AdminRole cam::Environment::admin_role_of(const AgentId& p_sender_id) const
 	return m_member.adapter_role(p_sender_id).value_or(AdminRole::Act);
 }
 
-void cam::Environment::deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content, const AdminRole p_role) const {
+void cam::Environment::deliver_to_admin(const AgentId& p_sender_id, MessageContent p_content,
+										const AdminRole p_role) const {
 	{
 		const std::lock_guard<std::mutex> l_lock(m_admin_mutex);
 		m_admin_inbox.push_back({p_sender_id, std::move(p_content), p_role});
@@ -1325,8 +1369,9 @@ void cam::Environment::serve_admin() {
 	for (const AdminRequest& l_request: l_requests) {
 		json l_answer = admin_answer(l_request.m_content, l_request.m_role);
 		// A text for a text, a JSON value otherwise
-		l_answers.push_back(std::holds_alternative<std::string>(l_request.m_content) ? MessageContent(l_answer.dump())
-																					 : MessageContent(std::make_shared<const json>(std::move(l_answer))));
+		l_answers.push_back(std::holds_alternative<std::string>(l_request.m_content)
+								? MessageContent(l_answer.dump())
+								: MessageContent(std::make_shared<const json>(std::move(l_answer))));
 	}
 	static const AgentId s_admin(Admin::NAME);
 	const std::string& l_name = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
@@ -1338,6 +1383,7 @@ void cam::Environment::serve_admin() {
 
 void cam::Environment::refuse_reserved_name(const std::string& p_name) {
 	if (p_name == Admin::NAME) {
-		throw std::invalid_argument(std::string("the name ") + Admin::NAME + " is reserved for the administration service");
+		throw std::invalid_argument(std::string("the name ") + Admin::NAME +
+									" is reserved for the administration service");
 	}
 }

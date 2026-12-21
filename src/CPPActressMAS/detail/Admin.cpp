@@ -31,20 +31,25 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 	if (!p_request.is_object()) {
 		return error({}, "a request is a JSON object");
 	}
-	const std::string l_operation = p_request.contains("op") && p_request["op"].is_string() ? p_request["op"].get<std::string>() : std::string();
+	const std::string l_operation =
+		p_request.contains("op") && p_request["op"].is_string() ? p_request["op"].get<std::string>() : std::string();
 	if (!p_request.contains(KEY) || !p_request[KEY].is_number_integer()) {
 		return error(l_operation, std::string("no \"") + KEY + "\" version");
 	}
 	if (p_request[KEY].get<int>() != VERSION) {
-		return error(l_operation, "version " + std::to_string(p_request[KEY].get<int>()) + " unknown, this environment speaks version " +
-								  std::to_string(VERSION));
+		return error(l_operation, "version " + std::to_string(p_request[KEY].get<int>()) +
+									  " unknown, this environment speaks version " + std::to_string(VERSION));
 	}
+	// clang-format off
 	static const std::array<std::string_view, 12> s_operations{"environment", "agents", "agent",  "types", "pause",  "resume",
 																"step",        "add",    "remove", "move",  "create", "stop"};
+	// clang-format on
 	if (std::find(s_operations.begin(), s_operations.end(), l_operation) == s_operations.end()) {
 		return error(l_operation, l_operation.empty() ? "no \"op\"" : "unknown operation " + l_operation);
 	}
-	const auto l_lacks = [&p_request](const char* p_key) { return !p_request.contains(p_key) || !p_request[p_key].is_string(); };
+	const auto l_lacks = [&p_request](const char* p_key) {
+		return !p_request.contains(p_key) || !p_request[p_key].is_string();
+	};
 	if ((l_operation == "agent" || l_operation == "remove" || l_operation == "move") && l_lacks("id")) {
 		return error(l_operation, "no agent \"id\"");
 	}
@@ -66,11 +71,15 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 	if (l_operation == "step" && p_request.contains("turns")) {
 		// A whole number from 1, within an int (a JSON number may be a fraction, or larger)
 		const json& l_turns = p_request["turns"];
-		const bool l_in_range = l_turns.is_number_unsigned()
-										? l_turns.get<std::uint64_t>() >= 1 && l_turns.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())
-										: l_turns.is_number_integer() && l_turns.get<std::int64_t>() >= 1 && l_turns.get<std::int64_t>() <= std::numeric_limits<int>::max();
+		const bool l_in_range =
+			l_turns.is_number_unsigned()
+				? l_turns.get<std::uint64_t>() >= 1 &&
+					  l_turns.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())
+				: l_turns.is_number_integer() && l_turns.get<std::int64_t>() >= 1 &&
+					  l_turns.get<std::int64_t>() <= std::numeric_limits<int>::max();
 		if (!l_in_range) {
-			return error(l_operation, "\"turns\" is a whole number from 1 to " + std::to_string(std::numeric_limits<int>::max()));
+			return error(l_operation,
+						 "\"turns\" is a whole number from 1 to " + std::to_string(std::numeric_limits<int>::max()));
 		}
 	}
 	return std::nullopt;
@@ -81,7 +90,8 @@ std::string cam::Admin::operation(const json& p_request) {
 }
 
 bool cam::Admin::allows(const AdminRole p_role, const std::string& p_operation) {
-	const bool l_reads = p_operation == "environment" || p_operation == "agents" || p_operation == "agent" || p_operation == "types";
+	const bool l_reads =
+		p_operation == "environment" || p_operation == "agents" || p_operation == "agent" || p_operation == "types";
 	return p_role == AdminRole::Act || (p_role == AdminRole::Read && l_reads);
 }
 

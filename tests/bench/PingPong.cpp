@@ -41,9 +41,7 @@ namespace {
 		int m_index;
 
 	public:
-		PingPongAgent(const std::string& p_name, const int p_index) :
-				Agent(p_name),
-				m_index(p_index) {}
+		PingPongAgent(const std::string& p_name, const int p_index) : Agent(p_name), m_index(p_index) {}
 
 		void setup() override {
 			for (int i = 0; i < s_agents; i++) {
@@ -67,7 +65,8 @@ namespace {
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 10);
 	s_agents = l_options.m_agents;
-	const auto l_mode = l_options.m_sequential ? cam::EnvironmentMasMode::Sequential : cam::EnvironmentMasMode::Parallel;
+	const auto l_mode =
+		l_options.m_sequential ? cam::EnvironmentMasMode::Sequential : cam::EnvironmentMasMode::Parallel;
 	double l_sum = 0;
 
 	for (int l_trial = 1; l_trial <= l_options.m_trials; l_trial++) {
@@ -90,8 +89,8 @@ int main(int argc, char** argv) {
 		const double l_throughput = static_cast<double>(l_messages) / (static_cast<double>(l_elapsed_us) / 1000.0);
 		l_sum += l_throughput;
 		if (l_options.m_csv) {
-			std::cout << "pingpong," << l_trial << "," << l_messages << "," << l_elapsed_us << ","
-					  << std::fixed << std::setprecision(3) << l_throughput << "\n";
+			std::cout << "pingpong," << l_trial << "," << l_messages << "," << l_elapsed_us << "," << std::fixed
+					  << std::setprecision(3) << l_throughput << "\n";
 		} else {
 			std::cout << l_messages << " msg\n" << l_elapsed_us / 1000 << " ms\n\n";
 		}

@@ -77,24 +77,10 @@ TEST_CASE("a blinker turns a quarter turn at each generation") {
 }
 
 TEST_CASE("a glider moves one cell down and to the right every four generations") {
-	const Rows l_start = {
-		".x......",
-		"..x.....",
-		"xxx.....",
-		"........",
-		"........",
-		"........",
-		"........",
-		"........"};
-	const Rows l_moved = {
-		"........",
-		"..x.....",
-		"...x....",
-		".xxx....",
-		"........",
-		"........",
-		"........",
-		"........"};
+	const Rows l_start = {".x......", "..x.....", "xxx.....", "........",
+						  "........", "........", "........", "........"};
+	const Rows l_moved = {"........", "..x.....", "...x....", ".xxx....",
+						  "........", "........", "........", "........"};
 	for (const auto l_mode: c_modes) {
 		CAPTURE(static_cast<int>(l_mode));
 		CHECK(run(l_start, 4, l_mode) == l_moved);

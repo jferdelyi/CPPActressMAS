@@ -380,10 +380,7 @@ impl ConsoleApp {
             None => (colors.text_muted, lang.pick("Lecture en cours…", "Reading…").to_string()),
             // The state only: why, in words that wrap, is in the card of the environments
             Some(reading) if reading.error.is_some() => (colors.critical, lang.pick("Espace inaccessible", "Namespace not reachable").to_string()),
-            Some(reading) => (
-                colors.good,
-                format!("{} · {} · {}", reading.network.as_deref().unwrap_or(lang.pick("Boucle de la machine", "Loopback of the machine")), reading.namespace, processes(reading.processes, lang)),
-            ),
+            Some(reading) => (colors.good, format!("{} · {} · {}", reading.network.as_deref().unwrap_or(lang.pick("Boucle de la machine", "Loopback of the machine")), reading.namespace, processes(reading.processes, lang))),
         };
         Frame::new().fill(colors.surface_2).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(14)).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -526,7 +523,12 @@ impl ConsoleApp {
             };
             let tile_list: Vec<(String, String, String, Option<Vec<f64>>)> = vec![
                 (lang.pick("Environnements en ligne", "Environments online").into(), tiles.environments.to_string(), format!("{} {}", lang.pick("sur", "on"), processes(tiles.processes, lang)), None),
-                ("Agents".into(), number(tiles.agents as f64, 0, lang), format!("{}, {}", counted(alive, lang, ("vivant", "vivants"), ("alive", "alive")), counted(tiles.in_transit, lang, ("en transit", "en transit"), ("in transit", "in transit"))), None),
+                (
+                    "Agents".into(),
+                    number(tiles.agents as f64, 0, lang),
+                    format!("{}, {}", counted(alive, lang, ("vivant", "vivants"), ("alive", "alive")), counted(tiles.in_transit, lang, ("en transit", "en transit"), ("in transit", "in transit"))),
+                    None,
+                ),
                 (lang.pick("Messages reçus par seconde", "Messages received per second").into(), rate, String::new(), Some(tiles.messages_history.clone())),
                 (lang.pick("Messages perdus (comptés)", "Messages lost (counted)").into(), number(tiles.lost as f64, 0, lang), lost_where, None),
             ];
@@ -651,7 +653,10 @@ impl ConsoleApp {
                     if card.paused {
                         facts.push((lang.pick("en pause", "paused").into(), colors.text_muted));
                     } else {
-                        facts.push((card.turns_per_second.map_or_else(|| lang.pick("tours/s à la prochaine lecture", "turns/s at the next reading").to_string(), |rate| format!("{} {}", number(rate, 0, lang), lang.pick("tours/s", "turns/s"))), colors.text_muted));
+                        facts.push((
+                            card.turns_per_second.map_or_else(|| lang.pick("tours/s à la prochaine lecture", "turns/s at the next reading").to_string(), |rate| format!("{} {}", number(rate, 0, lang), lang.pick("tours/s", "turns/s"))),
+                            colors.text_muted,
+                        ));
                     }
                     facts.push((counted(usize::try_from(card.lost).unwrap_or(usize::MAX), lang, ("perdu", "perdus"), ("lost", "lost")), if card.lost > 0 { colors.warning } else { colors.text_muted }));
                 }
@@ -676,18 +681,16 @@ impl ConsoleApp {
     fn empty_namespace(&self, ui: &mut Ui, colors: &Colors) {
         let lang = self.lang();
         let error = self.dashboard.reading().and_then(|reading| reading.error.as_ref().map(|error| said(error, &reading.namespace, lang)));
-        card_frame(ui, colors, false, "", |ui| {
-            match error {
-                Some(error) => {
-                    ui.label(RichText::new(lang.pick("Espace inaccessible", "Namespace not reachable")).color(colors.critical).strong());
-                    ui.label(RichText::new(error).color(colors.text_muted));
-                }
-                None => {
-                    let (namespace, network) = self.place();
-                    let place = network.map_or_else(|| lang.pick("sur cette machine.", "on this machine.").to_string(), |network| format!("{} {network}.", lang.pick("sur", "on")));
-                    ui.label(format!("{} {} {place}", lang.pick("Aucun environnement dans l'espace", "No environment in namespace"), quoted(&namespace, lang)));
-                    ui.label(RichText::new(lang.pick("Lancez un programme CAM dans cet espace, ou choisissez un autre espace en haut.", "Start a CAM program in this namespace, or choose another namespace at the top.")).color(colors.text_muted));
-                }
+        card_frame(ui, colors, false, "", |ui| match error {
+            Some(error) => {
+                ui.label(RichText::new(lang.pick("Espace inaccessible", "Namespace not reachable")).color(colors.critical).strong());
+                ui.label(RichText::new(error).color(colors.text_muted));
+            }
+            None => {
+                let (namespace, network) = self.place();
+                let place = network.map_or_else(|| lang.pick("sur cette machine.", "on this machine.").to_string(), |network| format!("{} {network}.", lang.pick("sur", "on")));
+                ui.label(format!("{} {} {place}", lang.pick("Aucun environnement dans l'espace", "No environment in namespace"), quoted(&namespace, lang)));
+                ui.label(RichText::new(lang.pick("Lancez un programme CAM dans cet espace, ou choisissez un autre espace en haut.", "Start a CAM program in this namespace, or choose another namespace at the top.")).color(colors.text_muted));
             }
         });
     }
@@ -714,7 +717,9 @@ impl ConsoleApp {
         });
         let agents = self.dashboard.agents(&environment, &self.search);
         if agents.is_empty() {
-            ui.label(RichText::new(if self.search.is_empty() { lang.pick("Aucun agent lu dans cet environnement.", "No agent read in this environment.") } else { lang.pick("Aucun agent de ce nom.", "No agent of that name.") }).color(colors.text_muted));
+            ui.label(
+                RichText::new(if self.search.is_empty() { lang.pick("Aucun agent lu dans cet environnement.", "No agent read in this environment.") } else { lang.pick("Aucun agent de ce nom.", "No agent of that name.") }).color(colors.text_muted),
+            );
             return;
         }
         let rows: Vec<(String, AgentRow)> = agents.into_iter().map(|agent| (environment.clone(), agent)).collect();
@@ -782,12 +787,7 @@ impl ConsoleApp {
             self.search_field(ui, colors);
         });
         ui.add_space(12.0);
-        let rows: Vec<(String, AgentRow)> = self
-            .dashboard
-            .cards(lang)
-            .into_iter()
-            .flat_map(|card| self.dashboard.agents(&card.id, &self.search).into_iter().map(move |agent| (card.id.clone(), agent)))
-            .collect();
+        let rows: Vec<(String, AgentRow)> = self.dashboard.cards(lang).into_iter().flat_map(|card| self.dashboard.agents(&card.id, &self.search).into_iter().map(move |agent| (card.id.clone(), agent))).collect();
         if rows.is_empty() {
             ui.label(RichText::new(lang.pick("Aucun agent lu dans l'espace.", "No agent read in the namespace.")).color(colors.text_muted));
             return;
@@ -1176,10 +1176,7 @@ impl ConsoleApp {
         }
         let colors = Colors::of_ui(ui);
         let narrow = ui.available_width() < NARROW;
-        egui::Panel::top("header")
-            .exact_size(if narrow { 92.0 } else { 56.0 })
-            .frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border)))
-            .show(ui, |ui| self.header(ui, &colors, narrow));
+        egui::Panel::top("header").exact_size(if narrow { 92.0 } else { 56.0 }).frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border))).show(ui, |ui| self.header(ui, &colors, narrow));
         egui::Panel::left("sections").exact_size(220.0).resizable(false).show_separator_line(false).frame(Frame::new().fill(colors.nav_bg).inner_margin(Margin::same(12))).show(ui, |ui| self.nav(ui, &colors));
         let wide = ui.available_width() >= WIDE && matches!(self.page, Page::Overview | Page::Agents);
         egui::CentralPanel::default().frame(Frame::new().fill(colors.bg)).show(ui, |ui| {
@@ -1361,12 +1358,7 @@ fn state_bar(ui: &mut Ui, colors: &Colors, (alive, transit, dead): (usize, usize
         ui.painter().rect_filled(part, CornerRadius::same(4), color);
         left += width;
     }
-    let said = format!(
-        "{}, {}, {}",
-        counted(alive, lang, ("vivant", "vivants"), ("alive", "alive")),
-        counted(transit, lang, ("en transit", "en transit"), ("in transit", "in transit")),
-        counted(dead, lang, ("mort", "morts"), ("dead", "dead"))
-    );
+    let said = format!("{}, {}, {}", counted(alive, lang, ("vivant", "vivants"), ("alive", "alive")), counted(transit, lang, ("en transit", "en transit"), ("in transit", "in transit")), counted(dead, lang, ("mort", "morts"), ("dead", "dead")));
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &said));
 }
 
@@ -1376,11 +1368,8 @@ fn sparkline(ui: &mut Ui, colors: &Colors, values: &[f64], label: &str, lang: La
     if values.len() >= 2 {
         let (low, high) = values.iter().fold((f64::MAX, f64::MIN), |(low, high), value| (low.min(*value), high.max(*value)));
         let span = (high - low).max(1.0);
-        let points: Vec<egui::Pos2> = values
-            .iter()
-            .enumerate()
-            .map(|(index, value)| egui::pos2(rect.left() + rect.width() * index as f32 / (values.len() - 1) as f32, rect.bottom() - 3.0 - (rect.height() - 6.0) * ((value - low) / span) as f32))
-            .collect();
+        let points: Vec<egui::Pos2> =
+            values.iter().enumerate().map(|(index, value)| egui::pos2(rect.left() + rect.width() * index as f32 / (values.len() - 1) as f32, rect.bottom() - 3.0 - (rect.height() - 6.0) * ((value - low) / span) as f32)).collect();
         ui.painter().add(egui::Shape::line(points.clone(), Stroke::new(2.0, colors.text_muted)));
         if let Some(last) = points.last() {
             ui.painter().circle_filled(*last, 3.0, colors.accent_2);

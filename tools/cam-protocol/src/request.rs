@@ -135,10 +135,7 @@ mod tests {
         let state = json!({"celsius": 19.0});
         assert_eq!(add("Sensor", "sensor-4", Some(&state)), written(r#"{"cam-admin": 1, "op": "add", "type": "Sensor", "name": "sensor-4", "saved_state": {"celsius": 19.0}}"#));
         assert_eq!(remove("MmNKy9XnjAp6KcS"), written(r#"{"cam-admin": 1, "op": "remove", "id": "MmNKy9XnjAp6KcS"}"#));
-        assert_eq!(
-            move_agent("MmNKy9XnjAp6KcS", "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"),
-            written(r#"{"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}"#)
-        );
+        assert_eq!(move_agent("MmNKy9XnjAp6KcS", "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"), written(r#"{"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}"#));
         assert_eq!(create("zone-5"), written(r#"{"cam-admin": 1, "op": "create", "name": "zone-5"}"#));
         assert_eq!(stop(), written(r#"{"cam-admin": 1, "op": "stop"}"#));
     }

@@ -42,13 +42,16 @@ namespace {
 	cam::test::Recorder g_recorder;
 
 	const std::vector<std::string> s_added{"planet", "explorer1", "explorer2", "explorer3", "explorer4", "explorer5"};
-	const std::vector<std::string> s_csharp_order{"explorer5", "explorer4", "planet", "explorer3", "explorer2", "explorer1"};
+	const std::vector<std::string> s_csharp_order{"explorer5", "explorer4", "planet",
+												  "explorer3", "explorer2", "explorer1"};
 
 	// Shows its name; the planet looks at every other agent and records the names it sees, in their order.
 	struct Named final : cam::Agent {
 		explicit Named(const std::string& p_name) : Agent(p_name, true) {}
 		void setup() override { (*m_observables)["Name"] = get_name(); }
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override { return get_name() == "planet"; }
+		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override {
+			return get_name() == "planet";
+		}
 		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
 			std::string l_names;
 			for (const auto& l_observed: p_observable_agents) {
@@ -66,6 +69,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		bool m_stops;
 	};
@@ -77,6 +81,7 @@ namespace {
 			get_environment()->add<Child>(get_name() + "-" + std::to_string(m_children), m_children % 2 == 1);
 			m_children++;
 		}
+
 	private:
 		int m_children = 0;
 	};
@@ -95,14 +100,13 @@ namespace {
 		return l_names;
 	}
 
-	template<typename T>
-	void add_all(cam::Environment& p_environment) {
+	template<typename T> void add_all(cam::Environment& p_environment) {
 		for (const auto& l_name: s_added) {
 			p_environment.add<T>(l_name);
 		}
 	}
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("parallel order") {
 
@@ -114,7 +118,8 @@ TEST_SUITE("parallel order") {
 		CHECK(names_of(l_environment, l_environment.all_agents()) == s_csharp_order);
 		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer")) ==
 			  std::vector<std::string>{"explorer5", "explorer4", "explorer3", "explorer2", "explorer1"});
-		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer", true)) == std::vector<std::string>{"explorer5"});
+		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer", true)) ==
+			  std::vector<std::string>{"explorer5"});
 	}
 
 	TEST_CASE("a removed agent leaves the order and an agent added again takes the place the C# gives it") {
@@ -124,7 +129,8 @@ TEST_SUITE("parallel order") {
 		CHECK(names_of(l_environment, l_environment.all_agents()) ==
 			  std::vector<std::string>{"explorer5", "planet", "explorer3", "explorer2", "explorer1"});
 		l_environment.add<Named>("explorer4");  // same bucket as explorer5 (C#: 1), and now its head
-		CHECK(names_of(l_environment, l_environment.all_agents()) == std::vector<std::string>{"explorer4", "explorer5", "planet", "explorer3", "explorer2", "explorer1"});
+		CHECK(names_of(l_environment, l_environment.all_agents()) ==
+			  std::vector<std::string>{"explorer4", "explorer5", "planet", "explorer3", "explorer2", "explorer1"});
 	}
 
 	TEST_CASE("random_agent draws an index in the order of the C#") {
@@ -159,15 +165,14 @@ TEST_SUITE("parallel order") {
 			for (const auto& l_exception: p_aggregate.exceptions()) {
 				try {
 					std::rethrow_exception(l_exception);
-				} catch (const std::exception& p_exception) {
-					l_messages.emplace_back(p_exception.what());
-				}
+				} catch (const std::exception& p_exception) { l_messages.emplace_back(p_exception.what()); }
 			}
 		}
 		CHECK(l_messages == s_csharp_order);
 	}
 
-	TEST_CASE("agents added by the threads of a turn and stopped by others leave exactly the living ones in the order") {
+	TEST_CASE(
+		"agents added by the threads of a turn and stopped by others leave exactly the living ones in the order") {
 		cam::Environment l_environment(30, Mode::Parallel);
 		for (int i = 0; i < 16; i++) {
 			l_environment.add<Spawner>("spawner" + std::to_string(i));

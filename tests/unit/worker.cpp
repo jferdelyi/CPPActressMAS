@@ -58,5 +58,4 @@ TEST_SUITE("unit") {
 		l_worker.stop();
 		CHECK(l_recorder.entries() == std::vector<std::string>{"marker"});
 	}
-
 }

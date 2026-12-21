@@ -76,11 +76,7 @@ impl Findings {
 
     /// The file names of the sockets left by a stopped process.
     pub fn stale_sockets(&self) -> Vec<String> {
-        self.sockets
-            .iter()
-            .filter(|socket| !socket.alive)
-            .map(|socket| socket.path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()))
-            .collect()
+        self.sockets.iter().filter(|socket| !socket.alive).map(|socket| socket.path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())).collect()
     }
 
     /// The environments whose envelope is older than the version of this library.
@@ -238,11 +234,7 @@ pub fn checks(findings: &Findings, lang: Lang, timeout: &str, describe: &dyn Fn(
     if findings.folder_exists {
         checks.push(Check::new(CheckName::Folder, Status::Ok, shown));
     } else {
-        checks.push(Check::new(
-            CheckName::Folder,
-            Status::Warning,
-            lang.pick(&format!("{shown} n'existe pas encore : aucun processus de l'espace n'a tourné ici"), &format!("{shown} does not exist yet: no process of the namespace ran here")),
-        ));
+        checks.push(Check::new(CheckName::Folder, Status::Warning, lang.pick(&format!("{shown} n'existe pas encore : aucun processus de l'espace n'a tourné ici"), &format!("{shown} does not exist yet: no process of the namespace ran here"))));
     }
 
     // 2. The sockets, each one tried once before this process joins
@@ -255,10 +247,7 @@ pub fn checks(findings: &Findings, lang: Lang, timeout: &str, describe: &dyn Fn(
         checks.push(Check::new(
             CheckName::Sockets,
             Status::Warning,
-            lang.pick(
-                &format!("{listening} ; laissées par un processus arrêté : {} (retirées à la connexion suivante)", stale.join(", ")),
-                &format!("{listening}; left by a stopped process: {} (removed at the next connection)", stale.join(", ")),
-            ),
+            lang.pick(&format!("{listening} ; laissées par un processus arrêté : {} (retirées à la connexion suivante)", stale.join(", ")), &format!("{listening}; left by a stopped process: {} (removed at the next connection)", stale.join(", "))),
         ));
     }
 
@@ -306,10 +295,7 @@ fn versions_and_administration(findings: &Findings, lang: Lang, timeout: &str, c
         checks.push(Check::new(
             CheckName::Versions,
             Status::Warning,
-            lang.pick(
-                &format!("en version plus ancienne que {ours} : {} (le nom de l'expéditeur manque)", older.join(", ")),
-                &format!("older than {ours}: {} (the name of the sender is missing)", older.join(", ")),
-            ),
+            lang.pick(&format!("en version plus ancienne que {ours} : {} (le nom de l'expéditeur manque)", older.join(", ")), &format!("older than {ours}: {} (the name of the sender is missing)", older.join(", "))),
         ));
     }
 
@@ -327,11 +313,7 @@ fn versions_and_administration(findings: &Findings, lang: Lang, timeout: &str, c
             ),
         ));
     } else if !off.is_empty() {
-        checks.push(Check::new(
-            CheckName::Administration,
-            Status::Warning,
-            lang.pick(&format!("{answering} ; administration coupée : {}", off.join(", ")), &format!("{answering}; administration off: {}", off.join(", "))),
-        ));
+        checks.push(Check::new(CheckName::Administration, Status::Warning, lang.pick(&format!("{answering} ; administration coupée : {}", off.join(", ")), &format!("{answering}; administration off: {}", off.join(", ")))));
     } else {
         checks.push(Check::new(CheckName::Administration, Status::Ok, answering));
     }
@@ -367,10 +349,7 @@ pub fn report(findings: &Findings) -> Vec<(String, String)> {
     report.push(("client node".into(), findings.client_node.clone()));
     report.push(("client id".into(), findings.client_id.clone()));
     for environment in &findings.environments {
-        report.push((
-            format!("environment {}", environment.name),
-            format!("{} node {} agents {} envelope {}.{}", environment.id, environment.node_id, environment.agents, environment.version.0, environment.version.1),
-        ));
+        report.push((format!("environment {}", environment.name), format!("{} node {} agents {} envelope {}.{}", environment.id, environment.node_id, environment.agents, environment.version.0, environment.version.1)));
     }
     report.push(("rejected envelopes".into(), findings.rejected.to_string()));
     report

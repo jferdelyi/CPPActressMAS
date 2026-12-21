@@ -41,9 +41,7 @@ class MyEnvironment final : public cam::Environment {
 			cam::dotnet::write_line("\nTurn " + std::to_string(p_turn + 1) + " finished\n");
 		}
 
-		void simulation_finished() override {
-			cam::dotnet::write_line("\nSimulation finished\n");
-		}
+		void simulation_finished() override { cam::dotnet::write_line("\nSimulation finished\n"); }
 };
 
 class MyAgent final : public cam::Agent {
@@ -53,7 +51,8 @@ class MyAgent final : public cam::Agent {
 		void action(const cam::MessagePointer& p_message) override {
 			cam::dotnet::write_line("\t" + format(p_message));
 			const std::string l_content = p_message->to_string();
-			if (get_agent_name(p_message->get_sender()) == "monitor" && (l_content == "start" || l_content == "continue")) {
+			if (get_agent_name(p_message->get_sender()) == "monitor" &&
+				(l_content == "start" || l_content == "continue")) {
 				send_by_name("monitor", "done");
 			}
 		}

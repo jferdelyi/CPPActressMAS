@@ -32,14 +32,14 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
-#[cfg(windows)]
-use uds_windows::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 /// The kind of the first frame of a link.
 pub const HELLO: u8 = 0xFF;
@@ -97,11 +97,7 @@ impl FrameReader {
             if 3 + target_size > size {
                 return Err(Error::invalid("not a frame of the machine bus"));
             }
-            frames.push(Frame {
-                kind: head[4],
-                target: String::from_utf8_lossy(&head[7..7 + target_size]).into_owned(),
-                payload: head[7 + target_size..4 + size].to_vec(),
-            });
+            frames.push(Frame { kind: head[4], target: String::from_utf8_lossy(&head[7..7 + target_size]).into_owned(), payload: head[7 + target_size..4 + size].to_vec() });
             offset += 4 + size;
         }
         self.buffer.drain(..offset);
@@ -182,11 +178,7 @@ pub fn inspect(folder: &Path) -> Vec<SocketReport> {
 }
 
 fn age(path: &Path) -> Duration {
-    std::fs::metadata(path)
-        .and_then(|metadata| metadata.modified())
-        .ok()
-        .and_then(|written| SystemTime::now().duration_since(written).ok())
-        .unwrap_or_default()
+    std::fs::metadata(path).and_then(|metadata| metadata.modified()).ok().and_then(|written| SystemTime::now().duration_since(written).ok()).unwrap_or_default()
 }
 
 struct Link {
@@ -239,9 +231,7 @@ impl MachineBus {
         let _ = std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700));
         let socket_path = folder.join(format!("{}.sock", &node_id[..node_id.len().min(SOCKET_NAME_LENGTH)]));
         let _ = std::fs::remove_file(&socket_path);
-        let listener = UnixListener::bind(&socket_path).map_err(|error| {
-            Error::io(&format!("cannot listen on {} (set CAM_LOCAL_DIR to a shorter folder if the path is too long)", socket_path.display()), &error)
-        })?;
+        let listener = UnixListener::bind(&socket_path).map_err(|error| Error::io(&format!("cannot listen on {} (set CAM_LOCAL_DIR to a shorter folder if the path is too long)", socket_path.display()), &error))?;
         listener.set_nonblocking(true).map_err(|error| Error::io("cannot set the listening socket", &error))?;
         let (events, receiver) = channel();
         let shared = Arc::new(Shared {

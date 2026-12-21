@@ -98,7 +98,8 @@ namespace cam::transport {
 				return false;
 			}
 			const std::string l_port = p_endpoint.substr(l_colon + 1);
-			if (!std::all_of(l_port.begin(), l_port.end(), [](const char p_char) { return p_char >= '0' && p_char <= '9'; }) ||
+			if (!std::all_of(l_port.begin(), l_port.end(),
+							 [](const char p_char) { return p_char >= '0' && p_char <= '9'; }) ||
 				l_port.size() > 5) {
 				return false;
 			}
@@ -114,13 +115,13 @@ namespace cam::transport {
 
 	} // namespace
 
-	ActressMasTransport::ActressMasTransport(TransportConfig p_config, ActressMasOptions p_options, std::shared_ptr<const EnvelopeCodec> p_codec) :
+	ActressMasTransport::ActressMasTransport(TransportConfig p_config, ActressMasOptions p_options,
+											 std::shared_ptr<const EnvelopeCodec> p_codec) :
 			m_config(std::move(p_config)),
 			m_options(std::move(p_options)),
 			m_codec(p_codec ? std::move(p_codec) : std::make_shared<ProtobufCodec>()),
 			m_node_id(cam::generate_uuid()),
-			m_epoch(draw_epoch()) {
-	}
+			m_epoch(draw_epoch()) {}
 
 	ActressMasTransport::~ActressMasTransport() {
 		if (m_open.load()) {
@@ -154,7 +155,8 @@ namespace cam::transport {
 		return l_id;
 	}
 
-	std::optional<std::pair<std::string, std::string>> ActressMasTransport::split_address(const std::string_view p_address) {
+	std::optional<std::pair<std::string, std::string>>
+	ActressMasTransport::split_address(const std::string_view p_address) {
 		const std::size_t l_at = p_address.rfind('@');
 		if (l_at == std::string_view::npos || l_at == 0 || l_at + 1 >= p_address.size()) {
 			return std::nullopt;
@@ -221,7 +223,8 @@ namespace cam::transport {
 															  l_size.value() - ActressMasCodec::HEADER_SIZE))) {
 				break;
 			}
-			if (const auto l_message = ActressMasCodec::decode_frame(l_frame, m_config.m_max_envelope_bytes); l_message) {
+			if (const auto l_message = ActressMasCodec::decode_frame(l_frame, m_config.m_max_envelope_bytes);
+				l_message) {
 				handle(l_message.value());
 			} else {
 				// Its length is known: the next frame is still readable
@@ -237,7 +240,8 @@ namespace cam::transport {
 				deliver_presence(l_container, false);
 			}
 			m_containers.clear();
-			m_registry.for_each(nullptr, [](Endpoint& p_endpoint) { p_endpoint.push_event(TransportEvent::Disconnected); });
+			m_registry.for_each(nullptr,
+								[](Endpoint& p_endpoint) { p_endpoint.push_event(TransportEvent::Disconnected); });
 		}
 		m_condition.notify_all();
 	}
@@ -387,7 +391,8 @@ namespace cam::transport {
 
 	void ActressMasTransport::deliver(const Address& p_address, Envelope&& p_envelope) {
 		// One environment at most: the envelope goes to it as it is
-		m_registry.for_each(nullptr, [&](Endpoint& p_endpoint) { p_endpoint.deliver(p_address, std::move(p_envelope)); });
+		m_registry.for_each(nullptr,
+							[&](Endpoint& p_endpoint) { p_endpoint.deliver(p_address, std::move(p_envelope)); });
 	}
 
 	std::uint64_t ActressMasTransport::next_sequence(const std::string& p_flow) {
@@ -414,7 +419,8 @@ namespace cam::transport {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "actressmas transport already open");
 		}
 		if (!is_valid_container(m_options.m_container)) {
-			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "invalid container name: \"" + m_options.m_container + "\"");
+			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+							  "invalid container name: \"" + m_options.m_container + "\"");
 		}
 		std::string l_host;
 		int l_port = 0;
@@ -432,7 +438,8 @@ namespace cam::transport {
 			return l_result;
 		}
 		m_reader = std::thread(&ActressMasTransport::read_frames, this);
-		const ContainerMessage l_register{m_options.m_container, std::string(ActressMasCodec::SERVER), std::string(ActressMasCodec::REQUEST_REGISTER), ""};
+		const ContainerMessage l_register{m_options.m_container, std::string(ActressMasCodec::SERVER),
+										  std::string(ActressMasCodec::REQUEST_REGISTER), ""};
 		if (const auto l_result = send_frame(l_register); !l_result) {
 			shutdown(m_config.m_connect_timeout);
 			return l_result;
@@ -442,7 +449,8 @@ namespace cam::transport {
 		bool l_refused = false;
 		{
 			std::unique_lock<std::mutex> l_lock(m_mutex);
-			l_answered = m_condition.wait_for(l_lock, m_config.m_connect_timeout, [&] { return m_registered || m_refused || m_reader_done; });
+			l_answered = m_condition.wait_for(l_lock, m_config.m_connect_timeout,
+											  [&] { return m_registered || m_refused || m_reader_done; });
 			if (m_registered) {
 				m_open.store(true);
 				return {};
@@ -455,10 +463,12 @@ namespace cam::transport {
 							  "the server refuses the container name " + m_options.m_container + " (already used)");
 		}
 		if (!l_answered) {
-			return make_error(ErrorCategory::Transport, ErrorCode::Timeout, "the server " + m_config.m_endpoint + " did not list the container " +
-																			  m_options.m_container);
+			return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+							  "the server " + m_config.m_endpoint + " did not list the container " +
+								  m_options.m_container);
 		}
-		return make_error(ErrorCategory::State, ErrorCode::NotConnected, "the server " + m_config.m_endpoint + " closed the connection");
+		return make_error(ErrorCategory::State, ErrorCode::NotConnected,
+						  "the server " + m_config.m_endpoint + " closed the connection");
 	}
 
 	Result<void> ActressMasTransport::close(const std::chrono::milliseconds p_timeout) {
@@ -477,7 +487,8 @@ namespace cam::transport {
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
 			if (!m_environment_id.empty()) {
-				return not_supported("one environment per ActressMAS connection: the container " + m_options.m_container + " has one");
+				return not_supported("one environment per ActressMAS connection: the container " +
+									 m_options.m_container + " has one");
 			}
 			m_environment_id = p_endpoint.environment_id();
 		}
@@ -505,16 +516,14 @@ namespace cam::transport {
 			return make_error(ErrorCategory::State, ErrorCode::NotConnected, "actressmas transport not connected");
 		}
 		if (p_address.m_namespace != m_config.m_namespace) {
-			return make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "address outside the transport namespace");
+			return make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget,
+							  "address outside the transport namespace");
 		}
 		switch (p_envelope.m_kind) {
 			case EnvelopeKind::Presence:
-			case EnvelopeKind::Directory:
-				return {};  // the server keeps the list of the containers
-			case EnvelopeKind::Message:
-				break;
-			default:
-				return not_supported("migration is not part of the ActressMAS protocol");
+			case EnvelopeKind::Directory: return {};  // the server keeps the list of the containers
+			case EnvelopeKind::Message: break;
+			default: return not_supported("migration is not part of the ActressMAS protocol");
 		}
 		std::vector<std::string> l_receivers;
 		switch (p_envelope.m_target_kind) {
@@ -528,7 +537,8 @@ namespace cam::transport {
 					}
 				}
 				if (l_receivers.empty()) {
-					return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no other container on the server");
+					return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+									  "no other container on the server");
 				}
 				break;
 			case TargetKind::Id: {
@@ -544,20 +554,21 @@ namespace cam::transport {
 			case TargetKind::Fragment:
 			case TargetKind::Broadcast:
 			case TargetKind::Environment:
-			default:
-				return not_supported("broadcast and fragments of names are not part of the ActressMAS protocol");
+			default: return not_supported("broadcast and fragments of names are not part of the ActressMAS protocol");
 		}
 		const auto l_text = text_of(p_envelope);
 		if (!l_text) {
 			return l_text.error();
 		}
 		RemoteMessage l_remote;
-		l_remote.m_sender = (p_envelope.m_sender_name.empty() ? p_envelope.m_sender_agent : p_envelope.m_sender_name) + "@" + m_options.m_container;
+		l_remote.m_sender = (p_envelope.m_sender_name.empty() ? p_envelope.m_sender_agent : p_envelope.m_sender_name) +
+							"@" + m_options.m_container;
 		l_remote.m_content = l_text.value();
 		l_remote.m_conversation_id = p_envelope.m_conversation_id;
 		for (const auto& l_receiver: l_receivers) {
 			l_remote.m_receiver = l_receiver;
-			const ContainerMessage l_frame{m_options.m_container, split_address(l_receiver)->second, std::string(ActressMasCodec::SEND_REMOTE_MESSAGE),
+			const ContainerMessage l_frame{m_options.m_container, split_address(l_receiver)->second,
+										   std::string(ActressMasCodec::SEND_REMOTE_MESSAGE),
 										   ActressMasCodec::encode_remote_message(l_remote)};
 			if (const auto l_result = send_frame(l_frame); !l_result) {
 				return l_result;
@@ -589,15 +600,18 @@ namespace cam::transport {
 	}
 
 	void actressmas::enable() {
-		register_scheme("actressmas", [](ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) -> Result<std::shared_ptr<Transport>> {
-			ActressMasOptions l_options;
-			for (const auto& [l_key, l_value]: p_url.m_options) {
-				if (l_key == "container") {
-					l_options.m_container = l_value;
+		register_scheme(
+			"actressmas",
+			[](ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) -> Result<std::shared_ptr<Transport>> {
+				ActressMasOptions l_options;
+				for (const auto& [l_key, l_value]: p_url.m_options) {
+					if (l_key == "container") {
+						l_options.m_container = l_value;
+					}
 				}
-			}
-			return std::shared_ptr<Transport>(std::make_shared<ActressMasTransport>(std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
-		});
+				return std::shared_ptr<Transport>(std::make_shared<ActressMasTransport>(
+					std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
+			});
 	}
 
 } // namespace cam::transport

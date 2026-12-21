@@ -36,41 +36,41 @@
 #include <CPPActressMAS/util/DotnetRandom.h>
 
 struct Game {
-	// Prisoner's Dilemma:
-	//                 Opponent
-	//               C         D
-	//        C    (3,3)     (0,5)
-	// Me:
-	//        D    (5,0)     (1,1)
+		// Prisoner's Dilemma:
+		//                 Opponent
+		//               C         D
+		//        C    (3,3)     (0,5)
+		// Me:
+		//        D    (5,0)     (1,1)
 
-	static inline const std::string s_action_a = "C";  // cooperate
-	static inline const std::string s_action_b = "D";  // defect
+		static inline const std::string s_action_a = "C";  // cooperate
+		static inline const std::string s_action_b = "D";  // defect
 
-	static inline const std::vector<std::string> s_actions = {s_action_a, s_action_b};
+		static inline const std::vector<std::string> s_actions = {s_action_a, s_action_b};
 
-	static double payoff(const std::string& p_my_action, const std::string& p_other_action) {
-		// Mutual cooperation: (C, C) -> 3
-		if (p_my_action == s_action_a && p_other_action == s_action_a) {
-			return 3.0;
+		static double payoff(const std::string& p_my_action, const std::string& p_other_action) {
+			// Mutual cooperation: (C, C) -> 3
+			if (p_my_action == s_action_a && p_other_action == s_action_a) {
+				return 3.0;
+			}
+
+			// Mutual defection: (D, D) -> 1
+			if (p_my_action == s_action_b && p_other_action == s_action_b) {
+				return 1.0;
+			}
+
+			// I cooperate, opponent defects: (C, D) -> 0
+			if (p_my_action == s_action_a && p_other_action == s_action_b) {
+				return 0.0;
+			}
+
+			// I defect, opponent cooperates: (D, C) -> 5
+			if (p_my_action == s_action_b && p_other_action == s_action_a) {
+				return 5.0;
+			}
+
+			throw std::invalid_argument("Unknown actions.");
 		}
-
-		// Mutual defection: (D, D) -> 1
-		if (p_my_action == s_action_b && p_other_action == s_action_b) {
-			return 1.0;
-		}
-
-		// I cooperate, opponent defects: (C, D) -> 0
-		if (p_my_action == s_action_a && p_other_action == s_action_b) {
-			return 0.0;
-		}
-
-		// I defect, opponent cooperates: (D, C) -> 5
-		if (p_my_action == s_action_b && p_other_action == s_action_a) {
-			return 5.0;
-		}
-
-		throw std::invalid_argument("Unknown actions.");
-	}
 };
 
 class GameAgent final : public cam::Agent {
@@ -91,8 +91,10 @@ class GameAgent final : public cam::Agent {
 			if (m_current_round > m_max_rounds) {
 				cam::dotnet::write_line("");
 				cam::dotnet::write_line("Game finished.");
-				cam::dotnet::write_line("Total payoff for " + m_player1_name + ": " + cam::dotnet::format_fixed(m_total_payoff1, 2));
-				cam::dotnet::write_line("Total payoff for " + m_player2_name + ": " + cam::dotnet::format_fixed(m_total_payoff2, 2));
+				cam::dotnet::write_line("Total payoff for " + m_player1_name + ": " +
+										cam::dotnet::format_fixed(m_total_payoff1, 2));
+				cam::dotnet::write_line("Total payoff for " + m_player2_name + ": " +
+										cam::dotnet::format_fixed(m_total_payoff2, 2));
 
 				send_by_name(m_player1_name, "stop");
 				send_by_name(m_player2_name, "stop");
@@ -125,8 +127,9 @@ class GameAgent final : public cam::Agent {
 				m_total_payoff1 += l_payoff1;
 				m_total_payoff2 += l_payoff2;
 
-				cam::dotnet::write_line("Joint action: " + m_player1_name + "=" + l_a1 + ", " + m_player2_name + "=" + l_a2 + " | payoffs: " +
-										cam::dotnet::format_fixed(l_payoff1, 2) + ", " + cam::dotnet::format_fixed(l_payoff2, 2));
+				cam::dotnet::write_line("Joint action: " + m_player1_name + "=" + l_a1 + ", " + m_player2_name + "=" +
+										l_a2 + " | payoffs: " + cam::dotnet::format_fixed(l_payoff1, 2) + ", " +
+										cam::dotnet::format_fixed(l_payoff2, 2));
 
 				send_by_name(m_player1_name, "result " + l_a2 + " " + cam::dotnet::to_string(l_payoff1));
 				send_by_name(m_player2_name, "result " + l_a1 + " " + cam::dotnet::to_string(l_payoff2));
@@ -136,7 +139,8 @@ class GameAgent final : public cam::Agent {
 		}
 
 	public:
-		GameAgent(const std::string& p_name, const std::string& p_player1_name, const std::string& p_player2_name, const int p_max_rounds) :
+		GameAgent(const std::string& p_name, const std::string& p_player1_name, const std::string& p_player2_name,
+				  const int p_max_rounds) :
 				Agent(p_name),
 				m_player1_name(p_player1_name),
 				m_player2_name(p_player2_name),
@@ -146,8 +150,8 @@ class GameAgent final : public cam::Agent {
 			m_current_round = 0;
 			m_current_actions.clear();
 
-			cam::dotnet::write_line("Starting fictitious play for " + std::to_string(m_max_rounds) + " rounds between " + m_player1_name + " and " +
-									m_player2_name + ".");
+			cam::dotnet::write_line("Starting fictitious play for " + std::to_string(m_max_rounds) +
+									" rounds between " + m_player1_name + " and " + m_player2_name + ".");
 
 			start_next_round();
 		}
@@ -160,9 +164,7 @@ class GameAgent final : public cam::Agent {
 				if (l_action == "action") {
 					handle_action(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -209,22 +211,30 @@ class PlayerAgent final : public cam::Agent {
 			// Belief about opponent strategy (based on counts, includes Laplace smoothing)
 			const int l_opp_total = total(m_opponent_action_counts);
 
-			const double l_opp_pa = static_cast<double>(count(m_opponent_action_counts, Game::s_action_a)) / l_opp_total;
-			const double l_opp_pb = static_cast<double>(count(m_opponent_action_counts, Game::s_action_b)) / l_opp_total;
+			const double l_opp_pa =
+				static_cast<double>(count(m_opponent_action_counts, Game::s_action_a)) / l_opp_total;
+			const double l_opp_pb =
+				static_cast<double>(count(m_opponent_action_counts, Game::s_action_b)) / l_opp_total;
 
 			// Empirical strategy based on my own play history (does not include smoothing)
 			const int l_my_total = total(m_my_action_counts);
 
-			const double l_my_pa = l_my_total > 0 ? static_cast<double>(count(m_my_action_counts, Game::s_action_a)) / l_my_total : 0.0;
-			const double l_my_pb = l_my_total > 0 ? static_cast<double>(count(m_my_action_counts, Game::s_action_b)) / l_my_total : 0.0;
+			const double l_my_pa =
+				l_my_total > 0 ? static_cast<double>(count(m_my_action_counts, Game::s_action_a)) / l_my_total : 0.0;
+			const double l_my_pb =
+				l_my_total > 0 ? static_cast<double>(count(m_my_action_counts, Game::s_action_b)) / l_my_total : 0.0;
 
-			cam::dotnet::write_line(get_name() + ": belief about " + m_opponent_name + ": P(A)=" + cam::dotnet::format_fixed(l_opp_pa, 2) + ", P(B)=" +
-									cam::dotnet::format_fixed(l_opp_pb, 2) + " [counts A=" + std::to_string(count(m_opponent_action_counts, Game::s_action_a)) +
+			cam::dotnet::write_line(get_name() + ": belief about " + m_opponent_name +
+									": P(A)=" + cam::dotnet::format_fixed(l_opp_pa, 2) +
+									", P(B)=" + cam::dotnet::format_fixed(l_opp_pb, 2) +
+									" [counts A=" + std::to_string(count(m_opponent_action_counts, Game::s_action_a)) +
 									", B=" + std::to_string(count(m_opponent_action_counts, Game::s_action_b)) + "]");
 
-			cam::dotnet::write_line(get_name() + ": empirical strategy: P(A)=" + cam::dotnet::format_fixed(l_my_pa, 2) + ", P(B)=" +
-									cam::dotnet::format_fixed(l_my_pb, 2) + " [counts A=" + std::to_string(count(m_my_action_counts, Game::s_action_a)) +
-									", B=" + std::to_string(count(m_my_action_counts, Game::s_action_b)) + ", rounds=" + std::to_string(l_my_total) + "]");
+			cam::dotnet::write_line(get_name() + ": empirical strategy: P(A)=" + cam::dotnet::format_fixed(l_my_pa, 2) +
+									", P(B)=" + cam::dotnet::format_fixed(l_my_pb, 2) +
+									" [counts A=" + std::to_string(count(m_my_action_counts, Game::s_action_a)) +
+									", B=" + std::to_string(count(m_my_action_counts, Game::s_action_b)) +
+									", rounds=" + std::to_string(l_my_total) + "]");
 		}
 
 		void handle_result(const std::string& p_parameters) {
@@ -241,7 +251,8 @@ class PlayerAgent final : public cam::Agent {
 					l_payoff = cam::dotnet::to_double(l_toks[1]);
 				}
 
-				cam::dotnet::write_line(get_name() + " observes opponent played " + l_opponent_action + ", payoff = " + cam::dotnet::format_fixed(l_payoff, 2));
+				cam::dotnet::write_line(get_name() + " observes opponent played " + l_opponent_action +
+										", payoff = " + cam::dotnet::format_fixed(l_payoff, 2));
 			}
 		}
 
@@ -251,8 +262,10 @@ class PlayerAgent final : public cam::Agent {
 			const double l_pa = static_cast<double>(count(m_opponent_action_counts, Game::s_action_a)) / l_total;
 			const double l_pb = static_cast<double>(count(m_opponent_action_counts, Game::s_action_b)) / l_total;
 
-			const double l_expected_a = l_pa * Game::payoff(Game::s_action_a, Game::s_action_a) + l_pb * Game::payoff(Game::s_action_a, Game::s_action_b);
-			const double l_expected_b = l_pa * Game::payoff(Game::s_action_b, Game::s_action_a) + l_pb * Game::payoff(Game::s_action_b, Game::s_action_b);
+			const double l_expected_a = l_pa * Game::payoff(Game::s_action_a, Game::s_action_a) +
+										l_pb * Game::payoff(Game::s_action_a, Game::s_action_b);
+			const double l_expected_b = l_pa * Game::payoff(Game::s_action_b, Game::s_action_a) +
+										l_pb * Game::payoff(Game::s_action_b, Game::s_action_b);
 
 			if (std::abs(l_expected_a - l_expected_b) < 1e-6) {  // tie: randomize
 				return m_rand.next_double() < 0.5 ? Game::s_action_a : Game::s_action_b;
@@ -262,7 +275,8 @@ class PlayerAgent final : public cam::Agent {
 		}
 
 	public:
-		PlayerAgent(const std::string& p_name, const std::string& p_game_agent_name, const std::string& p_opponent_name) :
+		PlayerAgent(const std::string& p_name, const std::string& p_game_agent_name,
+					const std::string& p_opponent_name) :
 				Agent(p_name),
 				m_game_agent_name(p_game_agent_name),
 				m_opponent_name(p_opponent_name),
@@ -296,17 +310,16 @@ class PlayerAgent final : public cam::Agent {
 					print_strategy_probabilities();
 					stop();
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 int main(int argc, char** argv) {
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	const std::string l_player1_name = "player1";
 	const std::string l_player2_name = "player2";

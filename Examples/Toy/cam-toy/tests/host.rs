@@ -39,9 +39,9 @@ use cam_protocol::request;
 use cam_toy::app::{PERIOD, ToyApp};
 use cam_toy::scenario::Scenario;
 use cam_toy::scene::{HEADER, INSET, ToyReading, ToySurvey, UNPLACED, hold_message, walls_message};
+use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui_kittest::Harness;
-use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use std::io::{BufRead, BufReader};
@@ -356,8 +356,7 @@ fn a_wanderer_dropped_at_a_point_of_zone_4_lands_there_and_walks_on_from_there()
         harness.run_steps(1);
         readings.extend(watcher.next(Duration::from_millis(100)));
     }
-    let (index, landed_at, landed_id) =
-        landed(&readings).unwrap_or_else(|| panic!("wanderer-2 never shown at {place:?} in zone-4"));
+    let (index, landed_at, landed_id) = landed(&readings).unwrap_or_else(|| panic!("wanderer-2 never shown at {place:?} in zone-4"));
     let landed_after = begun((index + 1).saturating_sub(dropped));
     assert!(landed_after <= WITHIN_READINGS, "shown there after {landed_after} readings");
     assert_eq!(landed_id, id);
@@ -411,11 +410,7 @@ fn drop_in_its_own_zone(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToyS
     // The readings show it there, the same agent in the same zone, within a few readings; come by a jump, not by its
     // steps (0.01 per turn of 50 ms) from where the reading before showed it
     let landed = |readings: &[ToyReading]| {
-        let seen: Vec<(usize, u64, Place)> = readings
-            .iter()
-            .enumerate()
-            .filter_map(|(index, reading)| Some((index, reading.reading.at_ms, found(reading, "wanderer-2")?)))
-            .collect();
+        let seen: Vec<(usize, u64, Place)> = readings.iter().enumerate().filter_map(|(index, reading)| Some((index, reading.reading.at_ms, found(reading, "wanderer-2")?))).collect();
         seen.windows(2).find_map(|pair| {
             let [(_, before_at, (_, _, (xb, yb))), (index, at, (zone, landed_id, (x, y)))] = pair else { return None };
             let there = zone == "zone-1" && ((x - place.0).powi(2) + (y - place.1).powi(2)).sqrt() <= 0.05;
@@ -428,8 +423,7 @@ fn drop_in_its_own_zone(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToyS
         harness.run_steps(1);
         readings.extend(watcher.next(Duration::from_millis(100)));
     }
-    let (index, landed_at, landed_id) =
-        landed(&readings).unwrap_or_else(|| panic!("wanderer-2 never jumped to {place:?} in zone-1"));
+    let (index, landed_at, landed_id) = landed(&readings).unwrap_or_else(|| panic!("wanderer-2 never jumped to {place:?} in zone-1"));
     let landed_after = begun((index + 1).saturating_sub(dropped));
     assert!(landed_after <= WITHIN_READINGS, "shown there after {landed_after} readings");
     assert_eq!(landed_id, id);
@@ -498,12 +492,7 @@ fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_sent_its
 
 /// Draw the window, the pointer where it is, and keep each place of an agent named so that the watcher reads, with when
 /// it was read, until those places say what is waited for, at most the patience.
-fn watch_until(
-    harness: &mut Harness<'_, ToyApp>,
-    watcher: &Reader<ToySurvey>,
-    name: &str,
-    done: impl Fn(&[(Instant, (f64, f64))]) -> bool,
-) -> Vec<(Instant, (f64, f64))> {
+fn watch_until(harness: &mut Harness<'_, ToyApp>, watcher: &Reader<ToySurvey>, name: &str, done: impl Fn(&[(Instant, (f64, f64))]) -> bool) -> Vec<(Instant, (f64, f64))> {
     let mut seen = Vec::new();
     let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline && !done(&seen) {
@@ -528,9 +517,7 @@ fn a_wanderer_under_the_pointer_stands_still_and_walks_on_half_a_second_after_th
     // (a slow machine takes a few readings to hold it)
     harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
     while watcher.next(Duration::ZERO).is_some() {}
-    let last_five = |seen: &[(Instant, (f64, f64))]| -> Vec<(f64, f64)> {
-        seen.iter().rev().take(5).map(|(_, place)| *place).collect()
-    };
+    let last_five = |seen: &[(Instant, (f64, f64))]| -> Vec<(f64, f64)> { seen.iter().rev().take(5).map(|(_, place)| *place).collect() };
     let seen = watch_until(&mut harness, &watcher, "wanderer-2", |seen| {
         let still = last_five(seen);
         still.len() == 5 && still.iter().all(|place| place == &still[0])
@@ -566,11 +553,7 @@ fn a_wanderer_told_once_to_hold_stands_at_the_place_half_a_second_then_walks_on(
     let mut client = client(&folder, "toy-lease");
     let zone_1 = zone_id(&client, "zone-1");
     let deadline = Instant::now() + PATIENCE;
-    let id = std::iter::from_fn(|| (Instant::now() < deadline).then(|| watcher.next(Duration::from_secs(1))))
-        .flatten()
-        .take(20)
-        .find_map(|reading| Some(found(&reading, "wanderer-2")?.1))
-        .expect("wanderer-2 never read");
+    let id = std::iter::from_fn(|| (Instant::now() < deadline).then(|| watcher.next(Duration::from_secs(1)))).flatten().take(20).find_map(|reading| Some(found(&reading, "wanderer-2")?.1)).expect("wanderer-2 never read");
 
     // A single message: the readings made after it show it at the place for half a second, less a reading or two, each
     // dated when it was made, then elsewhere
@@ -642,9 +625,7 @@ fn with_the_walls_open_a_wanderer_crosses_an_inner_side_and_an_outer_side_stays_
         ids.push(answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_string());
     }
     // Read until the two have gone on and their walls with them, and the two others were seen five times
-    let sightings = |readings: &[ToyReading], name: &str| -> Vec<Place> {
-        readings.iter().filter_map(|reading| found(reading, name)).collect()
-    };
+    let sightings = |readings: &[ToyReading], name: &str| -> Vec<Place> { readings.iter().filter_map(|reading| found(reading, name)).collect() };
     let walls_in = |readings: &[ToyReading], zone: &str, id: &str| {
         readings.iter().rev().find_map(|reading| {
             let environment = reading.reading.environments.iter().find(|environment| environment.info.name == zone)?;
@@ -827,9 +808,7 @@ fn with_five_zones_the_walls_open_onto_the_zones_beside_as_the_toy_draws_them() 
     let config = ReaderConfig { namespace: "toy-five".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
     let watcher = Reader::spawn_with(config, ToySurvey::default());
     // Read until the crosser has gone on and the two others were seen five times
-    let sightings = |readings: &[ToyReading], name: &str| -> Vec<Place> {
-        readings.iter().filter_map(|reading| found(reading, name)).collect()
-    };
+    let sightings = |readings: &[ToyReading], name: &str| -> Vec<Place> { readings.iter().filter_map(|reading| found(reading, name)).collect() };
     let shown = |readings: &[ToyReading]| {
         let came = sightings(readings, "crosser").iter().any(|(zone, _, _)| zone == "zone-3");
         came && ["faller", "stayer"].into_iter().all(|name| sightings(readings, name).len() >= 5)
@@ -922,10 +901,14 @@ fn zones_said_paused(harness: &Harness<'_, ToyApp>, paused: bool) -> bool {
 
 /// True for each zone of the namespace when it is paused, by name.
 fn paused(client: &mut AdminClient) -> Vec<(String, bool)> {
-    let mut zones: Vec<(String, bool)> = client.environments().into_iter().map(|info| {
-        let answer = client.ask(&info.id, &request::environment(), Duration::from_secs(2)).unwrap();
-        (info.name, answer["paused"] == true)
-    }).collect();
+    let mut zones: Vec<(String, bool)> = client
+        .environments()
+        .into_iter()
+        .map(|info| {
+            let answer = client.ask(&info.id, &request::environment(), Duration::from_secs(2)).unwrap();
+            (info.name, answer["paused"] == true)
+        })
+        .collect();
     zones.sort();
     zones
 }

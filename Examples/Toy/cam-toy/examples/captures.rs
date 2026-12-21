@@ -212,8 +212,7 @@ fn main() {
                 save(&mut harness, &folder, &name("murs-aide"));
 
                 // The scenario: a saving under way (the zones paused, the buttons grey), then done
-                let (field, save_words, load_words, replace) =
-                    (lang.pick("Fichier du scénario", "Scenario file"), lang.pick("Enregistrer", "Save"), lang.pick("Charger…", "Load…"), lang.pick("Remplacer", "Replace"));
+                let (field, save_words, load_words, replace) = (lang.pick("Fichier du scénario", "Scenario file"), lang.pick("Enregistrer", "Save"), lang.pick("Charger…", "Load…"), lang.pick("Remplacer", "Replace"));
                 let mut harness = open(fixture::zones("act"));
                 file_named(&mut harness, field, &files.join("scenario.json"));
                 harness.get_by_role_and_label(Role::Button, save_words).click_accesskit();

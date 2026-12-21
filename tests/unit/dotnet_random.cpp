@@ -76,7 +76,8 @@ namespace {
 
 	std::string hex_bits(const double p_value) {
 		char l_text[32];
-		std::snprintf(l_text, sizeof(l_text), "0x%016llX", static_cast<unsigned long long>(std::bit_cast<std::uint64_t>(p_value)));
+		std::snprintf(l_text, sizeof(l_text), "0x%016llX",
+					  static_cast<unsigned long long>(std::bit_cast<std::uint64_t>(p_value)));
 		return l_text;
 	}
 

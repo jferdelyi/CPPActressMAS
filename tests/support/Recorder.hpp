@@ -79,9 +79,7 @@ namespace cam::test {
 		 * @param p_entry The value
 		 * @return True if present
 		 **/
-		[[nodiscard]] bool contains(const std::string& p_entry) const {
-			return count_of(p_entry) > 0;
-		}
+		[[nodiscard]] bool contains(const std::string& p_entry) const { return count_of(p_entry) > 0; }
 
 		/**
 		 * Forget all entries.

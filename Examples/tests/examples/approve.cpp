@@ -133,7 +133,7 @@ namespace {
 		}
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	bool l_sort = false;

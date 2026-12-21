@@ -50,8 +50,7 @@ namespace cam {
 	 * calls the allocator. Each thread keeps MAX_FREE_BLOCKS blocks at most (about 1 MiB of them per size) and frees them
 	 * when it ends.
 	 **/
-	template<std::size_t SIZE>
-	class FreeBlocks final {
+	template<std::size_t SIZE> class FreeBlocks final {
 	private:
 		/**
 		 * A free block, linked to the next one.
@@ -105,7 +104,8 @@ namespace cam {
 		 * Most free blocks kept by one thread, about 1 MiB of them, between 64 and 4096; beyond them a block goes back
 		 * to the allocator.
 		 **/
-		static constexpr std::size_t MAX_FREE_BLOCKS = std::min<std::size_t>(4096, std::max<std::size_t>(64, (std::size_t{1} << 20) / BLOCK_SIZE));
+		static constexpr std::size_t MAX_FREE_BLOCKS =
+			std::min<std::size_t>(4096, std::max<std::size_t>(64, (std::size_t{1} << 20) / BLOCK_SIZE));
 
 		/**
 		 * Take a free block of the current thread, or a new one.
@@ -155,8 +155,7 @@ namespace cam {
 	 * agents and the JSON contents through std::allocate_shared. Arrays go to std::allocator. Not final: the standard containers of
 	 * libstdc++ derive from their allocator.
 	 **/
-	template<typename T>
-	class RecyclingAllocator {
+	template<typename T> class RecyclingAllocator {
 	public:
 		using value_type = T;
 
@@ -170,8 +169,7 @@ namespace cam {
 		/**
 		 * Rebound copy, used by the standard containers and std::allocate_shared.
 		 **/
-		template<typename U>
-		RecyclingAllocator(const RecyclingAllocator<U>&) noexcept {}
+		template<typename U> RecyclingAllocator(const RecyclingAllocator<U>&) noexcept {}
 
 		/**
 		 * Memory for p_count objects.
@@ -202,9 +200,7 @@ namespace cam {
 		 * Every instance can free what another allocated.
 		 * @return True
 		 **/
-		friend bool operator==(const RecyclingAllocator&, const RecyclingAllocator&) noexcept {
-			return true;
-		}
+		friend bool operator==(const RecyclingAllocator&, const RecyclingAllocator&) noexcept { return true; }
 	};
 
 } // namespace cam

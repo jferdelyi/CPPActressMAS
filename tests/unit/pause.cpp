@@ -39,7 +39,8 @@ namespace {
 	// Counts its turns and its ends.
 	struct CountingEnvironment final : cam::Environment {
 		explicit CountingEnvironment(const bool p_stop_if_empty = true) :
-				Environment(cam::EnvironmentConfig{.m_turns = 0, .m_mode = Mode::Parallel, .m_stop_if_empty = p_stop_if_empty}) {}
+				Environment(cam::EnvironmentConfig{
+					.m_turns = 0, .m_mode = Mode::Parallel, .m_stop_if_empty = p_stop_if_empty}) {}
 		void turn_finished(const int) override { m_turns.fetch_add(1); }
 		void simulation_finished() override { m_finished.fetch_add(1); }
 		std::atomic<int> m_turns{0};
@@ -55,7 +56,9 @@ namespace {
 
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
-		explicit Started(cam::Environment& p_environment) : m_environment(p_environment), m_thread(&cam::Environment::start, &p_environment) {}
+		explicit Started(cam::Environment& p_environment) :
+				m_environment(p_environment),
+				m_thread(&cam::Environment::start, &p_environment) {}
 		Started(const Started&) = delete;
 		Started& operator=(const Started&) = delete;
 		~Started() {
@@ -82,7 +85,7 @@ namespace {
 		return l_turns;
 	}
 
-} // namespace
+}  // namespace
 
 TEST_CASE("a pause asked from another thread holds the turns at the next boundary, and resume() runs them again") {
 	std::atomic<int> l_actions{0};
@@ -102,7 +105,8 @@ TEST_CASE("a pause asked from another thread holds the turns at the next boundar
 		CHECK(l_environment.m_finished.load() == 0);  // held, not ended
 		l_environment.resume();
 		CHECK_FALSE(l_environment.is_paused());
-		CHECK(cam::test::wait_until([&l_environment, l_held] { return l_environment.m_turns.load() > l_held + 10; }, 5s));
+		CHECK(
+			cam::test::wait_until([&l_environment, l_held] { return l_environment.m_turns.load() > l_held + 10; }, 5s));
 	}
 	CHECK(l_environment.m_finished.load() == 1);
 }
@@ -202,7 +206,8 @@ TEST_CASE("a paused simulation that ends when empty ends once its last agent is 
 	CHECK(l_actions.load() == 0);
 }
 
-TEST_CASE("a paused simulation that waits for agents still holds once its last agent is removed, and runs a new one only when resumed") {
+TEST_CASE(
+	"a paused simulation that waits for agents still holds once its last agent is removed, and runs a new one only when resumed") {
 	std::atomic<int> l_actions{0};
 	CountingEnvironment l_environment(false);
 	const cam::AgentId l_ticker = l_environment.add<Ticker>("ticker", l_actions);

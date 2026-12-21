@@ -33,21 +33,14 @@ namespace cam {
 	/**
 	 * Environments execution modes.
 	 **/
-	enum class EnvironmentMasMode {
-		Parallel,
-		Sequential,
-		SequentialRandom
-	};
+	enum class EnvironmentMasMode { Parallel, Sequential, SequentialRandom };
 
 	/**
 	 * Generator of the random order and of random_agent: Mt19937 draws the same numbers with every standard
 	 * library; DotNet draws as the seeded System.Random of .NET (seeded with the int value of the seed), so that a port
 	 * follows the order of the C# exactly.
 	 **/
-	enum class RandomEngine {
-		Mt19937,
-		DotNet
-	};
+	enum class RandomEngine { Mt19937, DotNet };
 
 	/**
 	 * Configuration of an environment, written with designated initializers:

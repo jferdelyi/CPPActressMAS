@@ -121,4 +121,4 @@ namespace life {
 		}
 	}
 
-} // namespace life
+}  // namespace life

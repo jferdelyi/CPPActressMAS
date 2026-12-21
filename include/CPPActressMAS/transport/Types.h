@@ -109,10 +109,7 @@ namespace cam::transport {
 	/**
 	 * Scope of a send: local (the environment only) or network (local and the other environments).
 	 **/
-	enum class Scope : std::uint8_t {
-		Local,
-		Network
-	};
+	enum class Scope : std::uint8_t { Local, Network };
 
 	/**
 	 * Per-message options. The defaults come from the environment: local scope, encoding chosen by
@@ -423,10 +420,7 @@ namespace cam::transport {
 	 * What a member of a space is: an environment, which hosts agents, or a client, which only asks them and carries
 	 * adapters (cam::Client). Values of the wire (envelope.proto).
 	 **/
-	enum class PresenceKind : std::uint8_t {
-		Environment = 0,
-		Client = 1
-	};
+	enum class PresenceKind : std::uint8_t { Environment = 0, Client = 1 };
 
 	/**
 	 * What an environment knows about another member of its space (snapshot value, never a pointer).
@@ -466,12 +460,7 @@ namespace cam::transport {
 	/**
 	 * Events of the connection of a transport, delivered to the environments at the turn boundary.
 	 **/
-	enum class TransportEvent : std::uint8_t {
-		Connected,
-		Disconnected,
-		Reconnected,
-		Error
-	};
+	enum class TransportEvent : std::uint8_t { Connected, Disconnected, Reconnected, Error };
 
 	/**
 	 * Name of a transport event.
@@ -483,13 +472,7 @@ namespace cam::transport {
 	/**
 	 * Error categories.
 	 **/
-	enum class ErrorCategory : std::uint8_t {
-		Transport,
-		Validation,
-		Routing,
-		Capacity,
-		State
-	};
+	enum class ErrorCategory : std::uint8_t { Transport, Validation, Routing, Capacity, State };
 
 	/**
 	 * Error codes.
@@ -569,8 +552,7 @@ namespace cam::transport {
 	/**
 	 * Result of an operation: a value or an error (no exception crosses the transport layer).
 	 **/
-	template<typename T>
-	class Result final {
+	template<typename T> class Result final {
 	private:
 		/**
 		 * The value, or the error.
@@ -624,8 +606,7 @@ namespace cam::transport {
 	/**
 	 * Result without value: success or an error.
 	 **/
-	template<>
-	class Result<void> final {
+	template<> class Result<void> final {
 	private:
 		/**
 		 * The error, empty on success.
@@ -671,7 +652,8 @@ namespace cam::transport {
 	 * @param p_native The native code, if any
 	 * @return The error
 	 **/
-	inline Error make_error(const ErrorCategory p_category, const ErrorCode p_code, std::string p_message, const int p_native = 0) {
+	inline Error make_error(const ErrorCategory p_category, const ErrorCode p_code, std::string p_message,
+							const int p_native = 0) {
 		return Error{p_category, p_code, std::move(p_message), p_native};
 	}
 

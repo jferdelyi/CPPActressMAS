@@ -30,11 +30,11 @@
 #include <CPPActressMAS/util/DotnetRandom.h>
 
 struct Settings {
-	static constexpr int s_no_bidders = 5;
-	static constexpr int s_reserve_price = 100;
-	static constexpr int s_min_price = 50;
-	static constexpr int s_max_price = 500;
-	static constexpr int s_increment = 10;
+		static constexpr int s_no_bidders = 5;
+		static constexpr int s_reserve_price = 100;
+		static constexpr int s_min_price = 50;
+		static constexpr int s_max_price = 500;
+		static constexpr int s_increment = 10;
 };
 
 class AuctioneerAgent final : public cam::Agent {
@@ -80,11 +80,10 @@ class AuctioneerAgent final : public cam::Agent {
 				m_turns_to_wait = 2;
 
 				if (l_action == "bid") {
-					handle_bid(get_agent_name(p_message->get_sender()).value_or(""), cam::dotnet::to_int32(l_parameters));
+					handle_bid(get_agent_name(p_message->get_sender()).value_or(""),
+							   cam::dotnet::to_int32(l_parameters));
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 
 		void default_action() override {
@@ -162,9 +161,7 @@ class BidderAgent final : public cam::Agent {
 					cam::dotnet::write_line("\r\n\t" + format(p_message));
 					handle_winner(l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 
 		void default_action() override {
@@ -176,17 +173,19 @@ class BidderAgent final : public cam::Agent {
 
 int main() {
 	// inefficient, uses broadcast to simulate public open-cry auction
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::EnvironmentMasMode::Sequential,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::EnvironmentMasMode::Sequential,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<AuctioneerAgent>("auctioneer");
 
 	cam::DotnetRandom l_rand(cam::dotnet::next_site_seed("Program.cs:33"));
 
 	for (int i = 1; i <= Settings::s_no_bidders; i++) {
-		const int l_agent_valuation = Settings::s_min_price + l_rand.next(Settings::s_max_price - Settings::s_min_price);
+		const int l_agent_valuation =
+			Settings::s_min_price + l_rand.next(Settings::s_max_price - Settings::s_min_price);
 		l_environment.add<BidderAgent>((i < 10 ? "bidder0" : "bidder") + std::to_string(i), l_agent_valuation);
 	}
 

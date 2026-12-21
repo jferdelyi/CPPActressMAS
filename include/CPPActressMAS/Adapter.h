@@ -100,8 +100,8 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error (UnknownDestination, Timeout, Cancelled)
 		 **/
-		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>> ask(const AgentId& p_receiver_id, MessageContent p_content,
-																				 std::chrono::milliseconds p_timeout) = 0;
+		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>>
+		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
 
 		/**
 		 * Ask the first agent of a name and get its reply (Environment::ask_by_name).
@@ -110,9 +110,9 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error (UnknownDestination, NotConnected, Timeout, Cancelled)
 		 **/
-		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>> ask_by_name(const std::string& p_receiver_name,
-																						 MessageContent p_content,
-																						 std::chrono::milliseconds p_timeout) = 0;
+		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>>
+		ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+					std::chrono::milliseconds p_timeout) = 0;
 	};
 
 	/**

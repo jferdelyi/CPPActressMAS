@@ -190,8 +190,8 @@ namespace cam {
 		 * @param p_response_topic Its response topic (MQTT 5); empty when it has none
 		 * @param p_correlation Its correlation data (MQTT 5)
 		 **/
-		void on_message(const std::string& p_topic, const void* p_payload, int p_length, const std::string& p_response_topic,
-						std::vector<std::uint8_t> p_correlation);
+		void on_message(const std::string& p_topic, const void* p_payload, int p_length,
+						const std::string& p_response_topic, std::vector<std::uint8_t> p_correlation);
 
 		/**
 		 * Publish the replies of the agents to the questions of the bus, in their order (a thread of its own: the thread

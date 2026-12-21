@@ -91,9 +91,7 @@ class CalculatorAgent final : public cam::Agent {
 			p_c /= l_sum;
 		}
 
-		static bool are_equal(const double p_x, const double p_y) {
-			return std::abs(p_x - p_y) < 1e-10;
-		}
+		static bool are_equal(const double p_x, const double p_y) { return std::abs(p_x - p_y) < 1e-10; }
 
 	public:
 		explicit CalculatorAgent(const std::string& p_name) : Agent(p_name) {}
@@ -126,31 +124,39 @@ class CalculatorAgent final : public cam::Agent {
 					double l_value_added1 = (l_u1 + (l_u12 - l_u2)) / 2.0;  // AB, BA
 					double l_value_added2 = (l_u2 + (l_u12 - l_u1)) / 2.0;  // BA, AB
 					normalize(l_value_added1, l_value_added2);
-					send_by_name("manager", "results " + cam::dotnet::to_string(l_value_added1) + " " + cam::dotnet::to_string(l_value_added2) + " 0");
+					send_by_name("manager", "results " + cam::dotnet::to_string(l_value_added1) + " " +
+												cam::dotnet::to_string(l_value_added2) + " 0");
 				} else if (are_equal(l_max, l_u13)) {
 					// computing the Shapley value with 2 agents
 					double l_value_added1 = (l_u1 + (l_u13 - l_u3)) / 2.0;  // AC, CA
 					double l_value_added3 = (l_u3 + (l_u13 - l_u1)) / 2.0;  // CA, AC
 					normalize(l_value_added1, l_value_added3);
-					send_by_name("manager", "results " + cam::dotnet::to_string(l_value_added1) + " 0 " + cam::dotnet::to_string(l_value_added3));
+					send_by_name("manager", "results " + cam::dotnet::to_string(l_value_added1) + " 0 " +
+												cam::dotnet::to_string(l_value_added3));
 				} else if (are_equal(l_max, l_u23)) {
 					// computing the Shapley value with 2 agents
 					double l_value_added2 = (l_u2 + (l_u23 - l_u3)) / 2.0;  // BC, CB
 					double l_value_added3 = (l_u3 + (l_u23 - l_u2)) / 2.0;  // CB, BC
 					normalize(l_value_added2, l_value_added3);
-					send_by_name("manager", "results 0 " + cam::dotnet::to_string(l_value_added2) + " " + cam::dotnet::to_string(l_value_added3));
+					send_by_name("manager", "results 0 " + cam::dotnet::to_string(l_value_added2) + " " +
+												cam::dotnet::to_string(l_value_added3));
 				} else if (are_equal(l_max, l_u123)) {
 					// computing the Shapley value with 3 agents
-					double l_value_added1 = (l_u1 + l_u1 + (l_u12 - l_u2) + (l_u123 - l_u23) + (l_u13 - l_u3) + (l_u123 - l_u23)) / 6.0;  // ABC, ACB, BAC, BCA, CAB, CBA
-					double l_value_added2 = (l_u2 + l_u2 + (l_u12 - l_u1) + (l_u123 - l_u13) + (l_u123 - l_u13) + (l_u23 - l_u3)) / 6.0;  // BAC, BCA, ABC, ACB, CAB, CBA
-					double l_value_added3 = (l_u3 + l_u3 + (l_u123 - l_u12) + (l_u13 - l_u1) + (l_u123 - l_u12) + (l_u23 - l_u2)) / 6.0;  // CAB, CBA, ABC, ACB, BAC, BCA
+					double l_value_added1 =
+						(l_u1 + l_u1 + (l_u12 - l_u2) + (l_u123 - l_u23) + (l_u13 - l_u3) + (l_u123 - l_u23)) /
+						6.0;  // ABC, ACB, BAC, BCA, CAB, CBA
+					double l_value_added2 =
+						(l_u2 + l_u2 + (l_u12 - l_u1) + (l_u123 - l_u13) + (l_u123 - l_u13) + (l_u23 - l_u3)) /
+						6.0;  // BAC, BCA, ABC, ACB, CAB, CBA
+					double l_value_added3 =
+						(l_u3 + l_u3 + (l_u123 - l_u12) + (l_u13 - l_u1) + (l_u123 - l_u12) + (l_u23 - l_u2)) /
+						6.0;  // CAB, CBA, ABC, ACB, BAC, BCA
 					normalize(l_value_added1, l_value_added2, l_value_added3);
-					send_by_name("manager", "results " + cam::dotnet::to_string(l_value_added1) + " " + cam::dotnet::to_string(l_value_added2) + " " +
-													cam::dotnet::to_string(l_value_added3));
+					send_by_name("manager", "results " + cam::dotnet::to_string(l_value_added1) + " " +
+												cam::dotnet::to_string(l_value_added2) + " " +
+												cam::dotnet::to_string(l_value_added3));
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -170,16 +176,15 @@ class ManagerAgent final : public cam::Agent {
 			return l_id ? get_agent_name(*l_id).value_or("") : "";
 		}
 
-		static bool starts_with_worker(const std::string& p_name) {
-			return p_name.starts_with("worker");
-		}
+		static bool starts_with_worker(const std::string& p_name) { return p_name.starts_with("worker"); }
 
 		void generate_new_task() {
 			m_current_task.emplace(m_no_attributes, m_max_level);
 			m_task_count++;
 
 			select_agents();
-			cam::dotnet::write_line("Selected: " + m_agent_bidders[0] + " " + m_agent_bidders[1] + " " + m_agent_bidders[2]);
+			cam::dotnet::write_line("Selected: " + m_agent_bidders[0] + " " + m_agent_bidders[1] + " " +
+									m_agent_bidders[2]);
 
 			for (int i = 0; i < m_no_bids; i++) {
 				send_by_name(m_agent_bidders[static_cast<std::size_t>(i)], "task " + m_current_task->to_string());
@@ -197,12 +202,14 @@ class ManagerAgent final : public cam::Agent {
 			}
 
 			m_agent_bidders[1] = "";
-			while (((m_agent_bidders[1].empty()) || (m_agent_bidders[1] == m_agent_bidders[0])) || !starts_with_worker(m_agent_bidders[1])) {
+			while (((m_agent_bidders[1].empty()) || (m_agent_bidders[1] == m_agent_bidders[0])) ||
+				   !starts_with_worker(m_agent_bidders[1])) {
 				m_agent_bidders[1] = random_agent_name();
 			}
 
 			m_agent_bidders[2] = "";
-			while ((((m_agent_bidders[2].empty()) || (m_agent_bidders[2] == m_agent_bidders[0])) || (m_agent_bidders[2] == m_agent_bidders[1])) ||
+			while ((((m_agent_bidders[2].empty()) || (m_agent_bidders[2] == m_agent_bidders[0])) ||
+					(m_agent_bidders[2] == m_agent_bidders[1])) ||
 				   !starts_with_worker(m_agent_bidders[2])) {
 				m_agent_bidders[2] = random_agent_name();
 			}
@@ -218,7 +225,8 @@ class ManagerAgent final : public cam::Agent {
 		void handle_results(const std::string& p_results) {
 			const auto l_toks = cam::dotnet::split(p_results);
 			for (int i = 0; i < m_no_bids; i++) {
-				const double l_r = m_current_task->m_price * cam::dotnet::to_double(l_toks.at(static_cast<std::size_t>(i)));
+				const double l_r =
+					m_current_task->m_price * cam::dotnet::to_double(l_toks.at(static_cast<std::size_t>(i)));
 				send_by_name(m_agent_bidders[static_cast<std::size_t>(i)], "reward " + cam::dotnet::to_string(l_r));
 			}
 			if (m_task_count >= m_no_tasks) {
@@ -247,19 +255,26 @@ class ManagerAgent final : public cam::Agent {
 			const int l_v1 = (l_time_to_solve[0][0] + l_time_to_solve[0][1]) + l_time_to_solve[0][2];
 			const int l_v2 = (l_time_to_solve[1][0] + l_time_to_solve[1][1]) + l_time_to_solve[1][2];
 			const int l_v3 = (l_time_to_solve[2][0] + l_time_to_solve[2][1]) + l_time_to_solve[2][2];
-			const int l_v12 = (std::min(l_time_to_solve[0][0], l_time_to_solve[1][0]) + std::min(l_time_to_solve[0][1], l_time_to_solve[1][1])) + std::min(l_time_to_solve[0][2], l_time_to_solve[1][2]);
-			const int l_v13 = (std::min(l_time_to_solve[0][0], l_time_to_solve[2][0]) + std::min(l_time_to_solve[0][1], l_time_to_solve[2][1])) + std::min(l_time_to_solve[0][2], l_time_to_solve[2][2]);
-			const int l_v23 = (std::min(l_time_to_solve[1][0], l_time_to_solve[2][0]) + std::min(l_time_to_solve[1][1], l_time_to_solve[2][1])) + std::min(l_time_to_solve[1][2], l_time_to_solve[2][2]);
-			const int l_v123 = (min3(l_time_to_solve[0][0], l_time_to_solve[1][0], l_time_to_solve[2][0]) + min3(l_time_to_solve[0][1], l_time_to_solve[1][1], l_time_to_solve[2][1])) + min3(l_time_to_solve[0][2], l_time_to_solve[1][2], l_time_to_solve[2][2]);
+			const int l_v12 = (std::min(l_time_to_solve[0][0], l_time_to_solve[1][0]) +
+							   std::min(l_time_to_solve[0][1], l_time_to_solve[1][1])) +
+							  std::min(l_time_to_solve[0][2], l_time_to_solve[1][2]);
+			const int l_v13 = (std::min(l_time_to_solve[0][0], l_time_to_solve[2][0]) +
+							   std::min(l_time_to_solve[0][1], l_time_to_solve[2][1])) +
+							  std::min(l_time_to_solve[0][2], l_time_to_solve[2][2]);
+			const int l_v23 = (std::min(l_time_to_solve[1][0], l_time_to_solve[2][0]) +
+							   std::min(l_time_to_solve[1][1], l_time_to_solve[2][1])) +
+							  std::min(l_time_to_solve[1][2], l_time_to_solve[2][2]);
+			const int l_v123 = (min3(l_time_to_solve[0][0], l_time_to_solve[1][0], l_time_to_solve[2][0]) +
+								min3(l_time_to_solve[0][1], l_time_to_solve[1][1], l_time_to_solve[2][1])) +
+							   min3(l_time_to_solve[0][2], l_time_to_solve[1][2], l_time_to_solve[2][2]);
 
-			send_by_name("shapley", "calculate " + std::to_string(l_v1) + " " + std::to_string(l_v2) + " " + std::to_string(l_v3) + " " +
-											 std::to_string(l_v12) + " " + std::to_string(l_v13) + " " + std::to_string(l_v23) + " " +
-											 std::to_string(l_v123));
+			send_by_name("shapley", "calculate " + std::to_string(l_v1) + " " + std::to_string(l_v2) + " " +
+										std::to_string(l_v3) + " " + std::to_string(l_v12) + " " +
+										std::to_string(l_v13) + " " + std::to_string(l_v23) + " " +
+										std::to_string(l_v123));
 		}
 
-		static int min3(const int p_x1, const int p_x2, const int p_x3) {
-			return std::min(p_x1, std::min(p_x2, p_x3));
-		}
+		static int min3(const int p_x1, const int p_x2, const int p_x3) { return std::min(p_x1, std::min(p_x2, p_x3)); }
 
 	public:
 		explicit ManagerAgent(const std::string& p_name) : Agent(p_name) {}
@@ -285,9 +300,7 @@ class ManagerAgent final : public cam::Agent {
 				} else if (l_action == "results") {
 					handle_results(l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -300,15 +313,14 @@ class WorkerAgent final : public cam::Agent {
 			std::string l_estimates;
 			const int l_no_attributes = get_environment()->get_global_data().at("NoAttributes").get<int>();
 			for (int i = 0; i < l_no_attributes; i++) {
-				const int l_time = cam::dotnet::to_int32(p_task_parameters.at(static_cast<std::size_t>(i))) / m_skill_levels.at(static_cast<std::size_t>(i));
+				const int l_time = cam::dotnet::to_int32(p_task_parameters.at(static_cast<std::size_t>(i))) /
+								   m_skill_levels.at(static_cast<std::size_t>(i));
 				l_estimates += std::to_string(l_time) + " ";
 			}
 			send_by_name("manager", "time " + cam::dotnet::trim(l_estimates));
 		}
 
-		void handle_reward(const double p_reward) {
-			m_total_reward += p_reward;
-		}
+		void handle_reward(const double p_reward) { m_total_reward += p_reward; }
 
 		void handle_report() const {
 			cam::dotnet::write_line("Agent " + get_name() + " has " + cam::dotnet::format_fixed(m_total_reward, 3));
@@ -330,9 +342,7 @@ class WorkerAgent final : public cam::Agent {
 				} else if (l_action == "report") {
 					handle_report();
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -343,11 +353,11 @@ class CalculationProbe final : public cam::Agent {
 		std::string m_request;
 
 	public:
-		CalculationProbe(const std::string& p_name, std::string p_request) : Agent(p_name), m_request(std::move(p_request)) {}
+		CalculationProbe(const std::string& p_name, std::string p_request) :
+				Agent(p_name),
+				m_request(std::move(p_request)) {}
 
-		void setup() override {
-			send_by_name("shapley", m_request);
-		}
+		void setup() override { send_by_name("shapley", m_request); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			cam::dotnet::write_line("\t" + format(p_message));
@@ -369,15 +379,17 @@ int main(int argc, char** argv) {
 		return 0;
 	}
 
-	cam::Environment l_environment({.m_turns = 1000,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 1000,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	for (int i = 1; i <= 3; i++) {  // MaxLevel
 		for (int j = 1; j <= 3; j++) {
 			for (int k = 1; k <= 3; k++) {
-				l_environment.add<WorkerAgent>("worker" + std::to_string(i) + std::to_string(j) + std::to_string(k), i, j, k);
+				l_environment.add<WorkerAgent>("worker" + std::to_string(i) + std::to_string(j) + std::to_string(k), i,
+											   j, k);
 			}
 		}
 	}

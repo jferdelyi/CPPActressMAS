@@ -50,13 +50,9 @@ namespace {
 	public:
 		Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name, true), m_celsius(p_celsius) {}
 
-		void setup() override {
-			(*m_observables)["celsius"] = m_celsius;
-		}
+		void setup() override { (*m_observables)["celsius"] = m_celsius; }
 
-		[[nodiscard]] json save_state() const override {
-			return {{"celsius", m_celsius}};
-		}
+		[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
 	};
 
 	// Shows the last message it received, a text or JSON, as its observable "last"; its state is that message. Built
@@ -68,37 +64,25 @@ namespace {
 	public:
 		explicit Display(const std::string& p_name) : Agent(p_name, true) {}
 
-		void setup() override {
-			(*m_observables)["last"] = m_last;
-		}
+		void setup() override { (*m_observables)["last"] = m_last; }
 
 		void action(const cam::MessagePointer& p_message) override {
 			switch (p_message->kind()) {
-				case cam::ContentKind::Text:
-					m_last = p_message->as_text();
-					break;
-				case cam::ContentKind::Json:
-					m_last = p_message->as_json();
-					break;
-				default:
-					return;
+				case cam::ContentKind::Text: m_last = p_message->as_text(); break;
+				case cam::ContentKind::Json: m_last = p_message->as_json(); break;
+				default: return;
 			}
 			(*m_observables)["last"] = m_last;
 		}
 
-		[[nodiscard]] json save_state() const override {
-			return {{"last", m_last}};
-		}
+		[[nodiscard]] json save_state() const override { return {{"last", m_last}}; }
 
-		void load_state(const json& p_state) override {
-			m_last = p_state.value("last", json());
-		}
+		void load_state(const json& p_state) override { m_last = p_state.value("last", json()); }
 	};
 
 	// Runs until the test closes the standard input.
 	void wait_for_the_end_of_input() {
-		for (std::string l_line; std::getline(std::cin, l_line);) {
-		}
+		for (std::string l_line; std::getline(std::cin, l_line);) {}
 	}
 
 	// "others <n> <names>": the environments listed beside the one of the given id (a client is never among them).
@@ -128,7 +112,7 @@ namespace {
 		return 0;
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	cam::transports::enable_all();  // the network transports of this build
@@ -139,7 +123,8 @@ int main(int argc, char** argv) {
 	const bool l_zenoh = l_count == 4 && std::string(argv[2]) == "zenoh";
 	const bool l_mqtt = l_count == 5 && std::string(argv[2]) == "mqtt";
 	if (l_count != 2 && !l_zenoh && !l_mqtt) {
-		std::cerr << "usage: cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]" << std::endl;
+		std::cerr << "usage: cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]"
+				  << std::endl;
 		return 2;
 	}
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = argv[1]};
@@ -154,8 +139,11 @@ int main(int argc, char** argv) {
 	if (l_client) {
 		return run_client(l_network);
 	}
-	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network,
-							 .m_endpoint = {.m_name = "site"}, .m_stop_if_empty = false});
+	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Parallel,
+							 .m_delay_after_turn = 10,
+							 .m_network = l_network,
+							 .m_endpoint = {.m_name = "site"},
+							 .m_stop_if_empty = false});
 	for (int i = 1; i <= 3; i++) {
 		l_site.add<Sensor>("sensor-" + std::to_string(i), 19.5 + i);
 	}
@@ -169,13 +157,19 @@ int main(int argc, char** argv) {
 	if (l_with_labo) {
 		l_site.register_agent_type<Display>("Display");
 		l_site.add<Display>("display-1");
-		l_labo.emplace(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network,
-											  .m_endpoint = {.m_name = "labo"}, .m_stop_if_empty = false});
+		l_labo.emplace(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel,
+											  .m_delay_after_turn = 10,
+											  .m_network = l_network,
+											  .m_endpoint = {.m_name = "labo"},
+											  .m_stop_if_empty = false});
 		l_site.set_environment_factory([&](const std::string& p_name) {
 			const std::lock_guard<std::mutex> l_lock(l_created_mutex);
-			cam::Environment& l_environment = l_created.emplace_back(cam::EnvironmentConfig{
-					.m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 10, .m_network = l_network, .m_endpoint = {.m_name = p_name},
-					.m_stop_if_empty = false});
+			cam::Environment& l_environment =
+				l_created.emplace_back(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel,
+															  .m_delay_after_turn = 10,
+															  .m_network = l_network,
+															  .m_endpoint = {.m_name = p_name},
+															  .m_stop_if_empty = false});
 			if (const auto l_connected = l_environment.connect(); !l_connected) {
 				l_created.pop_back();
 				throw std::runtime_error(l_connected.error().m_message);
@@ -221,8 +215,8 @@ int main(int argc, char** argv) {
 	}
 	print_others(l_site.environments(), l_site.get_id());
 	const auto l_statistics = l_site.statistics();
-	std::cout << "statistics received " << l_statistics.m_received << " rejected " << l_statistics.m_rejected << " lost "
-			  << l_statistics.m_lost << " duplicates " << l_statistics.m_duplicates << " out_of_order " << l_statistics.m_out_of_order
-			  << std::endl;
+	std::cout << "statistics received " << l_statistics.m_received << " rejected " << l_statistics.m_rejected
+			  << " lost " << l_statistics.m_lost << " duplicates " << l_statistics.m_duplicates << " out_of_order "
+			  << l_statistics.m_out_of_order << std::endl;
 	return 0;
 }

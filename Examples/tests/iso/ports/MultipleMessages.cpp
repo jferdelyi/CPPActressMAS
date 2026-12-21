@@ -37,9 +37,7 @@ class ManagerAgent final : public cam::Agent {
 	public:
 		explicit ManagerAgent(const std::string& p_name) : Agent(p_name) {}
 
-		void setup() override {
-			broadcast("start");
-		}
+		void setup() override { broadcast("start"); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			cam::dotnet::write_line(format(p_message));
@@ -90,10 +88,11 @@ class WorkerAgent final : public cam::Agent {
 
 int main(int argc, char** argv) {
 	constexpr int l_no_workers = 5;
-	cam::Environment l_environment({.m_turns = 20,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 20,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<ManagerAgent>("Manager");
 	for (int i = 0; i < l_no_workers; i++) {

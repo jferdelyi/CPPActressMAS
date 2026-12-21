@@ -63,7 +63,8 @@ namespace cam {
 		 * Agents: name, id.
 		 **/
 		std::unordered_multimap<std::string, AgentId, std::hash<std::string>, std::equal_to<std::string>,
-							   RecyclingAllocator<std::pair<const std::string, AgentId>>> m_agents_by_name;
+								RecyclingAllocator<std::pair<const std::string, AgentId>>>
+			m_agents_by_name;
 
 		/**
 		 * Guards m_agents and m_agents_by_name against the calls of other threads: the simulation thread writes under the
@@ -362,8 +363,7 @@ namespace cam {
 		 * @param p_keep The test
 		 * @return The agents
 		 **/
-		template<typename F>
-		[[nodiscard]] std::vector<AgentPointer> pending_where(F p_keep) const;
+		template<typename F> [[nodiscard]] std::vector<AgentPointer> pending_where(F p_keep) const;
 
 	public:
 		/**
@@ -373,8 +373,8 @@ namespace cam {
 		 * @param p_random_engine Generator of the random order and of random_agent
 		 * @param p_run_setup_separately True if setup() runs alone at the first turn of an agent
 		 **/
-		explicit AgentCollection(const EnvironmentMasMode& p_environment_mas_mode, unsigned int p_seed, RandomEngine p_random_engine,
-								 bool p_run_setup_separately = true);
+		explicit AgentCollection(const EnvironmentMasMode& p_environment_mas_mode, unsigned int p_seed,
+								 RandomEngine p_random_engine, bool p_run_setup_separately = true);
 
 		/**
 		 * Nothing to delete.
@@ -425,7 +425,9 @@ namespace cam {
 		 * True while a start() or a continue_simulation() runs (removals are deferred to the next boundary).
 		 * @return True during a simulation
 		 **/
-		[[nodiscard]] bool is_simulation_running() const { return m_simulation_running.load(std::memory_order_acquire); }
+		[[nodiscard]] bool is_simulation_running() const {
+			return m_simulation_running.load(std::memory_order_acquire);
+		}
 
 		/**
 		 * Mark the start or the end of a simulation, under the exclusive lock: a removal from another thread then sees it
@@ -485,7 +487,8 @@ namespace cam {
 		 * @param p_released Receives the agents that left the table, to release once the lock is left
 		 * @return The copy of the order made stale by them, to release once the lock is left (null if none)
 		 **/
-		std::shared_ptr<const std::vector<AgentPointer>> apply_order_events(std::vector<AgentPointer>& p_released) const;
+		std::shared_ptr<const std::vector<AgentPointer>>
+		apply_order_events(std::vector<AgentPointer>& p_released) const;
 
 		/**
 		 * The inserted and living agents of a Parallel environment in the order of the C#, for a turn: they stay in the

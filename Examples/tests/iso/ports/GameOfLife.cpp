@@ -36,10 +36,7 @@
 #include <DotNet.hpp>
 #include <CPPActressMAS/Environment.h>
 
-enum class TurnType {
-	Evolving,
-	Updating
-};
+enum class TurnType { Evolving, Updating };
 
 class CellAgent final : public cam::Agent {
 	private:
@@ -83,9 +80,7 @@ class CellAgent final : public cam::Agent {
 						m_no_living_neighbors++;
 					}
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
@@ -103,9 +98,7 @@ class CellAgent final : public cam::Agent {
 					m_state = m_new_state;
 					(*m_observables)["State"] = m_state;
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -152,9 +145,7 @@ class GridAgent final : public cam::Agent {
 					const int l_y = l_observed->at("Y");
 					m_cell_states.at(l_x).at(l_y) = l_observed->at("State") == "Living";
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 
 		void default_action() override {
@@ -170,9 +161,7 @@ class GridAgent final : public cam::Agent {
 				}
 
 				update_planet_gui();
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -180,7 +169,8 @@ int main(int argc, char** argv) {
 	const int l_turns = argc > 1 ? std::atoi(argv[1]) : 0;
 	const int l_delay = argc > 2 ? std::atoi(argv[2]) : 10;
 
-	cam::Environment l_environment({.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
+	cam::Environment l_environment(
+		{.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
 
 	l_environment.add<GridAgent>("GridAgent");
 
@@ -196,7 +186,8 @@ int main(int argc, char** argv) {
 
 	for (int y = 0; y < l_size; y++) {
 		std::string l_line;
-		const std::vector<std::string> l_line_tokens = std::getline(l_patterns, l_line) ? cam::dotnet::split(l_line) : std::vector<std::string>();
+		const std::vector<std::string> l_line_tokens =
+			std::getline(l_patterns, l_line) ? cam::dotnet::split(l_line) : std::vector<std::string>();
 		if (l_line_tokens.size() < static_cast<std::size_t>(l_size)) {
 			std::cerr << "patterns.txt: line " << y + 1 << " has less than " << l_size << " cells" << std::endl;
 			return 1;

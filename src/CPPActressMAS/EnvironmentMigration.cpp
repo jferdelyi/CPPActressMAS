@@ -53,11 +53,13 @@ cam::transport::Result<void> cam::Environment::request_move(const Agent& p_agent
 	}
 	// A client hosts no agent: moved to as to an unknown environment
 	if (!m_member.knows_environment(p_environment_id) || m_member.is_client(p_environment_id)) {
-		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown environment " + p_environment_id);
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "unknown environment " + p_environment_id);
 	}
 	if (!AgentTypes::name_of(std::type_index(typeid(p_agent)))) {
-		return make_error(ErrorCategory::Validation, ErrorCode::UnknownAgentType,
-						  "agent type without a wire name: name it with CAM_AGENT_TYPE(T) or Environment::register_agent_type");
+		return make_error(
+			ErrorCategory::Validation, ErrorCode::UnknownAgentType,
+			"agent type without a wire name: name it with CAM_AGENT_TYPE(T) or Environment::register_agent_type");
 	}
 	const std::lock_guard<std::mutex> l_lock(m_move_mutex);
 	m_move_requests.push_back(MoveRequest{p_agent.get_id(), p_environment_id, p_options.m_priority});
@@ -241,7 +243,7 @@ void cam::Environment::settle_departures() {
 		l_it = m_transits.erase(l_it);
 		restore_agent(l_transit, make_error(ErrorCategory::State, ErrorCode::Cancelled,
 											"stopped before " + l_transit.m_target + " answered for agent " +
-													l_transit.m_agent_id.str()));
+												l_transit.m_agent_id.str()));
 	}
 	// An agent kept apart waits for the proof of its start or its release, confirmed again and given up at its
 	// deadline as during the simulation; its destination decides before it waits in turn, so two environments that
@@ -291,17 +293,17 @@ void cam::Environment::release_arrival(const std::string& p_transfer_id, const P
 	const auto& l_config = m_member.m_endpoint->config();
 	const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
 	const auto l_forget = std::chrono::steady_clock::now() + l_keep;
-	m_concluded_arrivals[p_transfer_id] =
-			ConcludedArrival{p_arrival.m_origin, l_agent_id, false, l_reason, l_forget};
+	m_concluded_arrivals[p_transfer_id] = ConcludedArrival{p_arrival.m_origin, l_agent_id, false, l_reason, l_forget};
 }
 
 void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::string& p_host,
 										const std::vector<MessagePointer>& p_messages) {
 	transport::Endpoint& l_endpoint = m_member.endpoint_for(p_host);
 	for (const auto& l_message: p_messages) {
-		if (m_member.enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_host), transport::TargetKind::Id, p_agent_id.str(),
-									 {}, false, l_message->get_sender().str(), l_message->get_sender_name(), l_message->get_content(), {},
-									 l_message->get_sender_environment())) {
+		if (m_member.enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_host),
+									 transport::TargetKind::Id, p_agent_id.str(), {}, false,
+									 l_message->get_sender().str(), l_message->get_sender_name(),
+									 l_message->get_content(), {}, l_message->get_sender_environment())) {
 			m_member.m_endpoint->count_forwarded();
 		}
 	}
@@ -326,13 +328,13 @@ void cam::Environment::expire_migrations() {
 			// Neither the proof nor a release within the hold of the destination: the agent leaves without the proof
 			complete_departure(l_transit, make_error(ErrorCategory::Transport, ErrorCode::Timeout,
 													 "no proof from " + l_transit.m_target + " that agent " +
-															 l_transit.m_agent_id.str() + " started there"));
+														 l_transit.m_agent_id.str() + " started there"));
 		} else {
 			send_control(transport::EnvelopeKind::AgentAbort, l_transit.m_target, l_it->first, l_transit.m_agent_id,
 						 false, "timeout");
 			restore_agent(l_transit, make_error(ErrorCategory::Transport, ErrorCode::Timeout,
 												"no answer from " + l_transit.m_target + " for agent " +
-														l_transit.m_agent_id.str()));
+													l_transit.m_agent_id.str()));
 		}
 		l_it = m_transits.erase(l_it);
 	}
@@ -378,9 +380,11 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 		m_member.m_endpoint->count_migration_failed();
 		return;
 	}
-	const bool l_accepted = !m_accepted_agent_types || std::find(m_accepted_agent_types->begin(), m_accepted_agent_types->end(),
-																	   l_transfer->m_type_name) != m_accepted_agent_types->end();
-	const AgentTypes::Factory l_factory = l_accepted ? AgentTypes::factory_of(l_transfer->m_type_name) : AgentTypes::Factory();
+	const bool l_accepted =
+		!m_accepted_agent_types || std::find(m_accepted_agent_types->begin(), m_accepted_agent_types->end(),
+											 l_transfer->m_type_name) != m_accepted_agent_types->end();
+	const AgentTypes::Factory l_factory =
+		l_accepted ? AgentTypes::factory_of(l_transfer->m_type_name) : AgentTypes::Factory();
 	if (!l_factory) {
 		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
 					 "unknown agent type " + l_transfer->m_type_name);
@@ -510,8 +514,10 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 			m_transits.erase(l_it);
 			if (p_envelope.m_kind == EnvelopeKind::AgentReject) {
 				const bool l_unknown_type = l_control->m_reason.rfind("unknown agent type", 0) == 0;
-				restore_agent(l_transit, make_error(ErrorCategory::Routing, l_unknown_type ? ErrorCode::UnknownAgentType : ErrorCode::InvalidTarget,
-													"move refused by " + l_transit.m_target + ": " + l_control->m_reason));
+				restore_agent(l_transit,
+							  make_error(ErrorCategory::Routing,
+										 l_unknown_type ? ErrorCode::UnknownAgentType : ErrorCode::InvalidTarget,
+										 "move refused by " + l_transit.m_target + ": " + l_control->m_reason));
 				return;
 			}
 			if (!l_proof) {
@@ -576,13 +582,11 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 				const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
 				const auto l_forget = std::chrono::steady_clock::now() + l_keep;
 				m_concluded_arrivals[l_transfer_id] =
-						ConcludedArrival{l_arrival.m_origin, l_agent_id, true, "", l_forget};
+					ConcludedArrival{l_arrival.m_origin, l_agent_id, true, "", l_forget};
 			}
 			return;
 		}
-		default:
-			m_member.m_endpoint->count_rejected();
-			return;
+		default: m_member.m_endpoint->count_rejected(); return;
 	}
 }
 

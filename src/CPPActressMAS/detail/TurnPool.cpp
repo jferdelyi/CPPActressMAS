@@ -41,8 +41,7 @@ namespace {
 	}
 
 	// Wait until the atomic leaves the given value: spin first, then sleep
-	template<typename T>
-	T wait_change(const std::atomic<T>& p_atomic, const T p_old) {
+	template<typename T> T wait_change(const std::atomic<T>& p_atomic, const T p_old) {
 		T l_value = p_atomic.load(std::memory_order_acquire);
 		for (int i = 0; l_value == p_old && i < SPIN_COUNT; i++) {
 			relax();
@@ -94,7 +93,8 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 		l_thrown.swap(m_exceptions);
 	}
 	if (!l_thrown.empty()) {
-		std::sort(l_thrown.begin(), l_thrown.end(), [](const auto& p_left, const auto& p_right) { return p_left.first < p_right.first; });
+		std::sort(l_thrown.begin(), l_thrown.end(),
+				  [](const auto& p_left, const auto& p_right) { return p_left.first < p_right.first; });
 		std::vector<std::exception_ptr> l_exceptions;
 		l_exceptions.reserve(l_thrown.size());
 		for (auto& l_entry: l_thrown) {
@@ -123,7 +123,8 @@ void cam::TurnPool::run_agents() {
 	for (std::size_t l_index = m_next.fetch_add(1, std::memory_order_relaxed); l_index < l_agents.size();
 		 l_index = m_next.fetch_add(1, std::memory_order_relaxed)) {
 		try {
-			l_agents[l_index]->run_parallel_turn(m_run_setup_separately);  // even if removed since the turn began, as in the C#
+			l_agents[l_index]->run_parallel_turn(
+				m_run_setup_separately);  // even if removed since the turn began, as in the C#
 		} catch (...) {
 			// Kept: the exceptions of the turn leave run() together once every agent has run
 			const std::lock_guard<std::mutex> l_lock(m_exceptions_mutex);

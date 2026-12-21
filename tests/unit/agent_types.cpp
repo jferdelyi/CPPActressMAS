@@ -67,6 +67,7 @@ struct CatalogueMover final : cam::Agent {
 		m_target = p_state.at("target").get<std::string>();
 		m_moved = p_state.at("moved").get<bool>();
 	}
+
 private:
 	std::string m_target;
 	bool m_moved = false;
@@ -104,12 +105,16 @@ TEST_SUITE("agent_types") {
 		CHECK(cam::AgentTypes::name_of(std::type_index(typeid(CatalogueExplicit))) == "CatalogueExplicit");
 		l_env.register_agent_type<CatalogueExplicit>("Explicit");
 		CHECK(cam::AgentTypes::name_of(std::type_index(typeid(CatalogueExplicit))) == "Explicit");
-		CHECK_THROWS_AS(l_env.register_agent_type<CatalogueExplicit>("Other"), std::logic_error);  // two names for one type
-		CHECK_THROWS_AS(l_env.register_agent_type<CatalogueOther>("Explicit"), std::logic_error);  // one name for two types
+		CHECK_THROWS_AS(l_env.register_agent_type<CatalogueExplicit>("Other"),
+						std::logic_error);  // two names for one type
+		CHECK_THROWS_AS(l_env.register_agent_type<CatalogueOther>("Explicit"),
+						std::logic_error);  // one name for two types
 	}
 
 	TEST_CASE("a list of accepted types restricts what may arrive") {
-		cam::Environment l_env({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_accepted_agent_types = std::vector<std::string>{}});
+		cam::Environment l_env({.m_turns = 1,
+								.m_mode = cam::EnvironmentMasMode::Sequential,
+								.m_accepted_agent_types = std::vector<std::string>{}});
 		CHECK_FALSE(l_env.is_agent_type_registered("CatalogueMacro"));
 		l_env.register_agent_type<CatalogueMacro>("CatalogueMacro");  // accepted from now on
 		CHECK(l_env.is_agent_type_registered("CatalogueMacro"));

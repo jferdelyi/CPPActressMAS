@@ -32,11 +32,11 @@ class MyAgent : public cam::Agent {
 
 	public:
 		explicit MyAgent(const std::string& p_name, const int p_sum_id, const cam::AgentId& p_parent_id) :
-			Agent(p_name),
-			m_parent_id(p_parent_id),
-			m_sum(p_sum_id),
-			m_sum_id(p_sum_id),
-			m_message_left(0) {}
+				Agent(p_name),
+				m_parent_id(p_parent_id),
+				m_sum(p_sum_id),
+				m_sum_id(p_sum_id),
+				m_message_left(0) {}
 
 		void setup() override {
 			for (int i = 1; i <= CHILD_COUNT; i++) {
@@ -75,6 +75,7 @@ int main() {
 	l_environment.start();
 
 	const auto& l_end_time = std::chrono::high_resolution_clock::now();
-	const auto& l_elapsed_time = std::chrono::duration_cast<std::chrono::milliseconds>(l_end_time - l_start_time).count();
+	const auto& l_elapsed_time =
+		std::chrono::duration_cast<std::chrono::milliseconds>(l_end_time - l_start_time).count();
 	std::cout << l_elapsed_time << "ms" << std::endl;
 }

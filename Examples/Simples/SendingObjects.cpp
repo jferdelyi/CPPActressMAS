@@ -33,8 +33,8 @@ class ContentInfo {
 		std::string m_text;
 
 		explicit ContentInfo(const int p_number = 0, std::string p_text = "") :
-			m_number(p_number),
-			m_text(std::move(p_text)) {}
+				m_number(p_number),
+				m_text(std::move(p_text)) {}
 };
 
 // A content info travels as a JSON object: the receiver gets it as sent, without serialization while it stays local
@@ -49,7 +49,7 @@ void from_json(const json& p_json, ContentInfo& p_content) {
 
 class Agent1 final : public cam::Agent {
 	public:
-		explicit Agent1(const std::string& p_name) : Agent(p_name) { }
+		explicit Agent1(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
 			for (int i = 0; i < 10; i++) {
@@ -68,7 +68,7 @@ class Agent1 final : public cam::Agent {
 
 class Agent2 final : public cam::Agent {
 	public:
-		explicit Agent2(const std::string& p_name) : Agent(p_name) { }
+		explicit Agent2(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
 			for (int i = 0; i < 3; i++) {
@@ -87,10 +87,11 @@ class Agent2 final : public cam::Agent {
 };
 
 int main() {
-	cam::Environment l_environment({.m_turns = 10,
-									.m_mode = cam::EnvironmentMasMode::Parallel,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::RandomEngine::DotNet});
+	cam::Environment l_environment(
+		{.m_turns = 10,
+		 .m_mode = cam::EnvironmentMasMode::Parallel,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::RandomEngine::DotNet});
 
 	l_environment.add<Agent1>("a1");
 	l_environment.add<Agent2>("a2");

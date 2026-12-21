@@ -114,7 +114,8 @@ std::int32_t cam::DotnetRandom::next(const std::int32_t p_min, const std::int32_
 	if (l_range <= INT32_MAXIMUM) {
 		return static_cast<std::int32_t>(sample() * static_cast<double>(l_range)) + p_min;
 	}
-	return static_cast<std::int32_t>(static_cast<std::int64_t>(sample_for_large_range() * static_cast<double>(l_range)) + p_min);
+	return static_cast<std::int32_t>(
+		static_cast<std::int64_t>(sample_for_large_range() * static_cast<double>(l_range)) + p_min);
 }
 
 double cam::DotnetRandom::next_double() noexcept {

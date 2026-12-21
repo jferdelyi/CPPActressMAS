@@ -29,12 +29,7 @@ use cam_protocol::network::{Network, ZenohMode, ZenohOptions};
 use std::time::{Duration, Instant};
 
 fn zenoh(listen: &[&str], connect: &[&str]) -> Network {
-    Network::Zenoh(ZenohOptions {
-        mode: ZenohMode::Peer,
-        connect: connect.iter().map(|point| point.to_string()).collect(),
-        listen: listen.iter().map(|point| point.to_string()).collect(),
-        multicast_scouting: false,
-    })
+    Network::Zenoh(ZenohOptions { mode: ZenohMode::Peer, connect: connect.iter().map(|point| point.to_string()).collect(), listen: listen.iter().map(|point| point.to_string()).collect(), multicast_scouting: false })
 }
 
 fn join(name: &str, network: Network) -> AdminClient {
@@ -119,7 +114,17 @@ fn an_environment_that_leaves_while_its_process_stays_is_gone_on_zenoh() {
         stream_kind: StreamKind::Presence,
         stream_target: environment.into(),
         sequence: 1,
-        payload: Payload::Presence(Presence { node_id: node.into(), environment_id: environment.into(), environment_name: "site".into(), namespace: "rs-zenoh-env".into(), online: true, turn: None, timestamp_ms: 1, agents: Vec::new(), kind: PresenceKind::Environment }),
+        payload: Payload::Presence(Presence {
+            node_id: node.into(),
+            environment_id: environment.into(),
+            environment_name: "site".into(),
+            namespace: "rs-zenoh-env".into(),
+            online: true,
+            turn: None,
+            timestamp_ms: 1,
+            agents: Vec::new(),
+            kind: PresenceKind::Environment,
+        }),
         ..Envelope::default()
     });
     let _queryable = session

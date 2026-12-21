@@ -90,7 +90,8 @@ namespace cam::transport {
 	/**
 	 * What makes the transport of a scheme from its parsed URL: the transport, not open yet, or an error.
 	 **/
-	using TransportMaker = std::function<Result<std::shared_ptr<Transport>>(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec)>;
+	using TransportMaker = std::function<Result<std::shared_ptr<Transport>>(
+		ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec)>;
 
 	/**
 	 * Register the transport of a scheme, from any thread; a scheme registered again is replaced, so registering twice
@@ -122,6 +123,7 @@ namespace cam::transport {
 	 * @param p_config Defaults completed by the URL
 	 * @return The open transport, or an error (unknown scheme: NotSupported)
 	 **/
-	[[nodiscard]] Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url, TransportConfig p_config = {});
+	[[nodiscard]] Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url,
+																   TransportConfig p_config = {});
 
 } // namespace cam::transport

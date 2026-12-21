@@ -271,20 +271,10 @@ fn read(client: &mut AdminClient, config: &ReaderConfig, selection: &Selection, 
         environments.push(EnvironmentReading { info, environment, agents, types });
     }
     let agent = match selection {
-        (Some(environment), Some(agent)) => {
-            client.ask(environment, &request::agent(agent), config.timeout).ok().map(|answer| (environment.clone(), answer))
-        }
+        (Some(environment), Some(agent)) => client.ask(environment, &request::agent(agent), config.timeout).ok().map(|answer| (environment.clone(), answer)),
         _ => None,
     };
-    Reading {
-        at_ms,
-        namespace: config.namespace.clone(),
-        network: config.network.describe(),
-        processes: client.linked_nodes().len(),
-        environments,
-        agent,
-        error: None,
-    }
+    Reading { at_ms, namespace: config.namespace.clone(), network: config.network.describe(), processes: client.linked_nodes().len(), environments, agent, error: None }
 }
 
 fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<Command>, readings: &Sender<S::Reading>, outcomes: &Sender<Outcome>) {

@@ -44,13 +44,10 @@ namespace cam::transport {
 				case EnvelopeKind::AgentReject:
 				case EnvelopeKind::AgentCommit:
 				case EnvelopeKind::AgentAbort:
-				case EnvelopeKind::AgentCommitted:
-					return 0;
+				case EnvelopeKind::AgentCommitted: return 0;
 				case EnvelopeKind::Presence:
-				case EnvelopeKind::Directory:
-					return 1;
-				default:
-					return 2;
+				case EnvelopeKind::Directory: return 1;
+				default: return 2;
 			}
 		}
 
@@ -64,8 +61,7 @@ namespace cam::transport {
 	Endpoint::Endpoint(std::string p_environment_id, EndpointConfig p_config) :
 			m_environment_id(std::move(p_environment_id)),
 			m_config(std::move(p_config)),
-			m_epoch(random_epoch()) {
-	}
+			m_epoch(random_epoch()) {}
 
 	Endpoint::~Endpoint() {
 		if (m_transport) {
@@ -159,7 +155,8 @@ namespace cam::transport {
 				l_outgoing = std::move(m_outbox.front());
 				m_outbox.pop_front();
 			}
-			if (const auto l_result = m_transport->publish(*this, l_outgoing.m_address, l_outgoing.m_envelope); !l_result) {
+			if (const auto l_result = m_transport->publish(*this, l_outgoing.m_address, l_outgoing.m_envelope);
+				!l_result) {
 				l_errors.push_back(l_result.error());
 				++m_statistics.m_lost;
 			} else {
@@ -446,7 +443,8 @@ namespace cam::transport {
 		EnvironmentInfo& l_info = l_entry->second;
 		l_info.m_id = p_presence.m_environment_id;
 		if (!p_presence.m_environment_name.empty()) {
-			l_info.m_name = p_presence.m_environment_name;  // a presence made by a transport (end of liveliness) has none
+			l_info.m_name =
+				p_presence.m_environment_name;  // a presence made by a transport (end of liveliness) has none
 		}
 		if (p_presence.m_online || l_new) {
 			l_info.m_kind = p_presence.m_kind;  // nor a kind: the one announced online stays
@@ -541,7 +539,8 @@ namespace cam::transport {
 		return find_unlocked(p_environment_id) != nullptr;
 	}
 
-	EndpointRegistry::LocalDelivery EndpointRegistry::deliver_locally(const Endpoint* p_sender, const Address& p_address,
+	EndpointRegistry::LocalDelivery EndpointRegistry::deliver_locally(const Endpoint* p_sender,
+																	  const Address& p_address,
 																	  const Envelope& p_envelope) const {
 		LocalDelivery l_delivery;
 		const std::shared_lock<std::shared_mutex> l_lock(m_mutex);
@@ -575,9 +574,7 @@ namespace cam::transport {
 				break;
 			}
 			case AddressKind::NodePresence:
-			default:
-				l_delivery.m_needs_network = true;
-				break;
+			default: l_delivery.m_needs_network = true; break;
 		}
 		return l_delivery;
 	}

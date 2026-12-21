@@ -39,9 +39,7 @@ class PrisonerAgent : public cam::Agent {
 			m_points += m_last_outcome;
 		}
 
-		void handle_turn() {
-			send_by_name("police", "play " + choose_action(m_last_outcome));
-		}
+		void handle_turn() { send_by_name("police", "play " + choose_action(m_last_outcome)); }
 
 		void handle_end() {
 			std::cout << "[" + get_name() + "]: I have " << m_points << " points" << std::endl;
@@ -66,14 +64,10 @@ class PrisonerAgent : public cam::Agent {
 				} else if (l_action == "end") {
 					handle_end();
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 
-		void default_action() override {
-			handle_turn();
-		}
+		void default_action() override { handle_turn(); }
 };
 
 class TitForTatPrisonerAgent final : public PrisonerAgent {
@@ -94,9 +88,7 @@ class TitForTatPrisonerAgent final : public PrisonerAgent {
 
 class ConfessPrisonerAgent final : public PrisonerAgent {
 	protected:
-		std::string choose_action(int) override {
-			return "confess";
-		}
+		std::string choose_action(int) override { return "confess"; }
 
 	public:
 		explicit ConfessPrisonerAgent(const std::string& p_name) : PrisonerAgent(p_name) {}
@@ -108,9 +100,7 @@ class RandomPrisonerAgent final : public PrisonerAgent {
 		static inline cam::DotnetRandom s_random{cam::dotnet::next_site_seed("RandomPrisonerAgent.cs:22")};
 
 	protected:
-		std::string choose_action(int) override {
-			return s_random.next_double() < 0.5 ? "confess" : "deny";
-		}
+		std::string choose_action(int) override { return s_random.next_double() < 0.5 ? "confess" : "deny"; }
 
 	public:
 		explicit RandomPrisonerAgent(const std::string& p_name) : PrisonerAgent(p_name) {}
@@ -121,7 +111,8 @@ class PoliceAgent final : public cam::Agent {
 		// Plays of the round in their order of arrival (a C# Dictionary enumerates in insertion order)
 		std::vector<std::pair<std::string, std::string>> m_responses;
 
-		static void compute_outcome(const std::string& p_action1, const std::string& p_action2, int& p_outcome1, int& p_outcome2) {
+		static void compute_outcome(const std::string& p_action1, const std::string& p_action2, int& p_outcome1,
+									int& p_outcome2) {
 			p_outcome1 = p_outcome2 = 0;
 			if (p_action1 == "confess" && p_action2 == "confess") {
 				p_outcome1 = p_outcome2 = -3;
@@ -158,9 +149,7 @@ class PoliceAgent final : public cam::Agent {
 				std::cout << "\t" + format(p_message) << std::endl;
 				const auto [l_play, l_chosen_action] = p_message->parse_one();  // l_play = "play"
 				handle_play(get_agent_name(p_message->get_sender()).value_or(""), l_chosen_action);
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 

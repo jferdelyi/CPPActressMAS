@@ -52,14 +52,7 @@ impl Host {
     /// Started with more arguments: `zenoh <port>` to join Zenoh, listening on 127.0.0.1:<port>.
     fn start_with(local_dir: &Path, namespace: &str, arguments: &[&str]) -> Self {
         let program = std::env::var_os("CAM_ADMIN_HOST").expect(NEEDS_HOST);
-        let mut child = Command::new(program)
-            .arg(namespace)
-            .args(arguments)
-            .env("CAM_LOCAL_DIR", local_dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("the admin host starts");
+        let mut child = Command::new(program).arg(namespace).args(arguments).env("CAM_LOCAL_DIR", local_dir).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("the admin host starts");
         let stdin = child.stdin.take();
         let mut stdout = BufReader::new(child.stdout.take().unwrap());
         let mut line = String::new();

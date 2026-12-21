@@ -57,11 +57,16 @@ namespace {
 
 	// Environment with a label, one turn per start().
 	struct TestEnvironment final : cam::Environment {
-		explicit TestEnvironment(std::string p_label, const Mode p_mode = Mode::Sequential, cam::NetworkConfig p_network = {}) :
-				Environment({.m_turns = 1, .m_mode = p_mode, .m_network = std::move(p_network)}), m_label(std::move(p_label)) {
+		explicit TestEnvironment(std::string p_label, const Mode p_mode = Mode::Sequential,
+								 cam::NetworkConfig p_network = {}) :
+				Environment({.m_turns = 1, .m_mode = p_mode, .m_network = std::move(p_network)}),
+				m_label(std::move(p_label)) {
 			g_labels[get_id()] = m_label;
 		}
-		void on_environment_joined(const cam::transport::EnvironmentInfo&) override { g_recorder.record(m_label + ":joined"); }
+		void on_environment_joined(const cam::transport::EnvironmentInfo&) override {
+			g_recorder.record(m_label + ":joined");
+		}
+
 	private:
 		std::string m_label;
 	};
@@ -72,14 +77,17 @@ namespace {
 
 	// The environments known online: one that left stays known, offline.
 	std::size_t online(const std::vector<cam::transport::EnvironmentInfo>& p_environments) {
-		return static_cast<std::size_t>(std::count_if(p_environments.begin(), p_environments.end(),
-													  [](const cam::transport::EnvironmentInfo& p_info) { return p_info.m_online; }));
+		return static_cast<std::size_t>(
+			std::count_if(p_environments.begin(), p_environments.end(),
+						  [](const cam::transport::EnvironmentInfo& p_info) { return p_info.m_online; }));
 	}
 
 	// Records every message it receives as "<name>:<content>".
 	struct Receiver final : cam::Agent {
 		explicit Receiver(const std::string& p_name) : Agent(p_name) {}
-		void action(const cam::MessagePointer& p_message) override { g_recorder.record(get_name() + ":" + p_message->to_string()); }
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record(get_name() + ":" + p_message->to_string());
+		}
 	};
 
 	// From its second turn on, sends one message by id until the send is accepted; records each refusal.
@@ -93,6 +101,7 @@ namespace {
 			m_sent = static_cast<bool>(l_result);
 			g_recorder.record(get_name() + ":" + (m_sent ? std::string("sent") : code(l_result)));
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		bool m_sent = false;
@@ -106,10 +115,15 @@ namespace {
 				return;
 			}
 			m_done = true;
-			g_recorder.record(get_name() + ":by name:" + code(send_by_name("r", raw(s_hello), s_hello.size(), false,
-																			   cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network})));
-			g_recorder.record(get_name() + ":broadcast:" + code(broadcast(raw(s_hello), s_hello.size(), cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network})));
+			g_recorder.record(
+				get_name() + ":by name:" +
+				code(send_by_name("r", raw(s_hello), s_hello.size(), false,
+								  cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network})));
+			g_recorder.record(get_name() + ":broadcast:" +
+							  code(broadcast(raw(s_hello), s_hello.size(),
+											 cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network})));
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -132,6 +146,7 @@ namespace {
 			m_target = p_state.at("target").get<std::string>();
 			m_moved = p_state.at("moved").get<bool>();
 		}
+
 	private:
 		std::string m_target;
 		bool m_moved = false;
@@ -141,7 +156,8 @@ namespace {
 	struct Answerer final : cam::Agent {
 		explicit Answerer(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":answer:" + code(send(p_message->get_sender(), "re:" + p_message->as_text())));
+			g_recorder.record(get_name() +
+							  ":answer:" + code(send(p_message->get_sender(), "re:" + p_message->as_text())));
 		}
 	};
 
@@ -151,6 +167,7 @@ namespace {
 		void set_peer(const cam::AgentId p_peer) { m_peer = p_peer; }
 		void action(const cam::MessagePointer&) override { m_received.fetch_add(1, std::memory_order_relaxed); }
 		void default_action() override { (void) send(m_peer, raw(s_hello), s_hello.size()); }
+
 	private:
 		std::atomic<int>& m_received;
 		cam::AgentId m_peer;
@@ -240,8 +257,10 @@ TEST_SUITE("transparent_loopback") {
 	TEST_CASE("an environment that names its namespace is isolated from the others") {
 		g_recorder.clear();
 		TestEnvironment l_a("A");
-		TestEnvironment l_b("B", Mode::Sequential, {.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-other"});
-		TestEnvironment l_c("C", Mode::Sequential, {.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-third"});
+		TestEnvironment l_b("B", Mode::Sequential,
+							{.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-other"});
+		TestEnvironment l_c("C", Mode::Sequential,
+							{.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-third"});
 		const cam::AgentId l_receiver = l_a.add<Receiver>("r");
 		l_b.add<Sender>("s", l_receiver);
 		l_a.start();
@@ -330,7 +349,9 @@ TEST_SUITE("transparent_loopback") {
 		CHECK(online(l_c.environments()) == 1);  // and joined C
 		const auto l_environments = l_a.environments();
 		CHECK(std::any_of(l_environments.begin(), l_environments.end(),
-						  [&l_c](const cam::transport::EnvironmentInfo& p_info) { return p_info.m_online && p_info.m_id == l_c.get_id(); }));
+						  [&l_c](const cam::transport::EnvironmentInfo& p_info) {
+							  return p_info.m_online && p_info.m_id == l_c.get_id();
+						  }));
 	}
 
 	TEST_CASE("the Loopback protocol connects an environment to the loopback of its namespace, visibly") {
@@ -338,7 +359,8 @@ TEST_SUITE("transparent_loopback") {
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
 		for (TestEnvironment* const l_environment: {&l_a, &l_b}) {
-			REQUIRE(l_environment->set_network({.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-explicit"}));
+			REQUIRE(l_environment->set_network(
+				{.m_protocol = cam::Protocol::Loopback, .m_namespace = "transparent-explicit"}));
 		}
 		const cam::AgentId l_receiver = l_a.add<Receiver>("r");
 		l_b.add<Sender>("s", l_receiver);
@@ -369,7 +391,8 @@ TEST_SUITE("transparent_loopback") {
 		l_b.add(l_pinger_b);
 		const auto l_deadline = std::chrono::steady_clock::now() + 10s;
 		const auto l_run = [&](cam::Environment& p_environment) {
-			while ((l_received_a.load() == 0 || l_received_b.load() == 0) && std::chrono::steady_clock::now() < l_deadline) {
+			while ((l_received_a.load() == 0 || l_received_b.load() == 0) &&
+				   std::chrono::steady_clock::now() < l_deadline) {
 				p_environment.start();
 			}
 		};
@@ -381,7 +404,8 @@ TEST_SUITE("transparent_loopback") {
 		CHECK(l_received_b.load() > 0);
 	}
 
-	TEST_CASE("a request from outside reaches the agent of another environment of the process, and its reply comes back") {
+	TEST_CASE(
+		"a request from outside reaches the agent of another environment of the process, and its reply comes back") {
 		g_recorder.clear();
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");

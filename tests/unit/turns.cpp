@@ -56,6 +56,7 @@ namespace {
 				throw std::runtime_error("boom from " + get_name());
 			}
 		}
+
 	private:
 		bool m_once;
 		bool m_thrown = false;
@@ -85,8 +86,9 @@ namespace {
 	// The number of entries of the recorder that start with a prefix
 	std::size_t count_prefix(const std::string& p_prefix) {
 		const auto l_entries = g_recorder.entries();
-		return static_cast<std::size_t>(std::count_if(l_entries.begin(), l_entries.end(),
-													  [&p_prefix](const std::string& p_entry) { return p_entry.starts_with(p_prefix); }));
+		return static_cast<std::size_t>(
+			std::count_if(l_entries.begin(), l_entries.end(),
+						  [&p_prefix](const std::string& p_entry) { return p_entry.starts_with(p_prefix); }));
 	}
 
 	// The messages of the exceptions of an aggregate, in their order
@@ -95,18 +97,17 @@ namespace {
 		for (const auto& l_exception: p_aggregate.exceptions()) {
 			try {
 				std::rethrow_exception(l_exception);
-			} catch (const std::exception& p_exception) {
-				l_messages.emplace_back(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { l_messages.emplace_back(p_exception.what()); }
 		}
 		return l_messages;
 	}
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("turns") {
 
-	TEST_CASE("in Parallel mode, the exceptions of a turn leave start() together once every agent has run, in their order") {
+	TEST_CASE(
+		"in Parallel mode, the exceptions of a turn leave start() together once every agent has run, in their order") {
 		g_recorder.clear();
 		Watched l_env(3, Mode::Parallel);
 		l_env.add<Worker>("w1");
@@ -156,9 +157,7 @@ TEST_SUITE("turns") {
 		std::string l_what;
 		try {
 			l_env.start();
-		} catch (const cam::AggregateException&) {
-			l_aggregate = true;
-		} catch (const std::runtime_error& p_error) {
+		} catch (const cam::AggregateException&) { l_aggregate = true; } catch (const std::runtime_error& p_error) {
 			l_what = p_error.what();
 		}
 		CHECK_FALSE(l_aggregate);
@@ -185,7 +184,8 @@ TEST_SUITE("turns") {
 		}
 	}
 
-	TEST_CASE("with the setup in the same turn, it runs once, then see and the action, from the first turn, in every mode") {
+	TEST_CASE(
+		"with the setup in the same turn, it runs once, then see and the action, from the first turn, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 3, .m_mode = l_mode, .m_run_setup_separately = false});
@@ -200,13 +200,14 @@ TEST_SUITE("turns") {
 		}
 	}
 
-	TEST_CASE("with the setup in the same turn, an agent sees in its first turn what the others showed at their setup") {
+	TEST_CASE(
+		"with the setup in the same turn, an agent sees in its first turn what the others showed at their setup") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential, .m_run_setup_separately = false});
 		l_env.add<Phases>("p1");
 		l_env.add<Phases>("p2");
 		l_env.start();  // p1: setup, sees nothing yet; p2: setup, sees p1
-		CHECK(g_recorder.entries() == std::vector<std::string>{"p1:setup", "p1:see:0", "p1:act", "p2:setup", "p2:see:1", "p2:act"});
+		CHECK(g_recorder.entries() ==
+			  std::vector<std::string>{"p1:setup", "p1:see:0", "p1:act", "p2:setup", "p2:see:1", "p2:act"});
 	}
-
 }

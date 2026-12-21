@@ -49,7 +49,8 @@ namespace {
 } // namespace
 
 int main() {
-	cam::Environment l_environment({.m_turns = 0, .m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false});
+	cam::Environment l_environment(
+		{.m_turns = 0, .m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false});
 	for (int i = 1; i <= 3; i++) {
 		l_environment.add<Sensor>("sensor-" + std::to_string(i), 19.5 + i);
 	}
@@ -79,6 +80,7 @@ int main() {
 
 	l_environment.stop();
 	l_simulation.join();
-	std::cout << l_replies << " replies, " << l_timeouts << " timeout, " << l_unknown << " unknown destination" << std::endl;
+	std::cout << l_replies << " replies, " << l_timeouts << " timeout, " << l_unknown << " unknown destination"
+			  << std::endl;
 	return l_replies == 3 && l_timeouts == 1 && l_unknown == 1 ? 0 : 1;
 }

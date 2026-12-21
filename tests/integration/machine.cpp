@@ -91,8 +91,7 @@ namespace {
 	}
 
 	// The median of nine durations of a run, in milliseconds.
-	template<typename Run>
-	double median_ms(Run p_run) {
+	template<typename Run> double median_ms(Run p_run) {
 		std::vector<double> l_durations;
 		for (int i = 0; i < 9; i++) {
 			l_durations.push_back(p_run());
@@ -109,7 +108,9 @@ namespace {
 	struct Traveler final : cam::Agent {
 		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
 		Traveler(const std::string& p_name, std::string p_home_id, std::string p_away_id) :
-				Agent(p_name), m_home_id(std::move(p_home_id)), m_away_id(std::move(p_away_id)) {}
+				Agent(p_name),
+				m_home_id(std::move(p_home_id)),
+				m_away_id(std::move(p_away_id)) {}
 		void setup() override { g_recorder.record(get_name() + ":setup@" + get_environment()->get_id()); }
 		void default_action() override {
 			if (m_hops == 0) {
@@ -124,7 +125,8 @@ namespace {
 				}
 			} else {
 				++m_counter;
-				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() + " counter=" + std::to_string(m_counter));
+				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() +
+								  " counter=" + std::to_string(m_counter));
 				stop();
 			}
 		}
@@ -137,6 +139,7 @@ namespace {
 			m_hops = p_state.at("hops").get<int>();
 			m_counter = p_state.at("counter").get<int>();
 		}
+
 	private:
 		std::string m_home_id;
 		std::string m_away_id;
@@ -147,12 +150,20 @@ namespace {
 	// Environment recording its hooks as "<label>:joined:<name>" and "<label>:left:<name>".
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label) :
-			Environment({.m_turns = 0, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = TURN_DELAY_MS,
-						 .m_endpoint = {.m_name = p_label}}),
-			m_label(std::move(p_label)) {}
+				Environment({.m_turns = 0,
+							 .m_mode = cam::EnvironmentMasMode::Sequential,
+							 .m_delay_after_turn = TURN_DELAY_MS,
+							 .m_endpoint = {.m_name = p_label}}),
+				m_label(std::move(p_label)) {}
+
 	protected:
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":joined:" + p_info.m_name);
+		}
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":left:" + p_info.m_name);
+		}
+
 	private:
 		std::string m_label;
 	};
@@ -177,12 +188,14 @@ namespace {
 			std::cout << "unknown peer scenario: " << p_scenario << std::endl;
 			return 2;
 		}
-		return cam::test::peer::serve<Traveler>(loopback(p_namespace), g_recorder, g_stop_keepers, p_scenario == "loopback-client");
+		return cam::test::peer::serve<Traveler>(loopback(p_namespace), g_recorder, g_stop_keepers,
+												p_scenario == "loopback-client");
 	}
 
 	// Runs the environments in threads until the condition holds or the deadline passes.
 	template<typename Predicate>
-	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate, const std::chrono::milliseconds p_timeout) {
+	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate,
+				   const std::chrono::milliseconds p_timeout) {
 		g_stop_keepers = false;
 		std::vector<std::thread> l_threads;
 		for (cam::Environment* l_environment: p_environments) {
@@ -196,7 +209,8 @@ namespace {
 		return l_result;
 	}
 
-	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment, const std::string& p_name) {
+	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
+																	 const std::string& p_name) {
 		for (const auto& l_info: p_environment.environments()) {
 			if (l_info.m_name == p_name) {
 				return l_info;
@@ -220,7 +234,8 @@ namespace {
 
 TEST_SUITE("machine") {
 
-	TEST_CASE("another process of the machine: its two environments are one node, answer by id and receive a broadcast once each") {
+	TEST_CASE(
+		"another process of the machine: its two environments are one node, answer by id and receive a broadcast once each") {
 		g_recorder.clear();
 		TestEnvironment l_parent("parent");
 		REQUIRE(l_parent.set_network(loopback("cam-test-machine")));
@@ -237,16 +252,19 @@ TEST_SUITE("machine") {
 		l_parent.add<Keeper>("keeper");
 		// Once the answer and both waves arrived, one more second for a second copy, which must not come
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
-			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
-				l_peer.count("record listener-b:\"wave\"") == 0) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&l_peer, &l_first] {
+				if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+					l_peer.count("record listener-b:\"wave\"") == 0) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			30s);
 		CHECK(l_done);
 		const auto l_peer_a = environment_named(l_parent, "peer-a");
 		const auto l_peer_b = environment_named(l_parent, "peer-b");
@@ -281,20 +299,24 @@ TEST_SUITE("machine") {
 		// know the echo yet
 		std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
 		std::optional<std::string> l_answer;
-		const bool l_done = run_until({&l_parent}, [&] {
-			if (!l_reply.valid()) {
-				l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
-			}
-			if (l_reply.wait_for(0s) != std::future_status::ready) {
-				return false;
-			}
-			const auto l_result = l_reply.get();
-			if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
-				return false;
-			}
-			l_answer = l_result ? l_result.value()->to_string() : std::string("error:") + to_string(l_result.error().m_code);
-			return true;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&] {
+				if (!l_reply.valid()) {
+					l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
+				}
+				if (l_reply.wait_for(0s) != std::future_status::ready) {
+					return false;
+				}
+				const auto l_result = l_reply.get();
+				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+					return false;
+				}
+				l_answer = l_result ? l_result.value()->to_string()
+									: std::string("error:") + to_string(l_result.error().m_code);
+				return true;
+			},
+			30s);
 		CHECK(l_done);
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());
@@ -311,18 +333,20 @@ TEST_SUITE("machine") {
 			const cam::Client l_client(loopback("cam-test-machine-admin"), {.m_name = "parent"});
 			// The agents of peer-a, once its directory reached the client
 			std::optional<json> l_agents;
-			CHECK(cam::test::wait_until([&] {
-				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
-				if (l_reply.wait_for(5s) != std::future_status::ready) {
-					return false;
-				}
-				const auto l_result = l_reply.get();
-				if (!l_result) {
-					return false;  // not known yet
-				}
-				l_agents = l_result.value()->as_json();
-				return true;
-			}, 20s));
+			CHECK(cam::test::wait_until(
+				[&] {
+					auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+					if (l_reply.wait_for(5s) != std::future_status::ready) {
+						return false;
+					}
+					const auto l_result = l_reply.get();
+					if (!l_result) {
+						return false;  // not known yet
+					}
+					l_agents = l_result.value()->as_json();
+					return true;
+				},
+				20s));
 			REQUIRE(l_agents);
 			std::vector<std::string> l_names;
 			for (const auto& l_agent: (*l_agents)["agents"]) {
@@ -351,7 +375,8 @@ TEST_SUITE("machine") {
 			cam::AdapterContext* const l_context = l_bus->context();
 			REQUIRE(l_context);
 			// The echo of the peer answers the adapter by its id, which the peer learned from the client
-			CHECK(cam::test::wait_until([&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
+			CHECK(cam::test::wait_until(
+				[&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
 			CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 20s));
 			REQUIRE_FALSE(l_bus->received().empty());
 			CHECK(l_bus->received().front().m_text == "\"pong\"");
@@ -396,12 +421,16 @@ TEST_SUITE("machine") {
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
 		l_parent.add<Keeper>("keeper");
 		bool l_killed = false;
-		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
-			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
-				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
-			}
-			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
-		}, 30s);
+		const bool l_left = run_until(
+			{&l_parent},
+			[&l_killed, &l_pid] {
+				if (!l_killed && g_recorder.contains("parent:joined:peer-a") &&
+					g_recorder.contains("parent:joined:peer-b")) {
+					l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+				}
+				return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+			},
+			30s);
 		CHECK(l_killed);
 		CHECK(l_left);
 		CHECK(l_peer.finish() != 0);
@@ -426,12 +455,16 @@ TEST_SUITE("machine") {
 		l_parent.add<Keeper>("keeper");
 		bool l_killed = false;
 		// The client of the peer announced itself before its environments: once they joined, the parent knows it too
-		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
-			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
-				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
-			}
-			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
-		}, 30s);
+		const bool l_left = run_until(
+			{&l_parent},
+			[&l_killed, &l_pid] {
+				if (!l_killed && g_recorder.contains("parent:joined:peer-a") &&
+					g_recorder.contains("parent:joined:peer-b")) {
+					l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+				}
+				return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+			},
+			30s);
 		CHECK(l_killed);
 		CHECK(l_left);
 		CHECK_FALSE(g_recorder.contains("parent:joined:peer-client"));
@@ -439,7 +472,8 @@ TEST_SUITE("machine") {
 		CHECK(l_peer.finish() != 0);
 		REQUIRE(l_parent.disconnect());
 		std::error_code l_ignored;
-		std::filesystem::remove_all(cam::transport::MachineBus::rendezvous_folder("cam-test-machine-kill-client"), l_ignored);
+		std::filesystem::remove_all(cam::transport::MachineBus::rendezvous_folder("cam-test-machine-kill-client"),
+									l_ignored);
 	}
 #endif
 
@@ -451,9 +485,12 @@ TEST_SUITE("machine") {
 		{
 			TestEnvironment l_parent("parent");  // no network: the loopback of the machine, namespace default
 			l_parent.add<Keeper>("keeper");
-			const bool l_met = run_until({&l_parent}, [] {
-				return g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b");
-			}, 20s);
+			const bool l_met = run_until(
+				{&l_parent},
+				[] {
+					return g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b");
+				},
+				20s);
 			CHECK(l_met);
 		}  // the parent is gone: the peer sees it leave and ends
 		CHECK(l_peer.finish() == 0);
@@ -476,7 +513,8 @@ TEST_SUITE("machine") {
 		const auto l_pid = l_peer.wait_for_prefix("pid ", 1s);
 		REQUIRE(l_pid);
 #if !defined(_WIN32)
-		CHECK(cam::test::PeerProcess::kill(std::stol(*l_pid)));  // it never sees the parent: no waiting for its deadline
+		CHECK(
+			cam::test::PeerProcess::kill(std::stol(*l_pid)));  // it never sees the parent: no waiting for its deadline
 #endif
 		(void) l_peer.finish();
 		std::error_code l_ignored;
@@ -490,11 +528,12 @@ TEST_SUITE("machine") {
 		const auto l_fresh = l_folder / "111111111111.sock";
 		std::ofstream(l_stale).put('x');
 		std::ofstream(l_fresh).put('x');
-		std::filesystem::last_write_time(l_stale, std::filesystem::file_time_type::clock::now() - std::chrono::seconds(60));
+		std::filesystem::last_write_time(l_stale,
+										 std::filesystem::file_time_type::clock::now() - std::chrono::seconds(60));
 		const auto l_transport = cam::transport::open_unshared("loopback://cam-test-stale");
 		REQUIRE(l_transport);
 		CHECK_FALSE(std::filesystem::exists(l_stale));  // refuses connections for a minute: its process is dead
-		CHECK(std::filesystem::exists(l_fresh));        // may be a newcomer between its bind and its listen
+		CHECK(std::filesystem::exists(l_fresh));  // may be a newcomer between its bind and its listen
 		REQUIRE(l_transport.value()->close(std::chrono::milliseconds(1000)));
 		std::filesystem::remove(l_fresh);
 	}
@@ -504,11 +543,13 @@ TEST_SUITE("machine") {
 		// never raise SIGPIPE, which would end the whole process. With the network transports built in, the old code
 		// survived this case: the defect showed in the core build
 		std::atomic<int> l_lost{0};
-		cam::transport::MachineBus::Handlers l_handlers{.m_receive = [](const cam::transport::Address&, std::vector<std::uint8_t>&&) {},
-										.m_node_lost = [&l_lost](const std::string&) { l_lost.fetch_add(1); },
-										.m_snapshot = [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; }};
+		cam::transport::MachineBus::Handlers l_handlers{
+			.m_receive = [](const cam::transport::Address&, std::vector<std::uint8_t>&&) {},
+			.m_node_lost = [&l_lost](const std::string&) { l_lost.fetch_add(1); },
+			.m_snapshot = [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; }};
 		cam::transport::MachineBus l_stays("cam-test-leaver", "stays-node", 0us, 1 << 20, l_handlers);
-		auto l_leaves = std::make_unique<cam::transport::MachineBus>("cam-test-leaver", "leaves-node", 0us, 1 << 20, l_handlers);
+		auto l_leaves =
+			std::make_unique<cam::transport::MachineBus>("cam-test-leaver", "leaves-node", 0us, 1 << 20, l_handlers);
 		REQUIRE(l_stays.open());
 		REQUIRE(l_leaves->open());
 		REQUIRE(cam::test::wait_until([&l_stays] { return l_stays.linked_nodes().size() == 1; }, 5s));
@@ -538,25 +579,30 @@ TEST_SUITE("machine") {
 		std::atomic<bool> l_hold{false};
 		std::atomic<bool> l_held{false};
 		std::atomic<bool> l_release{false};
-		cam::transport::MachineBus::Handlers l_handlers{.m_receive = [](const cam::transport::Address&, std::vector<std::uint8_t>&&) {},
-										.m_node_lost = [&l_lost](const std::string&) { l_lost.fetch_add(1); },
-										.m_snapshot = [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; },
-										.m_before_write = [&l_hold, &l_held, &l_release] {
-											if (l_hold.exchange(false)) {
-												l_held = true;
-												while (!l_release.load()) {
-													std::this_thread::sleep_for(1ms);
-												}
-											}
-										}};
+		cam::transport::MachineBus::Handlers l_handlers{
+			.m_receive = [](const cam::transport::Address&, std::vector<std::uint8_t>&&) {},
+			.m_node_lost = [&l_lost](const std::string&) { l_lost.fetch_add(1); },
+			.m_snapshot = [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; },
+			.m_before_write =
+				[&l_hold, &l_held, &l_release] {
+					if (l_hold.exchange(false)) {
+						l_held = true;
+						while (!l_release.load()) {
+							std::this_thread::sleep_for(1ms);
+						}
+					}
+				}};
 		cam::transport::MachineBus l_stays("cam-test-reused", "stays-node", 0us, 1 << 20, l_handlers);
-		auto l_leaves = std::make_unique<cam::transport::MachineBus>("cam-test-reused", "leaves-node", 0us, 1 << 20, l_handlers);
+		auto l_leaves =
+			std::make_unique<cam::transport::MachineBus>("cam-test-reused", "leaves-node", 0us, 1 << 20, l_handlers);
 		REQUIRE(l_stays.open());
 		REQUIRE(l_leaves->open());
-		REQUIRE(cam::test::wait_until([&] { return l_stays.linked_nodes().size() == 1 && l_leaves->linked_nodes().size() == 1; }, 5s));
+		REQUIRE(cam::test::wait_until(
+			[&] { return l_stays.linked_nodes().size() == 1 && l_leaves->linked_nodes().size() == 1; }, 5s));
 		l_hold = true;
 		std::thread l_writer([&l_stays] {
-			l_stays.publish(cam::transport::Address{cam::transport::AddressKind::AllIn, "cam-test-reused", {}}, std::vector<std::uint8_t>(64, 0x2A));
+			l_stays.publish(cam::transport::Address{cam::transport::AddressKind::AllIn, "cam-test-reused", {}},
+							std::vector<std::uint8_t>(64, 0x2A));
 		});
 		CHECK(cam::test::wait_until([&l_held] { return l_held.load(); }, 5s));
 		l_leaves.reset();  // the link is lost: the bus that stays closes its descriptor
@@ -595,9 +641,10 @@ TEST_SUITE("machine") {
 		std::atomic<bool> l_held{false};
 		std::atomic<bool> l_release{false};
 		std::atomic<bool> l_accepted{false};
-		const cam::transport::MachineBus::Handlers l_quiet{.m_receive = [](const cam::transport::Address&, std::vector<std::uint8_t>&&) {},
-										   .m_node_lost = [](const std::string&) {},
-										   .m_snapshot = [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; }};
+		const cam::transport::MachineBus::Handlers l_quiet{
+			.m_receive = [](const cam::transport::Address&, std::vector<std::uint8_t>&&) {},
+			.m_node_lost = [](const std::string&) {},
+			.m_snapshot = [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; }};
 		cam::transport::MachineBus::Handlers l_stays_handlers = l_quiet;
 		l_stays_handlers.m_before_write = [&l_accepted] { l_accepted = true; };  // its own hello: the link is there
 		cam::transport::MachineBus::Handlers l_comes_handlers = l_quiet;
@@ -623,7 +670,8 @@ TEST_SUITE("machine") {
 		l_hold = true;
 		std::thread l_opener([&l_comes] { (void) l_comes.open(); });
 		CHECK(cam::test::wait_until([&l_held, &l_accepted] { return l_held.load() && l_accepted.load(); }, 5s));
-		std::this_thread::sleep_for(50ms);  // the reader of the bus that stays has taken the new link; the poller reads it
+		std::this_thread::sleep_for(
+			50ms);  // the reader of the bus that stays has taken the new link; the poller reads it
 		l_release = true;
 		l_opener.join();
 		CHECK(cam::test::wait_until([&l_stays] { return l_stays.linked_nodes().size() == 1; }, 5s));
@@ -634,14 +682,16 @@ TEST_SUITE("machine") {
 		l_stays.close();
 	}
 
-	TEST_CASE("a newcomer of another process is given the presence with the directory events since, and continues from the last") {
+	TEST_CASE(
+		"a newcomer of another process is given the presence with the directory events since, and continues from the last") {
 		// On node a, PEER announces itself with x and adds y before node b opens (b learns them from the snapshot of a),
 		// then z (b learns it from the bus): what b gives a newcomer has the three agents and the number of the last event,
 		// so the next event follows without a gap, neither lost nor held
 		const std::string l_peer_id = "bbbbbbbb-0000-4000-8000-000000000002";
 		const auto l_a = cam::transport::open_unshared("loopback://cam-test-directory");
 		REQUIRE(l_a);
-		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "cam-test-directory", l_peer_id};
+		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "cam-test-directory",
+											   l_peer_id};
 		const auto l_event = [&l_peer_id](const std::string& p_agent, const cam::transport::DirectoryEventKind p_kind) {
 			cam::transport::DirectoryEvent l_directory;
 			l_directory.m_event = p_kind;
@@ -671,7 +721,8 @@ TEST_SUITE("machine") {
 		// The next envelopes an endpoint makes ready, waited for
 		const auto l_next = [](cam::transport::Endpoint& p_endpoint) {
 			std::vector<cam::transport::Envelope> l_ready;
-			(void) cam::test::wait_until([&p_endpoint, &l_ready] { return !(l_ready = p_endpoint.drain()).empty(); }, 5s);
+			(void) cam::test::wait_until([&p_endpoint, &l_ready] { return !(l_ready = p_endpoint.drain()).empty(); },
+										 5s);
 			return l_ready;
 		};
 		using Agents = std::vector<std::pair<std::string, std::string>>;
@@ -682,17 +733,20 @@ TEST_SUITE("machine") {
 		auto l_ready = l_next(l_watcher);
 		REQUIRE(l_ready.size() == 1);
 		CHECK(l_ready[0].m_sequence == 2);
-		CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}});
+		CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_agents ==
+			  Agents{{"agent-x", "x"}, {"agent-y", "y"}});
 		REQUIRE(l_peer.enqueue(l_stream, l_event("z", cam::transport::DirectoryEventKind::AgentAdded)));
 		CHECK(l_peer.flush_outbox().empty());
 		CHECK(sequences_of(l_next(l_watcher)) == std::vector<std::uint64_t>{3});
 
-		cam::transport::Endpoint l_newcomer("aaaaaaaa-0000-4000-8000-000000000001", cam::transport::EndpointConfig{.m_reorder_turns = 1});
+		cam::transport::Endpoint l_newcomer("aaaaaaaa-0000-4000-8000-000000000001",
+											cam::transport::EndpointConfig{.m_reorder_turns = 1});
 		REQUIRE(l_newcomer.attach(l_b.value()));
 		l_ready = l_newcomer.drain();
 		REQUIRE(l_ready.size() == 1);
 		CHECK(l_ready[0].m_sequence == 3);
-		CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_agents == Agents{{"agent-x", "x"}, {"agent-y", "y"}, {"agent-z", "z"}});
+		CHECK(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_agents ==
+			  Agents{{"agent-x", "x"}, {"agent-y", "y"}, {"agent-z", "z"}});
 		REQUIRE(l_peer.enqueue(l_stream, l_event("x", cam::transport::DirectoryEventKind::AgentRemoved)));
 		CHECK(l_peer.flush_outbox().empty());
 		CHECK(sequences_of(l_next(l_newcomer)) == std::vector<std::uint64_t>{4});
@@ -707,7 +761,8 @@ TEST_SUITE("machine") {
 	}
 
 	TEST_CASE("a machine that cannot be joined leaves the loopback to the process, and says why") {
-		const ScopedVariable l_long("CAM_LOCAL_DIR", (std::filesystem::temp_directory_path() / std::string(200, 'x')).string());
+		const ScopedVariable l_long("CAM_LOCAL_DIR",
+									(std::filesystem::temp_directory_path() / std::string(200, 'x')).string());
 		const auto l_opened = cam::transport::open_unshared("loopback://cam-test-long");
 		REQUIRE(l_opened);
 		const auto l_loopback = std::dynamic_pointer_cast<cam::transport::LoopbackTransport>(l_opened.value());
@@ -758,7 +813,8 @@ TEST_SUITE("machine") {
 	TEST_CASE("a rendezvous folder that other users could change is refused; an open folder of the user is closed") {
 		using std::filesystem::perms;
 		const auto l_closed = [](const std::filesystem::path& p_folder) {
-			return (std::filesystem::status(p_folder).permissions() & (perms::group_all | perms::others_all)) == perms::none;
+			return (std::filesystem::status(p_folder).permissions() & (perms::group_all | perms::others_all)) ==
+				   perms::none;
 		};
 		const auto l_machine_error = [](const std::string& p_namespace) {
 			const auto l_opened = cam::transport::open_unshared("loopback://" + p_namespace);
@@ -777,12 +833,16 @@ TEST_SUITE("machine") {
 			const auto l_error = l_machine_error("cam-test-open");
 			REQUIRE(l_error);
 			CHECK(l_error->m_code == cam::transport::ErrorCode::InvalidConfiguration);
-			CHECK(l_error->m_message == "the rendezvous folder " + l_parent.string() + " is refused: other users may write in it");
-			CHECK(std::filesystem::status(l_parent).permissions() == perms::all);  // given by CAM_LOCAL_DIR: checked, not changed
+			CHECK(l_error->m_message ==
+				  "the rendezvous folder " + l_parent.string() + " is refused: other users may write in it");
+			CHECK(std::filesystem::status(l_parent).permissions() ==
+				  perms::all);  // given by CAM_LOCAL_DIR: checked, not changed
 		}
 		{
 			// The parent closed to the writes of the others; the folder of the namespace, found open, is closed
-			std::filesystem::permissions(l_parent, perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec,
+			std::filesystem::permissions(l_parent,
+										 perms::owner_all | perms::group_read | perms::group_exec | perms::others_read |
+											 perms::others_exec,
 										 std::filesystem::perm_options::replace);
 			std::filesystem::permissions(l_folder, perms::all, std::filesystem::perm_options::replace);
 			const ScopedVariable l_local("CAM_LOCAL_DIR", l_parent.string());
@@ -793,7 +853,8 @@ TEST_SUITE("machine") {
 			std::filesystem::create_directory_symlink(l_parent / "elsewhere", l_parent / "cam-test-link");
 			const auto l_error = l_machine_error("cam-test-link");
 			REQUIRE(l_error);
-			CHECK(l_error->m_message == "the rendezvous folder " + (l_parent / "cam-test-link").string() + " is refused: a symbolic link");
+			CHECK(l_error->m_message ==
+				  "the rendezvous folder " + (l_parent / "cam-test-link").string() + " is refused: a symbolic link");
 		}
 		{
 			// Without CAM_LOCAL_DIR, the default parent is closed as well, even found open to reading
@@ -801,7 +862,8 @@ TEST_SUITE("machine") {
 			const auto l_default_folder = cam::transport::MachineBus::rendezvous_folder("cam-test-default-parent");
 			std::error_code l_ignored;
 			std::filesystem::permissions(l_default_folder.parent_path(),
-										 perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec,
+										 perms::owner_all | perms::group_read | perms::group_exec | perms::others_read |
+											 perms::others_exec,
 										 std::filesystem::perm_options::replace, l_ignored);
 			CHECK_FALSE(l_machine_error("cam-test-default-parent"));
 			CHECK(l_closed(l_default_folder));

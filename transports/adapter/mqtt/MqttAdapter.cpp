@@ -40,7 +40,8 @@ namespace {
 
 	// A payload in JSON when it is JSON, a text otherwise
 	json payload_value(const void* p_payload, const int p_length) {
-		const std::string l_text(static_cast<const char*>(p_payload), p_length > 0 ? static_cast<std::size_t>(p_length) : 0);
+		const std::string l_text(static_cast<const char*>(p_payload),
+								 p_length > 0 ? static_cast<std::size_t>(p_length) : 0);
 		json l_value = json::parse(l_text, nullptr, false);
 		return l_value.is_discarded() ? json(l_text) : l_value;
 	}
@@ -58,7 +59,8 @@ namespace {
 	// True if a topic matches a subscription filter (wildcards + and #)
 	bool matches(const std::string& p_filter, const std::string& p_topic) {
 		bool l_result = false;
-		return mosquitto_topic_matches_sub(p_filter.c_str(), p_topic.c_str(), &l_result) == MOSQ_ERR_SUCCESS && l_result;
+		return mosquitto_topic_matches_sub(p_filter.c_str(), p_topic.c_str(), &l_result) == MOSQ_ERR_SUCCESS &&
+			   l_result;
 	}
 
 } // namespace
@@ -94,7 +96,8 @@ struct cam::MqttAdapter::Client {
 	static MqttAdapter& self(void* p_object) { return *static_cast<MqttAdapter*>(p_object); }
 
 	// Subscribed again at each connection: the session of the adapter does not survive a gap
-	static void on_connect(struct mosquitto* p_handle, void* p_object, const int p_reason, int, const mosquitto_property*) {
+	static void on_connect(struct mosquitto* p_handle, void* p_object, const int p_reason, int,
+						   const mosquitto_property*) {
 		Client& l_client = *self(p_object).m_client;
 		int l_mid = -1;
 		if (p_reason == 0 && !l_client.m_filters.empty()) {
@@ -102,7 +105,8 @@ struct cam::MqttAdapter::Client {
 			for (auto& l_filter: l_client.m_filters) {
 				l_filters.push_back(l_filter.data());
 			}
-			(void) mosquitto_subscribe_multiple(p_handle, &l_mid, static_cast<int>(l_filters.size()), l_filters.data(), QOS, 0, nullptr);
+			(void) mosquitto_subscribe_multiple(p_handle, &l_mid, static_cast<int>(l_filters.size()), l_filters.data(),
+												QOS, 0, nullptr);
 		}
 		const std::lock_guard<std::mutex> l_lock(l_client.m_mutex);
 		l_client.m_connack = true;
@@ -112,7 +116,8 @@ struct cam::MqttAdapter::Client {
 		l_client.m_condition.notify_all();
 	}
 
-	static void on_subscribe(struct mosquitto*, void* p_object, const int p_mid, int, const int*, const mosquitto_property*) {
+	static void on_subscribe(struct mosquitto*, void* p_object, const int p_mid, int, const int*,
+							 const mosquitto_property*) {
 		Client& l_client = *self(p_object).m_client;
 		const std::lock_guard<std::mutex> l_lock(l_client.m_mutex);
 		if (p_mid == l_client.m_subscribe_mid) {
@@ -121,7 +126,8 @@ struct cam::MqttAdapter::Client {
 		}
 	}
 
-	static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message, const mosquitto_property* p_properties) {
+	static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message,
+						   const mosquitto_property* p_properties) {
 		if (!p_message || !p_message->topic) {
 			return;
 		}
@@ -129,7 +135,8 @@ struct cam::MqttAdapter::Client {
 		void* l_correlation = nullptr;
 		std::uint16_t l_correlation_length = 0;
 		(void) mosquitto_property_read_string(p_properties, MQTT_PROP_RESPONSE_TOPIC, &l_response_topic, false);
-		(void) mosquitto_property_read_binary(p_properties, MQTT_PROP_CORRELATION_DATA, &l_correlation, &l_correlation_length, false);
+		(void) mosquitto_property_read_binary(p_properties, MQTT_PROP_CORRELATION_DATA, &l_correlation,
+											  &l_correlation_length, false);
 		std::vector<std::uint8_t> l_data;
 		if (l_correlation) {
 			const auto* l_bytes = static_cast<const std::uint8_t*>(l_correlation);
@@ -138,12 +145,14 @@ struct cam::MqttAdapter::Client {
 		const std::string l_response(l_response_topic ? l_response_topic : "");
 		std::free(l_response_topic);
 		std::free(l_correlation);
-		self(p_object).on_message(p_message->topic, p_message->payload, p_message->payloadlen, l_response, std::move(l_data));
+		self(p_object).on_message(p_message->topic, p_message->payload, p_message->payloadlen, l_response,
+								  std::move(l_data));
 	}
 };
 
-cam::MqttAdapter::MqttAdapter(std::string p_name, MqttAdapterConfig p_config) : m_name(std::move(p_name)), m_config(std::move(p_config)) {
-}
+cam::MqttAdapter::MqttAdapter(std::string p_name, MqttAdapterConfig p_config) :
+		m_name(std::move(p_name)),
+		m_config(std::move(p_config)) {}
 
 cam::MqttAdapter::~MqttAdapter() {
 	shutdown();
@@ -177,16 +186,20 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 	mosquitto_subscribe_v5_callback_set(l_handle, &Client::on_subscribe);
 	mosquitto_message_v5_callback_set(l_handle, &Client::on_message);
 	if (!m_config.m_username.empty()) {
-		mosquitto_username_pw_set(l_handle, m_config.m_username.c_str(), m_config.m_password.empty() ? nullptr : m_config.m_password.c_str());
+		mosquitto_username_pw_set(l_handle, m_config.m_username.c_str(),
+								  m_config.m_password.empty() ? nullptr : m_config.m_password.c_str());
 	}
 	mosquitto_threaded_set(l_handle, true);
 	// The context before the first message: a message may arrive as soon as the subscription is acknowledged
 	m_context = &p_context;
-	const int l_rc = mosquitto_connect_bind_v5(l_handle, m_config.m_host.c_str(), m_config.m_port, KEEP_ALIVE_S, nullptr, nullptr);
+	const int l_rc =
+		mosquitto_connect_bind_v5(l_handle, m_config.m_host.c_str(), m_config.m_port, KEEP_ALIVE_S, nullptr, nullptr);
 	if (l_rc != MOSQ_ERR_SUCCESS) {
 		shutdown();
 		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
-						  "connection to " + m_config.m_host + ":" + std::to_string(m_config.m_port) + " failed: " + mosquitto_strerror(l_rc), l_rc);
+						  "connection to " + m_config.m_host + ":" + std::to_string(m_config.m_port) +
+							  " failed: " + mosquitto_strerror(l_rc),
+						  l_rc);
 	}
 	m_client->m_loop = std::thread([l_handle] { (void) mosquitto_loop_forever(l_handle, -1, 1); });
 	{
@@ -198,12 +211,14 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 		l_lock.unlock();
 		if (!l_ready) {
 			shutdown();
-			return make_error(ErrorCategory::Transport, ErrorCode::Timeout, "no answer from the broker " + m_config.m_host);
+			return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+							  "no answer from the broker " + m_config.m_host);
 		}
 		if (l_reason != 0) {
 			shutdown();
 			return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
-							  std::string("connection refused by the broker: ") + mosquitto_reason_string(l_reason), l_reason);
+							  std::string("connection refused by the broker: ") + mosquitto_reason_string(l_reason),
+							  l_reason);
 		}
 	}
 	m_client->m_answers = std::thread(&MqttAdapter::answer_loop, this);
@@ -237,8 +252,8 @@ void cam::MqttAdapter::shutdown() {
 	m_client.reset();
 }
 
-void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payload, const int p_length, const std::string& p_response_topic,
-								  std::vector<std::uint8_t> p_correlation) {
+void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payload, const int p_length,
+								  const std::string& p_response_topic, std::vector<std::uint8_t> p_correlation) {
 	AdapterContext* const l_context = m_context.load();
 	if (!l_context) {
 		return;
@@ -247,9 +262,11 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 	const auto l_content = [&](const AdapterRoute& p_route) {
 		json l_payload = payload_value(p_payload, p_length);
 		if (p_route.m_payload_only) {
-			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>()) : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>())
+										 : MessageContent(std::make_shared<const json>(std::move(l_payload)));
 		}
-		return MessageContent(std::make_shared<const json>(json{{"topic", p_topic}, {"payload", std::move(l_payload)}}));
+		return MessageContent(
+			std::make_shared<const json>(json{{"topic", p_topic}, {"payload", std::move(l_payload)}}));
 	};
 	// A question first: a topic of both lists is asked
 	for (const AdapterRoute& l_route: m_config.m_ask) {
@@ -268,7 +285,8 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 				return;
 			}
 		}
-		Client::Question l_question{l_context->ask_by_name(l_route.m_agent, l_content(l_route), m_config.m_ask_timeout), p_response_topic, std::move(p_correlation)};
+		Client::Question l_question{l_context->ask_by_name(l_route.m_agent, l_content(l_route), m_config.m_ask_timeout),
+									p_response_topic, std::move(p_correlation)};
 		m_asked.fetch_add(1);
 		{
 			const std::lock_guard<std::mutex> l_lock(m_client->m_questions_mutex);
@@ -295,7 +313,8 @@ void cam::MqttAdapter::answer_loop() {
 		Client::Question l_question;
 		{
 			std::unique_lock<std::mutex> l_lock(m_client->m_questions_mutex);
-			m_client->m_questions_condition.wait(l_lock, [this] { return m_client->m_stopping || !m_client->m_questions.empty(); });
+			m_client->m_questions_condition.wait(
+				l_lock, [this] { return m_client->m_stopping || !m_client->m_questions.empty(); });
 			if (m_client->m_stopping) {
 				return;  // the questions left wait no more: their replies are dropped
 			}
@@ -320,8 +339,8 @@ void cam::MqttAdapter::answer_loop() {
 			mosquitto_property_add_binary(&l_properties, MQTT_PROP_CORRELATION_DATA, l_question.m_correlation.data(),
 										  static_cast<std::uint16_t>(l_question.m_correlation.size()));
 		}
-		const int l_rc = mosquitto_publish_v5(m_client->m_handle, nullptr, l_question.m_response_topic.c_str(), static_cast<int>(l_text.size()),
-											  l_text.data(), QOS, false, l_properties);
+		const int l_rc = mosquitto_publish_v5(m_client->m_handle, nullptr, l_question.m_response_topic.c_str(),
+											  static_cast<int>(l_text.size()), l_text.data(), QOS, false, l_properties);
 		mosquitto_property_free_all(&l_properties);
 		if (l_rc == MOSQ_ERR_SUCCESS) {
 			m_answered.fetch_add(1);
@@ -333,16 +352,18 @@ void cam::MqttAdapter::answer_loop() {
 
 void cam::MqttAdapter::receive(const MessagePointer& p_message) {
 	// {"topic": "...", "payload": ..., "retain": false}, as a JSON value or a JSON text
-	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json() : json::parse(p_message->to_string(), nullptr, false);
-	if (!m_client || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("topic") || !l_order["topic"].is_string()) {
+	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json()
+														  : json::parse(p_message->to_string(), nullptr, false);
+	if (!m_client || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("topic") ||
+		!l_order["topic"].is_string()) {
 		m_refused.fetch_add(1);
 		return;
 	}
 	const std::string l_topic = l_order["topic"].get<std::string>();
 	const std::string l_text = l_order.contains("payload") ? payload_text(l_order["payload"]) : std::string();
 	const bool l_retain = l_order.value("retain", false);
-	const int l_rc = mosquitto_publish_v5(m_client->m_handle, nullptr, l_topic.c_str(), static_cast<int>(l_text.size()), l_text.data(), QOS,
-										  l_retain, nullptr);
+	const int l_rc = mosquitto_publish_v5(m_client->m_handle, nullptr, l_topic.c_str(), static_cast<int>(l_text.size()),
+										  l_text.data(), QOS, l_retain, nullptr);
 	if (l_rc == MOSQ_ERR_SUCCESS) {
 		m_published.fetch_add(1);
 	} else {
@@ -351,6 +372,6 @@ void cam::MqttAdapter::receive(const MessagePointer& p_message) {
 }
 
 cam::MqttAdapterStatistics cam::MqttAdapter::statistics() const {
-	return {m_pushed.load(), m_asked.load(), m_answered.load(), m_unanswered.load(), m_no_response_topic.load(), m_published.load(),
-			m_refused.load()};
+	return {m_pushed.load(),    m_asked.load(),  m_answered.load(), m_unanswered.load(), m_no_response_topic.load(),
+			m_published.load(), m_refused.load()};
 }

@@ -31,8 +31,9 @@ namespace cam::transport {
 
 		// ---------------------------------------------------------------- enums as strings (names of envelope.proto)
 
-		constexpr std::array KINDS = {"message", "agent_offer", "agent_accept", "agent_reject", "agent_commit",
-									  "agent_abort", "presence", "directory", "query", "reply", "agent_committed"};
+		constexpr std::array KINDS = {"message",      "agent_offer", "agent_accept",   "agent_reject",
+									  "agent_commit", "agent_abort", "presence",       "directory",
+									  "query",        "reply",       "agent_committed"};
 		constexpr std::array STREAMS = {"in", "agent", "query", "presence", "all"};
 		constexpr std::array TARGETS = {"id", "name", "fragment", "broadcast", "environment"};
 		constexpr std::array SCOPES = {"local", "network"};
@@ -43,12 +44,14 @@ namespace cam::transport {
 		// The name of a value of an enumeration, from the table of its names
 		template<std::size_t N>
 		std::string enum_name(const std::array<const char*, N>& p_names, const std::uint8_t p_value) {
-			return p_value < N ? p_names[p_value] : std::to_string(p_value);  // out of range: the number, refused on reading
+			return p_value < N ? p_names[p_value]
+							   : std::to_string(p_value);  // out of range: the number, refused on reading
 		}
 
 		// An unknown name becomes 255, out of every range: the validation refuses it.
 		template<std::size_t N>
-		std::uint8_t enum_value(const std::array<const char*, N>& p_names, const json& p_json, const char* p_what, std::optional<Error>& p_error) {
+		std::uint8_t enum_value(const std::array<const char*, N>& p_names, const json& p_json, const char* p_what,
+								std::optional<Error>& p_error) {
 			if (!p_json.is_string()) {
 				if (!p_error) {
 					p_error = invalid_envelope(std::string(p_what) + " is not a string");
@@ -75,15 +78,22 @@ namespace cam::transport {
 				for (const auto& l_queued: l_transfer->m_queue) {
 					l_queue.push_back(envelope_to_json(l_queued));
 				}
-				return {{"transfer_id", l_transfer->m_transfer_id}, {"type_name", l_transfer->m_type_name},
-						{"agent_id", l_transfer->m_agent_id}, {"agent_name", l_transfer->m_agent_name},
-						{"state_encoding", enum_name(ENCODINGS, static_cast<std::uint8_t>(l_transfer->m_state_encoding))},
-						{"state", to_base64(l_transfer->m_state)}, {"queue", l_queue},
-						{"uses_observables", l_transfer->m_uses_observables}, {"observables", to_base64(l_transfer->m_observables)}};
+				return {
+					{"transfer_id", l_transfer->m_transfer_id},
+					{"type_name", l_transfer->m_type_name},
+					{"agent_id", l_transfer->m_agent_id},
+					{"agent_name", l_transfer->m_agent_name},
+					{"state_encoding", enum_name(ENCODINGS, static_cast<std::uint8_t>(l_transfer->m_state_encoding))},
+					{"state", to_base64(l_transfer->m_state)},
+					{"queue", l_queue},
+					{"uses_observables", l_transfer->m_uses_observables},
+					{"observables", to_base64(l_transfer->m_observables)}};
 			}
 			if (const auto* l_control = std::get_if<AgentControl>(&p_envelope.m_payload)) {
-				json l_result = {{"transfer_id", l_control->m_transfer_id}, {"agent_id", l_control->m_agent_id},
-								 {"accepted", l_control->m_accepted}, {"reason", l_control->m_reason}};
+				json l_result = {{"transfer_id", l_control->m_transfer_id},
+								 {"agent_id", l_control->m_agent_id},
+								 {"accepted", l_control->m_accepted},
+								 {"reason", l_control->m_reason}};
 				if (l_control->m_hold_ms != 0) {
 					l_result["hold_ms"] = l_control->m_hold_ms;  // since 1.3
 				}
@@ -103,20 +113,27 @@ namespace cam::transport {
 				for (const auto& [l_id, l_name]: l_presence->m_agents) {
 					l_agents.push_back({{"id", l_id}, {"name", l_name}});
 				}
-				json l_result = {{"node_id", l_presence->m_node_id}, {"environment_id", l_presence->m_environment_id},
-								 {"environment_name", l_presence->m_environment_name}, {"namespace", l_presence->m_namespace},
-								 {"online", l_presence->m_online}, {"timestamp_ms", l_presence->m_timestamp_ms}, {"agents", l_agents}};
+				json l_result = {{"node_id", l_presence->m_node_id},
+								 {"environment_id", l_presence->m_environment_id},
+								 {"environment_name", l_presence->m_environment_name},
+								 {"namespace", l_presence->m_namespace},
+								 {"online", l_presence->m_online},
+								 {"timestamp_ms", l_presence->m_timestamp_ms},
+								 {"agents", l_agents}};
 				if (l_presence->m_turn) {
 					l_result["turn"] = *l_presence->m_turn;
 				}
 				if (l_presence->m_kind != PresenceKind::Environment) {
-					l_result["kind"] = enum_name(PRESENCE_KINDS, static_cast<std::uint8_t>(l_presence->m_kind));  // since 1.2
+					l_result["kind"] =
+						enum_name(PRESENCE_KINDS, static_cast<std::uint8_t>(l_presence->m_kind));  // since 1.2
 				}
 				return l_result;
 			}
 			if (const auto* l_event = std::get_if<DirectoryEvent>(&p_envelope.m_payload)) {
-				return {{"event", enum_name(EVENTS, static_cast<std::uint8_t>(l_event->m_event))}, {"agent_id", l_event->m_agent_id},
-						{"agent_name", l_event->m_agent_name}, {"environment_id", l_event->m_environment_id},
+				return {{"event", enum_name(EVENTS, static_cast<std::uint8_t>(l_event->m_event))},
+						{"agent_id", l_event->m_agent_id},
+						{"agent_name", l_event->m_agent_name},
+						{"environment_id", l_event->m_environment_id},
 						{"previous_environment_id", l_event->m_previous_environment_id}};
 			}
 			return nullptr;
@@ -124,30 +141,32 @@ namespace cam::transport {
 
 		// An envelope as JSON, its payload included
 		json envelope_to_json(const Envelope& p_envelope) {
-			json l_json = {{"version_major", p_envelope.m_version_major},
-						   {"version_minor", p_envelope.m_version_minor},
-						   {"kind", enum_name(KINDS, static_cast<std::uint8_t>(p_envelope.m_kind))},
-						   {"sender_environment", p_envelope.m_sender_environment},
-						   {"origin_environment", p_envelope.m_origin_environment},
-						   {"epoch", p_envelope.m_epoch},
-						   {"stream_kind", enum_name(STREAMS, static_cast<std::uint8_t>(p_envelope.m_stream_kind))},
-						   {"stream_target", p_envelope.m_stream_target},
-						   {"sequence", p_envelope.m_sequence},
-						   {"conversation_id", p_envelope.m_conversation_id},
-						   {"sender_agent", p_envelope.m_sender_agent},
-						   {"target_kind", enum_name(TARGETS, static_cast<std::uint8_t>(p_envelope.m_target_kind))},
-						   {"target_id", p_envelope.m_target_id},
-						   {"target_name", p_envelope.m_target_name},
-						   {"first_only", p_envelope.m_first_only},
-						   {"scope", enum_name(SCOPES, static_cast<std::uint8_t>(p_envelope.m_scope))},
-						   {"content_encoding", enum_name(ENCODINGS, static_cast<std::uint8_t>(p_envelope.m_content_encoding))},
-						   {"priority", p_envelope.m_priority}};
+			json l_json = {
+				{"version_major", p_envelope.m_version_major},
+				{"version_minor", p_envelope.m_version_minor},
+				{"kind", enum_name(KINDS, static_cast<std::uint8_t>(p_envelope.m_kind))},
+				{"sender_environment", p_envelope.m_sender_environment},
+				{"origin_environment", p_envelope.m_origin_environment},
+				{"epoch", p_envelope.m_epoch},
+				{"stream_kind", enum_name(STREAMS, static_cast<std::uint8_t>(p_envelope.m_stream_kind))},
+				{"stream_target", p_envelope.m_stream_target},
+				{"sequence", p_envelope.m_sequence},
+				{"conversation_id", p_envelope.m_conversation_id},
+				{"sender_agent", p_envelope.m_sender_agent},
+				{"target_kind", enum_name(TARGETS, static_cast<std::uint8_t>(p_envelope.m_target_kind))},
+				{"target_id", p_envelope.m_target_id},
+				{"target_name", p_envelope.m_target_name},
+				{"first_only", p_envelope.m_first_only},
+				{"scope", enum_name(SCOPES, static_cast<std::uint8_t>(p_envelope.m_scope))},
+				{"content_encoding", enum_name(ENCODINGS, static_cast<std::uint8_t>(p_envelope.m_content_encoding))},
+				{"priority", p_envelope.m_priority}};
 			// The name of the sender only when known (since 1.1): an envelope 1.0 reads the same
 			if (!p_envelope.m_sender_name.empty()) {
 				l_json["sender_name"] = p_envelope.m_sender_name;
 			}
 			// A text content is readable as is; anything else travels in base64.
-			if (p_envelope.m_content_encoding == ContentEncoding::Text || p_envelope.m_content_encoding == ContentEncoding::Json) {
+			if (p_envelope.m_content_encoding == ContentEncoding::Text ||
+				p_envelope.m_content_encoding == ContentEncoding::Json) {
 				l_json["content_text"] = std::string(p_envelope.m_content.begin(), p_envelope.m_content.end());
 			} else {
 				l_json["content"] = to_base64(p_envelope.m_content);
@@ -246,7 +265,8 @@ namespace cam::transport {
 
 			// The value of the enumeration named by a key; 0 when absent or null.
 			template<std::size_t N>
-			std::uint8_t enumeration(const json& p_object, const char* p_key, const std::array<const char*, N>& p_names) {
+			std::uint8_t enumeration(const json& p_object, const char* p_key,
+									 const std::array<const char*, N>& p_names) {
 				const auto l_it = p_object.find(p_key);
 				if (l_it == p_object.end() || l_it->is_null()) {
 					return 0;
@@ -318,7 +338,8 @@ namespace cam::transport {
 			l_envelope.m_target_name = l_reader.text(p_json, "target_name");
 			l_envelope.m_first_only = l_reader.boolean(p_json, "first_only");
 			l_envelope.m_scope = static_cast<Scope>(l_reader.enumeration(p_json, "scope", SCOPES));
-			l_envelope.m_content_encoding = static_cast<ContentEncoding>(l_reader.enumeration(p_json, "content_encoding", ENCODINGS));
+			l_envelope.m_content_encoding =
+				static_cast<ContentEncoding>(l_reader.enumeration(p_json, "content_encoding", ENCODINGS));
 			l_envelope.m_priority = static_cast<std::uint32_t>(l_reader.uint(p_json, "priority"));
 			if (p_json.contains("content_text")) {
 				const auto l_it = p_json.find("content_text");
@@ -327,7 +348,8 @@ namespace cam::transport {
 				} else {
 					const auto& l_text = l_it->get_ref<const std::string&>();
 					if (l_text.size() > p_max_bytes) {
-						return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "content larger than the configured maximum");
+						return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+										  "content larger than the configured maximum");
 					}
 					l_envelope.m_content.assign(l_text.begin(), l_text.end());
 				}
@@ -343,7 +365,8 @@ namespace cam::transport {
 				l_transfer.m_type_name = l_reader.text(*l_object, "type_name");
 				l_transfer.m_agent_id = l_reader.text(*l_object, "agent_id");
 				l_transfer.m_agent_name = l_reader.text(*l_object, "agent_name");
-				l_transfer.m_state_encoding = static_cast<ContentEncoding>(l_reader.enumeration(*l_object, "state_encoding", ENCODINGS));
+				l_transfer.m_state_encoding =
+					static_cast<ContentEncoding>(l_reader.enumeration(*l_object, "state_encoding", ENCODINGS));
 				l_transfer.m_state = l_reader.bytes(*l_object, "state");
 				if (const auto l_queue = l_object->find("queue"); l_queue != l_object->end() && !l_queue->is_null()) {
 					if (!l_queue->is_array()) {
@@ -402,9 +425,11 @@ namespace cam::transport {
 				}
 				l_presence.m_timestamp_ms = l_reader.uint(*l_presence_object, "timestamp_ms");
 				if (l_presence_object->contains("kind") && !l_presence_object->at("kind").is_null()) {
-					l_presence.m_kind = static_cast<PresenceKind>(l_reader.enumeration(*l_presence_object, "kind", PRESENCE_KINDS));
+					l_presence.m_kind =
+						static_cast<PresenceKind>(l_reader.enumeration(*l_presence_object, "kind", PRESENCE_KINDS));
 				}
-				if (const auto l_agents = l_presence_object->find("agents"); l_agents != l_presence_object->end() && !l_agents->is_null()) {
+				if (const auto l_agents = l_presence_object->find("agents");
+					l_agents != l_presence_object->end() && !l_agents->is_null()) {
 					if (!l_agents->is_array()) {
 						return invalid_envelope("agents is not an array");
 					}
@@ -421,7 +446,8 @@ namespace cam::transport {
 				l_envelope.m_payload = std::move(l_presence);
 			} else if (const json* l_event_object = l_reader.object(p_json, "directory")) {
 				DirectoryEvent l_event;
-				l_event.m_event = static_cast<DirectoryEventKind>(l_reader.enumeration(*l_event_object, "event", EVENTS));
+				l_event.m_event =
+					static_cast<DirectoryEventKind>(l_reader.enumeration(*l_event_object, "event", EVENTS));
 				l_event.m_agent_id = l_reader.text(*l_event_object, "agent_id");
 				l_event.m_agent_name = l_reader.text(*l_event_object, "agent_name");
 				l_event.m_environment_id = l_reader.text(*l_event_object, "environment_id");
@@ -447,9 +473,11 @@ namespace cam::transport {
 		return l_out;
 	}
 
-	Result<Envelope> JsonCodec::decode(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes) const {
+	Result<Envelope> JsonCodec::decode(const std::span<const std::uint8_t> p_bytes,
+									   const std::size_t p_max_bytes) const {
 		if (p_bytes.size() > p_max_bytes) {
-			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "envelope larger than the configured maximum");
+			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+							  "envelope larger than the configured maximum");
 		}
 		const auto l_header = read_header(p_bytes);
 		if (!l_header) {
@@ -459,7 +487,8 @@ namespace cam::transport {
 			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedCodec, "unexpected codec id");
 		}
 		if (l_header.value().m_version_major != VERSION_MAJOR) {
-			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion, "unsupported json codec version");
+			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion,
+							  "unsupported json codec version");
 		}
 		json l_json;
 		try {

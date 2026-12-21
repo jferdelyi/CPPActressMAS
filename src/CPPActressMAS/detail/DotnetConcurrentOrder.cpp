@@ -26,7 +26,9 @@ namespace {
 	// to p_units, room for p_name.size() units at least (never more units than bytes); returns their number
 	std::size_t utf16_units(const std::string_view p_name, std::uint16_t* p_units) {
 		std::size_t l_count = 0;
-		const auto l_push = [&l_count, p_units](const std::uint32_t p_unit) { p_units[l_count++] = static_cast<std::uint16_t>(p_unit); };
+		const auto l_push = [&l_count, p_units](const std::uint32_t p_unit) {
+			p_units[l_count++] = static_cast<std::uint16_t>(p_unit);
+		};
 		std::size_t l_index = 0;
 		while (l_index < p_name.size()) {
 			const auto l_byte = static_cast<unsigned char>(p_name[l_index]);
@@ -89,7 +91,8 @@ namespace {
 		std::uint32_t l_hash2 = p_start;
 		std::size_t l_word = 0;
 		const auto l_read = [l_units](const std::size_t p_word) {
-			return static_cast<std::uint32_t>(l_units[2 * p_word]) | (static_cast<std::uint32_t>(l_units[2 * p_word + 1]) << 16);
+			return static_cast<std::uint32_t>(l_units[2 * p_word]) |
+				   (static_cast<std::uint32_t>(l_units[2 * p_word + 1]) << 16);
 		};
 		std::ptrdiff_t l_length = l_count;
 		while (l_length > 2) {
@@ -106,11 +109,12 @@ namespace {
 
 	// The primes of HashHelpers
 	constexpr std::array<std::size_t, 72> s_primes{
-			3, 7, 11, 17, 23, 29, 37, 47, 59, 71, 89, 107, 131, 163, 197, 239, 293, 353, 431, 521, 631, 761, 919,
-			1103, 1327, 1597, 1931, 2333, 2801, 3371, 4049, 4861, 5839, 7013, 8419, 10103, 12143, 14591,
-			17519, 21023, 25229, 30293, 36353, 43627, 52361, 62851, 75431, 90523, 108631, 130363, 156437,
-			187751, 225307, 270371, 324449, 389357, 467237, 560689, 672827, 807403, 968897, 1162687, 1395263,
-			1674319, 2009191, 2411033, 2893249, 3471899, 4166287, 4999559, 5999471, 7199369};
+		3,      7,       11,      17,      23,      29,      37,      47,      59,      71,      89,      107,
+		131,    163,     197,     239,     293,     353,     431,     521,     631,     761,     919,     1103,
+		1327,   1597,    1931,    2333,    2801,    3371,    4049,    4861,    5839,    7013,    8419,    10103,
+		12143,  14591,   17519,   21023,   25229,   30293,   36353,   43627,   52361,   62851,   75431,   90523,
+		108631, 130363,  156437,  187751,  225307,  270371,  324449,  389357,  467237,  560689,  672827,  807403,
+		968897, 1162687, 1395263, 1674319, 2009191, 2411033, 2893249, 3471899, 4166287, 4999559, 5999471, 7199369};
 
 	// True if the number is prime, as HashHelpers.IsPrime of .NET
 	bool is_prime(const std::size_t p_candidate) {

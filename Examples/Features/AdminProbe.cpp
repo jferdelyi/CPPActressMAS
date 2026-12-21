@@ -46,13 +46,9 @@ namespace {
 		public:
 			Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name, true), m_celsius(p_celsius) {}
 
-			void setup() override {
-				(*m_observables)["celsius"] = m_celsius;
-			}
+			void setup() override { (*m_observables)["celsius"] = m_celsius; }
 
-			[[nodiscard]] json save_state() const override {
-				return {{"celsius", m_celsius}};
-			}
+			[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
 	};
 
 	json request(const std::string& p_operation) {
@@ -87,22 +83,23 @@ namespace {
 			}
 			++l_seen;
 			std::cout << "environment " << (*l_environment)["name"].get<std::string>() << " (" << l_info.m_id << "), "
-					  << (*l_environment)["mode"].get<std::string>() << ", " << (*l_environment)["agents"].get<std::size_t>() << " agents"
-					  << std::endl;
+					  << (*l_environment)["mode"].get<std::string>() << ", "
+					  << (*l_environment)["agents"].get<std::size_t>() << " agents" << std::endl;
 			const auto l_agents = answer(p_client, l_info.m_id, request("agents"));
 			if (!l_agents) {
 				continue;
 			}
 			for (const auto& l_agent: (*l_agents)["agents"]) {
-				std::cout << "  agent " << l_agent["name"].get<std::string>() << " " << l_agent["id"].get<std::string>() << " "
-						  << l_agent["state"].get<std::string>() << std::endl;
+				std::cout << "  agent " << l_agent["name"].get<std::string>() << " " << l_agent["id"].get<std::string>()
+						  << " " << l_agent["state"].get<std::string>() << std::endl;
 			}
 			if (!(*l_agents)["agents"].empty()) {
 				json l_one = request("agent");
 				l_one["id"] = (*l_agents)["agents"][0]["id"];
 				if (const auto l_detail = answer(p_client, l_info.m_id, l_one)) {
-					std::cout << "  " << (*l_detail)["name"].get<std::string>() << ": observables " << (*l_detail)["observables"].dump()
-							  << ", saved state " << (*l_detail)["saved_state"].dump() << std::endl;
+					std::cout << "  " << (*l_detail)["name"].get<std::string>() << ": observables "
+							  << (*l_detail)["observables"].dump() << ", saved state "
+							  << (*l_detail)["saved_state"].dump() << std::endl;
 				}
 			}
 		}
@@ -127,7 +124,9 @@ int main(int argc, char** argv) {
 		if (argc > 2) {
 			// zenoh or mqtt; any other name stays on the loopback of the machine
 			const auto l_protocol = cam::protocol_of(argv[2]);
-			l_network.m_protocol = l_protocol == cam::Protocol::Zenoh || l_protocol == cam::Protocol::Mqtt ? *l_protocol : cam::Protocol::Loopback;
+			l_network.m_protocol = l_protocol == cam::Protocol::Zenoh || l_protocol == cam::Protocol::Mqtt
+									   ? *l_protocol
+									   : cam::Protocol::Loopback;
 		}
 		if (argc > 3) {
 			l_network.m_host = argv[3];
@@ -142,7 +141,9 @@ int main(int argc, char** argv) {
 
 	// A site of its own: three sensors in an environment that runs, looked at by a client of the same namespace
 	const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "admin-probe"};
-	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Parallel, .m_network = l_network, .m_endpoint = {.m_name = "site"},
+	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Parallel,
+							 .m_network = l_network,
+							 .m_endpoint = {.m_name = "site"},
 							 .m_stop_if_empty = false});
 	for (int i = 1; i <= 3; i++) {
 		l_site.add<Sensor>("sensor-" + std::to_string(i), 19.5 + i);

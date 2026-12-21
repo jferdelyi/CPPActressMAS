@@ -94,7 +94,8 @@ class MapAgent final : public cam::Agent {
 			return "";
 		}
 
-		[[nodiscard]] double heuristic_estimate(const std::string& p_current_state, const std::string& p_goal_state) const {
+		[[nodiscard]] double heuristic_estimate(const std::string& p_current_state,
+												const std::string& p_goal_state) const {
 			for (const auto& l_heuristic: m_heuristics) {
 				const auto l_toks = split_on(l_heuristic, '|');
 				if (p_current_state == cam::dotnet::trim(l_toks[0]) && p_goal_state == cam::dotnet::trim(l_toks[1])) {
@@ -136,7 +137,8 @@ class MapAgent final : public cam::Agent {
 				const auto l_toks = split_on(l_line, '=');
 				// Dictionary.Add: an existing key is an error
 				if (!m_neighbors.emplace(cam::dotnet::trim(l_toks[0]), cam::dotnet::trim(l_toks[1])).second) {
-					throw std::invalid_argument("An item with the same key has already been added. Key: " + cam::dotnet::trim(l_toks[0]));
+					throw std::invalid_argument("An item with the same key has already been added. Key: " +
+												cam::dotnet::trim(l_toks[0]));
 				}
 			}
 
@@ -157,18 +159,16 @@ class MapAgent final : public cam::Agent {
 				} else if (l_action == "finished") {
 					stop();
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 class SearchAgent final : public cam::Agent {
 	public:
 		struct StatePairCost {
-			std::string m_from_state;
-			std::string m_to_state;
-			int m_cost;
+				std::string m_from_state;
+				std::string m_to_state;
+				int m_cost;
 		};
 
 	private:
@@ -211,7 +211,8 @@ class SearchAgent final : public cam::Agent {
 			for (std::size_t i = 0; i < l_toks.size(); i++) {
 				// Dictionary.Add: an existing key is an error
 				if (!m_heuristics.emplace(m_heuristic_queries.at(i), cam::dotnet::to_int32(l_toks[i])).second) {
-					throw std::invalid_argument("An item with the same key has already been added. Key: " + m_heuristic_queries[i]);
+					throw std::invalid_argument("An item with the same key has already been added. Key: " +
+												m_heuristic_queries[i]);
 				}
 			}
 			move_to_neighbor_state();
@@ -245,7 +246,8 @@ class SearchAgent final : public cam::Agent {
 				}
 			}
 
-			const std::string l_next_state = l_min_states[static_cast<std::size_t>(m_rand.next(static_cast<std::int32_t>(l_min_states.size())))];
+			const std::string l_next_state =
+				l_min_states[static_cast<std::size_t>(m_rand.next(static_cast<std::int32_t>(l_min_states.size())))];
 
 			cam::dotnet::write_line(get_name() + " moves to state " + l_next_state);
 
@@ -258,11 +260,13 @@ class SearchAgent final : public cam::Agent {
 
 			m_heuristics[m_current_state] = l_fn_min;
 
-			cam::dotnet::write_line(get_name() + " updates h(" + m_current_state + ") = " + std::to_string(m_heuristics[m_current_state]));
+			cam::dotnet::write_line(get_name() + " updates h(" + m_current_state +
+									") = " + std::to_string(m_heuristics[m_current_state]));
 
 			m_current_state = l_next_state;
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(get_environment()->get_global_data().at("Delay").get<int>()));
+			std::this_thread::sleep_for(
+				std::chrono::milliseconds(get_environment()->get_global_data().at("Delay").get<int>()));
 
 			process_state();
 		}
@@ -280,7 +284,9 @@ class SearchAgent final : public cam::Agent {
 		}
 
 	public:
-		explicit SearchAgent(const std::string& p_name) : Agent(p_name), m_rand(cam::dotnet::next_site_seed("SearchAgent.cs:52")) {}
+		explicit SearchAgent(const std::string& p_name) :
+				Agent(p_name),
+				m_rand(cam::dotnet::next_site_seed("SearchAgent.cs:52")) {}
 
 		void setup() override {
 			m_initial_state = "A";
@@ -299,17 +305,16 @@ class SearchAgent final : public cam::Agent {
 				} else if (l_action == "heuristicsReply") {
 					handle_heuristics_reply(l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 int main() {
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::EnvironmentMasMode::Parallel,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::EnvironmentMasMode::Parallel,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 	l_environment.add<MapAgent>("map");
 	l_environment.add<SearchAgent>("agent1");
 

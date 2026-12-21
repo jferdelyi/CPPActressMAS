@@ -111,8 +111,9 @@ struct cam::RestAdapter::Server {
 	std::map<std::string, json> m_values;
 };
 
-cam::RestAdapter::RestAdapter(std::string p_name, RestAdapterConfig p_config) : m_name(std::move(p_name)), m_config(std::move(p_config)) {
-}
+cam::RestAdapter::RestAdapter(std::string p_name, RestAdapterConfig p_config) :
+		m_name(std::move(p_name)),
+		m_config(std::move(p_config)) {}
 
 cam::RestAdapter::~RestAdapter() {
 	shutdown();
@@ -152,19 +153,23 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	const auto l_content = [](const AdapterRoute& p_route, const httplib::Request& p_request) {
 		json l_payload = request_payload(p_request);
 		if (p_route.m_payload_only) {
-			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>()) : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>())
+										 : MessageContent(std::make_shared<const json>(std::move(l_payload)));
 		}
-		return MessageContent(std::make_shared<const json>(json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
+		return MessageContent(
+			std::make_shared<const json>(json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
 	};
 	// The bus asks: a request holds a thread until the reply, its deadline, or the close of the adapter
 	for (const AdapterRoute& l_route: m_config.m_ask) {
-		const httplib::Server::Handler l_ask = [this, &l_server, l_route, l_content](const httplib::Request& p_request, httplib::Response& p_response) {
+		const httplib::Server::Handler l_ask = [this, &l_server, l_route, l_content](const httplib::Request& p_request,
+																					 httplib::Response& p_response) {
 			AdapterContext* const l_context = m_context.load();
 			if (!l_context) {
 				set_error(p_response, 503, "the adapter is closing");
 				return;
 			}
-			auto l_reply = l_context->ask_by_name(l_route.m_agent, l_content(l_route, p_request), m_config.m_ask_timeout);
+			auto l_reply =
+				l_context->ask_by_name(l_route.m_agent, l_content(l_route, p_request), m_config.m_ask_timeout);
 			m_asked.fetch_add(1);
 			// The reply comes by the deadline of the request; a close does not wait for it
 			while (l_reply.wait_for(POLL) != std::future_status::ready) {
@@ -194,7 +199,8 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	}
 	// The bus pushes
 	for (const AdapterRoute& l_route: m_config.m_push) {
-		l_http.Post(literal_pattern(l_route.m_pattern), [this, l_route, l_content](const httplib::Request& p_request, httplib::Response& p_response) {
+		l_http.Post(literal_pattern(l_route.m_pattern), [this, l_route, l_content](const httplib::Request& p_request,
+																				   httplib::Response& p_response) {
 			AdapterContext* const l_context = m_context.load();
 			if (!l_context) {
 				set_error(p_response, 503, "the adapter is closing");
@@ -243,10 +249,10 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 		});
 	}
 	for (const AdapterRoute& l_route: m_config.m_push) {
-		l_other_methods(literal_pattern(l_route.m_pattern), [l_has_value](const httplib::Request& p_request,
-																		   httplib::Response& p_response) {
-			set_not_allowed(p_response, l_has_value(p_request.path) ? "GET, POST" : "POST");
-		});
+		l_other_methods(literal_pattern(l_route.m_pattern),
+						[l_has_value](const httplib::Request& p_request, httplib::Response& p_response) {
+							set_not_allowed(p_response, l_has_value(p_request.path) ? "GET, POST" : "POST");
+						});
 	}
 	const httplib::Server::Handler l_elsewhere = [l_has_value](const httplib::Request& p_request,
 															   httplib::Response& p_response) {
@@ -261,8 +267,9 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 
 	// In the table before it listens: the context of a request is there from the first one
 	m_context = &p_context;
-	const int l_port = m_config.m_port == 0 ? l_http.bind_to_any_port(m_config.m_host)
-											: (l_http.bind_to_port(m_config.m_host, m_config.m_port) ? m_config.m_port : -1);
+	const int l_port = m_config.m_port == 0
+						   ? l_http.bind_to_any_port(m_config.m_host)
+						   : (l_http.bind_to_port(m_config.m_host, m_config.m_port) ? m_config.m_port : -1);
 	if (l_port <= 0) {
 		shutdown();
 		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
@@ -296,15 +303,17 @@ void cam::RestAdapter::shutdown() {
 
 void cam::RestAdapter::receive(const MessagePointer& p_message) {
 	// {"path": "/...", "payload": ...}, as a JSON value or a JSON text
-	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json() : json::parse(p_message->to_string(), nullptr, false);
-	if (!m_server || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("path") || !l_order["path"].is_string() ||
-		!l_order["path"].get<std::string>().starts_with("/")) {
+	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json()
+														  : json::parse(p_message->to_string(), nullptr, false);
+	if (!m_server || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("path") ||
+		!l_order["path"].is_string() || !l_order["path"].get<std::string>().starts_with("/")) {
 		m_refused.fetch_add(1);
 		return;
 	}
 	{
 		const std::lock_guard<std::mutex> l_lock(m_server->m_values_mutex);
-		m_server->m_values[l_order["path"].get<std::string>()] = l_order.contains("payload") ? l_order["payload"] : json();
+		m_server->m_values[l_order["path"].get<std::string>()] =
+			l_order.contains("payload") ? l_order["payload"] : json();
 	}
 	m_set.fetch_add(1);
 }
@@ -314,5 +323,6 @@ std::uint16_t cam::RestAdapter::port() const {
 }
 
 cam::RestAdapterStatistics cam::RestAdapter::statistics() const {
-	return {m_pushed.load(), m_asked.load(), m_answered.load(), m_unanswered.load(), m_set.load(), m_read.load(), m_refused.load()};
+	return {m_pushed.load(), m_asked.load(), m_answered.load(), m_unanswered.load(),
+			m_set.load(),    m_read.load(),  m_refused.load()};
 }

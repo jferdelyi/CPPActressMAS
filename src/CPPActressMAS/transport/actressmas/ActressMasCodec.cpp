@@ -56,15 +56,17 @@ namespace cam::transport {
 		constexpr std::int32_t FIRST_STRING_ID = 3;
 
 		constexpr std::string_view CONTAINER_CLASS = "ActressMas.ContainerMessage";
-		constexpr std::array<std::string_view, 4> CONTAINER_MEMBERS = {"<Content>k__BackingField", "<Info>k__BackingField",
-																	   "<Receiver>k__BackingField", "<Sender>k__BackingField"};
+		constexpr std::array<std::string_view, 4> CONTAINER_MEMBERS = {
+			"<Content>k__BackingField", "<Info>k__BackingField", "<Receiver>k__BackingField",
+			"<Sender>k__BackingField"};
 		constexpr std::array<std::uint8_t, 4> CONTAINER_TYPES = {STRING_TYPE, STRING_TYPE, STRING_TYPE, STRING_TYPE};
 
 		constexpr std::string_view MESSAGE_CLASS = "ActressMas.Message";
-		constexpr std::array<std::string_view, 5> MESSAGE_MEMBERS = {"<Content>k__BackingField", "<ContentObj>k__BackingField",
-																	 "<ConversationId>k__BackingField", "<Receiver>k__BackingField",
-																	 "<Sender>k__BackingField"};
-		constexpr std::array<std::uint8_t, 5> MESSAGE_TYPES = {STRING_TYPE, OBJECT_TYPE, STRING_TYPE, STRING_TYPE, STRING_TYPE};
+		constexpr std::array<std::string_view, 5> MESSAGE_MEMBERS = {
+			"<Content>k__BackingField", "<ContentObj>k__BackingField", "<ConversationId>k__BackingField",
+			"<Receiver>k__BackingField", "<Sender>k__BackingField"};
+		constexpr std::array<std::uint8_t, 5> MESSAGE_TYPES = {STRING_TYPE, OBJECT_TYPE, STRING_TYPE, STRING_TYPE,
+															   STRING_TYPE};
 
 		// Frame marker of AsyncClientServerLib (BasicHeader)
 		constexpr std::uint8_t FRAME_BYTE_1 = 0x01;
@@ -86,9 +88,7 @@ namespace cam::transport {
 			std::int32_t m_next_id = FIRST_STRING_ID;
 
 			// One byte.
-			void write_byte(const std::uint8_t p_value) {
-				m_out.push_back(p_value);
-			}
+			void write_byte(const std::uint8_t p_value) { m_out.push_back(p_value); }
 
 			// A 32-bit integer, low byte first.
 			void write_int32(const std::int32_t p_value) {
@@ -116,7 +116,8 @@ namespace cam::transport {
 			 * @param p_members Names of its members, in the order of the values
 			 * @param p_types Binary type of each member
 			 **/
-			Writer(const std::string_view p_class, const std::span<const std::string_view> p_members, const std::span<const std::uint8_t> p_types) {
+			Writer(const std::string_view p_class, const std::span<const std::string_view> p_members,
+				   const std::span<const std::uint8_t> p_types) {
 				write_byte(SERIALIZED_STREAM_HEADER);
 				write_int32(ROOT_ID);
 				write_int32(-1);
@@ -151,9 +152,7 @@ namespace cam::transport {
 			/**
 			 * Write the value of a member: null.
 			 **/
-			void write_null() {
-				write_byte(OBJECT_NULL);
-			}
+			void write_null() { write_byte(OBJECT_NULL); }
 
 			/**
 			 * End the stream.
@@ -273,21 +272,16 @@ namespace cam::transport {
 			// A boxed value as C# would print it (bool.ToString, shortest round-trip double)
 			std::string read_primitive() {
 				switch (read_byte()) {
-					case BOOLEAN:
-						return read_byte() != 0 ? "True" : "False";
-					case INT32:
-						return std::to_string(read_int32());
-					case INT64:
-						return std::to_string(static_cast<std::int64_t>(read_little_endian(8)));
+					case BOOLEAN: return read_byte() != 0 ? "True" : "False";
+					case INT32: return std::to_string(read_int32());
+					case INT64: return std::to_string(static_cast<std::int64_t>(read_little_endian(8)));
 					case DOUBLE: {
 						const auto l_value = std::bit_cast<double>(read_little_endian(8));
 						std::array<char, 32> l_text{};
 						const auto l_result = std::to_chars(l_text.data(), l_text.data() + l_text.size(), l_value);
 						return std::string(l_text.data(), l_result.ptr);
 					}
-					default:
-						fail("unsupported primitive type in ContentObj");
-						return {};
+					default: fail("unsupported primitive type in ContentObj"); return {};
 				}
 			}
 
@@ -383,15 +377,10 @@ namespace cam::transport {
 			 **/
 			std::optional<std::string> read_string_member() {
 				switch (read_byte()) {
-					case BINARY_OBJECT_STRING:
-						return read_object_string();
-					case MEMBER_REFERENCE:
-						return read_reference();
-					case OBJECT_NULL:
-						return std::nullopt;
-					default:
-						fail("unexpected record in a string member");
-						return std::nullopt;
+					case BINARY_OBJECT_STRING: return read_object_string();
+					case MEMBER_REFERENCE: return read_reference();
+					case OBJECT_NULL: return std::nullopt;
+					default: fail("unexpected record in a string member"); return std::nullopt;
 				}
 			}
 
@@ -401,14 +390,10 @@ namespace cam::transport {
 			 **/
 			std::optional<std::string> read_object_member() {
 				switch (read_byte()) {
-					case OBJECT_NULL:
-						return std::nullopt;
-					case BINARY_OBJECT_STRING:
-						return read_object_string();
-					case MEMBER_REFERENCE:
-						return read_reference();
-					case MEMBER_PRIMITIVE_TYPED:
-						return read_primitive();
+					case OBJECT_NULL: return std::nullopt;
+					case BINARY_OBJECT_STRING: return read_object_string();
+					case MEMBER_REFERENCE: return read_reference();
+					case MEMBER_PRIMITIVE_TYPED: return read_primitive();
 					default:
 						fail("unsupported ContentObj: only a string, a number or a boolean can be read");
 						return std::nullopt;
@@ -450,7 +435,8 @@ namespace cam::transport {
 		return l_frame;
 	}
 
-	Result<std::size_t> ActressMasCodec::read_frame_size(const std::span<const std::uint8_t> p_header, const std::size_t p_max_bytes) {
+	Result<std::size_t> ActressMasCodec::read_frame_size(const std::span<const std::uint8_t> p_header,
+														 const std::size_t p_max_bytes) {
 		if (p_header.size() < HEADER_SIZE) {
 			return invalid_envelope("truncated frame header");
 		}
@@ -470,7 +456,8 @@ namespace cam::transport {
 		return l_size;
 	}
 
-	Result<ContainerMessage> ActressMasCodec::decode_frame(const std::span<const std::uint8_t> p_frame, const std::size_t p_max_bytes) {
+	Result<ContainerMessage> ActressMasCodec::decode_frame(const std::span<const std::uint8_t> p_frame,
+														   const std::size_t p_max_bytes) {
 		const auto l_size = read_frame_size(p_frame, p_max_bytes);
 		if (!l_size) {
 			return l_size.error();

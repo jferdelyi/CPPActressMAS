@@ -111,8 +111,9 @@ namespace {
 				mosquitto_property_add_binary(&l_properties, MQTT_PROP_CORRELATION_DATA, p_correlation.data(),
 											  static_cast<std::uint16_t>(p_correlation.size()));
 			}
-			const int l_rc = mosquitto_publish_v5(m_handle, nullptr, p_topic.c_str(), static_cast<int>(p_payload.size()), p_payload.data(), 1,
-												  false, l_properties);
+			const int l_rc =
+				mosquitto_publish_v5(m_handle, nullptr, p_topic.c_str(), static_cast<int>(p_payload.size()),
+									 p_payload.data(), 1, false, l_properties);
 			mosquitto_property_free_all(&l_properties);
 			return l_rc == MOSQ_ERR_SUCCESS;
 		}
@@ -140,19 +141,24 @@ namespace {
 			l_bus.m_condition.notify_all();
 		}
 
-		static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message, const mosquitto_property* p_properties) {
+		static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message,
+							   const mosquitto_property* p_properties) {
 			auto& l_bus = *static_cast<Bus*>(p_object);
 			void* l_correlation = nullptr;
 			std::uint16_t l_length = 0;
-			(void) mosquitto_property_read_binary(p_properties, MQTT_PROP_CORRELATION_DATA, &l_correlation, &l_length, false);
-			Seen l_seen{p_message->topic, std::string(static_cast<const char*>(p_message->payload), static_cast<std::size_t>(p_message->payloadlen)),
+			(void) mosquitto_property_read_binary(p_properties, MQTT_PROP_CORRELATION_DATA, &l_correlation, &l_length,
+												  false);
+			Seen l_seen{p_message->topic,
+						std::string(static_cast<const char*>(p_message->payload),
+									static_cast<std::size_t>(p_message->payloadlen)),
 						l_correlation ? std::string(static_cast<const char*>(l_correlation), l_length) : std::string()};
 			std::free(l_correlation);
 			const std::lock_guard<std::mutex> l_lock(l_bus.m_mutex);
 			l_bus.m_seen.push_back(std::move(l_seen));
 		}
 
-		static void on_subscribe(struct mosquitto*, void* p_object, const int p_mid, int, const int*, const mosquitto_property*) {
+		static void on_subscribe(struct mosquitto*, void* p_object, const int p_mid, int, const int*,
+								 const mosquitto_property*) {
 			auto& l_bus = *static_cast<Bus*>(p_object);
 			const std::lock_guard<std::mutex> l_lock(l_bus.m_mutex);
 			l_bus.m_acknowledged = p_mid;
@@ -201,7 +207,9 @@ namespace {
 
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
-		explicit Started(cam::Environment& p_environment) : m_environment(p_environment), m_thread(&cam::Environment::start, &p_environment) {}
+		explicit Started(cam::Environment& p_environment) :
+				m_environment(p_environment),
+				m_thread(&cam::Environment::start, &p_environment) {}
 		Started(const Started&) = delete;
 		Started& operator=(const Started&) = delete;
 		~Started() {
@@ -217,13 +225,14 @@ namespace {
 	}
 
 	cam::MqttAdapterConfig bornes() {
-		return {.m_host = g_host, .m_port = g_port,
+		return {.m_host = g_host,
+				.m_port = g_port,
 				.m_push = {{g_prefix + "/bornes/+/puissance", "superviseur"}},
 				.m_ask = {{g_prefix + "/bornes/+/question", "superviseur"}, {g_prefix + "/muet/question", "muet"}},
 				.m_ask_timeout = 300ms};
 	}
 
-} // namespace
+}  // namespace
 
 TEST_CASE("the bus pushes to an agent, asks an agent through MQTT 5, and an agent acts on the bus") {
 	g_recorder.clear();
@@ -242,7 +251,8 @@ TEST_CASE("the bus pushes to an agent, asks an agent through MQTT 5, and an agen
 	REQUIRE(l_bus.publish(g_prefix + "/bornes/08/puissance", "bonjour"));
 	CHECK(cam::test::wait_until([] { return g_recorder.entries().size() == 2; }, 5s));
 	CHECK(g_recorder.contains("superviseur:{\"payload\":42,\"topic\":\"" + g_prefix + "/bornes/07/puissance\"}"));
-	CHECK(g_recorder.contains("superviseur:{\"payload\":\"bonjour\",\"topic\":\"" + g_prefix + "/bornes/08/puissance\"}"));
+	CHECK(g_recorder.contains("superviseur:{\"payload\":\"bonjour\",\"topic\":\"" + g_prefix +
+							  "/bornes/08/puissance\"}"));
 	// Asks: the reply comes back on the response topic with the correlation data of the question
 	REQUIRE(l_bus.publish(g_prefix + "/bornes/07/question", "{\"q\":\"etat\"}", g_prefix + "/reponses/1", "c1"));
 	CHECK(cam::test::wait_until([&] { return l_bus.has_seen(g_prefix + "/reponses/1"); }, 5s));
@@ -280,7 +290,8 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 	REQUIRE(l_site.attach(l_adapter));
 	const Started l_started(l_site);
 	// A tool that knows nothing of CAM but MQTT 5: a request of the administration channel, as a payload
-	REQUIRE(l_bus.publish(g_prefix + "/admin", R"({"cam-admin": 1, "op": "agents"})", g_prefix + "/admin/reponses/1", "a1"));
+	REQUIRE(l_bus.publish(g_prefix + "/admin", R"({"cam-admin": 1, "op": "agents"})", g_prefix + "/admin/reponses/1",
+						  "a1"));
 	CHECK(cam::test::wait_until([&] { return l_bus.has_seen(g_prefix + "/admin/reponses/1"); }, 5s));
 	for (const auto& l_seen: l_bus.seen()) {
 		if (l_seen.m_topic == g_prefix + "/admin/reponses/1") {
@@ -308,10 +319,13 @@ TEST_CASE("a question without a response topic, a question left unanswered and a
 	REQUIRE(l_bus.publish(g_prefix + "/bornes/09/question", "{\"q\":\"etat\"}"));  // no response topic
 	REQUIRE(l_bus.publish(g_prefix + "/muet/question", "?", g_prefix + "/reponses/2", "c2"));
 	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_actor, std::string("autre chose")));
-	CHECK(cam::test::wait_until([&] {
-		const auto l_statistics = l_adapter->statistics();
-		return l_statistics.m_no_response_topic == 1 && l_statistics.m_unanswered == 1 && l_statistics.m_refused == 1;
-	}, 5s));
+	CHECK(cam::test::wait_until(
+		[&] {
+			const auto l_statistics = l_adapter->statistics();
+			return l_statistics.m_no_response_topic == 1 && l_statistics.m_unanswered == 1 &&
+				   l_statistics.m_refused == 1;
+		},
+		5s));
 	const auto l_statistics = l_adapter->statistics();
 	CHECK(l_statistics.m_no_response_topic == 1);
 	CHECK(l_statistics.m_unanswered == 1);

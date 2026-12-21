@@ -140,10 +140,8 @@ fn main() -> ExitCode {
 
 fn window(namespace: Option<String>, lang: Option<Lang>) -> ExitCode {
     use cam_console::app::{ConsoleApp, Settings};
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("CAM Console").with_app_id("cam-console").with_inner_size([1440.0, 900.0]).with_min_inner_size([960.0, 540.0]),
-        ..eframe::NativeOptions::default()
-    };
+    let options =
+        eframe::NativeOptions { viewport: eframe::egui::ViewportBuilder::default().with_title("CAM Console").with_app_id("cam-console").with_inner_size([1440.0, 900.0]).with_min_inner_size([960.0, 540.0]), ..eframe::NativeOptions::default() };
     let shown = eframe::run_native(
         "cam-console",
         options,

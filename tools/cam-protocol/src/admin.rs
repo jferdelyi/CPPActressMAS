@@ -21,9 +21,7 @@
 //! cam-admin, addressed to a reply id of its own. It also sends a message to an agent, outside the channel, as any
 //! member of the space can.
 
-use crate::envelope::{
-    ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, PresenceKind, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace,
-};
+use crate::envelope::{ContentEncoding, Envelope, EnvelopeKind, MAX_ENVELOPE_BYTES, Payload, Presence, PresenceKind, StreamKind, TargetKind, VERSION_MINOR, is_valid_namespace};
 use crate::error::{Error, ErrorKind, Result};
 use crate::identity::{generate_agent_id, generate_epoch, generate_uuid};
 use crate::machine_bus::{AddressKind, BusEvent};
@@ -114,30 +112,11 @@ impl AdminClient {
         let mut sequences = HashMap::new();
         let parts = (node_id.clone(), id.clone(), generate_epoch());
         let presence = presence_envelope(&config, &parts, &mut sequences, true);
-        let joining = Joining {
-            namespace: config.namespace.clone(),
-            node_id: node_id.clone(),
-            environment_id: id.clone(),
-            presence: protobuf::encode(&presence),
-            max_envelope_bytes: config.max_envelope_bytes,
-            connect_timeout: config.connect_timeout,
-        };
+        let joining =
+            Joining { namespace: config.namespace.clone(), node_id: node_id.clone(), environment_id: id.clone(), presence: protobuf::encode(&presence), max_envelope_bytes: config.max_envelope_bytes, connect_timeout: config.connect_timeout };
         let (link, events) = crate::network::open(&config.network, &joining)?;
         let epoch = parts.2;
-        Ok(Self {
-            config,
-            link,
-            events,
-            node_id,
-            id,
-            epoch,
-            sequences,
-            presences: BTreeMap::new(),
-            clients: BTreeMap::new(),
-            replies: Vec::new(),
-            rejected: 0,
-            joined: true,
-        })
+        Ok(Self { config, link, events, node_id, id, epoch, sequences, presences: BTreeMap::new(), clients: BTreeMap::new(), replies: Vec::new(), rejected: 0, joined: true })
     }
 
     /// The node id of the client.
@@ -184,10 +163,7 @@ impl AdminClient {
 
     /// True when the network waits for nothing more and every process has announced an environment or a client.
     fn discovered(&self) -> bool {
-        self.link.pending() == 0
-            && self.link.linked_nodes().iter().all(|node| {
-                self.presences.values().any(|environment| &environment.node_id == node) || self.clients.values().any(|client| client == node)
-            })
+        self.link.pending() == 0 && self.link.linked_nodes().iter().all(|node| self.presences.values().any(|environment| &environment.node_id == node) || self.clients.values().any(|client| client == node))
     }
 
     /// The environments of the namespace, online, by name then id (no client: neither this one nor another).
@@ -202,10 +178,7 @@ impl AdminClient {
         if let Some(found) = self.presences.get(query) {
             return Ok(found.clone());
         }
-        for candidates in [
-            self.environments().into_iter().filter(|environment| environment.name == query).collect::<Vec<_>>(),
-            self.environments().into_iter().filter(|environment| environment.id.starts_with(query)).collect::<Vec<_>>(),
-        ] {
+        for candidates in [self.environments().into_iter().filter(|environment| environment.name == query).collect::<Vec<_>>(), self.environments().into_iter().filter(|environment| environment.id.starts_with(query)).collect::<Vec<_>>()] {
             match candidates.as_slice() {
                 [] => {}
                 [only] => return Ok(only.clone()),
@@ -231,10 +204,7 @@ impl AdminClient {
     pub fn ask_all(&mut self, requests: &[(String, Value)], timeout: Duration) -> Vec<Result<Value>> {
         let deadline = Instant::now() + timeout;
         let sent: Vec<Result<String>> = requests.iter().map(|(environment_id, request)| self.send_request(environment_id, request)).collect();
-        sent.into_iter()
-            .zip(requests)
-            .map(|(reply_id, (environment_id, _))| reply_id.and_then(|reply_id| self.wait_for(&reply_id, environment_id, deadline, timeout)))
-            .collect()
+        sent.into_iter().zip(requests).map(|(reply_id, (environment_id, _))| reply_id.and_then(|reply_id| self.wait_for(&reply_id, environment_id, deadline, timeout))).collect()
     }
 
     /// Send a request to an environment, by its id: the reply address its answer will come to.
@@ -383,14 +353,7 @@ impl AdminClient {
         self.clients.remove(&presence.environment_id);
         self.presences.insert(
             presence.environment_id.clone(),
-            EnvironmentInfo {
-                id: presence.environment_id.clone(),
-                name: presence.environment_name.clone(),
-                node_id: presence.node_id.clone(),
-                agents: presence.agents.len(),
-                timestamp_ms: presence.timestamp_ms,
-                version,
-            },
+            EnvironmentInfo { id: presence.environment_id.clone(), name: presence.environment_name.clone(), node_id: presence.node_id.clone(), agents: presence.agents.len(), timestamp_ms: presence.timestamp_ms, version },
         );
     }
 }
@@ -463,9 +426,7 @@ fn message_envelope(parts: &(String, u32, u64), sender_name: &str, environment_i
 /// The JSON value of an answer: the answer takes the encoding of the request (JSON), or a JSON text.
 fn answer(reply: &Envelope) -> Result<Value> {
     match reply.content_encoding {
-        ContentEncoding::Json | ContentEncoding::Text => {
-            serde_json::from_slice(&reply.content).map_err(|error| Error::invalid(format!("answer not JSON: {error}")))
-        }
+        ContentEncoding::Json | ContentEncoding::Text => serde_json::from_slice(&reply.content).map_err(|error| Error::invalid(format!("answer not JSON: {error}"))),
         other => Err(Error::new(ErrorKind::NotSupported, format!("answer in the encoding {other:?}, not read by this library"))),
     }
 }
@@ -536,20 +497,8 @@ mod tests {
                 (environment.clone(), info)
             })
             .collect();
-        let client = AdminClient {
-            config: ClientConfig::default(),
-            link: Box::new(link),
-            events,
-            node_id: generate_uuid(),
-            id,
-            epoch: 1,
-            sequences: HashMap::new(),
-            presences,
-            clients: BTreeMap::new(),
-            replies: Vec::new(),
-            rejected: 0,
-            joined: false,
-        };
+        let client =
+            AdminClient { config: ClientConfig::default(), link: Box::new(link), events, node_id: generate_uuid(), id, epoch: 1, sequences: HashMap::new(), presences, clients: BTreeMap::new(), replies: Vec::new(), rejected: 0, joined: false };
         (client, ids)
     }
 
@@ -614,10 +563,7 @@ mod tests {
     fn a_message_to_an_agent_goes_by_its_id_into_its_environment_as_text_or_json() {
         let agent = generate_agent_id();
         let parts = (generate_uuid(), 7, 4);
-        for (content, encoding, bytes) in [
-            (MessageContent::Text("bonjour".into()), ContentEncoding::Text, b"bonjour".to_vec()),
-            (MessageContent::Json(serde_json::json!({"n": 1})), ContentEncoding::Json, br#"{"n":1}"#.to_vec()),
-        ] {
+        for (content, encoding, bytes) in [(MessageContent::Text("bonjour".into()), ContentEncoding::Text, b"bonjour".to_vec()), (MessageContent::Json(serde_json::json!({"n": 1})), ContentEncoding::Json, br#"{"n":1}"#.to_vec())] {
             let envelope = message_envelope(&parts, "cam", "env-site", &agent, &content).unwrap();
             crate::envelope::validate(&envelope, MAX_ENVELOPE_BYTES).unwrap();
             let decoded = protobuf::decode(&protobuf::encode(&envelope), MAX_ENVELOPE_BYTES).unwrap();
@@ -667,14 +613,7 @@ mod tests {
             stream_kind: StreamKind::Presence,
             stream_target: "env-late".into(),
             sequence: 1,
-            payload: Payload::Presence(Presence {
-                node_id: "dddddddd-0000-4000-8000-000000000004".into(),
-                environment_id: "env-late".into(),
-                environment_name: "late".into(),
-                namespace: "late".into(),
-                online: true,
-                ..Presence::default()
-            }),
+            payload: Payload::Presence(Presence { node_id: "dddddddd-0000-4000-8000-000000000004".into(), environment_id: "env-late".into(), environment_name: "late".into(), namespace: "late".into(), online: true, ..Presence::default() }),
             ..Envelope::default()
         };
         let announcer = std::thread::spawn(move || {

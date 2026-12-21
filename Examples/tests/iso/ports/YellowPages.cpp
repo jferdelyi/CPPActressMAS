@@ -92,9 +92,7 @@ class BrokerAgent final : public cam::Agent {
 				} else if (l_action == "search") {
 					handle_search(l_sender, l_parameters.at(0));
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -113,23 +111,26 @@ class ClientAgent final : public cam::Agent {
 		}
 
 		void handle_providers(const std::vector<std::string>& p_providers) {
-			const std::string l_selected = p_providers.at(static_cast<std::size_t>(next(static_cast<std::int32_t>(p_providers.size()))));
+			const std::string l_selected =
+				p_providers.at(static_cast<std::size_t>(next(static_cast<std::int32_t>(p_providers.size()))));
 			m_operation_parameter1 = next(100);
 			m_operation_parameter2 = next(100);
-			send_by_name(l_selected, "request " + std::to_string(m_operation_parameter1) + " " + std::to_string(m_operation_parameter2));
+			send_by_name(l_selected, "request " + std::to_string(m_operation_parameter1) + " " +
+										 std::to_string(m_operation_parameter2));
 		}
 
 		void handle_response(const std::string& p_result) const {
-			cam::dotnet::write_line("[" + get_name() + "]: " + to_string(m_type) + "(" + std::to_string(m_operation_parameter1) + ", " +
+			cam::dotnet::write_line("[" + get_name() + "]: " + to_string(m_type) + "(" +
+									std::to_string(m_operation_parameter1) + ", " +
 									std::to_string(m_operation_parameter2) + ") = " + p_result);
 		}
 
 	public:
-		ClientAgent(const std::string& p_name, const ServiceType p_service_type) : Agent(p_name), m_type(p_service_type) {}
+		ClientAgent(const std::string& p_name, const ServiceType p_service_type) :
+				Agent(p_name),
+				m_type(p_service_type) {}
 
-		void setup() override {
-			send_by_name("broker", "search " + to_string(m_type));
-		}
+		void setup() override { send_by_name("broker", "search " + to_string(m_type)); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			try {
@@ -141,9 +142,7 @@ class ClientAgent final : public cam::Agent {
 				} else if (l_action == "response") {
 					handle_response(l_parameters.at(0));
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -151,9 +150,7 @@ class ProviderAgent final : public cam::Agent {
 	private:
 		ServiceType m_type;
 
-		void handle_force_unregister() const {
-			send_by_name("broker", "unregister " + to_string(m_type));
-		}
+		void handle_force_unregister() const { send_by_name("broker", "unregister " + to_string(m_type)); }
 
 		void handle_request(const cam::MessagePointer& p_message, const std::vector<std::string>& p_parameters) const {
 			const int l_p1 = cam::dotnet::to_int32(p_parameters.at(0));
@@ -163,11 +160,11 @@ class ProviderAgent final : public cam::Agent {
 		}
 
 	public:
-		ProviderAgent(const std::string& p_name, const ServiceType p_service_type) : Agent(p_name), m_type(p_service_type) {}
+		ProviderAgent(const std::string& p_name, const ServiceType p_service_type) :
+				Agent(p_name),
+				m_type(p_service_type) {}
 
-		void setup() override {
-			send_by_name("broker", "register " + to_string(m_type));
-		}
+		void setup() override { send_by_name("broker", "register " + to_string(m_type)); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			try {
@@ -179,17 +176,16 @@ class ProviderAgent final : public cam::Agent {
 				} else if (l_action == "request") {
 					handle_request(p_message, l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 int main(int argc, char** argv) {
-	cam::Environment l_environment({.m_turns = 100,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 100,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<BrokerAgent>("broker");
 
@@ -206,7 +202,8 @@ int main(int argc, char** argv) {
 	l_environment.start();
 
 	// pa1.Send("provider1", "force-unregister"): provider1 writes to itself, from outside any turn
-	l_environment.send_content_by_name(l_pa1, "provider1", cam::MessageContent(std::string("force-unregister")), false, true);
+	l_environment.send_content_by_name(l_pa1, "provider1", cam::MessageContent(std::string("force-unregister")), false,
+									   true);
 
 	l_environment.add<ProviderAgent>("provider5", ServiceType::Sub);
 

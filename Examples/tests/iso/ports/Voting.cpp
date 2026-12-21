@@ -111,7 +111,8 @@ class TellerAgent final : public cam::Agent {
 				cam::dotnet::write_line("There is no Condorcet winner");
 			}
 
-			cam::dotnet::write_line("Using Copeland's method, candidate " + std::to_string(l_winner) + " is the winner");
+			cam::dotnet::write_line("Using Copeland's method, candidate " + std::to_string(l_winner) +
+									" is the winner");
 			l_winner = borda();
 			cam::dotnet::write_line("Using Borda count, candidate " + std::to_string(l_winner) + " is the winner");
 
@@ -171,7 +172,8 @@ class TellerAgent final : public cam::Agent {
 			}
 		}
 
-		void no_wins_losses(const int p_i, const std::vector<std::vector<int>>& p_pair_wise_wins, int& p_no_wins, int& p_no_losses) const {
+		void no_wins_losses(const int p_i, const std::vector<std::vector<int>>& p_pair_wise_wins, int& p_no_wins,
+							int& p_no_losses) const {
 			p_no_wins = 0;
 			p_no_losses = 0;
 
@@ -188,7 +190,8 @@ class TellerAgent final : public cam::Agent {
 			}
 		}
 
-		void check_winner(const int p_i, const int p_j, const std::string& p_vote, bool& p_i_wins, bool& p_j_wins) const {
+		void check_winner(const int p_i, const int p_j, const std::string& p_vote, bool& p_i_wins,
+						  bool& p_j_wins) const {
 			const int l_pos_i = get_position(p_i, p_vote);
 			const int l_pos_j = get_position(p_j, p_vote);
 
@@ -221,7 +224,8 @@ class TellerAgent final : public cam::Agent {
 			for (const auto& l_vote: m_votes) {
 				for (int i = 0; i < m_no_candidates; i++) {
 					const int l_pos = get_position(i, l_vote);
-					l_score[static_cast<std::size_t>(i)] += m_no_candidates - l_pos;  // last ranked: 1 point, unranked: 0 points
+					l_score[static_cast<std::size_t>(i)] +=
+						m_no_candidates - l_pos;  // last ranked: 1 point, unranked: 0 points
 				}
 			}
 
@@ -263,10 +267,11 @@ int main() {
 	// select the Condorcet winner if one exists, otherwise use Borda count
 	cam::DotnetRandom l_rand(cam::dotnet::next_site_seed("Program.cs:23"));
 
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::EnvironmentMasMode::Sequential,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::EnvironmentMasMode::Sequential,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<TellerAgent>("teller");
 

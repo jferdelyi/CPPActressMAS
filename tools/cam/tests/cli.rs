@@ -23,12 +23,12 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 #[cfg(unix)]
 use std::os::unix::net::UnixListener;
-#[cfg(windows)]
-use uds_windows::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
+#[cfg(windows)]
+use uds_windows::UnixListener;
 
 /// A rendezvous folder of the test alone, short enough for a socket path, removed at the end of the test.
 struct Folder(PathBuf);
@@ -88,10 +88,7 @@ fn names(answer: &Value) -> Vec<String> {
 
 /// The value of a labelled line of cam: « Rôle               : action » gives « action ».
 fn field<'a>(text: &'a str, label: &str) -> Option<&'a str> {
-    text.lines()
-        .filter_map(|line| line.split_once(" : "))
-        .find(|(name, _)| name.trim_end() == label)
-        .map(|(_, value)| value)
+    text.lines().filter_map(|line| line.split_once(" : ")).find(|(name, _)| name.trim_end() == label).map(|(_, value)| value)
 }
 
 struct Host {
@@ -232,12 +229,8 @@ fn cam_lists_no_client_while_others_run_beside_the_environment() {
     let folder = private_dir();
     let host = Host::start(&folder, "cli-clients");
     // A console of the namespace (a Rust client) and a C++ client alone in its process, both running
-    let config = cam_protocol::admin::ClientConfig {
-        namespace: "cli-clients".into(),
-        name: "console".into(),
-        network: cam_protocol::network::Network::Machine { local_dir: Some(folder.to_path_buf()) },
-        ..cam_protocol::admin::ClientConfig::default()
-    };
+    let config =
+        cam_protocol::admin::ClientConfig { namespace: "cli-clients".into(), name: "console".into(), network: cam_protocol::network::Network::Machine { local_dir: Some(folder.to_path_buf()) }, ..cam_protocol::admin::ClientConfig::default() };
     let console = cam_protocol::admin::AdminClient::join(config).unwrap();
     let desk = Host::start_with(&folder, "cli-clients", &["client"]);
 
@@ -305,12 +298,7 @@ fn cam_lists_a_cpp_host_and_doctor_checks_it_over_zenoh() {
     let (text, code) = cam(&folder, "--lang en --url zenoh://127.0.0.1:17507/cli-zenoh env list");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("site") && text.contains('3'), "{text}");
-    let output = Command::new(env!("CARGO_BIN_EXE_cam"))
-        .args(["--lang", "en", "doctor"])
-        .env("CAM_URL", "zenoh://127.0.0.1:17507/cli-zenoh")
-        .env("CAM_LOCAL_DIR", &*folder)
-        .output()
-        .expect("cam runs");
+    let output = Command::new(env!("CARGO_BIN_EXE_cam")).args(["--lang", "en", "doctor"]).env("CAM_URL", "zenoh://127.0.0.1:17507/cli-zenoh").env("CAM_LOCAL_DIR", &*folder).output().expect("cam runs");
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(output.status.code(), Some(0), "{text}");
     assert!(text.contains("network : Zenoh · tcp/127.0.0.1:17507: joined"), "{text}");

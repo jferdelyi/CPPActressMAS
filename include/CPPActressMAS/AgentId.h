@@ -64,9 +64,7 @@ namespace cam {
 		 * The 16 bytes of the identifier as two words.
 		 * @param p_words Receives the words
 		 **/
-		void words(std::uint64_t (&p_words)[2]) const noexcept {
-			std::memcpy(p_words, this, sizeof(p_words));
-		}
+		void words(std::uint64_t (&p_words)[2]) const noexcept { std::memcpy(p_words, this, sizeof(p_words)); }
 
 	public:
 		/**
@@ -79,8 +77,7 @@ namespace cam {
 		 * expected, and a literal longer than CAPACITY characters does not compile.
 		 * @param p_id The literal
 		 **/
-		template<std::size_t N>
-		consteval AgentId(const char (&p_id)[N]) {
+		template<std::size_t N> consteval AgentId(const char (&p_id)[N]) {
 			static_assert(N - 1 <= CAPACITY, "an agent identifier has at most 15 characters");
 			for (std::size_t i = 0; i + 1 < N; i++) {
 				m_chars[i] = p_id[i];
@@ -186,8 +183,7 @@ namespace cam {
 		 * @param p_right A literal
 		 * @return True if equal
 		 **/
-		template<std::size_t N>
-		friend bool operator==(const AgentId& p_left, const char (&p_right)[N]) noexcept {
+		template<std::size_t N> friend bool operator==(const AgentId& p_left, const char (&p_right)[N]) noexcept {
 			return p_left.view() == std::string_view(p_right, N - 1);
 		}
 	};
@@ -223,7 +219,6 @@ namespace cam {
 /**
  * Hash of the agent identifiers, for the standard containers.
  **/
-template<>
-struct std::hash<cam::AgentId> {
+template<> struct std::hash<cam::AgentId> {
 	std::size_t operator()(const cam::AgentId& p_id) const noexcept { return p_id.hash(); }
 };

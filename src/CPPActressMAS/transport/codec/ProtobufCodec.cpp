@@ -29,19 +29,22 @@ namespace cam::transport {
 
 		// Field numbers of envelope.proto.
 		namespace field {
-			constexpr std::uint64_t VERSION_MAJOR = 1, VERSION_MINOR = 2, KIND = 3, SENDER_ENVIRONMENT = 4, ORIGIN_ENVIRONMENT = 5,
-								   EPOCH = 6, STREAM_KIND = 7, STREAM_TARGET = 8, SEQUENCE = 9, CONVERSATION_ID = 10, SENDER_AGENT = 11,
-								   TARGET_KIND = 12, TARGET_ID = 13, TARGET_NAME = 14, FIRST_ONLY = 15, SCOPE = 16, CONTENT_ENCODING = 17,
-								   CONTENT = 18, PRIORITY = 19, TRANSFER = 20, CONTROL = 21, PRESENCE = 22, DIRECTORY = 23, SENDER_NAME = 24;
-			constexpr std::uint64_t TRANSFER_ID = 1, TYPE_NAME = 2, AGENT_ID = 3, AGENT_NAME = 4, STATE_ENCODING = 5, STATE = 6, QUEUE = 7,
-								   USES_OBSERVABLES = 8, OBSERVABLES = 9;
+			constexpr std::uint64_t VERSION_MAJOR = 1, VERSION_MINOR = 2, KIND = 3, SENDER_ENVIRONMENT = 4,
+									ORIGIN_ENVIRONMENT = 5, EPOCH = 6, STREAM_KIND = 7, STREAM_TARGET = 8, SEQUENCE = 9,
+									CONVERSATION_ID = 10, SENDER_AGENT = 11, TARGET_KIND = 12, TARGET_ID = 13,
+									TARGET_NAME = 14, FIRST_ONLY = 15, SCOPE = 16, CONTENT_ENCODING = 17, CONTENT = 18,
+									PRIORITY = 19, TRANSFER = 20, CONTROL = 21, PRESENCE = 22, DIRECTORY = 23,
+									SENDER_NAME = 24;
+			constexpr std::uint64_t TRANSFER_ID = 1, TYPE_NAME = 2, AGENT_ID = 3, AGENT_NAME = 4, STATE_ENCODING = 5,
+									STATE = 6, QUEUE = 7, USES_OBSERVABLES = 8, OBSERVABLES = 9;
 			constexpr std::uint64_t CONTROL_TRANSFER_ID = 1, CONTROL_AGENT_ID = 2, ACCEPTED = 3, REASON = 4,
-								   HOLD_MS = 5, DELIVERED = 6;
+									HOLD_MS = 5, DELIVERED = 6;
 			constexpr std::uint64_t POSITION_ENVIRONMENT_ID = 1, POSITION_EPOCH = 2, POSITION_SEQUENCE = 3;
-			constexpr std::uint64_t NODE_ID = 1, ENVIRONMENT_ID = 2, ENVIRONMENT_NAME = 3, NAMESPACE = 4, ONLINE = 5, HAS_TURN = 6, TURN = 7,
-								   TIMESTAMP_MS = 8, AGENTS = 9, PRESENCE_KIND = 10;
+			constexpr std::uint64_t NODE_ID = 1, ENVIRONMENT_ID = 2, ENVIRONMENT_NAME = 3, NAMESPACE = 4, ONLINE = 5,
+									HAS_TURN = 6, TURN = 7, TIMESTAMP_MS = 8, AGENTS = 9, PRESENCE_KIND = 10;
 			constexpr std::uint64_t ENTRY_ID = 1, ENTRY_NAME = 2;
-			constexpr std::uint64_t EVENT = 1, EVENT_AGENT_ID = 2, EVENT_AGENT_NAME = 3, EVENT_ENVIRONMENT_ID = 4, PREVIOUS_ENVIRONMENT_ID = 5;
+			constexpr std::uint64_t EVENT = 1, EVENT_AGENT_ID = 2, EVENT_AGENT_NAME = 3, EVENT_ENVIRONMENT_ID = 4,
+									PREVIOUS_ENVIRONMENT_ID = 5;
 		} // namespace field
 
 		// An enum value out of the byte range is kept out of range (255) so that validation refuses it.
@@ -60,7 +63,9 @@ namespace cam::transport {
 			std::vector<std::uint8_t>& m_out;
 
 			// The key of a field: its number and its wire type.
-			void tag(const std::uint64_t p_field, const std::uint64_t p_wire_type) { varint((p_field << 3) | p_wire_type); }
+			void tag(const std::uint64_t p_field, const std::uint64_t p_wire_type) {
+				varint((p_field << 3) | p_wire_type);
+			}
 
 		public:
 			explicit Writer(std::vector<std::uint8_t>& p_out) : m_out(p_out) {}
@@ -346,7 +351,8 @@ namespace cam::transport {
 				l_entry_writer.text(field::ENTRY_NAME, l_name);
 				l_writer.message(field::AGENTS, l_entry);
 			}
-			l_writer.uint(field::PRESENCE_KIND, static_cast<std::uint8_t>(p_presence.m_kind));  // since 1.2, absent for an environment
+			l_writer.uint(field::PRESENCE_KIND,
+						  static_cast<std::uint8_t>(p_presence.m_kind));  // since 1.2, absent for an environment
 			return l_out;
 		}
 
@@ -400,7 +406,8 @@ namespace cam::transport {
 		Result<Envelope> read_envelope(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes, int p_depth);
 
 		// Reads a transfer; its queued envelopes cannot hold another transfer
-		Result<AgentTransfer> read_transfer(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes, const int p_depth) {
+		Result<AgentTransfer> read_transfer(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes,
+											const int p_depth) {
 			if (p_depth > 0) {
 				return invalid_envelope("nested agent transfer");
 			}
@@ -413,7 +420,9 @@ namespace cam::transport {
 					case field::TYPE_NAME: l_transfer.m_type_name = l_reader.text(l_wire); break;
 					case field::AGENT_ID: l_transfer.m_agent_id = l_reader.text(l_wire); break;
 					case field::AGENT_NAME: l_transfer.m_agent_name = l_reader.text(l_wire); break;
-					case field::STATE_ENCODING: l_transfer.m_state_encoding = static_cast<ContentEncoding>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::STATE_ENCODING:
+						l_transfer.m_state_encoding = static_cast<ContentEncoding>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::STATE: l_transfer.m_state = l_reader.bytes(l_wire, p_max_bytes); break;
 					case field::QUEUE: {
 						const auto l_nested = l_reader.message(l_wire);
@@ -509,7 +518,9 @@ namespace cam::transport {
 					case field::HAS_TURN: l_has_turn = l_reader.uint(l_wire) != 0; break;
 					case field::TURN: l_turn = l_reader.uint(l_wire); break;
 					case field::TIMESTAMP_MS: l_presence.m_timestamp_ms = l_reader.uint(l_wire); break;
-					case field::PRESENCE_KIND: l_presence.m_kind = static_cast<PresenceKind>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::PRESENCE_KIND:
+						l_presence.m_kind = static_cast<PresenceKind>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::AGENTS: {
 						const auto l_entry = l_reader.message(l_wire);
 						if (l_reader.error()) {
@@ -554,11 +565,15 @@ namespace cam::transport {
 			std::uint64_t l_field = 0, l_wire = 0;
 			while (l_reader.next(l_field, l_wire)) {
 				switch (l_field) {
-					case field::EVENT: l_event.m_event = static_cast<DirectoryEventKind>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::EVENT:
+						l_event.m_event = static_cast<DirectoryEventKind>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::EVENT_AGENT_ID: l_event.m_agent_id = l_reader.text(l_wire); break;
 					case field::EVENT_AGENT_NAME: l_event.m_agent_name = l_reader.text(l_wire); break;
 					case field::EVENT_ENVIRONMENT_ID: l_event.m_environment_id = l_reader.text(l_wire); break;
-					case field::PREVIOUS_ENVIRONMENT_ID: l_event.m_previous_environment_id = l_reader.text(l_wire); break;
+					case field::PREVIOUS_ENVIRONMENT_ID:
+						l_event.m_previous_environment_id = l_reader.text(l_wire);
+						break;
 					default: l_reader.skip(l_wire); break;
 				}
 			}
@@ -570,7 +585,8 @@ namespace cam::transport {
 
 		// One Envelope message (no header). Fields come in any order, the last occurrence wins, unknown
 		// fields are skipped; the payload is the last oneof member seen.
-		Result<Envelope> read_envelope(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes, const int p_depth) {
+		Result<Envelope> read_envelope(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes,
+									   const int p_depth) {
 			Envelope l_envelope;
 			l_envelope.m_version_major = 0;  // absent means 0 in proto3: refused by the validation
 			Reader l_reader(p_bytes);
@@ -579,24 +595,34 @@ namespace cam::transport {
 				switch (l_field) {
 					case field::VERSION_MAJOR: l_envelope.m_version_major = enum_byte(l_reader.uint(l_wire)); break;
 					case field::VERSION_MINOR: l_envelope.m_version_minor = enum_byte(l_reader.uint(l_wire)); break;
-					case field::KIND: l_envelope.m_kind = static_cast<EnvelopeKind>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::KIND:
+						l_envelope.m_kind = static_cast<EnvelopeKind>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::SENDER_ENVIRONMENT: l_envelope.m_sender_environment = l_reader.text(l_wire); break;
 					case field::ORIGIN_ENVIRONMENT: l_envelope.m_origin_environment = l_reader.text(l_wire); break;
 					case field::EPOCH: l_envelope.m_epoch = static_cast<std::uint32_t>(l_reader.uint(l_wire)); break;
-					case field::STREAM_KIND: l_envelope.m_stream_kind = static_cast<StreamKind>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::STREAM_KIND:
+						l_envelope.m_stream_kind = static_cast<StreamKind>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::STREAM_TARGET: l_envelope.m_stream_target = l_reader.text(l_wire); break;
 					case field::SEQUENCE: l_envelope.m_sequence = l_reader.uint(l_wire); break;
 					case field::CONVERSATION_ID: l_envelope.m_conversation_id = l_reader.text(l_wire); break;
 					case field::SENDER_AGENT: l_envelope.m_sender_agent = l_reader.text(l_wire); break;
 					case field::SENDER_NAME: l_envelope.m_sender_name = l_reader.text(l_wire); break;
-					case field::TARGET_KIND: l_envelope.m_target_kind = static_cast<TargetKind>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::TARGET_KIND:
+						l_envelope.m_target_kind = static_cast<TargetKind>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::TARGET_ID: l_envelope.m_target_id = l_reader.text(l_wire); break;
 					case field::TARGET_NAME: l_envelope.m_target_name = l_reader.text(l_wire); break;
 					case field::FIRST_ONLY: l_envelope.m_first_only = l_reader.uint(l_wire) != 0; break;
 					case field::SCOPE: l_envelope.m_scope = static_cast<Scope>(enum_byte(l_reader.uint(l_wire))); break;
-					case field::CONTENT_ENCODING: l_envelope.m_content_encoding = static_cast<ContentEncoding>(enum_byte(l_reader.uint(l_wire))); break;
+					case field::CONTENT_ENCODING:
+						l_envelope.m_content_encoding = static_cast<ContentEncoding>(enum_byte(l_reader.uint(l_wire)));
+						break;
 					case field::CONTENT: l_envelope.m_content = l_reader.bytes(l_wire, p_max_bytes); break;
-					case field::PRIORITY: l_envelope.m_priority = static_cast<std::uint32_t>(l_reader.uint(l_wire)); break;
+					case field::PRIORITY:
+						l_envelope.m_priority = static_cast<std::uint32_t>(l_reader.uint(l_wire));
+						break;
 					case field::TRANSFER: {
 						const auto l_nested = l_reader.message(l_wire);
 						if (l_reader.error()) {
@@ -668,9 +694,11 @@ namespace cam::transport {
 		return l_out;
 	}
 
-	Result<Envelope> ProtobufCodec::decode(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes) const {
+	Result<Envelope> ProtobufCodec::decode(const std::span<const std::uint8_t> p_bytes,
+										   const std::size_t p_max_bytes) const {
 		if (p_bytes.size() > p_max_bytes) {
-			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "envelope larger than the configured maximum");
+			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+							  "envelope larger than the configured maximum");
 		}
 		const auto l_header = read_header(p_bytes);
 		if (!l_header) {
@@ -680,7 +708,8 @@ namespace cam::transport {
 			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedCodec, "unexpected codec id");
 		}
 		if (l_header.value().m_version_major != VERSION_MAJOR) {
-			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion, "unsupported protobuf codec version");
+			return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion,
+							  "unsupported protobuf codec version");
 		}
 		return read_envelope(p_bytes.subspan(ENVELOPE_HEADER_SIZE), p_max_bytes, 0);
 	}

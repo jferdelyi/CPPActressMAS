@@ -43,7 +43,8 @@ namespace {
 
 cam::Client::Client(NetworkConfig p_network, transport::EndpointConfig p_endpoint) :
 		m_host(*this),
-		m_member(m_host, m_guard, joined(std::move(p_network)), std::move(p_endpoint), transport::PresenceKind::Client) {
+		m_member(m_host, m_guard, joined(std::move(p_network)), std::move(p_endpoint),
+				 transport::PresenceKind::Client) {
 	// Connected before the thread starts: no call of the client ever meets the connection being made
 	if (const auto l_result = m_member.connect(); !l_result) {
 		throw transport::TransportError(l_result.error());
@@ -83,18 +84,20 @@ cam::Client::ask(const AgentId& p_receiver_id, MessageContent p_content, const s
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Client::ask_by_name(const std::string& p_receiver_name, MessageContent p_content, const std::chrono::milliseconds p_timeout,
-						 const transport::SendOptions& p_options) const {
+cam::Client::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+						 const std::chrono::milliseconds p_timeout, const transport::SendOptions& p_options) const {
 	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
 	// The administration service is the one of an environment, asked by its id (ask_environment): a client has none
 	if (p_receiver_name == Admin::NAME) {
-		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
-												"a client has no administration service: ask an environment by its id"));
+		m_member.fail_ask(l_address,
+						  make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+									 "a client has no administration service: ask an environment by its id"));
 		return std::move(l_reply);
 	}
 	// With the local scope, no adapter of that name means no reply: said at once rather than at the deadline
 	if (p_options.m_scope == transport::Scope::Local && !m_member.has_named_adapter(p_receiver_name)) {
-		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no adapter named " + p_receiver_name));
+		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+												"no adapter named " + p_receiver_name));
 		return std::move(l_reply);
 	}
 	if (auto l_sent = send_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content), p_options); !l_sent) {
@@ -104,8 +107,8 @@ cam::Client::ask_by_name(const std::string& p_receiver_name, MessageContent p_co
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Client::ask_environment(const std::string& p_environment_id, json p_request, const std::chrono::milliseconds p_timeout,
-							 const transport::SendOptions& p_options) const {
+cam::Client::ask_environment(const std::string& p_environment_id, json p_request,
+							 const std::chrono::milliseconds p_timeout, const transport::SendOptions& p_options) const {
 	return m_member.ask_environment(p_environment_id, std::move(p_request), p_timeout, p_options);
 }
 
@@ -164,7 +167,8 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 			}
 			// The reply to a request made here, or a message to an adapter
 			if (m_member.reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(), l_origin) ||
-				m_member.deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(), l_origin)) {
+				m_member.deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(),
+											l_origin)) {
 				break;
 			}
 			m_member.m_endpoint->count_unknown_destination();
@@ -172,8 +176,9 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 		}
 		case TargetKind::Name:
 		case TargetKind::Fragment:
-			(void) m_member.deliver_to_adapters_by_name(*l_sender, p_envelope.m_sender_name, p_envelope.m_target_name, l_content.value(),
-														p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin);
+			(void) m_member.deliver_to_adapters_by_name(
+				*l_sender, p_envelope.m_sender_name, p_envelope.m_target_name, l_content.value(),
+				p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin);
 			break;
 		case TargetKind::Broadcast:
 		default:
@@ -182,23 +187,25 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 	}
 }
 
-cam::transport::Result<void>
-cam::Client::send(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id, MessageContent p_content,
-				  const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Client::send(const AgentId& p_sender_id, const std::string& p_sender_name,
+											   const AgentId& p_receiver_id, MessageContent p_content,
+											   const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	return m_member.send(p_sender_id, p_sender_name, p_receiver_id, p_content, p_options);
 }
 
-cam::transport::Result<void>
-cam::Client::send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name, const std::string& p_receiver_name,
-						  MessageContent p_content, const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Client::send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+													   const std::string& p_receiver_name, MessageContent p_content,
+													   const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	// The first adapter of that name here; with the network scope, the first agent of that name in each environment too
-	(void) m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, false, true, {});
+	(void) m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, false, true,
+												{});
 	if (p_options.m_scope != transport::Scope::Network) {
 		return {};
 	}
-	return m_member.send_to_network(transport::TargetKind::Name, p_receiver_name, true, p_sender_id, p_sender_name, p_content, p_options);
+	return m_member.send_to_network(transport::TargetKind::Name, p_receiver_name, true, p_sender_id, p_sender_name,
+									p_content, p_options);
 }
 
 cam::transport::SendOptions cam::Client::adapter_options() const {

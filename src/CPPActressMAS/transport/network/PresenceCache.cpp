@@ -26,7 +26,7 @@ namespace cam::transport {
 		// Removes an agent from the agents of a presence
 		void remove_agent(Presence& p_presence, const std::string& p_agent_id) {
 			p_presence.m_agents.erase(std::remove_if(p_presence.m_agents.begin(), p_presence.m_agents.end(),
-													  [&](const auto& p_agent) { return p_agent.first == p_agent_id; }),
+													 [&](const auto& p_agent) { return p_agent.first == p_agent_id; }),
 									  p_presence.m_agents.end());
 		}
 
@@ -38,7 +38,8 @@ namespace cam::transport {
 			return;
 		}
 		if (l_event->m_event == DirectoryEventKind::AgentMoved && !l_event->m_previous_environment_id.empty()) {
-			if (const auto l_previous = p_presences.find(l_event->m_previous_environment_id); l_previous != p_presences.end()) {
+			if (const auto l_previous = p_presences.find(l_event->m_previous_environment_id);
+				l_previous != p_presences.end()) {
 				if (auto* l_presence = std::get_if<Presence>(&l_previous->second.m_payload)) {
 					remove_agent(*l_presence, l_event->m_agent_id);
 				}
@@ -69,7 +70,8 @@ namespace cam::transport {
 			return;
 		}
 		const std::lock_guard<std::mutex> l_lock(m_mutex);
-		if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload); l_presence && p_envelope.m_kind == EnvelopeKind::Presence) {
+		if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload);
+			l_presence && p_envelope.m_kind == EnvelopeKind::Presence) {
 			if (l_presence->m_online) {
 				m_entries[p_address.m_target] = p_envelope;
 			} else {
@@ -106,7 +108,8 @@ namespace cam::transport {
 			}
 		}
 		for (auto& [l_environment, l_envelope]: l_entries) {
-			p_endpoint.deliver(Address{AddressKind::EnvPresence, p_endpoint.ns(), l_environment}, std::move(l_envelope));
+			p_endpoint.deliver(Address{AddressKind::EnvPresence, p_endpoint.ns(), l_environment},
+							   std::move(l_envelope));
 		}
 	}
 

@@ -45,7 +45,8 @@ namespace cam::transport {
 	 * @param p_encoding The encoding (see wire_encoding)
 	 * @return The bytes, or a validation error
 	 **/
-	[[nodiscard]] Result<std::vector<std::uint8_t>> encode_content(const MessageContent& p_content, ContentEncoding p_encoding);
+	[[nodiscard]] Result<std::vector<std::uint8_t>> encode_content(const MessageContent& p_content,
+																   ContentEncoding p_encoding);
 
 	/**
 	 * Decode a content received from the network.
@@ -53,6 +54,7 @@ namespace cam::transport {
 	 * @param p_encoding The encoding announced by the envelope
 	 * @return The content, or a validation error when the bytes do not match the encoding
 	 **/
-	[[nodiscard]] Result<MessageContent> decode_content(std::span<const std::uint8_t> p_bytes, ContentEncoding p_encoding);
+	[[nodiscard]] Result<MessageContent> decode_content(std::span<const std::uint8_t> p_bytes,
+														ContentEncoding p_encoding);
 
 } // namespace cam::transport

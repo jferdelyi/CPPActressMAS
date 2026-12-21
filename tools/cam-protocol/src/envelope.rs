@@ -351,22 +351,14 @@ pub fn validate(envelope: &Envelope, max_content_bytes: usize) -> Result<()> {
             let Payload::Transfer(transfer) = &envelope.payload else {
                 return Err(Error::invalid("agent offer without transfer payload"));
             };
-            if !is_valid_identifier(&transfer.transfer_id)
-                || !is_valid_identifier(&transfer.agent_id)
-                || transfer.type_name.is_empty()
-                || transfer.type_name.len() > MAX_STRING_BYTES
-            {
+            if !is_valid_identifier(&transfer.transfer_id) || !is_valid_identifier(&transfer.agent_id) || transfer.type_name.is_empty() || transfer.type_name.len() > MAX_STRING_BYTES {
                 return Err(Error::invalid("invalid agent transfer"));
             }
             if transfer.state.len() > max_content_bytes || transfer.observables.len() > max_content_bytes {
                 return Err(Error::too_large("agent state larger than the configured maximum"));
             }
         }
-        EnvelopeKind::AgentAccept
-        | EnvelopeKind::AgentReject
-        | EnvelopeKind::AgentCommit
-        | EnvelopeKind::AgentAbort
-        | EnvelopeKind::AgentCommitted => {
+        EnvelopeKind::AgentAccept | EnvelopeKind::AgentReject | EnvelopeKind::AgentCommit | EnvelopeKind::AgentAbort | EnvelopeKind::AgentCommitted => {
             let Payload::Control(control) = &envelope.payload else {
                 return Err(Error::invalid("agent control without control payload"));
             };
@@ -425,13 +417,7 @@ mod tests {
 
     #[test]
     fn a_message_to_an_environment_needs_its_id() {
-        let mut envelope = Envelope {
-            sender_environment: "env-a".into(),
-            stream_target: "env-b".into(),
-            sender_agent: "reply-1".into(),
-            target_kind: TargetKind::Environment,
-            ..Envelope::default()
-        };
+        let mut envelope = Envelope { sender_environment: "env-a".into(), stream_target: "env-b".into(), sender_agent: "reply-1".into(), target_kind: TargetKind::Environment, ..Envelope::default() };
         assert_eq!(validate(&envelope, MAX_ENVELOPE_BYTES).unwrap_err().message, "invalid target environment");
         envelope.target_id = "env-b".into();
         assert!(validate(&envelope, MAX_ENVELOPE_BYTES).is_ok());

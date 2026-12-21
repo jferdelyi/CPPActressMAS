@@ -205,12 +205,9 @@ pub fn said(error: &Error, namespace: &str, lang: Lang) -> String {
     match error.kind {
         ErrorKind::UnknownEnvironment => lang.pick(&format!("Aucun environnement de ce nom dans l'espace « {namespace} » ({message})"), &format!("No such environment in namespace \"{namespace}\" ({message})")).to_string(),
         ErrorKind::Timeout => lang.pick(&format!("Pas de réponse à temps ({message})"), &format!("No answer in time ({message})")).to_string(),
-        ErrorKind::InvalidConfiguration => lang
-            .pick(
-                &format!("Espace invalide « {namespace} » : lettres minuscules, chiffres et « - », 32 caractères au plus."),
-                &format!("Invalid namespace \"{namespace}\": lowercase letters, digits and \"-\", 32 characters at most."),
-            )
-            .to_string(),
+        ErrorKind::InvalidConfiguration => {
+            lang.pick(&format!("Espace invalide « {namespace} » : lettres minuscules, chiffres et « - », 32 caractères au plus."), &format!("Invalid namespace \"{namespace}\": lowercase letters, digits and \"-\", 32 characters at most.")).to_string()
+        }
         ErrorKind::Io => lang.pick(&format!("Le dossier de rendez-vous n'est pas utilisable : {message}"), &format!("The rendezvous folder cannot be used: {message}")).to_string(),
         ErrorKind::Unreachable => lang.pick(&format!("Réseau injoignable : {message}"), &format!("Network not reached: {message}")).to_string(),
         ErrorKind::InvalidUrl => lang.pick(&format!("URL refusée : {message}"), &format!("URL refused: {message}")).to_string(),
@@ -522,12 +519,7 @@ impl Dashboard {
         let mut nodes: Vec<&str> = current.environments.iter().map(|environment| environment.info.node_id.as_str()).collect();
         nodes.sort_unstable();
         nodes.dedup();
-        let lost_in: Vec<String> = current
-            .environments
-            .iter()
-            .filter(|environment| environment.environment.as_ref().is_some_and(|answer| counter(answer, "lost") > 0))
-            .map(|environment| environment.info.name.clone())
-            .collect();
+        let lost_in: Vec<String> = current.environments.iter().filter(|environment| environment.environment.as_ref().is_some_and(|answer| counter(answer, "lost") > 0)).map(|environment| environment.info.name.clone()).collect();
         Some(Tiles {
             environments: current.environments.len(),
             processes: nodes.len(),
@@ -631,10 +623,7 @@ impl Dashboard {
             return None;
         }
         let environment = current.environments.iter().find(|environment| &environment.info.id == environment_id)?;
-        let observables = answer["observables"]
-            .as_object()
-            .map(|observables| observables.iter().map(|(name, observed)| (name.clone(), value(observed, lang))).collect())
-            .unwrap_or_default();
+        let observables = answer["observables"].as_object().map(|observables| observables.iter().map(|(name, observed)| (name.clone(), value(observed, lang))).collect()).unwrap_or_default();
         Some(AgentPanel {
             name: answer["name"].as_str().unwrap_or_default().to_string(),
             id: answer["id"].as_str().unwrap_or_default().to_string(),
@@ -790,8 +779,11 @@ mod tests {
     #[test]
     fn the_agent_panel_says_its_values_in_the_language_asked() {
         let mut current = reading(0, 0, 0, 0);
-        current.agent = Some(("e1".into(), json!({"cam-admin": 1, "op": "agent", "id": "b2", "name": "borne-02", "type": "BorneRecharge", "state": "alive",
-            "observables": {"puissance_kw": 22.0, "branche": true, "compteur": 12345}, "saved_state": {"session_kwh": 14.6}})));
+        current.agent = Some((
+            "e1".into(),
+            json!({"cam-admin": 1, "op": "agent", "id": "b2", "name": "borne-02", "type": "BorneRecharge", "state": "alive",
+            "observables": {"puissance_kw": 22.0, "branche": true, "compteur": 12345}, "saved_state": {"session_kwh": 14.6}}),
+        ));
         let mut dashboard = Dashboard::default();
         dashboard.update(current);
         let panel = dashboard.agent(Lang::Fr).unwrap();
@@ -873,10 +865,7 @@ mod tests {
         let errors = check_add("Display", "display-2", "{\"last\":", Lang::Fr).unwrap_err();
         assert!(errors.saved_state.as_deref().is_some_and(|said| said.starts_with("JSON illisible : ")), "{errors:?}");
         assert!(errors.agent_type.is_none() && errors.name.is_none());
-        assert_eq!(
-            check_add("Display", " display-2 ", r#"{"last": "hi"}"#, Lang::Fr),
-            Ok(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: Some(json!({"last": "hi"})) })
-        );
+        assert_eq!(check_add("Display", " display-2 ", r#"{"last": "hi"}"#, Lang::Fr), Ok(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: Some(json!({"last": "hi"})) }));
         assert_eq!(check_add("Display", "display-2", "  ", Lang::En), Ok(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: None }));
         assert_eq!(check_message("A1", "bonjour", false, Lang::Fr), Ok(Action::Send { agent: "A1".into(), content: MessageContent::Text("bonjour".into()) }));
         assert_eq!(check_message("A1", r#"{"n": 1}"#, true, Lang::Fr), Ok(Action::Send { agent: "A1".into(), content: MessageContent::Json(json!({"n": 1})) }));

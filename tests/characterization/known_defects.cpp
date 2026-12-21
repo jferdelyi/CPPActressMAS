@@ -84,7 +84,7 @@ namespace {
 		}
 	};
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("characterization") {
 
@@ -93,7 +93,8 @@ TEST_SUITE("characterization") {
 		cam::Environment l_env(1, Mode::Sequential);
 		l_env.add<Plain>("a");
 		l_env.start();
-		l_env.add<Plain>("b");  // visible at once; continue_simulation opens with a turn boundary, as start(), and inserts it
+		l_env.add<Plain>(
+			"b");  // visible at once; continue_simulation opens with a turn boundary, as start(), and inserts it
 		CHECK(l_env.agents_count() == 2);  // C#: Add is immediate
 		l_env.continue_simulation(2);
 		CHECK(l_env.agents_count() == 2);
@@ -154,7 +155,8 @@ TEST_SUITE("characterization") {
 		};
 		const std::string l_first = l_run(1);
 		const std::string l_second = l_run(1);
-		CHECK(l_first == l_second);  // the generator was static and shared by the whole process; one per environment now
+		CHECK(l_first ==
+			  l_second);  // the generator was static and shared by the whole process; one per environment now
 	}
 
 	// ---------------------------------------------------------------- message to an agent not inserted yet
@@ -163,7 +165,7 @@ TEST_SUITE("characterization") {
 		cam::Environment l_env(2, Mode::Sequential);
 		const cam::AgentId l_id = l_env.add<Inbox>("dest");
 		l_env.send("ext", l_id, raw("lost?"), 5);  // the agent is not inserted yet: the message waits in its queue
-		l_env.start();                             // turn 0: setup; turn 1: reads it
+		l_env.start();  // turn 0: setup; turn 1: reads it
 		CHECK(g_received == 1);  // C#: Add is immediate, the message is queued
 	}
 
@@ -198,7 +200,7 @@ TEST_SUITE("characterization") {
 		l_env.start();  // handles "go" and asks to move during that handling
 		REQUIRE(g_processed == std::vector<std::string>{"orig:go"});
 		l_copy_env.start();  // offer accepted
-		l_env.start();       // commit
+		l_env.start();  // commit
 		l_copy_env.start();  // inserted, setup
 		l_copy_env.start();  // nothing to handle
 		CHECK(l_copy_env.agents_count() == 1);
@@ -259,7 +261,8 @@ TEST_SUITE("characterization") {
 			l_env.add<Tracked>("b");
 			l_env.start();  // turn 1: a and b stop; removed at the end of the turn
 			CHECK(l_env.agents_count() == 0);
-			CHECK(g_destroyed == 2);  // the queue moves an item out: its sentinel node no longer keeps the last added agent alive
+			CHECK(g_destroyed ==
+				  2);  // the queue moves an item out: its sentinel node no longer keeps the last added agent alive
 		}
 		CHECK(g_destroyed == 2);
 	}
@@ -333,8 +336,8 @@ TEST_SUITE("characterization") {
 		const cam::Message l_text("s", "r", std::string("hello"));
 		CHECK(l_text.kind() == cam::ContentKind::Text);
 		CHECK(l_text.to_string() == "hello");
-		const auto l_refused = cam::transport::wire_encoding(l_message.get_content(),
-															cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
+		const auto l_refused = cam::transport::wire_encoding(
+			l_message.get_content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
 		CHECK_FALSE(l_refused);  // used to be silently encoded in MessagePack and tagged Raw
 	}
 
@@ -399,7 +402,8 @@ TEST_SUITE("characterization") {
 		cam::Environment l_env(3, Mode::Sequential);
 		l_env.add<Listener>("listener");
 		l_env.add<Farewell>("farewell");
-		l_env.start();  // turn 1: farewell sends and stops, removed at the boundary; turn 2: listener formats the message
+		l_env
+			.start();  // turn 1: farewell sends and stops, removed at the boundary; turn 2: listener formats the message
 		CHECK(g_formatted == "[farewell -> listener]: bye");  // C#: the message carries the name of its sender
 	}
 

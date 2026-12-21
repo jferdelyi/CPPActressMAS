@@ -87,7 +87,8 @@ TEST_SUITE("dotnet_format") {
 			CAPTURE(l_line);
 			const auto l_fields = fields(l_line);
 			REQUIRE(l_fields.size() == 6);
-			const double l_value = std::bit_cast<double>(static_cast<std::uint64_t>(std::stoull(l_fields[1], nullptr, 16)));
+			const double l_value =
+				std::bit_cast<double>(static_cast<std::uint64_t>(std::stoull(l_fields[1], nullptr, 16)));
 			CHECK(cam::dotnet::format_fixed(l_value, 2) == l_fields[2]);
 			CHECK(cam::dotnet::format_fixed(l_value, 3) == l_fields[3]);
 			CHECK(cam::dotnet::format_fixed(l_value, 4) == l_fields[4]);
@@ -102,7 +103,8 @@ TEST_SUITE("dotnet_format") {
 			CAPTURE(l_line);
 			const auto l_fields = fields(l_line);
 			REQUIRE(l_fields.size() == 6);
-			const double l_value = std::bit_cast<double>(static_cast<std::uint64_t>(std::stoull(l_fields[1], nullptr, 16)));
+			const double l_value =
+				std::bit_cast<double>(static_cast<std::uint64_t>(std::stoull(l_fields[1], nullptr, 16)));
 			CHECK(cam::dotnet::format_fixed(l_value, 0) == l_fields[2]);
 			CHECK(cam::dotnet::format_fixed(l_value, 1) == l_fields[3]);
 			CHECK(cam::dotnet::format_fixed(l_value, 5) == l_fields[4]);
@@ -117,7 +119,8 @@ TEST_SUITE("dotnet_format") {
 			CAPTURE(l_line);
 			const auto l_fields = fields(l_line);
 			REQUIRE(l_fields.size() == 3);
-			const double l_value = std::bit_cast<double>(static_cast<std::uint64_t>(std::stoull(l_fields[1], nullptr, 16)));
+			const double l_value =
+				std::bit_cast<double>(static_cast<std::uint64_t>(std::stoull(l_fields[1], nullptr, 16)));
 			CHECK(cam::dotnet::format_custom_f2_paren(l_value) == l_fields[2]);
 		}
 	}

@@ -103,7 +103,7 @@ namespace {
 	void remove_then_send_by_name() {
 		cam::Environment l_env(2, Mode::Sequential);
 		const cam::AgentId l_id = l_env.add<Plain>("target");
-		l_env.start();       // agent inserted
+		l_env.start();  // agent inserted
 		l_env.remove(l_id);  // used to erase m_agents only, not m_agents_by_name
 		l_env.send_by_name("ext", "target", raw("x"), 1, false, false);  // used to dereference a null pointer
 		std::cout << "OK no crash\n";
@@ -162,7 +162,8 @@ namespace {
 		explicit Gossip(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			for (int i = 0; i < 50; i++) {
-				get_environment()->set_global_data(get_name() + std::to_string(i % 5), i);  // insertions: concurrent rebalance
+				get_environment()->set_global_data(get_name() + std::to_string(i % 5),
+												   i);  // insertions: concurrent rebalance
 				volatile std::size_t l_size = get_environment()->get_global_data().size();
 				(void) l_size;
 				get_environment()->remove_global_data(get_name() + std::to_string((i + 2) % 5));
@@ -328,7 +329,7 @@ namespace {
 		cam::Environment l_env(3, Mode::Sequential);
 		const cam::AgentId& l_id = l_env.add<Quitter>("q1");  // a copy now (it referred to Agent::m_id)
 		l_env.add<Quitter>("q2");  // q2 no longer stays alive in the sentinel node of m_new_agents
-		l_env.start();             // q1 and q2 stop and are removed: q1 is destroyed
+		l_env.start();  // q1 and q2 stop and are removed: q1 is destroyed
 		std::cout << "id still readable? size=" << l_id.size() << " value=" << l_id << "\n";
 		std::cout << "OK no crash\n";
 	}
@@ -384,27 +385,27 @@ namespace {
 	};
 
 	const Probe g_probes[] = {
-			{"empty_start_parallel", "fixed", empty_start_parallel},
-			{"empty_start_sequential", "witness", empty_start_sequential},
-			{"empty_start_sequential_random", "fixed", empty_start_sequential_random},
-			{"continue_all_dead_parallel", "fixed", continue_all_dead_parallel},
-			{"remove_unknown", "fixed", remove_unknown},
-			{"remove_buffered", "fixed", remove_buffered},
-			{"remove_then_send_by_name", "fixed", remove_then_send_by_name},
-			{"random_agent_bound", "fixed", random_agent_bound},
-			{"observables_parallel", "fixed (TSan)", observables_parallel},
-			{"global_data_parallel", "fixed (TSan)", global_data_parallel},
-			{"stop_and_send_parallel", "fixed (TSan)", stop_and_send_parallel},
-			{"remove_during_parallel_turn", "fixed (TSan, ASan)", remove_during_parallel_turn},
-			{"remove_during_sequential_turn", "fixed", remove_during_sequential_turn},
-			{"outside_add_and_send_parallel", "fixed (TSan)", outside_add_and_send_parallel},
-			{"outside_remove_and_send_parallel", "fixed (TSan)", outside_remove_and_send_parallel},
-			{"rng_two_threads", "fixed (TSan)", rng_two_threads},
-			{"dangling_add_ref", "fixed", dangling_add_ref},
-			{"heap_overflow", "sanitizer check (ASan)", heap_overflow},
-			{"undefined_behaviour", "sanitizer check (UBSan)", undefined_behaviour},
-			{"data_race", "sanitizer check (TSan)", data_race},
-			{"leak", "sanitizer check (LSan)", leak},
+		{"empty_start_parallel", "fixed", empty_start_parallel},
+		{"empty_start_sequential", "witness", empty_start_sequential},
+		{"empty_start_sequential_random", "fixed", empty_start_sequential_random},
+		{"continue_all_dead_parallel", "fixed", continue_all_dead_parallel},
+		{"remove_unknown", "fixed", remove_unknown},
+		{"remove_buffered", "fixed", remove_buffered},
+		{"remove_then_send_by_name", "fixed", remove_then_send_by_name},
+		{"random_agent_bound", "fixed", random_agent_bound},
+		{"observables_parallel", "fixed (TSan)", observables_parallel},
+		{"global_data_parallel", "fixed (TSan)", global_data_parallel},
+		{"stop_and_send_parallel", "fixed (TSan)", stop_and_send_parallel},
+		{"remove_during_parallel_turn", "fixed (TSan, ASan)", remove_during_parallel_turn},
+		{"remove_during_sequential_turn", "fixed", remove_during_sequential_turn},
+		{"outside_add_and_send_parallel", "fixed (TSan)", outside_add_and_send_parallel},
+		{"outside_remove_and_send_parallel", "fixed (TSan)", outside_remove_and_send_parallel},
+		{"rng_two_threads", "fixed (TSan)", rng_two_threads},
+		{"dangling_add_ref", "fixed", dangling_add_ref},
+		{"heap_overflow", "sanitizer check (ASan)", heap_overflow},
+		{"undefined_behaviour", "sanitizer check (UBSan)", undefined_behaviour},
+		{"data_race", "sanitizer check (TSan)", data_race},
+		{"leak", "sanitizer check (LSan)", leak},
 	};
 
 	void list_probes(std::ostream& p_out) {
@@ -414,7 +415,7 @@ namespace {
 		}
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	std::cout << std::unitbuf;  // every line is flushed before a possible sanitizer abort

@@ -40,11 +40,13 @@ namespace {
 		std::string m_refused;
 
 		cam::Environment::TransportFactory factory() {
-			return [this](const std::string& p_url, cam::transport::TransportConfig p_config) -> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
+			return [this](const std::string& p_url, cam::transport::TransportConfig p_config)
+					   -> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
 				m_urls.push_back(p_url);
 				m_configs.push_back(p_config);
 				if (!m_refused.empty() && p_url.find(m_refused) != std::string::npos) {
-					return make_error(cam::transport::ErrorCategory::Transport, cam::transport::ErrorCode::TransportFailure, "refused by the test");
+					return make_error(cam::transport::ErrorCategory::Transport,
+									  cam::transport::ErrorCode::TransportFailure, "refused by the test");
 				}
 				auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(std::move(p_config));
 				if (const auto l_opened = l_transport->open(); !l_opened) {
@@ -55,7 +57,7 @@ namespace {
 		}
 	};
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("network_config") {
 
@@ -88,8 +90,11 @@ TEST_SUITE("network_config") {
 								  Case{Protocol::Mqtt, 18831, "", "mqtt://127.0.0.1:18831"}}) {
 			CAPTURE(l_case.m_url);
 			Recording l_recording;
-			cam::Environment l_env({.m_network = {.m_protocol = l_case.m_protocol, .m_port = l_case.m_port, .m_namespace = "unit-network",
-												  .m_codec = cam::Codec::Json, .m_container = l_case.m_container}});
+			cam::Environment l_env({.m_network = {.m_protocol = l_case.m_protocol,
+												  .m_port = l_case.m_port,
+												  .m_namespace = "unit-network",
+												  .m_codec = cam::Codec::Json,
+												  .m_container = l_case.m_container}});
 			l_env.set_transport_factory(l_recording.factory());
 			REQUIRE(l_env.connect());
 			REQUIRE(l_recording.m_urls.size() == 1);
@@ -103,9 +108,15 @@ TEST_SUITE("network_config") {
 
 	TEST_CASE("MQTT: the version 3.1.1, the credentials and the TLS files reach the transport") {
 		Recording l_recording;
-		cam::Environment l_env({.m_network = {.m_protocol = Protocol::Mqtts, .m_host = "broker.local", .m_mqtt_version = cam::MqttVersion::V3_1_1,
-											  .m_username = "user", .m_password = "secret", .m_ca_file = "ca.pem",
-											  .m_certificate_file = "client.pem", .m_key_file = "client.key", .m_verify_peer = false}});
+		cam::Environment l_env({.m_network = {.m_protocol = Protocol::Mqtts,
+											  .m_host = "broker.local",
+											  .m_mqtt_version = cam::MqttVersion::V3_1_1,
+											  .m_username = "user",
+											  .m_password = "secret",
+											  .m_ca_file = "ca.pem",
+											  .m_certificate_file = "client.pem",
+											  .m_key_file = "client.key",
+											  .m_verify_peer = false}});
 		l_env.set_transport_factory(l_recording.factory());
 		REQUIRE(l_env.connect());
 		REQUIRE(l_recording.m_urls.size() == 1);
@@ -126,7 +137,8 @@ TEST_SUITE("network_config") {
 		cam::Environment l_env({.m_network = {.m_protocol = Protocol::Zenoh, .m_port = 17470}});
 		l_env.set_transport_factory(l_recording.factory());
 		REQUIRE(l_env.connect());
-		CHECK(l_recording.m_urls == std::vector<std::string>{"zenoh://?listen=tcp/127.0.0.1:17470", "zenoh://127.0.0.1:17470"});
+		CHECK(l_recording.m_urls ==
+			  std::vector<std::string>{"zenoh://?listen=tcp/127.0.0.1:17470", "zenoh://127.0.0.1:17470"});
 		REQUIRE(l_env.disconnect());
 
 		// Neither: the error of the connection, which names the listening tried first
@@ -167,7 +179,8 @@ TEST_SUITE("network_config") {
 	TEST_CASE("the network changes outside a connection only") {
 		cam::Environment l_env({.m_network = {.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set"}});
 		REQUIRE(l_env.connect());
-		const auto l_connected = l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"});
+		const auto l_connected =
+			l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"});
 		REQUIRE_FALSE(l_connected);
 		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
 		CHECK(l_env.get_network().m_namespace == "unit-network-set");
@@ -180,7 +193,8 @@ TEST_SUITE("network_config") {
 	}
 
 	TEST_CASE("a transport of another namespace than the one of the environment is refused") {
-		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = "unit-network-other"});
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
+			cam::transport::TransportConfig{.m_namespace = "unit-network-other"});
 		REQUIRE(l_transport->open());
 		cam::Environment l_default;
 		const auto l_refused = l_default.connect(l_transport);

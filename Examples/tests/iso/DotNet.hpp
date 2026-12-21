@@ -60,7 +60,8 @@ namespace cam::dotnet {
 			return p_value < 0 ? "-Infinity" : "Infinity";
 		}
 		char l_text[512];  // 309 integer digits at most, a sign, a point and the digits
-		const auto l_result = std::to_chars(std::begin(l_text), std::end(l_text), p_value, std::chars_format::fixed, p_digits);
+		const auto l_result =
+			std::to_chars(std::begin(l_text), std::end(l_text), p_value, std::chars_format::fixed, p_digits);
 		return std::string(l_text, l_result.ptr);
 	}
 
@@ -97,7 +98,8 @@ namespace cam::dotnet {
 			return std::signbit(p_value) ? "-0" : "0";
 		}
 		char l_text[64];
-		const auto l_result = std::to_chars(std::begin(l_text), std::end(l_text), p_value, std::chars_format::scientific);
+		const auto l_result =
+			std::to_chars(std::begin(l_text), std::end(l_text), p_value, std::chars_format::scientific);
 		const std::string_view l_scientific(l_text, static_cast<std::size_t>(l_result.ptr - l_text));
 		const bool l_negative = l_scientific.front() == '-';
 		const auto l_e = l_scientific.find('e');
@@ -124,7 +126,8 @@ namespace cam::dotnet {
 		} else if (static_cast<std::size_t>(l_point) >= l_digits.size()) {
 			l_out += l_digits + std::string(static_cast<std::size_t>(l_point) - l_digits.size(), '0');
 		} else {
-			l_out += l_digits.substr(0, static_cast<std::size_t>(l_point)) + "." + l_digits.substr(static_cast<std::size_t>(l_point));
+			l_out += l_digits.substr(0, static_cast<std::size_t>(l_point)) + "." +
+					 l_digits.substr(static_cast<std::size_t>(l_point));
 		}
 		return l_out;
 	}
@@ -179,9 +182,9 @@ namespace cam::dotnet {
 	 * @return True for a white space
 	 **/
 	inline bool is_white_space(const char32_t p_code) noexcept {
-		return (p_code >= 0x09 && p_code <= 0x0D) || p_code == 0x20 || p_code == 0x85 || p_code == 0xA0 || p_code == 0x1680 ||
-			   (p_code >= 0x2000 && p_code <= 0x200A) || p_code == 0x2028 || p_code == 0x2029 || p_code == 0x202F || p_code == 0x205F ||
-			   p_code == 0x3000;
+		return (p_code >= 0x09 && p_code <= 0x0D) || p_code == 0x20 || p_code == 0x85 || p_code == 0xA0 ||
+			   p_code == 0x1680 || (p_code >= 0x2000 && p_code <= 0x200A) || p_code == 0x2028 || p_code == 0x2029 ||
+			   p_code == 0x202F || p_code == 0x205F || p_code == 0x3000;
 	}
 
 	/**
@@ -196,7 +199,11 @@ namespace cam::dotnet {
 		std::size_t i = 0;
 		while (i < p_text.size()) {
 			const auto l_byte = static_cast<unsigned char>(p_text[i]);
-			std::size_t l_length = l_byte < 0x80 ? 1 : (l_byte >> 5) == 0x6 ? 2 : (l_byte >> 4) == 0xE ? 3 : (l_byte >> 3) == 0x1E ? 4 : 1;
+			std::size_t l_length = l_byte < 0x80           ? 1
+								   : (l_byte >> 5) == 0x6  ? 2
+								   : (l_byte >> 4) == 0xE  ? 3
+								   : (l_byte >> 3) == 0x1E ? 4
+														   : 1;
 			if (i + l_length > p_text.size()) {
 				l_length = 1;
 			}
@@ -223,7 +230,11 @@ namespace cam::dotnet {
 		std::size_t i = 0;
 		while (i < p_text.size()) {
 			const auto l_byte = static_cast<unsigned char>(p_text[i]);
-			std::size_t l_length = l_byte < 0x80 ? 1 : (l_byte >> 5) == 0x6 ? 2 : (l_byte >> 4) == 0xE ? 3 : (l_byte >> 3) == 0x1E ? 4 : 1;
+			std::size_t l_length = l_byte < 0x80           ? 1
+								   : (l_byte >> 5) == 0x6  ? 2
+								   : (l_byte >> 4) == 0xE  ? 3
+								   : (l_byte >> 3) == 0x1E ? 4
+														   : 1;
 			if (i + l_length > p_text.size()) {
 				l_length = 1;
 			}
@@ -252,7 +263,9 @@ namespace cam::dotnet {
 	inline double to_double(const std::string_view p_text) {
 		const auto l_white = [](const char p_char) { return p_char == ' ' || (p_char >= '\t' && p_char <= '\r'); };
 		const auto l_digit = [](const char p_char) { return p_char >= '0' && p_char <= '9'; };
-		const auto l_fail = [&p_text]() { return std::invalid_argument("to_double: not a number: \"" + std::string(p_text) + "\""); };
+		const auto l_fail = [&p_text]() {
+			return std::invalid_argument("to_double: not a number: \"" + std::string(p_text) + "\"");
+		};
 		std::size_t l_begin = 0;
 		std::size_t l_end = p_text.size();
 		while (l_begin < l_end && l_white(p_text[l_begin])) {
@@ -315,7 +328,8 @@ namespace cam::dotnet {
 			throw l_fail();
 		}
 		double l_value = 0;
-		if (std::from_chars(l_number.data(), l_number.data() + l_number.size(), l_value).ec == std::errc::result_out_of_range) {
+		if (std::from_chars(l_number.data(), l_number.data() + l_number.size(), l_value).ec ==
+			std::errc::result_out_of_range) {
 			// Too large or too small: strtod of the C locale gives the infinity or the zero
 			l_value = std::strtod(l_number.c_str(), nullptr);
 		}
@@ -361,8 +375,7 @@ namespace cam::dotnet {
 			p_keys[p_i - 1] = std::move(l_d);
 		}
 
-		template<typename T, typename Compare>
-		void heap_sort(T* p_keys, const int p_n, const Compare& p_compare) {
+		template<typename T, typename Compare> void heap_sort(T* p_keys, const int p_n, const Compare& p_compare) {
 			for (int i = p_n >> 1; i >= 1; i--) {
 				down_heap(p_keys, i, p_n, p_compare);
 			}
@@ -384,10 +397,8 @@ namespace cam::dotnet {
 			int l_left = 0;
 			int l_right = l_hi - 1;
 			while (l_left < l_right) {
-				while (p_compare(p_keys[++l_left], l_pivot) < 0) {
-				}
-				while (p_compare(l_pivot, p_keys[--l_right]) < 0) {
-				}
+				while (p_compare(p_keys[++l_left], l_pivot) < 0) {}
+				while (p_compare(l_pivot, p_keys[--l_right]) < 0) {}
 				if (l_left >= l_right) {
 					break;
 				}
@@ -436,8 +447,7 @@ namespace cam::dotnet {
 	 * @param p_items The items, sorted in place
 	 * @param p_compare As CompareTo: negative, zero or positive
 	 **/
-	template<typename T, typename Compare>
-	void list_sort(std::vector<T>& p_items, const Compare& p_compare) {
+	template<typename T, typename Compare> void list_sort(std::vector<T>& p_items, const Compare& p_compare) {
 		const auto l_length = static_cast<int>(p_items.size());
 		if (l_length > 1) {
 			int l_log2 = 0;
@@ -510,7 +520,8 @@ namespace cam::dotnet {
 	 * @param p_base The base, CAM_SEED of the oracle
 	 * @return The seed
 	 **/
-	inline std::int32_t site_seed(const std::string_view p_site, const std::uint64_t p_instance, const std::uint64_t p_base) noexcept {
+	inline std::int32_t site_seed(const std::string_view p_site, const std::uint64_t p_instance,
+								  const std::uint64_t p_base) noexcept {
 		return static_cast<std::int32_t>(splitmix64(splitmix64(p_base ^ fnv1a64(p_site)) + p_instance) & 0x7FFFFFFFULL);
 	}
 
@@ -581,7 +592,8 @@ namespace cam::dotnet {
 	 * @param p_mode The mode of the C# original
 	 * @return The mode
 	 **/
-	inline cam::EnvironmentMasMode scenario_mode(const int p_argc, char** p_argv, const cam::EnvironmentMasMode p_mode) {
+	inline cam::EnvironmentMasMode scenario_mode(const int p_argc, char** p_argv,
+												 const cam::EnvironmentMasMode p_mode) {
 		for (int i = 1; i < p_argc; i++) {
 			const std::string_view l_argument(p_argv[i]);
 			if (l_argument == "sequential") {

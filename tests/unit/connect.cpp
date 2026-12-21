@@ -57,14 +57,18 @@ namespace {
 		return {.m_protocol = Protocol::Loopback, .m_namespace = p_namespace, .m_codec = p_codec};
 	}
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("connect") {
 
 	TEST_CASE("an environment configured with a network connects at its first start") {
-		cam::Environment l_a({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-config"),
+		cam::Environment l_a({.m_turns = 1,
+							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_network = loopback("unit-connect-config"),
 							  .m_endpoint = {.m_name = "A"}});
-		cam::Environment l_b({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-config"),
+		cam::Environment l_b({.m_turns = 1,
+							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_network = loopback("unit-connect-config"),
 							  .m_endpoint = {.m_name = "B"}});
 		CHECK_FALSE(l_a.is_connected());
 		CHECK(l_a.get_network().m_namespace == "unit-connect-config");
@@ -81,7 +85,8 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("a configured network that does not connect throws before any turn, and start retries it") {
 		// An ActressMAS network without its container: refused before anything opens
-		CountingEnvironment l_env({.m_turns = 2, .m_mode = cam::EnvironmentMasMode::Sequential,
+		CountingEnvironment l_env({.m_turns = 2,
+								   .m_mode = cam::EnvironmentMasMode::Sequential,
 								   .m_network = {.m_protocol = Protocol::ActressMas}});
 		for (int l_attempt = 0; l_attempt < 2; l_attempt++) {
 			try {
@@ -97,7 +102,8 @@ TEST_SUITE("connect") {
 	}
 
 	TEST_CASE("after an explicit disconnect, start never reconnects") {
-		cam::Environment l_env({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-once")});
+		cam::Environment l_env(
+			{.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-once")});
 		l_env.start();
 		REQUIRE(l_env.is_connected());
 		REQUIRE(l_env.disconnect());
@@ -130,9 +136,13 @@ TEST_SUITE("connect") {
 	}
 
 	TEST_CASE("two environments of the same loopback namespace see each other") {
-		cam::Environment l_a({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-shared"),
+		cam::Environment l_a({.m_turns = 1,
+							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_network = loopback("unit-connect-shared"),
 							  .m_endpoint = {.m_name = "A"}});
-		cam::Environment l_b({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-shared"),
+		cam::Environment l_b({.m_turns = 1,
+							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_network = loopback("unit-connect-shared"),
 							  .m_endpoint = {.m_name = "B"}});
 		REQUIRE(l_a.connect());
 		REQUIRE(l_b.connect());
@@ -147,8 +157,10 @@ TEST_SUITE("connect") {
 	}
 
 	TEST_CASE("another loopback namespace is another transport") {
-		cam::Environment l_a({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-one")});
-		cam::Environment l_b({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-two")});
+		cam::Environment l_a(
+			{.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-one")});
+		cam::Environment l_b(
+			{.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-two")});
 		REQUIRE(l_a.connect());
 		REQUIRE(l_b.connect());
 		l_a.start();
@@ -207,7 +219,8 @@ TEST_SUITE("connect") {
 	TEST_CASE("a transport not compiled in is refused before anything opens") {
 		const auto l_schemes = cam::transport::schemes();
 		CHECK(std::find(l_schemes.begin(), l_schemes.end(), "loopback") != l_schemes.end());
-		for (const auto& [l_scheme, l_protocol]: {std::pair{"mqtt", Protocol::Mqtt}, std::pair{"zenoh", Protocol::Zenoh}}) {
+		for (const auto& [l_scheme, l_protocol]:
+			 {std::pair{"mqtt", Protocol::Mqtt}, std::pair{"zenoh", Protocol::Zenoh}}) {
 			if (std::find(l_schemes.begin(), l_schemes.end(), l_scheme) == l_schemes.end()) {
 				cam::Environment l_env({.m_turns = 1, .m_network = {.m_protocol = l_protocol, .m_port = 1}});
 				const auto l_missing = l_env.connect();
@@ -223,9 +236,10 @@ TEST_SUITE("connect") {
 		REQUIRE_FALSE(l_unknown);
 		CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::NotSupported);
 		// Every scheme is parsed before its transport is looked for: the MQTT and Zenoh URLs below never reach a socket
-		for (const char* l_url: {"no-scheme", "://no-scheme", "mqtt://", "mqtt://127.0.0.1:1/unit?mqtt=4", "zenoh://?mode=router",
-								 "zenoh://?scouting=gossip", "loopback://unit-connect-bad?colour=red", "loopback://unit-connect-bad?ns=a+b",
-								 "mqtt://127.0.0.1:1/unit?listen=tcp/127.0.0.1:1"}) {
+		for (const char* l_url:
+			 {"no-scheme", "://no-scheme", "mqtt://", "mqtt://127.0.0.1:1/unit?mqtt=4", "zenoh://?mode=router",
+			  "zenoh://?scouting=gossip", "loopback://unit-connect-bad?colour=red",
+			  "loopback://unit-connect-bad?ns=a+b", "mqtt://127.0.0.1:1/unit?listen=tcp/127.0.0.1:1"}) {
 			CAPTURE(l_url);
 			const auto l_result = cam::transport::open(l_url);
 			REQUIRE_FALSE(l_result);
@@ -262,10 +276,12 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("a custom factory replaces a transport and falls back on the default for the others") {
 		int l_calls = 0;
-		auto l_shared = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{.m_namespace = "unit-connect-fake"});
+		auto l_shared = std::make_shared<cam::transport::LoopbackTransport>(
+			cam::transport::TransportConfig{.m_namespace = "unit-connect-fake"});
 		REQUIRE(l_shared->open());
 		cam::Environment l_env({.m_turns = 1, .m_network = loopback("unit-connect-fake")});
-		l_env.set_transport_factory([&](const std::string& p_url, cam::transport::TransportConfig p_config) -> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
+		l_env.set_transport_factory([&](const std::string& p_url, cam::transport::TransportConfig p_config)
+										-> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
 			l_calls++;
 			if (p_url == "loopback://" && p_config.m_namespace == "unit-connect-fake") {
 				return std::shared_ptr<cam::transport::Transport>(l_shared);

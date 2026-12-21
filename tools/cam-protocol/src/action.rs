@@ -60,10 +60,7 @@ const ALREADY_THERE: (&str, &str) = ("{} est déjà dans « {} ».", "{} is alre
 const IN_TRANSIT: (&str, &str) = ("{} est déjà en route.", "{} is already on its way.");
 const NOT_CONNECTED: (&str, &str) = ("« {} » n'a pas de transport : il ne peut pas envoyer d'agent.", "\"{}\" has no transport: it cannot send an agent away.");
 const RESERVED_NAME: (&str, &str) = ("Le nom cam-admin est réservé au service d'administration.", "The name cam-admin is reserved for the administration service.");
-const NO_FACTORY: (&str, &str) = (
-    "Le programme de « {} » ne crée pas d'environnement : il ne lui a pas donné de fabrique (set_environment_factory).",
-    "The program of \"{}\" creates no environment: it gave it no factory (set_environment_factory).",
-);
+const NO_FACTORY: (&str, &str) = ("Le programme de « {} » ne crée pas d'environnement : il ne lui a pas donné de fabrique (set_environment_factory).", "The program of \"{}\" creates no environment: it gave it no factory (set_environment_factory).");
 const NAME_ONLINE: (&str, &str) = ("Un environnement « {} » est déjà en ligne.", "An environment \"{}\" is already online.");
 const NOT_CREATED: (&str, &str) = ("Le programme de « {} » n'a pas créé « {} » : {}", "The program of \"{}\" did not create \"{}\": {}");
 const OLDER_THAN_IT: (&str, &str) = ("« {} » ne connaît pas {} : un environnement d'avant cette action.", "\"{}\" does not know {}: an environment older than this action.");
@@ -132,9 +129,7 @@ pub fn refusal(answer: &Value, aim: &Aim, lang: Lang) -> String {
         "the name cam-admin is reserved for the administration service" => said(RESERVED_NAME, lang, &[]),
         "this program creates no environment" => said(NO_FACTORY, lang, &[environment]),
         "an environment of this name is online" => said(NAME_ONLINE, lang, &[aim.destination]),
-        other if other.starts_with("the environment could not be created: ") => {
-            said(NOT_CREATED, lang, &[environment, aim.destination, &other["the environment could not be created: ".len()..]])
-        }
+        other if other.starts_with("the environment could not be created: ") => said(NOT_CREATED, lang, &[environment, aim.destination, &other["the environment could not be created: ".len()..]]),
         // The two actions that came after the others: an environment that acts may still not know them
         other if other.starts_with("unknown operation") && matches!(operation, "create" | "stop") => said(OLDER_THAN_IT, lang, &[environment, operation]),
         other if other.starts_with("unknown operation") => said(UNKNOWN_OPERATION, lang, &[environment, operation]),
@@ -225,7 +220,12 @@ mod tests {
             ("the name cam-admin is reserved for the administration service", "add", "Le nom cam-admin est réservé au service d'administration.", "The name cam-admin is reserved for the administration service."),
             ("administration off", "pause", "L'administration est coupée dans « site ».", "Administration is off in \"site\"."),
             ("load_state failed: bad", "add", "Erreur de « site » : load_state failed: bad", "Error from \"site\": load_state failed: bad"),
-            ("this program creates no environment", "create", "Le programme de « site » ne crée pas d'environnement : il ne lui a pas donné de fabrique (set_environment_factory).", "The program of \"site\" creates no environment: it gave it no factory (set_environment_factory)."),
+            (
+                "this program creates no environment",
+                "create",
+                "Le programme de « site » ne crée pas d'environnement : il ne lui a pas donné de fabrique (set_environment_factory).",
+                "The program of \"site\" creates no environment: it gave it no factory (set_environment_factory).",
+            ),
             ("an environment of this name is online", "create", "Un environnement « labo » est déjà en ligne.", "An environment \"labo\" is already online."),
             ("the environment could not be created: no room", "create", "Le programme de « site » n'a pas créé « labo » : no room", "The program of \"site\" did not create \"labo\": no room"),
             ("unknown operation stop", "stop", "« site » ne connaît pas stop : un environnement d'avant cette action.", "\"site\" does not know stop: an environment older than this action."),

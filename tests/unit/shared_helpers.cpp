@@ -49,7 +49,8 @@ TEST_SUITE("unit") {
 	TEST_CASE("the clock gives the milliseconds of the system clock since the Unix epoch") {
 		const auto l_read = [] {
 			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-					std::chrono::system_clock::now().time_since_epoch()).count());
+												  std::chrono::system_clock::now().time_since_epoch())
+												  .count());
 		};
 		const std::uint64_t l_before = l_read();
 		const std::uint64_t l_now = cam::now_ms();

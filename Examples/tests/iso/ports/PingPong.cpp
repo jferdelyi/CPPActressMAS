@@ -32,9 +32,9 @@
 #include <CPPActressMAS/Environment.h>
 
 struct Global {
-	static inline std::atomic<std::int64_t> s_no_messages{0};
-	static constexpr std::int64_t s_max_messages = 10 * 1000 * 1000;
-	static constexpr int s_no_agents = 10;
+		static inline std::atomic<std::int64_t> s_no_messages{0};
+		static constexpr std::int64_t s_max_messages = 10 * 1000 * 1000;
+		static constexpr int s_no_agents = 10;
 };
 
 class MyAgent final : public cam::Agent {
@@ -42,9 +42,7 @@ class MyAgent final : public cam::Agent {
 		int m_id;
 
 	public:
-		MyAgent(const std::string& p_name, const int p_id) :
-				Agent(p_name),
-				m_id(p_id) {}
+		MyAgent(const std::string& p_name, const int p_id) : Agent(p_name), m_id(p_id) {}
 
 		void setup() override {
 			for (int i = 0; i < Global::s_no_agents; i++) {
@@ -72,16 +70,18 @@ int main(int argc, char** argv) {
 		Global::s_no_messages = 0;
 		const auto l_start = std::chrono::steady_clock::now();
 
-		cam::Environment l_environment({.m_turns = l_mode == cam::EnvironmentMasMode::Parallel ? 10000 : 100000,
-										.m_mode = l_mode,
-										.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-										.m_random = cam::dotnet::random_engine()});
+		cam::Environment l_environment(
+			{.m_turns = l_mode == cam::EnvironmentMasMode::Parallel ? 10000 : 100000,
+			 .m_mode = l_mode,
+			 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+			 .m_random = cam::dotnet::random_engine()});
 		for (int i = 0; i < Global::s_no_agents; i++) {
 			l_environment.add<MyAgent>("a" + std::to_string(i), i);
 		}
 		l_environment.start();
 
-		const auto l_elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - l_start).count();
+		const auto l_elapsed =
+			std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - l_start).count();
 		cam::dotnet::write_line(std::to_string(Global::s_no_messages.load()) + " msg");
 		cam::dotnet::write_line(std::to_string(l_elapsed) + " ms\n");
 		l_sum += static_cast<double>(Global::s_no_messages.load()) / static_cast<double>(l_elapsed);

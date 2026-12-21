@@ -39,7 +39,8 @@ namespace cam::transport {
 			std::size_t l_start = 0;
 			while (l_start < p_query.size()) {
 				const std::size_t l_amp = p_query.find('&', l_start);
-				const std::string l_item = p_query.substr(l_start, l_amp == std::string::npos ? std::string::npos : l_amp - l_start);
+				const std::string l_item =
+					p_query.substr(l_start, l_amp == std::string::npos ? std::string::npos : l_amp - l_start);
 				const std::size_t l_equal = l_item.find('=');
 				if (l_equal == std::string::npos) {
 					l_pairs.emplace_back(l_item, "");
@@ -60,7 +61,8 @@ namespace cam::transport {
 			std::size_t l_start = 0;
 			while (l_start <= p_text.size()) {
 				const std::size_t l_comma = p_text.find(',', l_start);
-				const std::string l_value = p_text.substr(l_start, l_comma == std::string::npos ? std::string::npos : l_comma - l_start);
+				const std::string l_value =
+					p_text.substr(l_start, l_comma == std::string::npos ? std::string::npos : l_comma - l_start);
 				if (!l_value.empty()) {
 					l_values.push_back(l_value);
 				}
@@ -78,17 +80,17 @@ namespace cam::transport {
 		}
 
 		// The loopback of a URL, which reaches the other processes of the machine too
-		Result<std::shared_ptr<Transport>> make_loopback(ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) {
+		Result<std::shared_ptr<Transport>> make_loopback(ParsedUrl& p_url,
+														 std::shared_ptr<const EnvelopeCodec> p_codec) {
 			LoopbackOptions l_options;
 			l_options.m_machine = true;  // the environments of the other processes of the machine too
-			return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
+			return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(
+				std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
 		}
 
 		// The transports of the schemes: the loopback of the core, then those their library registers, in that order
 		struct Registry {
-			Registry() {
-				add("loopback", make_loopback);
-			}
+			Registry() { add("loopback", make_loopback); }
 
 			// Under m_mutex once built
 			void add(const std::string& p_scheme, TransportMaker p_make) {
@@ -166,7 +168,8 @@ namespace cam::transport {
 		const std::string l_authority = l_rest;
 		if (!l_authority.empty()) {
 			l_parsed.m_host = l_authority;
-			if (const std::size_t l_colon = l_authority.rfind(':'); l_colon != std::string::npos && l_authority.find(']') == std::string::npos) {
+			if (const std::size_t l_colon = l_authority.rfind(':');
+				l_colon != std::string::npos && l_authority.find(']') == std::string::npos) {
 				l_parsed.m_host = l_authority.substr(0, l_colon);
 				l_parsed.m_port = l_authority.substr(l_colon + 1);
 			}
@@ -219,7 +222,8 @@ namespace cam::transport {
 				p_config.m_namespace = l_path;
 			}
 		} else {
-			return make_error(ErrorCategory::State, ErrorCode::NotSupported, "unknown transport scheme: " + l_parsed.m_scheme);
+			return make_error(ErrorCategory::State, ErrorCode::NotSupported,
+							  "unknown transport scheme: " + l_parsed.m_scheme);
 		}
 
 		for (const auto& [l_key, l_value]: parse_query(l_query)) {
@@ -244,7 +248,8 @@ namespace cam::transport {
 					return invalid_url("unknown MQTT version: " + l_value);
 				}
 				l_parsed.m_options.emplace_back(l_key, l_value);
-			} else if (l_parsed.m_scheme == "zenoh" && (l_key == "mode" || l_key == "listen" || l_key == "connect" || l_key == "scouting")) {
+			} else if (l_parsed.m_scheme == "zenoh" &&
+					   (l_key == "mode" || l_key == "listen" || l_key == "connect" || l_key == "scouting")) {
 				if (l_key == "mode" && l_value != "peer" && l_value != "client") {
 					return invalid_url("unknown zenoh mode: " + l_value);
 				}
@@ -260,7 +265,8 @@ namespace cam::transport {
 			return invalid_url("invalid namespace: " + p_config.m_namespace);
 		}
 		if (!make_codec(p_config.m_codec)) {
-			return make_error(ErrorCategory::State, ErrorCode::UnsupportedCodec, "unknown envelope codec: " + p_config.m_codec);
+			return make_error(ErrorCategory::State, ErrorCode::UnsupportedCodec,
+							  "unknown envelope codec: " + p_config.m_codec);
 		}
 		l_parsed.m_config = std::move(p_config);
 		return l_parsed;
@@ -326,7 +332,8 @@ namespace cam::transport {
 				}
 			}
 			const auto l_has = [&](const std::string& p_key) {
-				return std::any_of(l_options.begin(), l_options.end(), [&](const std::string& p_option) { return p_option.starts_with(p_key + "="); });
+				return std::any_of(l_options.begin(), l_options.end(),
+								   [&](const std::string& p_option) { return p_option.starts_with(p_key + "="); });
 			};
 			if (is_mqtt(p_url.m_scheme) && !l_has("mqtt")) {
 				l_options.emplace_back("mqtt=5");
@@ -344,7 +351,8 @@ namespace cam::transport {
 		}
 
 		// What a configuration changes in the one of a shared transport (what this transport uses), or nothing
-		std::string conflict(const std::string& p_scheme, const TransportConfig& p_shared, const TransportConfig& p_wanted) {
+		std::string conflict(const std::string& p_scheme, const TransportConfig& p_shared,
+							 const TransportConfig& p_wanted) {
 			if (p_shared.m_codec != p_wanted.m_codec) {
 				return "the codec " + p_shared.m_codec;
 			}
@@ -354,7 +362,8 @@ namespace cam::transport {
 			if (p_shared.m_username != p_wanted.m_username || p_shared.m_password != p_wanted.m_password) {
 				return "other credentials";
 			}
-			if (p_shared.m_ca_file != p_wanted.m_ca_file || p_shared.m_certificate_file != p_wanted.m_certificate_file ||
+			if (p_shared.m_ca_file != p_wanted.m_ca_file ||
+				p_shared.m_certificate_file != p_wanted.m_certificate_file ||
 				p_shared.m_key_file != p_wanted.m_key_file || p_shared.m_verify_peer != p_wanted.m_verify_peer) {
 				return "other TLS settings";
 			}
@@ -382,10 +391,12 @@ namespace cam::transport {
 		const std::string l_key = share_key(l_url);
 		if (const auto l_found = s_shared.find(l_key); l_found != s_shared.end()) {
 			if (auto l_shared = l_found->second.lock()) {
-				if (const std::string l_conflict = conflict(l_url.m_scheme, l_shared->config(), l_url.m_config); !l_conflict.empty()) {
+				if (const std::string l_conflict = conflict(l_url.m_scheme, l_shared->config(), l_url.m_config);
+					!l_conflict.empty()) {
 					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-									  "the " + l_url.m_scheme + " transport of namespace " + l_url.m_config.m_namespace +
-									  " is already open in this process with " + l_conflict);
+									  "the " + l_url.m_scheme + " transport of namespace " +
+										  l_url.m_config.m_namespace + " is already open in this process with " +
+										  l_conflict);
 				}
 				return l_shared;
 			}

@@ -67,5 +67,4 @@ TEST_SUITE("transports") {
 			CHECK(listed(l_scheme) == 1);
 		}
 	}
-
 }

@@ -29,11 +29,11 @@ use cam_console::model::{AgentRow, EnvironmentReading, Lang, Reading};
 use cam_console::reader::{self, Act, Command, Names, Outcome};
 use cam_protocol::admin::MessageContent;
 use cam_protocol::error::{Error, ErrorKind};
-use fixture::{AGENT_IDS, answer, info, site, types};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui::accesskit::{Action, Live, Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use fixture::{AGENT_IDS, answer, info, site, types};
 use serde_json::json;
 
 fn settings(lang: Lang, theme: ThemeChoice) -> Settings {
@@ -426,7 +426,12 @@ fn every_count_agrees_with_its_noun() {
         namespace: "site-lyon-nord".into(),
         network: None,
         processes: 1,
-        environments: vec![EnvironmentReading { info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1), environment: Some(answer("sequential", 100 + 24 * step, 1_000 + 46 * step, 1)), agents: Some(one.clone()), types: types(&["Superviseur"]) }],
+        environments: vec![EnvironmentReading {
+            info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1),
+            environment: Some(answer("sequential", 100 + 24 * step, 1_000 + 46 * step, 1)),
+            agents: Some(one.clone()),
+            types: types(&["Superviseur"]),
+        }],
         agent: None,
         error: None,
     };
@@ -736,11 +741,7 @@ fn the_outcome_of_an_action_is_announced_without_moving_the_focus() {
     harness.state_mut().take_outcome(Outcome { act, result: Ok(json!({"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"})) });
     harness.run_steps(3);
     let refused = "« bornes-recharge » refuse pause : ce client n'a que le rôle lecture.";
-    let banner = harness
-        .root()
-        .children_recursive()
-        .find(|node| format!("{}{}", node.accesskit_node().label().unwrap_or_default(), node.accesskit_node().value().unwrap_or_default()).contains(refused))
-        .expect("the banner");
+    let banner = harness.root().children_recursive().find(|node| format!("{}{}", node.accesskit_node().label().unwrap_or_default(), node.accesskit_node().value().unwrap_or_default()).contains(refused)).expect("the banner");
     assert_eq!(banner.accesskit_node().live(), Live::Polite);
     assert_eq!(focused(&harness), "Chercher");
 }

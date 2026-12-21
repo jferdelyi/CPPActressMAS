@@ -52,7 +52,9 @@ namespace {
 	// Counts its turns and its ends.
 	struct CountingEnvironment final : cam::Environment {
 		CountingEnvironment(const bool p_stop_if_empty, cam::NetworkConfig p_network = {}) :
-				Environment(cam::EnvironmentConfig{.m_turns = 0, .m_mode = Mode::Parallel, .m_network = std::move(p_network),
+				Environment(cam::EnvironmentConfig{.m_turns = 0,
+												   .m_mode = Mode::Parallel,
+												   .m_network = std::move(p_network),
 												   .m_stop_if_empty = p_stop_if_empty}) {}
 		void turn_finished(const int) override { m_turns.fetch_add(1); }
 		void simulation_finished() override { m_finished.fetch_add(1); }
@@ -75,7 +77,9 @@ namespace {
 	// Answers "re:<text>" to the sender of each text; leaves when the test says so.
 	struct Answerer final : cam::Agent {
 		Answerer(const std::string& p_name, std::atomic<bool>& p_leave) : Agent(p_name), m_leave(p_leave) {}
-		void action(const cam::MessagePointer& p_message) override { (void) send(p_message->get_sender(), "re:" + p_message->as_text()); }
+		void action(const cam::MessagePointer& p_message) override {
+			(void) send(p_message->get_sender(), "re:" + p_message->as_text());
+		}
 		void default_action() override {
 			if (m_leave.load()) {
 				stop();
@@ -114,7 +118,8 @@ namespace {
 		FILETIME l_user;
 		GetProcessTimes(GetCurrentProcess(), &l_creation, &l_exit, &l_kernel, &l_user);
 		const auto l_ticks = [](const FILETIME& p_time) {
-			return static_cast<double>((static_cast<unsigned long long>(p_time.dwHighDateTime) << 32) | p_time.dwLowDateTime);
+			return static_cast<double>((static_cast<unsigned long long>(p_time.dwHighDateTime) << 32) |
+									   p_time.dwLowDateTime);
 		};
 		return (l_ticks(l_kernel) + l_ticks(l_user)) / 1e7;
 #else
@@ -127,7 +132,9 @@ namespace {
 
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
-		explicit Started(cam::Environment& p_environment) : m_environment(p_environment), m_thread(&cam::Environment::start, &p_environment) {}
+		explicit Started(cam::Environment& p_environment) :
+				m_environment(p_environment),
+				m_thread(&cam::Environment::start, &p_environment) {}
 		Started(const Started&) = delete;
 		Started& operator=(const Started&) = delete;
 		~Started() {
@@ -151,7 +158,8 @@ TEST_CASE("by default an environment with no agent ends, as the C#") {
 	CHECK(l_environment.m_finished.load() == 1);
 }
 
-TEST_CASE("with no agent and the option off, an environment runs no turn, spends almost no processor, and stops on stop()") {
+TEST_CASE(
+	"with no agent and the option off, an environment runs no turn, spends almost no processor, and stops on stop()") {
 	CountingEnvironment l_environment(false);
 	{
 		const Started l_started(l_environment);
@@ -206,18 +214,20 @@ TEST_CASE("an idle environment sends a request from outside and receives its rep
 	const Started l_tool_started(l_tool);
 	// Asked again while the directory of the tool does not know the answerer yet
 	std::optional<cam::transport::Result<cam::MessagePointer>> l_result;
-	CHECK(cam::test::wait_until([&] {
-		auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 5s);
-		if (l_reply.wait_for(5s) != std::future_status::ready) {
-			return false;
-		}
-		auto l_got = l_reply.get();
-		if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
-			return false;
-		}
-		l_result = std::move(l_got);
-		return true;
-	}, 10s));
+	CHECK(cam::test::wait_until(
+		[&] {
+			auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 5s);
+			if (l_reply.wait_for(5s) != std::future_status::ready) {
+				return false;
+			}
+			auto l_got = l_reply.get();
+			if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+				return false;
+			}
+			l_result = std::move(l_got);
+			return true;
+		},
+		10s));
 	REQUIRE(l_result);
 	REQUIRE(l_result->has_value());
 	CHECK(l_result->value()->as_text() == "re:load?");
@@ -235,18 +245,20 @@ TEST_CASE("an idle environment that joins after an agent was announced learns it
 	CountingEnvironment l_tool(false, loopback("idle-late"));
 	const Started l_tool_started(l_tool);
 	std::optional<cam::transport::Result<cam::MessagePointer>> l_result;
-	CHECK(cam::test::wait_until([&] {
-		auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 2s);
-		if (l_reply.wait_for(2s) != std::future_status::ready) {
-			return false;
-		}
-		auto l_got = l_reply.get();
-		if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
-			return false;
-		}
-		l_result = std::move(l_got);
-		return true;
-	}, 5s));
+	CHECK(cam::test::wait_until(
+		[&] {
+			auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 2s);
+			if (l_reply.wait_for(2s) != std::future_status::ready) {
+				return false;
+			}
+			auto l_got = l_reply.get();
+			if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+				return false;
+			}
+			l_result = std::move(l_got);
+			return true;
+		},
+		5s));
 	REQUIRE(l_result);
 	REQUIRE(l_result->has_value());
 	CHECK(l_result->value()->as_text() == "re:load?");
@@ -263,7 +275,8 @@ TEST_CASE("an idle environment receives an agent by migration, runs it, then idl
 	{
 		const Started l_garage_started(l_garage);
 		const Started l_home_started(l_home);
-		CHECK(cam::test::wait_until([&l_garage] { return g_recorder.contains("mover:running@" + l_garage.get_id()); }, 10s));
+		CHECK(cam::test::wait_until([&l_garage] { return g_recorder.contains("mover:running@" + l_garage.get_id()); },
+									10s));
 		CHECK(cam::test::wait_until([&l_garage] { return l_garage.agents_count() == 0; }, 5s));
 		std::this_thread::sleep_for(100ms);
 		const int l_turns = l_garage.m_turns.load();

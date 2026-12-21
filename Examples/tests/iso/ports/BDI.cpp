@@ -42,13 +42,7 @@
 #include <DotNet.hpp>
 #include <CPPActressMAS/Environment.h>
 
-enum class TerrainState {
-	Normal,
-	Fire,
-	Water,
-	GettingWater,
-	None
-};
+enum class TerrainState { Normal, Fire, Water, GettingWater, None };
 
 class TerrainAgent final : public cam::Agent {
 	private:
@@ -61,7 +55,8 @@ class TerrainAgent final : public cam::Agent {
 		// As the C#, a cell off the terrain throws (without undefined behaviour)
 		[[nodiscard]] TerrainState state_at(const int p_position) const {
 			if (p_position < 0 || p_position >= m_size) {
-				throw std::out_of_range("Index out of range: cell " + std::to_string(p_position) + " is off the terrain");
+				throw std::out_of_range("Index out of range: cell " + std::to_string(p_position) +
+										" is off the terrain");
 			}
 			return m_states[p_position];
 		}
@@ -85,8 +80,10 @@ class TerrainAgent final : public cam::Agent {
 				l_right = state_at(m_patrol_position + 1);
 			}
 
-			send(p_sender, "percepts " + std::to_string(m_patrol_position) + " " + std::to_string(static_cast<int>(l_left)) + " " +
-						   std::to_string(static_cast<int>(l_current)) + " " + std::to_string(static_cast<int>(l_right)));
+			send(p_sender, "percepts " + std::to_string(m_patrol_position) + " " +
+							   std::to_string(static_cast<int>(l_left)) + " " +
+							   std::to_string(static_cast<int>(l_current)) + " " +
+							   std::to_string(static_cast<int>(l_right)));
 		}
 
 		// What the form of the C# would draw
@@ -104,9 +101,7 @@ class TerrainAgent final : public cam::Agent {
 		}
 
 	public:
-		TerrainAgent(const std::string& p_name, const bool p_adjacent) :
-				Agent(p_name),
-				m_adjacent(p_adjacent) {}
+		TerrainAgent(const std::string& p_name, const bool p_adjacent) : Agent(p_name), m_adjacent(p_adjacent) {}
 
 		void setup() override {
 			std::cout << "Starting " << get_name() << std::endl;
@@ -134,7 +129,8 @@ class TerrainAgent final : public cam::Agent {
 					if (m_turns == 4) {
 						m_states[4] = TerrainState::Fire;  // at some point, start a fire
 						if (m_adjacent) {
-							m_states[3] = TerrainState::Fire;  // scenario of the oracle BDIAdjacent: two fires side by side
+							m_states[3] =
+								TerrainState::Fire;  // scenario of the oracle BDIAdjacent: two fires side by side
 						}
 					}
 					if (m_turns == 20) {
@@ -168,9 +164,7 @@ class TerrainAgent final : public cam::Agent {
 				}
 
 				update_terrain_gui();
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -343,9 +337,7 @@ class PatrolAgent final : public cam::Agent {
 				} else if (l_action == "fire-out") {
 					m_beliefs["have-water"] = 0;
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -354,7 +346,8 @@ int main(int argc, char** argv) {
 	const int l_delay = argc > 2 ? std::atoi(argv[2]) : 250;
 	const bool l_adjacent = argc > 3 && std::string(argv[3]) == "adjacent";
 
-	cam::Environment l_environment({.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
+	cam::Environment l_environment(
+		{.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
 	l_environment.add<TerrainAgent>("terrain", l_adjacent);
 	l_environment.add<PatrolAgent>("patrol");
 	l_environment.set_global_data("Size", 15);

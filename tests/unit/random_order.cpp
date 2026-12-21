@@ -76,6 +76,7 @@ namespace {
 				get_environment()->add<NamedAgent>("F");
 			}
 		}
+
 	private:
 		bool m_spawned = false;
 	};
@@ -125,8 +126,8 @@ TEST_SUITE("random_order") {
 
 	TEST_CASE("with the DotNet generator the random order follows the C# turn by turn (S1)") {
 		const auto l_traces = read_traces();
-		CHECK(run({.m_turns = 3, .m_mode = Mode::SequentialRandom, .m_seed = 1, .m_random = cam::RandomEngine::DotNet}, false)
-			  == l_traces.at("S1"));
+		CHECK(run({.m_turns = 3, .m_mode = Mode::SequentialRandom, .m_seed = 1, .m_random = cam::RandomEngine::DotNet},
+				  false) == l_traces.at("S1"));
 	}
 
 	TEST_CASE("the fixed order follows the C# (S2)") {
@@ -137,22 +138,20 @@ TEST_SUITE("random_order") {
 	TEST_CASE("an agent stopped and an agent added during a random turn keep the C# order (S4)") {
 		const auto l_traces = read_traces();
 		// S3 is not replayed: after a removal the C# Dictionary reuses the freed slot, which the port does not reproduce
-		CHECK(run({.m_turns = 4, .m_mode = Mode::SequentialRandom, .m_seed = 1, .m_random = cam::RandomEngine::DotNet}, true)
-			  == l_traces.at("S4"));
+		CHECK(run({.m_turns = 4, .m_mode = Mode::SequentialRandom, .m_seed = 1, .m_random = cam::RandomEngine::DotNet},
+				  true) == l_traces.at("S4"));
 	}
 
 	TEST_CASE("with the Mt19937 generator a seed gives the same order with every standard library") {
 		// Pinned with libc++ (macOS); the same with libstdc++ (Linux) since the bounded draw no longer depends on it
-		const std::vector<std::string> l_expected = {
-				"turn 0: E(setup) A(setup) C(setup) D(setup) B(setup)",
-				"turn 1: A C B E D",
-				"turn 2: D C E B A",
-				"turn 3: D E C B A"};
+		const std::vector<std::string> l_expected = {"turn 0: E(setup) A(setup) C(setup) D(setup) B(setup)",
+													 "turn 1: A C B E D", "turn 2: D C E B A", "turn 3: D E C B A"};
 		CHECK(run({.m_turns = 4, .m_mode = Mode::SequentialRandom, .m_seed = 42}, false) == l_expected);
 	}
 
 	TEST_CASE("random_agent draws once over the agents in their order, as RandomAgent of the C#") {
-		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential, .m_seed = 5, .m_random = cam::RandomEngine::DotNet});
+		cam::Environment l_env(
+			{.m_turns = 1, .m_mode = Mode::Sequential, .m_seed = 5, .m_random = cam::RandomEngine::DotNet});
 		std::vector<cam::AgentId> l_ids;
 		for (const char* l_name: {"A", "B", "C", "D", "E"}) {
 			l_ids.push_back(l_env.add<NamedAgent>(l_name));
@@ -165,7 +164,8 @@ TEST_SUITE("random_order") {
 	}
 
 	TEST_CASE("random_agent returns nothing when no agent is left, after one draw as the C#") {
-		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential, .m_seed = 5, .m_random = cam::RandomEngine::DotNet});
+		cam::Environment l_env(
+			{.m_turns = 1, .m_mode = Mode::Sequential, .m_seed = 5, .m_random = cam::RandomEngine::DotNet});
 		CHECK_FALSE(l_env.random_agent().has_value());
 		const cam::AgentId l_only = l_env.add<NamedAgent>("A");
 		l_env.start();
@@ -192,6 +192,7 @@ TEST_SUITE("random_order") {
 	TEST_CASE("the seed in use is the given one, or a drawn one") {
 		CHECK(cam::Environment({.m_seed = 7}).seed() == 7);
 		CHECK(cam::Environment(1, Mode::Sequential, 0, 9).seed() == 9);
-		CHECK(cam::Environment({.m_turns = 1}).seed() != cam::Environment({.m_turns = 1}).seed());  // drawn: equal once in 2^32
+		CHECK(cam::Environment({.m_turns = 1}).seed() !=
+			  cam::Environment({.m_turns = 1}).seed());  // drawn: equal once in 2^32
 	}
 }

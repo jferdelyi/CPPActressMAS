@@ -80,6 +80,7 @@ namespace {
 			(*m_observables)["Color"] = m_color;
 		}
 		void see(const std::vector<cam::ObservablesPointer>&) override { g_recorder.record("shown:saw"); }
+
 	private:
 		std::string m_color;
 	};
@@ -104,6 +105,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		int m_actions = 0;
 	};
@@ -116,6 +118,7 @@ namespace {
 			(*m_observables)["Tick"] = 0;
 		}
 		void default_action() override { (*m_observables)["Tick"] = ++m_ticks; }
+
 	private:
 		int m_ticks = 0;
 	};
@@ -142,6 +145,7 @@ namespace {
 				write(++m_value);
 			}
 		}
+
 	private:
 		void write(const int p_value) {
 			(*m_observables)["A"] = p_value;
@@ -180,6 +184,7 @@ namespace {
 				get_environment()->add<Painted>("newcomer");
 			}
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -195,6 +200,7 @@ namespace {
 				m_last[l_name] = l_observed;
 			}
 		}
+
 	private:
 		std::map<std::string, cam::ObservablesPointer> m_last;
 	};
@@ -208,11 +214,12 @@ namespace {
 		return l_found;
 	}
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("observables") {
 
-	TEST_CASE("an agent sees the others that pass its filter, never itself, nor empty observables, nor a stopped agent") {
+	TEST_CASE(
+		"an agent sees the others that pass its filter, never itself, nor empty observables, nor a stopped agent") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
 			cam::Environment l_env(6, l_mode);
@@ -257,8 +264,8 @@ TEST_SUITE("observables") {
 		l_env.add<Ticker>("ticker");
 		l_env.add<TickWatcher>("after");
 		l_env.start();  // turn 0: the setups; turns 1 to 3: the ticker shows 1, 2, then 3
-		const std::vector<std::string> l_expected = {"before:tick=0", "after:tick=1", "before:tick=1",
-													 "after:tick=2", "before:tick=2", "after:tick=3"};
+		const std::vector<std::string> l_expected = {"before:tick=0", "after:tick=1",  "before:tick=1",
+													 "after:tick=2",  "before:tick=2", "after:tick=3"};
 		CHECK(g_recorder.entries() == l_expected);
 	}
 
@@ -270,7 +277,8 @@ TEST_SUITE("observables") {
 			l_env.add<PairChecker>("checker" + std::to_string(i));
 		}
 		l_env.start();
-		CHECK(g_recorder.count_of("pair:whole") == 4 * 4 * 29);  // each checker sees the 4 pairs at each turn after the setup
+		CHECK(g_recorder.count_of("pair:whole") ==
+			  4 * 4 * 29);  // each checker sees the 4 pairs at each turn after the setup
 		CHECK(g_recorder.count_of("pair:torn") == 0);
 	}
 
@@ -279,7 +287,8 @@ TEST_SUITE("observables") {
 		cam::Environment l_env(3, Mode::Sequential);
 		l_env.add<Maker>("maker");
 		l_env.add<Watcher>("watcher");  // runs after the maker in each turn
-		l_env.start();  // turn 1: the maker adds the newcomer, which the watcher sees at once; turn 2: inserted, still seen
+		l_env
+			.start();  // turn 1: the maker adds the newcomer, which the watcher sees at once; turn 2: inserted, still seen
 		CHECK(entries_of("watcher:saw:") == std::vector<std::string>{"watcher:saw:newcomer", "watcher:saw:newcomer"});
 	}
 
@@ -290,7 +299,7 @@ TEST_SUITE("observables") {
 		l_env.add<Shown>("shown", "red");  // writes its observables at its setup only
 		l_env.add<Ticker>("ticker");  // changes them at each action
 		l_env.start();
-		const std::vector<std::string> l_expected = {"copies:shown:new", "copies:ticker:new", "copies:shown:same",
+		const std::vector<std::string> l_expected = {"copies:shown:new",  "copies:ticker:new", "copies:shown:same",
 													 "copies:ticker:new", "copies:shown:same", "copies:ticker:new"};
 		CHECK(entries_of("copies:") == l_expected);
 	}
@@ -303,5 +312,4 @@ TEST_SUITE("observables") {
 		l_env.start();  // turn 0: setup; turn 1: shows 1
 		CHECK(l_ticker->get_observables()->at("Tick") == 1);
 	}
-
 }

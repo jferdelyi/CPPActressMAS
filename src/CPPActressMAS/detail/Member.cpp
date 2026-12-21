@@ -42,18 +42,13 @@ namespace {
 			return std::to_string(p_network.m_port);
 		}
 		switch (p_network.m_protocol) {
-			case cam::Protocol::Zenoh:
-				return "7447";
-			case cam::Protocol::Mqtt:
-				return "1883";
-			case cam::Protocol::Mqtts:
-				return "8883";
-			case cam::Protocol::ActressMas:
-				return "5000";
+			case cam::Protocol::Zenoh: return "7447";
+			case cam::Protocol::Mqtt: return "1883";
+			case cam::Protocol::Mqtts: return "8883";
+			case cam::Protocol::ActressMas: return "5000";
 			case cam::Protocol::None:
 			case cam::Protocol::Loopback:
-			default:
-				return {};
+			default: return {};
 		}
 	}
 
@@ -81,13 +76,10 @@ namespace {
 	// The wire name of a codec.
 	std::string name_of(const cam::Codec p_codec) {
 		switch (p_codec) {
-			case cam::Codec::Compact:
-				return "compact";
-			case cam::Codec::Json:
-				return "json";
+			case cam::Codec::Compact: return "compact";
+			case cam::Codec::Json: return "json";
 			case cam::Codec::Protobuf:
-			default:
-				return "protobuf";
+			default: return "protobuf";
 		}
 	}
 
@@ -96,25 +88,23 @@ namespace {
 	bool sent_on_both_paths(const cam::transport::Envelope& p_envelope) {
 		switch (p_envelope.m_kind) {
 			case cam::transport::EnvelopeKind::Presence:
-			case cam::transport::EnvelopeKind::Directory:
-				return true;
+			case cam::transport::EnvelopeKind::Directory: return true;
 			case cam::transport::EnvelopeKind::Message:
 				return p_envelope.m_target_kind != cam::transport::TargetKind::Id;
-			default:
-				return false;
+			default: return false;
 		}
 	}
 } // namespace
 
-cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config,
-					transport::PresenceKind p_kind) :
-					m_host(p_host),
-					m_id(generate_uuid()),
-					m_kind(p_kind),
-					m_guard(p_guard),
-					m_network(std::move(p_network)),
-					m_connect_on_start(m_network.m_protocol != Protocol::None),
-					m_endpoint_config(std::move(p_endpoint_config)) {
+cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network,
+					transport::EndpointConfig p_endpoint_config, transport::PresenceKind p_kind) :
+		m_host(p_host),
+		m_id(generate_uuid()),
+		m_kind(p_kind),
+		m_guard(p_guard),
+		m_network(std::move(p_network)),
+		m_connect_on_start(m_network.m_protocol != Protocol::None),
+		m_endpoint_config(std::move(p_endpoint_config)) {
 	if (!transport::is_valid_namespace(m_network.m_namespace)) {
 		throw std::invalid_argument("invalid namespace \"" + m_network.m_namespace + "\": [a-z0-9-]{1,32}");
 	}
@@ -128,26 +118,28 @@ cam::transport::Result<void> cam::Member::connect() {
 	if (m_network.m_protocol != Protocol::None) {
 		return connect_network();
 	}
-	return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "nothing to connect to: give a network protocol");
+	return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+					  "nothing to connect to: give a network protocol");
 }
 
-cam::transport::Result<void>
-cam::Member::connect(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config) {
+cam::transport::Result<void> cam::Member::connect(std::shared_ptr<transport::Transport> p_transport,
+												  transport::EndpointConfig p_config) {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
 	// One namespace per environment: the one of its network
 	if (p_transport && p_transport->config().m_namespace != m_network.m_namespace) {
 		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-						  "transport of namespace " + p_transport->config().m_namespace + " for an environment of namespace " +
-						  m_network.m_namespace);
+						  "transport of namespace " + p_transport->config().m_namespace +
+							  " for an environment of namespace " + m_network.m_namespace);
 	}
 	return attach_transport(std::move(p_transport), std::move(p_config));
 }
 
 cam::transport::Result<void> cam::Member::set_network(NetworkConfig p_network) {
 	if (!transport::is_valid_namespace(p_network.m_namespace)) {
-		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "invalid namespace " + p_network.m_namespace);
+		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+						  "invalid namespace " + p_network.m_namespace);
 	}
 	if (is_connected()) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment connected: disconnect first");
@@ -168,12 +160,10 @@ cam::transport::Result<void> cam::Member::connect_network() {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
 	const std::string l_meeting_point = m_network.m_host + ":" + port_of(m_network);
-	transport::Result<std::shared_ptr<transport::Transport>> l_transport = make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-																					  "nothing to connect to: give a network protocol");
+	transport::Result<std::shared_ptr<transport::Transport>> l_transport = make_error(
+		ErrorCategory::State, ErrorCode::InvalidConfiguration, "nothing to connect to: give a network protocol");
 	switch (m_network.m_protocol) {
-		case Protocol::Loopback:
-			l_transport = open_transport("loopback://");
-			break;
+		case Protocol::Loopback: l_transport = open_transport("loopback://"); break;
 		case Protocol::Zenoh:
 			// Listen on the meeting point when this environment can (the first one of the machine), connect there when
 			// the port is taken; a transport of the process already there is shared at the first attempt
@@ -189,18 +179,19 @@ cam::transport::Result<void> cam::Member::connect_network() {
 			break;
 		case Protocol::Mqtt:
 		case Protocol::Mqtts:
-			l_transport = open_transport(std::string(m_network.m_protocol == Protocol::Mqtts ? "mqtts://" : "mqtt://") + l_meeting_point +
+			l_transport = open_transport(std::string(m_network.m_protocol == Protocol::Mqtts ? "mqtts://" : "mqtt://") +
+										 l_meeting_point +
 										 (m_network.m_mqtt_version == MqttVersion::V3_1_1 ? "?mqtt=3.1.1" : ""));
 			break;
 		case Protocol::ActressMas:
 			if (m_network.m_container.empty()) {
-				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "an ActressMAS network needs the name of its container");
+				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+								  "an ActressMAS network needs the name of its container");
 			}
 			l_transport = open_transport("actressmas://" + l_meeting_point + "/" + m_network.m_container);
 			break;
 		case Protocol::None:
-		default:
-			break;
+		default: break;
 	}
 	if (!l_transport) {
 		return l_transport.error();
@@ -218,9 +209,11 @@ cam::transport::Result<void> cam::Member::connect_network() {
 	return {};
 }
 
-cam::transport::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::open_transport(const std::string& p_url) const {
+cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
+cam::Member::open_transport(const std::string& p_url) const {
 	transport::TransportConfig l_config = transport_config();
-	return m_transport_factory ? m_transport_factory(p_url, std::move(l_config)) : transport::open(p_url, std::move(l_config));
+	return m_transport_factory ? m_transport_factory(p_url, std::move(l_config))
+							   : transport::open(p_url, std::move(l_config));
 }
 
 cam::transport::TransportConfig cam::Member::transport_config() const {
@@ -236,9 +229,8 @@ cam::transport::TransportConfig cam::Member::transport_config() const {
 	return l_config;
 }
 
-cam::transport::Result<void>
-cam::Member::attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config,
-							  const bool p_implicit) {
+cam::transport::Result<void> cam::Member::attach_transport(std::shared_ptr<transport::Transport> p_transport,
+														   transport::EndpointConfig p_config, const bool p_implicit) {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
@@ -369,15 +361,18 @@ std::vector<cam::transport::EnvironmentInfo> cam::Member::environments() const {
 	auto l_environments = m_loopback_endpoint ? m_loopback_endpoint->environments() : m_endpoint->environments();
 	if (m_loopback_endpoint) {
 		for (auto& l_remote: m_endpoint->environments()) {
-			const bool l_local = std::any_of(l_environments.begin(), l_environments.end(),
-											 [&l_remote](const transport::EnvironmentInfo& p_info) { return p_info.m_id == l_remote.m_id; });
+			const bool l_local = std::any_of(
+				l_environments.begin(), l_environments.end(),
+				[&l_remote](const transport::EnvironmentInfo& p_info) { return p_info.m_id == l_remote.m_id; });
 			if (!l_local) {
 				l_environments.push_back(std::move(l_remote));
 			}
 		}
 	}
 	// A client is reached by the replies and its adapters, never listed: it has no agent, no turn, no channel
-	std::erase_if(l_environments, [](const transport::EnvironmentInfo& p_info) { return p_info.m_kind == transport::PresenceKind::Client; });
+	std::erase_if(l_environments, [](const transport::EnvironmentInfo& p_info) {
+		return p_info.m_kind == transport::PresenceKind::Client;
+	});
 	return l_environments;
 }
 
@@ -515,7 +510,8 @@ void cam::Member::apply_incoming() {
 		// (name, fragment, broadcast): their network copies are dropped. A message by id and a migration take one path,
 		// the one their sender knew: between two processes of a machine, it may know the receiver only through the
 		// network while the receiver knows it through the loopback, so they are kept whichever path brings them.
-		if (m_loopback_endpoint && sent_on_both_paths(l_envelope) && m_loopback_endpoint->knows_environment(l_envelope.m_sender_environment)) {
+		if (m_loopback_endpoint && sent_on_both_paths(l_envelope) &&
+			m_loopback_endpoint->knows_environment(l_envelope.m_sender_environment)) {
 			continue;
 		}
 		apply_incoming(std::move(l_envelope), *m_endpoint);
@@ -588,7 +584,8 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 					break;
 				case transport::DirectoryEventKind::AgentRemoved:
 				default:
-					if (const auto l_host = p_from.locate_agent(l_event->m_agent_id); l_host && *l_host == l_event->m_environment_id) {
+					if (const auto l_host = p_from.locate_agent(l_event->m_agent_id);
+						l_host && *l_host == l_event->m_environment_id) {
 						p_from.remove_agent(l_event->m_agent_id);
 					}
 					break;
@@ -601,9 +598,7 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 		case EnvelopeKind::AgentReject:
 		case EnvelopeKind::AgentCommit:
 		case EnvelopeKind::AgentAbort:
-		case EnvelopeKind::AgentCommitted:
-			m_host.apply_envelope(std::move(p_envelope), p_from);
-			break;
+		case EnvelopeKind::AgentCommitted: m_host.apply_envelope(std::move(p_envelope), p_from); break;
 		default:
 			// Queries and replies belong to transports with request/reply.
 			m_endpoint->count_rejected();
@@ -615,9 +610,9 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 //	Sends and requests
 //###############################################################
 
-cam::transport::Result<void>
-cam::Member::send(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id, MessageContent& p_content,
-				  const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::string& p_sender_name,
+											   const AgentId& p_receiver_id, MessageContent& p_content,
+											   const transport::SendOptions& p_options) const {
 	// An adapter of this member takes it at the turn boundary
 	if (deliver_to_adapter(p_sender_id, p_sender_name, p_receiver_id, p_content)) {
 		return {};
@@ -627,14 +622,16 @@ cam::Member::send(const AgentId& p_sender_id, const std::string& p_sender_name, 
 		return {};
 	}
 	if (!m_endpoint) {
-		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown agent " + p_receiver_id.str());
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "unknown agent " + p_receiver_id.str());
 	}
 	// An agent of another environment of the process is reached through the loopback, the others through the network
 	if (m_loopback_endpoint) {
 		if (const auto l_local_host = m_loopback_endpoint->locate_agent(p_receiver_id.str()); l_local_host) {
-			return enqueue_content(*m_loopback_endpoint, m_loopback_endpoint->address(transport::AddressKind::EnvIn, *l_local_host),
-								   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name, p_content,
-								   p_options);
+			return enqueue_content(*m_loopback_endpoint,
+								   m_loopback_endpoint->address(transport::AddressKind::EnvIn, *l_local_host),
+								   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(),
+								   p_sender_name, p_content, p_options);
 		}
 	}
 	const auto l_host = m_endpoint->locate_agent(p_receiver_id.str());
@@ -642,54 +639,61 @@ cam::Member::send(const AgentId& p_sender_id, const std::string& p_sender_name, 
 		// Not an agent of the directory: the reply address of a request from outside, reached where it came from
 		if (const auto l_route = reply_route(p_receiver_id); l_route) {
 			transport::Endpoint& l_endpoint = endpoint_for(*l_route);
-			return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, *l_route), transport::TargetKind::Id,
-								   p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name, p_content, p_options);
+			return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, *l_route),
+								   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(),
+								   p_sender_name, p_content, p_options);
 		}
 		m_endpoint->count_unknown_destination();
-		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "no environment hosts agent " + p_receiver_id.str());
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "no environment hosts agent " + p_receiver_id.str());
 	}
-	return enqueue_content(*m_endpoint, m_endpoint->address(transport::AddressKind::EnvIn, *l_host), transport::TargetKind::Id,
-						   p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name, p_content, p_options);
+	return enqueue_content(*m_endpoint, m_endpoint->address(transport::AddressKind::EnvIn, *l_host),
+						   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name,
+						   p_content, p_options);
 }
 
-cam::transport::Result<void>
-cam::Member::send_to_network(const transport::TargetKind p_target_kind, const std::string& p_receiver_name, const bool p_first_only,
-							 const AgentId& p_sender_id, const std::string& p_sender_name, const MessageContent& p_content,
-							 const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::Member::send_to_network(const transport::TargetKind p_target_kind,
+														  const std::string& p_receiver_name, const bool p_first_only,
+														  const AgentId& p_sender_id, const std::string& p_sender_name,
+														  const MessageContent& p_content,
+														  const transport::SendOptions& p_options) const {
 	if (is_offline()) {
 		return make_error(ErrorCategory::State, ErrorCode::NotConnected, "network scope asked while offline");
 	}
 	// The environments of the process through the loopback, the others through the network
 	if (m_loopback_endpoint) {
-		if (const auto l_result = enqueue_content(*m_loopback_endpoint, m_loopback_endpoint->address(transport::AddressKind::AllIn), p_target_kind,
-												  {}, p_receiver_name, p_first_only, p_sender_id.str(), p_sender_name, p_content, p_options);
+		if (const auto l_result = enqueue_content(
+				*m_loopback_endpoint, m_loopback_endpoint->address(transport::AddressKind::AllIn), p_target_kind, {},
+				p_receiver_name, p_first_only, p_sender_id.str(), p_sender_name, p_content, p_options);
 			!l_result) {
 			return l_result;
 		}
 	}
-	return enqueue_content(*m_endpoint, m_endpoint->address(transport::AddressKind::AllIn), p_target_kind,
-						   {}, p_receiver_name, p_first_only, p_sender_id.str(), p_sender_name, p_content, p_options);
+	return enqueue_content(*m_endpoint, m_endpoint->address(transport::AddressKind::AllIn), p_target_kind, {},
+						   p_receiver_name, p_first_only, p_sender_id.str(), p_sender_name, p_content, p_options);
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Member::ask_environment(const std::string& p_environment_id, json p_request, const std::chrono::milliseconds p_timeout,
-							 const transport::SendOptions& p_options) const {
+cam::Member::ask_environment(const std::string& p_environment_id, json p_request,
+							 const std::chrono::milliseconds p_timeout, const transport::SendOptions& p_options) const {
 	auto [l_address, l_reply] = open_ask(p_timeout);
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	if (p_environment_id == m_id) {
-		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "this environment: read it through its own functions"));
+		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget,
+									   "this environment: read it through its own functions"));
 		return std::move(l_reply);
 	}
 	// A client has no channel: asked as an unknown environment
 	if (!m_endpoint || !knows_environment(p_environment_id) || is_client(p_environment_id)) {
-		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, "unknown environment " + p_environment_id));
+		fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+									   "unknown environment " + p_environment_id));
 		return std::move(l_reply);
 	}
 	transport::Endpoint& l_endpoint = endpoint_for(p_environment_id);
 	const MessageContent l_request(std::make_shared<const json>(std::move(p_request)));
 	if (auto l_sent = enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_environment_id),
-									  transport::TargetKind::Environment, p_environment_id, {}, false, l_address.str(), s_no_name, l_request,
-									  p_options);
+									  transport::TargetKind::Environment, p_environment_id, {}, false, l_address.str(),
+									  s_no_name, l_request, p_options);
 		!l_sent) {
 		fail_ask(l_address, l_sent.error());
 	}
@@ -727,7 +731,8 @@ bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_
 		m_ask_count.fetch_sub(1);
 	}
 	// Resolved outside the lock: the caller may wake up and ask again at once
-	l_promise.set_value(make_message(p_sender_id, p_sender_name, p_address, std::move(p_content), p_sender_environment));
+	l_promise.set_value(
+		make_message(p_sender_id, p_sender_name, p_address, std::move(p_content), p_sender_environment));
 	return true;
 }
 
@@ -777,7 +782,8 @@ void cam::Member::cancel_asks() const {
 		m_ask_count.store(0);
 	}
 	for (auto& [l_address, l_ask]: l_left) {
-		l_ask.m_promise.set_value(make_error(ErrorCategory::State, ErrorCode::Cancelled, "the environment ended before the reply"));
+		l_ask.m_promise.set_value(
+			make_error(ErrorCategory::State, ErrorCode::Cancelled, "the environment ended before the reply"));
 	}
 }
 
@@ -851,7 +857,8 @@ cam::Member::enqueue_content(transport::Endpoint& p_endpoint, const transport::A
 		return l_bytes.error();
 	}
 	return enqueue_message(p_endpoint, p_address, p_target_kind, p_target_id, p_target_name, p_first_only, p_sender_id,
-						   p_sender_name, std::move(l_bytes.value()), l_encoding.value(), p_options, p_origin_environment);
+						   p_sender_name, std::move(l_bytes.value()), l_encoding.value(), p_options,
+						   p_origin_environment);
 }
 
 //###############################################################
@@ -859,8 +866,10 @@ cam::Member::enqueue_content(transport::Endpoint& p_endpoint, const transport::A
 //###############################################################
 
 cam::Member::AdapterSlot::AdapterSlot(Member& p_member, std::shared_ptr<Adapter> p_adapter, AgentId p_id) :
-									  m_member(p_member), m_adapter(std::move(p_adapter)), m_id(std::move(p_id)), m_name(m_adapter->name()) {
-}
+		m_member(p_member),
+		m_adapter(std::move(p_adapter)),
+		m_id(std::move(p_id)),
+		m_name(m_adapter->name()) {}
 
 const cam::AgentId& cam::Member::AdapterSlot::id() const {
 	return m_id;
@@ -874,17 +883,20 @@ cam::transport::Result<void> cam::Member::AdapterSlot::send(const AgentId& p_rec
 	return m_member.m_host.adapter_send(m_id, m_name, p_receiver_id, std::move(p_content));
 }
 
-cam::transport::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name, MessageContent p_content) {
+cam::transport::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name,
+																	MessageContent p_content) {
 	return m_member.m_host.adapter_send_by_name(m_id, m_name, p_receiver_name, std::move(p_content));
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent p_content, const std::chrono::milliseconds p_timeout) {
+cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent p_content,
+							  const std::chrono::milliseconds p_timeout) {
 	return m_member.m_host.adapter_ask(p_receiver_id, std::move(p_content), p_timeout);
 }
 
 std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content, const std::chrono::milliseconds p_timeout) {
+cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+									  const std::chrono::milliseconds p_timeout) {
 	return m_member.m_host.adapter_ask_by_name(m_admin_role, p_receiver_name, std::move(p_content), p_timeout);
 }
 
@@ -895,13 +907,15 @@ cam::transport::Result<cam::AgentId> cam::Member::attach(std::shared_ptr<Adapter
 	auto l_slot = std::make_shared<AdapterSlot>(*this, std::move(p_adapter), AgentId::generate());
 	l_slot->m_admin_role = p_role;
 	if (l_slot->m_name == Admin::NAME) {
-		return make_error(ErrorCategory::State, ErrorCode::AlreadyExists, std::string("the name ") + Admin::NAME + " is the administration service");
+		return make_error(ErrorCategory::State, ErrorCode::AlreadyExists,
+						  std::string("the name ") + Admin::NAME + " is the administration service");
 	}
 	{
 		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
 		for (const auto& l_other: m_adapters) {
 			if (l_other->m_name == l_slot->m_name) {
-				return make_error(ErrorCategory::State, ErrorCode::AlreadyExists, "an adapter named " + l_slot->m_name + " is attached");
+				return make_error(ErrorCategory::State, ErrorCode::AlreadyExists,
+								  "an adapter named " + l_slot->m_name + " is attached");
 			}
 		}
 		m_adapters.push_back(l_slot);
@@ -927,7 +941,8 @@ cam::transport::Result<void> cam::Member::detach(const std::string& p_name) {
 	std::shared_ptr<AdapterSlot> l_slot;
 	{
 		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);
-		const auto l_it = std::find_if(m_adapters.begin(), m_adapters.end(), [&p_name](const auto& p_slot) { return p_slot->m_name == p_name; });
+		const auto l_it = std::find_if(m_adapters.begin(), m_adapters.end(),
+									   [&p_name](const auto& p_slot) { return p_slot->m_name == p_name; });
 		if (l_it == m_adapters.end()) {
 			return make_error(ErrorCategory::State, ErrorCode::NotAttached, "no adapter named " + p_name);
 		}
@@ -947,8 +962,9 @@ cam::transport::Result<void> cam::Member::detach(const std::string& p_name) {
 	return {};
 }
 
-bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
-									 MessageContent& p_content, const std::string& p_sender_environment) const {
+bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name,
+									 const AgentId& p_receiver_id, MessageContent& p_content,
+									 const std::string& p_sender_environment) const {
 	if (m_adapter_count.load() == 0) {
 		return false;
 	}
@@ -967,15 +983,17 @@ bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::stri
 	}
 	{
 		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
-		l_slot->m_inbox.push_back(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+		l_slot->m_inbox.push_back(
+			make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
 	}
 	wake();  // a member at rest (an environment with no agent, a client) serves its adapters when it wakes
 	return true;
 }
 
 bool cam::Member::deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-											  const std::string& p_receiver_name, const MessageContent& p_content, const bool p_is_fragment,
-											  const bool p_first_only, const std::string& p_sender_environment) const {
+											  const std::string& p_receiver_name, const MessageContent& p_content,
+											  const bool p_is_fragment, const bool p_first_only,
+											  const std::string& p_sender_environment) const {
 	if (m_adapter_count.load() == 0) {
 		return false;
 	}
@@ -983,7 +1001,8 @@ bool cam::Member::deliver_to_adapters_by_name(const AgentId& p_sender_id, const 
 	{
 		const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
 		for (const auto& l_slot: m_adapters) {
-			if (p_is_fragment ? l_slot->m_name.find(p_receiver_name) != std::string::npos : l_slot->m_name == p_receiver_name) {
+			if (p_is_fragment ? l_slot->m_name.find(p_receiver_name) != std::string::npos
+							  : l_slot->m_name == p_receiver_name) {
 				l_receivers.push_back(l_slot);
 				if (p_first_only) {
 					break;
@@ -993,7 +1012,8 @@ bool cam::Member::deliver_to_adapters_by_name(const AgentId& p_sender_id, const 
 	}
 	for (const auto& l_slot: l_receivers) {
 		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
-		l_slot->m_inbox.push_back(make_message(p_sender_id, p_sender_name, l_slot->m_id, MessageContent(p_content), p_sender_environment));
+		l_slot->m_inbox.push_back(
+			make_message(p_sender_id, p_sender_name, l_slot->m_id, MessageContent(p_content), p_sender_environment));
 	}
 	if (l_receivers.empty()) {
 		return false;
@@ -1007,7 +1027,8 @@ bool cam::Member::has_named_adapter(const std::string& p_name) const {
 		return false;
 	}
 	const std::shared_lock<std::shared_mutex> l_lock(m_adapters_mutex);
-	return std::any_of(m_adapters.begin(), m_adapters.end(), [&](const auto& p_slot) { return p_slot->m_name == p_name; });
+	return std::any_of(m_adapters.begin(), m_adapters.end(),
+					   [&](const auto& p_slot) { return p_slot->m_name == p_name; });
 }
 
 std::optional<cam::AdminRole> cam::Member::adapter_role(const AgentId& p_id) const {
@@ -1082,7 +1103,8 @@ void cam::Member::close_adapters() {
 //	Waiting
 //###############################################################
 
-void cam::Member::wait(const std::optional<std::chrono::steady_clock::time_point> p_deadline, const std::atomic<bool>& p_stop) const {
+void cam::Member::wait(const std::optional<std::chrono::steady_clock::time_point> p_deadline,
+					   const std::atomic<bool>& p_stop) const {
 	std::unique_lock<std::mutex> l_lock(m_idle_mutex);
 	const auto l_woken = [this, &p_stop] { return m_wake_pending || p_stop.load(); };
 	if (p_deadline) {

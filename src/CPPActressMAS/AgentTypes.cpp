@@ -68,7 +68,8 @@ namespace {
 		}
 #endif
 		// Anonymous namespace, local class, lambda or template: no name another program would give the same type
-		if (l_name.empty() || l_name.find("anonymous") != std::string::npos || l_name.find_first_of("()<>`'") != std::string::npos) {
+		if (l_name.empty() || l_name.find("anonymous") != std::string::npos ||
+			l_name.find_first_of("()<>`'") != std::string::npos) {
 			return {};
 		}
 		l_name.erase(std::remove(l_name.begin(), l_name.end(), ' '), l_name.end());
@@ -77,10 +78,12 @@ namespace {
 
 } // namespace
 
-void cam::AgentTypes::add(const std::type_index p_type, const std::string& p_name, Factory p_factory, const bool p_explicit) {
+void cam::AgentTypes::add(const std::type_index p_type, const std::string& p_name, Factory p_factory,
+						  const bool p_explicit) {
 	Catalogue& l_catalogue = the_catalogue();
 	const std::unique_lock<std::shared_mutex> l_lock(l_catalogue.m_mutex);
-	if (const auto l_named = l_catalogue.m_by_name.find(p_name); l_named != l_catalogue.m_by_name.end() && l_named->second != p_type) {
+	if (const auto l_named = l_catalogue.m_by_name.find(p_name);
+		l_named != l_catalogue.m_by_name.end() && l_named->second != p_type) {
 		throw std::logic_error("agent type name " + p_name + " already given to another type");
 	}
 	if (const auto l_known = l_catalogue.m_by_type.find(p_type); l_known != l_catalogue.m_by_type.end()) {

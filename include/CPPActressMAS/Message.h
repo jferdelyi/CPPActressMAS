@@ -43,16 +43,12 @@ namespace cam {
 	 * JSON text, the others for the binary encodings of a JSON value. A local message is never encoded.
 	 * The values are those of the wire (ContentEncoding of envelope.proto): their order never changes.
 	 **/
-	enum class ContentEncoding {
-		Raw, BjData, Bson, Cbor, MessagePack, Ubjson, Text, Json
-	};
+	enum class ContentEncoding { Raw, BjData, Bson, Cbor, MessagePack, Ubjson, Text, Json };
 
 	/**
 	 * What a message carries.
 	 **/
-	enum class ContentKind {
-		None, Text, Json, Bytes
-	};
+	enum class ContentKind { None, Text, Json, Bytes };
 
 	/**
 	 * Immutable text shared between messages, like a C# string: sending it to many agents, or many times, copies a
@@ -89,7 +85,8 @@ namespace cam {
 	 * Content of a message: nothing, UTF-8 text, an immutable JSON value shared between the receivers of
 	 * a broadcast, opaque bytes, or a shared text (read as text: kind() Text, as_text()).
 	 **/
-	using MessageContent = std::variant<std::monostate, std::string, std::shared_ptr<const json>, std::vector<std::uint8_t>, Text>;
+	using MessageContent =
+		std::variant<std::monostate, std::string, std::shared_ptr<const json>, std::vector<std::uint8_t>, Text>;
 
 	/**
 	 * A message that the agents use to communicate. In an agent-based system, the
@@ -349,8 +346,7 @@ namespace cam {
 		 * Own a message just built on the heap, not shared yet (environment only): its counter is set, not incremented.
 		 * @param p_message The message
 		 **/
-		explicit MessagePointer(const Message* p_message) noexcept :
-				m_message(p_message) {
+		explicit MessagePointer(const Message* p_message) noexcept : m_message(p_message) {
 			if (m_message) {
 				m_message->m_references.store(1, std::memory_order_relaxed);
 			}
@@ -394,17 +390,13 @@ namespace cam {
 		 * Share the message of another pointer.
 		 * @param p_other The other pointer
 		 **/
-		MessagePointer(const MessagePointer& p_other) noexcept :
-				m_message(p_other.m_message) {
-			share();
-		}
+		MessagePointer(const MessagePointer& p_other) noexcept : m_message(p_other.m_message) { share(); }
 
 		/**
 		 * Take the message of another pointer, which becomes null.
 		 * @param p_other The other pointer
 		 **/
-		MessagePointer(MessagePointer&& p_other) noexcept :
-				m_message(std::exchange(p_other.m_message, nullptr)) {}
+		MessagePointer(MessagePointer&& p_other) noexcept : m_message(std::exchange(p_other.m_message, nullptr)) {}
 
 		/**
 		 * Share the message of another pointer.
@@ -429,17 +421,13 @@ namespace cam {
 		/**
 		 * Drop the share of this pointer.
 		 **/
-		~MessagePointer() {
-			release();
-		}
+		~MessagePointer() { release(); }
 
 		/**
 		 * Exchange the messages of two pointers.
 		 * @param p_other The other pointer
 		 **/
-		void swap(MessagePointer& p_other) noexcept {
-			std::swap(m_message, p_other.m_message);
-		}
+		void swap(MessagePointer& p_other) noexcept { std::swap(m_message, p_other.m_message); }
 
 		/**
 		 * Drop the share of this pointer, which becomes null.

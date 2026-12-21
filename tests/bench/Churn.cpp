@@ -50,7 +50,7 @@ namespace {
 		}
 	};
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 2000);
@@ -74,6 +74,7 @@ int main(int argc, char** argv) {
 	}
 	const long long l_elapsed_us = l_stopwatch.elapsed_us();
 
-	std::cout << l_agents << " agents\n" << std::fixed << std::setprecision(3) << static_cast<double>(l_elapsed_us) / 1000.0 << " ms\n";
+	std::cout << l_agents << " agents\n"
+			  << std::fixed << std::setprecision(3) << static_cast<double>(l_elapsed_us) / 1000.0 << " ms\n";
 	return 0;
 }

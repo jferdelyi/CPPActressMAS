@@ -37,7 +37,9 @@ namespace {
 	// Marks a turn as running for its lifetime, exceptions of the agents included
 	struct TurnGuard final {
 		std::atomic<bool>& m_running;
-		explicit TurnGuard(std::atomic<bool>& p_running) : m_running(p_running) { m_running.store(true, std::memory_order_relaxed); }
+		explicit TurnGuard(std::atomic<bool>& p_running) : m_running(p_running) {
+			m_running.store(true, std::memory_order_relaxed);
+		}
 		~TurnGuard() { m_running.store(false, std::memory_order_relaxed); }
 		TurnGuard(const TurnGuard&) = delete;
 		TurnGuard& operator=(const TurnGuard&) = delete;
@@ -46,19 +48,20 @@ namespace {
 } // namespace
 
 cam::AgentCollection::AgentCollection(const EnvironmentMasMode& p_environment_mas_mode, const unsigned int p_seed,
-									   const RandomEngine p_random_engine, const bool p_run_setup_separately) :
-		m_turn_pool(p_environment_mas_mode == EnvironmentMasMode::Parallel ? std::make_unique<TurnPool>(worker_count()) : nullptr),
+									  const RandomEngine p_random_engine, const bool p_run_setup_separately) :
+		m_turn_pool(p_environment_mas_mode == EnvironmentMasMode::Parallel ? std::make_unique<TurnPool>(worker_count())
+																		   : nullptr),
 		// The locks of the dictionary of the C# follow Environment.ProcessorCount, and the order follows them
-		m_parallel_order(p_environment_mas_mode == EnvironmentMasMode::Parallel ?
-								 std::make_unique<DotnetConcurrentOrder<AgentPointer>>(std::thread::hardware_concurrency()) : nullptr),
+		m_parallel_order(
+			p_environment_mas_mode == EnvironmentMasMode::Parallel
+				? std::make_unique<DotnetConcurrentOrder<AgentPointer>>(std::thread::hardware_concurrency())
+				: nullptr),
 		m_environment_mas_mode(p_environment_mas_mode),
 		m_run_setup_separately(p_run_setup_separately),
 		m_seed(p_seed),
 		m_random_engine(p_random_engine),
 		m_mt19937(p_seed),
-		m_dotnet_random(static_cast<std::int32_t>(p_seed)) {
-
-}
+		m_dotnet_random(static_cast<std::int32_t>(p_seed)) {}
 
 size_t cam::AgentCollection::count() const {
 	return m_agents.size() - m_retired.load(std::memory_order_relaxed) + pending_count();
@@ -79,8 +82,7 @@ std::size_t cam::AgentCollection::pending_count() const {
 	return l_count;
 }
 
-template<typename F>
-std::vector<cam::AgentPointer> cam::AgentCollection::pending_where(F p_keep) const {
+template<typename F> std::vector<cam::AgentPointer> cam::AgentCollection::pending_where(F p_keep) const {
 	std::vector<AgentPointer> l_agents;
 	if (pending_count() == 0) {
 		return l_agents;
@@ -322,7 +324,8 @@ cam::AgentPointer cam::AgentCollection::drop_frozen(const AgentId& p_id) {
 	return l_agent;
 }
 
-std::shared_ptr<const std::vector<cam::AgentPointer>> cam::AgentCollection::apply_order_events(std::vector<AgentPointer>& p_released) const {
+std::shared_ptr<const std::vector<cam::AgentPointer>>
+cam::AgentCollection::apply_order_events(std::vector<AgentPointer>& p_released) const {
 	if (std::none_of(m_order_shards.begin(), m_order_shards.end(),
 					 [](const OrderShard& p_shard) { return p_shard.m_size.load(std::memory_order_acquire) != 0; })) {
 		return nullptr;
@@ -379,7 +382,7 @@ std::shared_ptr<const std::vector<cam::AgentPointer>> cam::AgentCollection::appl
 			DotnetConcurrentOrder<AgentPointer>::Place l_place;
 			const auto l_is_leaving = [l_leaving](const AgentPointer& p_entry) { return p_entry.get() == l_leaving; };
 			const bool l_removed_now =
-					m_parallel_order->remove(l_event->m_name, l_event->m_hash, l_is_leaving, &l_removed, &l_place);
+				m_parallel_order->remove(l_event->m_name, l_event->m_hash, l_is_leaving, &l_removed, &l_place);
 			if (l_removed_now) {
 				p_released.push_back(std::move(l_removed));
 				l_changed = true;
@@ -407,7 +410,8 @@ std::shared_ptr<const std::vector<cam::AgentPointer>> cam::AgentCollection::para
 	if (!m_parallel_snapshot) {
 		auto l_snapshot = std::make_shared<std::vector<AgentPointer>>();
 		l_snapshot->reserve(m_parallel_order->size());
-		m_parallel_order->for_each([&l_snapshot](const std::string&, const AgentPointer& p_agent) { l_snapshot->push_back(p_agent); });
+		m_parallel_order->for_each(
+			[&l_snapshot](const std::string&, const AgentPointer& p_agent) { l_snapshot->push_back(p_agent); });
 		m_parallel_snapshot = std::move(l_snapshot);
 	}
 	return m_parallel_snapshot;

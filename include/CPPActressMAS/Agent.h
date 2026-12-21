@@ -123,7 +123,6 @@ namespace cam {
 		mutable std::atomic_flag m_published_lock;
 
 	protected:
-
 		/**
 		 * True if using observables.
 		 **/
@@ -214,9 +213,8 @@ namespace cam {
 		 * @param p_options Send options (encoding tag of the bytes, priority)
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void>
-		send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr, const size_t& p_length = 0,
-			 const transport::SendOptions& p_options = {}) const;
+		transport::Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr,
+									 const size_t& p_length = 0, const transport::SendOptions& p_options = {}) const;
 
 		transport::Result<void> send(const AgentId& p_receiver_id, const json& p_message,
 									 const transport::SendOptions& p_options = {}) const;
@@ -229,7 +227,8 @@ namespace cam {
 
 		// A shared text. The overloads for Text are templates: a braced JSON list never takes them.
 		template<std::same_as<Text> T>
-		transport::Result<void> send(const AgentId& p_receiver_id, const T& p_text, const transport::SendOptions& p_options = {}) const {
+		transport::Result<void> send(const AgentId& p_receiver_id, const T& p_text,
+									 const transport::SendOptions& p_options = {}) const {
 			return send_text(p_receiver_id, p_text, p_options);
 		}
 
@@ -242,23 +241,27 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void>
-		send_by_name(const std::string& p_receiver_name, const uint8_t* p_message = nullptr, const size_t& p_length = 0,
-					 bool p_first_only = true, const transport::SendOptions& p_options = {}) const;
-
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const json& p_message, bool p_first_only = true,
+		transport::Result<void> send_by_name(const std::string& p_receiver_name, const uint8_t* p_message = nullptr,
+											 const size_t& p_length = 0, bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, std::string p_text, bool p_first_only = true,
+		transport::Result<void> send_by_name(const std::string& p_receiver_name, const json& p_message,
+											 bool p_first_only = true,
+											 const transport::SendOptions& p_options = {}) const;
+
+		transport::Result<void> send_by_name(const std::string& p_receiver_name, std::string p_text,
+											 bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
 		template<std::same_as<Text> T>
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const T& p_text, const bool p_first_only = true,
+		transport::Result<void> send_by_name(const std::string& p_receiver_name, const T& p_text,
+											 const bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const {
 			return send_text_by_name(p_receiver_name, p_text, false, p_first_only, p_options);
 		}
 
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const char* p_text, bool p_first_only = true,
+		transport::Result<void> send_by_name(const std::string& p_receiver_name, const char* p_text,
+											 bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
 		/**
@@ -270,21 +273,26 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const uint8_t* p_message = nullptr,
-													  const size_t& p_length = 0, bool p_first_only = true,
+		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name,
+													  const uint8_t* p_message = nullptr, const size_t& p_length = 0,
+													  bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const;
 
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const json& p_message,
-													  bool p_first_only = true, const transport::SendOptions& p_options = {}) const;
+													  bool p_first_only = true,
+													  const transport::SendOptions& p_options = {}) const;
 
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
-													  bool p_first_only = true, const transport::SendOptions& p_options = {}) const;
+													  bool p_first_only = true,
+													  const transport::SendOptions& p_options = {}) const;
 
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
-													  bool p_first_only = true, const transport::SendOptions& p_options = {}) const;
+													  bool p_first_only = true,
+													  const transport::SendOptions& p_options = {}) const;
 
 		template<std::same_as<Text> T>
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const T& p_text, const bool p_first_only = true,
+		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const T& p_text,
+													  const bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const {
 			return send_text_by_name(p_fragment_name, p_text, true, p_first_only, p_options);
 		}
@@ -398,8 +406,8 @@ namespace cam {
 		 * @param p_first_only If true, the first one found only
 		 * @return Their ids
 		 **/
-		[[nodiscard]] std::vector<AgentId>
-		get_agents_by_name(const std::string& p_name, bool p_first_only = false) const;
+		[[nodiscard]] std::vector<AgentId> get_agents_by_name(const std::string& p_name,
+															  bool p_first_only = false) const;
 
 		/**
 		 * Get the first agent of a name.
@@ -430,8 +438,8 @@ namespace cam {
 		 * @param p_first_only if true the first found
 		 * @return All agents by fragment name
 		 **/
-		[[nodiscard]] std::vector<AgentId>
-		get_filtered_agents(const std::string& p_fragment_name, bool p_first_only = false) const;
+		[[nodiscard]] std::vector<AgentId> get_filtered_agents(const std::string& p_fragment_name,
+															   bool p_first_only = false) const;
 
 		/**
 		 * Get all the agents of the environment, as AllAgents of the C# gives their names: in their order, the agents
@@ -481,7 +489,6 @@ namespace cam {
 		Agent& operator=(const Agent&) = delete;
 
 	protected:
-
 		/**
 		 * Get environment.
 		 * @return The environment
@@ -533,7 +540,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void> send_text(const AgentId& p_receiver_id, const Text& p_text, const transport::SendOptions& p_options) const;
+		transport::Result<void> send_text(const AgentId& p_receiver_id, const Text& p_text,
+										  const transport::SendOptions& p_options) const;
 
 		/**
 		 * Send a shared text by name or by fragment of name.
@@ -544,8 +552,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the network scope
 		 **/
-		transport::Result<void> send_text_by_name(const std::string& p_name, const Text& p_text, bool p_is_fragment, bool p_first_only,
-												  const transport::SendOptions& p_options) const;
+		transport::Result<void> send_text_by_name(const std::string& p_name, const Text& p_text, bool p_is_fragment,
+												  bool p_first_only, const transport::SendOptions& p_options) const;
 
 		/**
 		 * Send a shared text to every other agent.

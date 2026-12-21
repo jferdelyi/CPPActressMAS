@@ -57,19 +57,19 @@
 namespace {
 
 	struct Statistic {
-		std::string m_name;
-		std::string m_kind;
-		std::regex m_regex;
+			std::string m_name;
+			std::string m_kind;
+			std::regex m_regex;
 	};
 
 	struct Spec {
-		std::vector<Statistic> m_statistics;
-		double m_alpha = 0.001;
+			std::vector<Statistic> m_statistics;
+			double m_alpha = 0.001;
 	};
 
 	// Thrown for a spec or usage error (exit code 2)
 	struct UsageError final : std::runtime_error {
-		using std::runtime_error::runtime_error;
+			using std::runtime_error::runtime_error;
 	};
 
 	std::string trim(const std::string& p_text) {
@@ -108,7 +108,8 @@ namespace {
 			} else if (l_keyword == "stat") {
 				Statistic l_statistic;
 				l_stream >> l_statistic.m_name >> l_statistic.m_kind;
-				if (l_statistic.m_kind != "value" && l_statistic.m_kind != "count" && l_statistic.m_kind != "sum" && l_statistic.m_kind != "max") {
+				if (l_statistic.m_kind != "value" && l_statistic.m_kind != "count" && l_statistic.m_kind != "sum" &&
+					l_statistic.m_kind != "max") {
 					throw UsageError("unknown statistic \"" + l_statistic.m_kind + "\" in: " + l_line);
 				}
 				std::string l_regex;
@@ -191,7 +192,7 @@ namespace {
 				j++;
 			}
 			l_distance = std::max(l_distance, std::fabs(static_cast<double>(i) / static_cast<double>(p_first.size()) -
-														 static_cast<double>(j) / static_cast<double>(p_second.size())));
+														static_cast<double>(j) / static_cast<double>(p_second.size())));
 		}
 		return l_distance;
 	}
@@ -274,7 +275,8 @@ namespace {
 			for (std::size_t i = 0; i < p_count; i++) {
 				std::string l_text;
 				if (!(l_stream >> l_text)) {
-					throw UsageError("a line of " + p_path + " has less than " + std::to_string(p_count) + " values: " + l_line);
+					throw UsageError("a line of " + p_path + " has less than " + std::to_string(p_count) +
+									 " values: " + l_line);
 				}
 				l_samples[i].push_back(std::stod(l_text));
 			}
@@ -290,7 +292,8 @@ namespace {
 			int l_exit_code = 0;
 			const std::string l_output = run(p_command, l_exit_code);
 			if (l_exit_code != 0) {
-				std::cout << "FAIL command exited with status " << l_exit_code << " at seed " << l_seed << ": " << p_command << "\n";
+				std::cout << "FAIL command exited with status " << l_exit_code << " at seed " << l_seed << ": "
+						  << p_command << "\n";
 				return 2;
 			}
 			std::istringstream l_stream(l_output);
@@ -302,14 +305,17 @@ namespace {
 		int l_failures = 0;
 		for (std::size_t i = 0; i < p_spec.m_statistics.size(); i++) {
 			const auto& l_name = p_spec.m_statistics[i].m_name;
-			const bool l_missing = std::any_of(l_csharp[i].begin(), l_csharp[i].end(), [](const double p_value) { return std::isnan(p_value); }) ||
-								   std::any_of(l_cpp[i].begin(), l_cpp[i].end(), [](const double p_value) { return std::isnan(p_value); });
+			const bool l_missing =
+				std::any_of(l_csharp[i].begin(), l_csharp[i].end(),
+							[](const double p_value) { return std::isnan(p_value); }) ||
+				std::any_of(l_cpp[i].begin(), l_cpp[i].end(), [](const double p_value) { return std::isnan(p_value); });
 			const double l_distance = l_missing ? 1 : ks_distance(l_csharp[i], l_cpp[i]);
 			const double l_p_value = l_missing ? 0 : ks_p_value(l_distance, l_csharp[i].size(), l_cpp[i].size());
 			const bool l_ok = l_p_value > p_spec.m_alpha;
-			std::cout << (l_ok ? "OK   " : "FAIL ") << "stat " << l_name << ": mean " << std::setprecision(6) << mean(l_csharp[i]) << " in C# ("
-					  << l_csharp[i].size() << " runs), " << mean(l_cpp[i]) << " in C++ (" << l_cpp[i].size() << " runs), D = " << l_distance
-					  << ", p = " << l_p_value << (l_missing ? " (a run gives no value)" : "") << "\n";
+			std::cout << (l_ok ? "OK   " : "FAIL ") << "stat " << l_name << ": mean " << std::setprecision(6)
+					  << mean(l_csharp[i]) << " in C# (" << l_csharp[i].size() << " runs), " << mean(l_cpp[i])
+					  << " in C++ (" << l_cpp[i].size() << " runs), D = " << l_distance << ", p = " << l_p_value
+					  << (l_missing ? " (a run gives no value)" : "") << "\n";
 			l_failures += l_ok ? 0 : 1;
 		}
 		std::cout << (l_failures == 0 ? "same distributions\n" : std::to_string(l_failures) + " difference(s)\n");
@@ -329,7 +335,7 @@ namespace {
 		return l_equal && l_disjoint && l_shifted ? 0 : 1;
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	try {

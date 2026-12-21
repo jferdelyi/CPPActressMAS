@@ -59,6 +59,7 @@ namespace {
 	struct Sender final : cam::Agent {
 		Sender(const std::string& p_name, cam::AgentId p_target_id) : Agent(p_name), m_target_id(p_target_id) {}
 		void setup() override { send(m_target_id, json("hello")); }
+
 	private:
 		cam::AgentId m_target_id;
 	};
@@ -66,7 +67,10 @@ namespace {
 	// Sends one message at setup through the addressing mode given by its name.
 	struct Addresser final : cam::Agent {
 		Addresser(const std::string& p_name, std::string p_mode, std::string p_target, const bool p_first_only) :
-				Agent(p_name), m_mode(std::move(p_mode)), m_target(std::move(p_target)), m_first_only(p_first_only) {}
+				Agent(p_name),
+				m_mode(std::move(p_mode)),
+				m_target(std::move(p_target)),
+				m_first_only(p_first_only) {}
 		void setup() override {
 			if (m_mode == "name") {
 				send_by_name(m_target, json("by name"), m_first_only);
@@ -80,6 +84,7 @@ namespace {
 				broadcast(json("to all"));
 			}
 		}
+
 	private:
 		std::string m_mode;
 		std::string m_target;
@@ -90,9 +95,10 @@ namespace {
 	struct KindReceiver final : cam::Agent {
 		explicit KindReceiver(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			const std::string l_kind = p_message->kind() == cam::ContentKind::Text ? "text"
-									 : p_message->kind() == cam::ContentKind::Json ? "json"
-									 : p_message->kind() == cam::ContentKind::Bytes ? "bytes" : "none";
+			const std::string l_kind = p_message->kind() == cam::ContentKind::Text    ? "text"
+									   : p_message->kind() == cam::ContentKind::Json  ? "json"
+									   : p_message->kind() == cam::ContentKind::Bytes ? "bytes"
+																					  : "none";
 			g_recorder.record(get_name() + ":" + l_kind + ":" + p_message->to_string());
 		}
 	};
@@ -127,9 +133,11 @@ namespace {
 	struct BufferReceiver final : cam::Agent {
 		explicit BufferReceiver(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(std::string(p_message->kind() == cam::ContentKind::Text ? "text" : "other") + ":" + p_message->as_text());
+			g_recorder.record(std::string(p_message->kind() == cam::ContentKind::Text ? "text" : "other") + ":" +
+							  p_message->as_text());
 			if (p_message->as_text() == "to all") {
-				g_recorder.record("buffer:" + std::to_string(reinterpret_cast<std::uintptr_t>(p_message->as_text().data())));
+				g_recorder.record("buffer:" +
+								  std::to_string(reinterpret_cast<std::uintptr_t>(p_message->as_text().data())));
 			}
 		}
 	};
@@ -162,6 +170,7 @@ namespace {
 			send(m_target_id, std::string("id text"));
 			send(m_target_id, json("id json"));
 		}
+
 	private:
 		cam::AgentId m_target_id;
 	};
@@ -182,6 +191,7 @@ namespace {
 			}
 			m_turn++;
 		}
+
 	private:
 		bool m_stop_first;
 		bool m_spawn_first;
@@ -200,11 +210,14 @@ namespace {
 	// Reports its number to its parent at its first turn and stops, so it is removed at the next turn boundary.
 	struct Child final : cam::Agent {
 		Child(const std::string& p_name, cam::AgentId p_parent_id, const int p_number) :
-				Agent(p_name), m_parent_id(p_parent_id), m_number(p_number) {}
+				Agent(p_name),
+				m_parent_id(p_parent_id),
+				m_number(p_number) {}
 		void setup() override {
 			send(m_parent_id, json{{"child", m_number}});
 			stop();
 		}
+
 	private:
 		cam::AgentId m_parent_id;
 		int m_number;
@@ -218,6 +231,7 @@ namespace {
 			spawn();
 		}
 		void default_action() override { spawn(); }
+
 	private:
 		void spawn() {
 			if (m_children < 5) {
@@ -256,13 +270,9 @@ namespace {
 	concept RunsTurns = requires(T& p_agent) { p_agent.run_turn(true); };
 
 	template<typename T>
-	concept RunsPhases = requires(T& p_agent) {
-		p_agent.internal_setup();
-	} || requires(T& p_agent) {
+	concept RunsPhases = requires(T& p_agent) { p_agent.internal_setup(); } || requires(T& p_agent) {
 		p_agent.internal_see();
-	} || requires(T& p_agent) {
-		p_agent.internal_action();
-	};
+	} || requires(T& p_agent) { p_agent.internal_action(); };
 
 	template<typename T>
 	concept Posts = requires(T& p_agent, const cam::MessagePointer& p_message) { p_agent.post(p_message); };
@@ -388,7 +398,9 @@ TEST_SUITE("unit") {
 		l_env.start();
 		CHECK(g_recorder.count_of("worker-1:text:string by fragment") == 1);
 		CHECK(g_recorder.count_of("worker-2:text:string by fragment") == 1);
-		CHECK(g_recorder.count_of("worker-1:text:chars by fragment") + g_recorder.count_of("worker-2:text:chars by fragment") == 1);  // first only
+		CHECK(g_recorder.count_of("worker-1:text:chars by fragment") +
+				  g_recorder.count_of("worker-2:text:chars by fragment") ==
+			  1);  // first only
 		CHECK(g_recorder.count() == 3);
 	}
 
@@ -511,7 +523,8 @@ TEST_SUITE("unit") {
 		CHECK(g_recorder.entries() == std::vector<std::string>{"found:agent-2", "found:none"});
 	}
 
-	TEST_CASE("the turn and its phases, a message posted to a queue and the observables of the others stay inside the library") {
+	TEST_CASE(
+		"the turn and its phases, a message posted to a queue and the observables of the others stay inside the library") {
 		static_assert(Stops<cam::Agent>);  // the checks see a public member
 		static_assert(!RunsTurns<cam::Agent>);
 		static_assert(!RunsPhases<cam::Agent>);
@@ -655,19 +668,21 @@ TEST_SUITE("unit") {
 		CHECK(wire_encoding(l_textual.get_content(), {}).value() == cam::ContentEncoding::Text);
 		CHECK(wire_encoding(l_raw.get_content(), {}).value() == cam::ContentEncoding::Raw);
 		CHECK(wire_encoding(l_message.get_content(), {}).value() == cam::ContentEncoding::MessagePack);
-		const auto l_refused = wire_encoding(l_message.get_content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
+		const auto l_refused = wire_encoding(l_message.get_content(),
+											 cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
 		REQUIRE_FALSE(l_refused);
 		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidEnvelope);
-		for (const auto l_format: {cam::ContentEncoding::MessagePack, cam::ContentEncoding::Cbor, cam::ContentEncoding::Bson,
-								   cam::ContentEncoding::Ubjson, cam::ContentEncoding::BjData, cam::ContentEncoding::Json}) {
+		for (const auto l_format:
+			 {cam::ContentEncoding::MessagePack, cam::ContentEncoding::Cbor, cam::ContentEncoding::Bson,
+			  cam::ContentEncoding::Ubjson, cam::ContentEncoding::BjData, cam::ContentEncoding::Json}) {
 			const auto l_bytes = encode_content(l_message.get_content(), l_format);
 			REQUIRE(l_bytes);
 			const auto l_back = decode_content(l_bytes.value(), l_format);
 			REQUIRE(l_back);
 			CHECK(*std::get<std::shared_ptr<const json>>(l_back.value()) == l_content);
 		}
-		const auto l_text_back = decode_content(encode_content(l_textual.get_content(), cam::ContentEncoding::Text).value(),
-												cam::ContentEncoding::Text);
+		const auto l_text_back = decode_content(
+			encode_content(l_textual.get_content(), cam::ContentEncoding::Text).value(), cam::ContentEncoding::Text);
 		REQUIRE(l_text_back);
 		CHECK(std::get<std::string>(l_text_back.value()) == l_text);
 		const auto l_garbage = decode_content(raw_bytes("not msgpack"), cam::ContentEncoding::MessagePack);

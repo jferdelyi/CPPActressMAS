@@ -34,9 +34,7 @@ namespace {
 			explicit Greeter(const std::string& p_name) : Agent(p_name) {}
 
 			// Once, before the first turn of the agent
-			void setup() override {
-				std::cout << "Hello, I am " << get_name() << std::endl;
-			}
+			void setup() override { std::cout << "Hello, I am " << get_name() << std::endl; }
 
 			// Each turn in which no message came
 			void default_action() override {

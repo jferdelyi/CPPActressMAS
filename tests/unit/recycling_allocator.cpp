@@ -31,8 +31,7 @@
 namespace {
 
 	// Objects of a size of their own, so that no other part of the process shares their blocks
-	template<std::size_t SIZE>
-	struct Probe {
+	template<std::size_t SIZE> struct Probe {
 		static inline std::atomic<int> s_alive{0};
 		char m_bytes[SIZE] = {};
 		Probe() { s_alive.fetch_add(1, std::memory_order_relaxed); }

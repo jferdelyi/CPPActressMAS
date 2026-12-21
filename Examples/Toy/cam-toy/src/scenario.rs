@@ -162,11 +162,7 @@ impl ScenarioError {
             }
             Self::Version(path, version) => {
                 let path = path.display();
-                lang.pick(
-                    &format!("{path} est un scénario de version {version} ; ce jouet lit la version {VERSION}."),
-                    &format!("{path} is a scenario of version {version}; this toy reads version {VERSION}."),
-                )
-                .to_string()
+                lang.pick(&format!("{path} est un scénario de version {version} ; ce jouet lit la version {VERSION}."), &format!("{path} is a scenario of version {version}; this toy reads version {VERSION}.")).to_string()
             }
         }
     }
@@ -204,11 +200,7 @@ impl Scenario {
 
     /// The scenario as JSON, as the file holds it.
     pub fn to_json(&self) -> Value {
-        let environments: Vec<Value> = self
-            .environments
-            .iter()
-            .map(|environment| json!({"name": environment.name, "agents": environment.agents.iter().map(SavedAgent::to_json).collect::<Vec<_>>()}))
-            .collect();
+        let environments: Vec<Value> = self.environments.iter().map(|environment| json!({"name": environment.name, "agents": environment.agents.iter().map(SavedAgent::to_json).collect::<Vec<_>>()})).collect();
         json!({"cam-scenario": VERSION, "environments": environments})
     }
 
@@ -372,11 +364,7 @@ impl LoadPlan {
     /// The agents alive in the environments found, as a reading shows them.
     fn alive<'r>(&self, reading: &'r Reading) -> impl Iterator<Item = (&'r EnvironmentReading, &'r AgentRow)> {
         let found: Vec<&str> = self.found.iter().map(|(id, _)| id.as_str()).collect();
-        reading
-            .environments
-            .iter()
-            .filter(move |environment| found.contains(&environment.info.id.as_str()))
-            .flat_map(|environment| environment.agents.iter().flatten().filter(|row| row.state == AgentState::Alive).map(move |row| (environment, row)))
+        reading.environments.iter().filter(move |environment| found.contains(&environment.info.id.as_str())).flat_map(|environment| environment.agents.iter().flatten().filter(|row| row.state == AgentState::Alive).map(move |row| (environment, row)))
     }
 
     /// The agents the environments found have in a reading: removed by the loading.
@@ -536,11 +524,7 @@ impl Job {
             let creates: Vec<Act> = plan
                 .missing
                 .iter()
-                .map(|environment| Act {
-                    environment: asker.id.clone(),
-                    action: Action::Create { name: environment.name.clone() },
-                    names: Names { environment: asker.name.clone(), destination: environment.name.clone(), ..Names::default() },
-                })
+                .map(|environment| Act { environment: asker.id.clone(), action: Action::Create { name: environment.name.clone() }, names: Names { environment: asker.name.clone(), destination: environment.name.clone(), ..Names::default() } })
                 .collect();
             self.created = plan.missing.iter().map(|environment| environment.name.clone()).collect();
             self.phase = Phase::Creating;
@@ -601,8 +585,7 @@ impl Job {
     /// The environments it paused let run again, or the end when it paused none.
     fn resume(&mut self) -> Step {
         self.failures.clear();
-        let resumes: Vec<Act> =
-            self.paused.iter().map(|(id, name)| Act { environment: id.clone(), action: Action::Resume, names: Names { environment: name.clone(), ..Names::default() } }).collect();
+        let resumes: Vec<Act> = self.paused.iter().map(|(id, name)| Act { environment: id.clone(), action: Action::Resume, names: Names { environment: name.clone(), ..Names::default() } }).collect();
         if resumes.is_empty() {
             return self.end();
         }

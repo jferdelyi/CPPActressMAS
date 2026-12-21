@@ -70,26 +70,21 @@ pub fn run(options: &Options) -> Outcome {
 pub fn describe(error: &Error, options: &Options) -> String {
     let lang = options.lang;
     match error.kind {
-        ErrorKind::UnknownEnvironment => lang.pick(
-            &format!("Aucun environnement de ce nom dans l'espace « {} » ({}). `cam env list` les donne.", options.namespace, error.message),
-            &format!("No such environment in namespace \"{}\" ({}). `cam env list` lists them.", options.namespace, error.message),
-        )
-        .to_string(),
-        ErrorKind::Ambiguous => lang
-            .pick(&format!("{} : donne l'id complet.", error.message), &format!("{}: give the whole id.", error.message))
+        ErrorKind::UnknownEnvironment => lang
+            .pick(
+                &format!("Aucun environnement de ce nom dans l'espace « {} » ({}). `cam env list` les donne.", options.namespace, error.message),
+                &format!("No such environment in namespace \"{}\" ({}). `cam env list` lists them.", options.namespace, error.message),
+            )
             .to_string(),
-        ErrorKind::Timeout => lang
-            .pick(&format!("Pas de réponse à temps ({}). Essaie un --timeout plus long.", error.message), &format!("No answer in time ({}). Try a longer --timeout.", error.message))
-            .to_string(),
+        ErrorKind::Ambiguous => lang.pick(&format!("{} : donne l'id complet.", error.message), &format!("{}: give the whole id.", error.message)).to_string(),
+        ErrorKind::Timeout => lang.pick(&format!("Pas de réponse à temps ({}). Essaie un --timeout plus long.", error.message), &format!("No answer in time ({}). Try a longer --timeout.", error.message)).to_string(),
         ErrorKind::InvalidConfiguration => lang
             .pick(
                 &format!("Espace invalide « {} » : lettres minuscules, chiffres et « - », 32 caractères au plus.", options.namespace),
                 &format!("Invalid namespace \"{}\": lowercase letters, digits and \"-\", 32 characters at most.", options.namespace),
             )
             .to_string(),
-        ErrorKind::Io => lang
-            .pick(&format!("Le dossier de rendez-vous n'est pas utilisable : {}", error.message), &format!("The rendezvous folder cannot be used: {}", error.message))
-            .to_string(),
+        ErrorKind::Io => lang.pick(&format!("Le dossier de rendez-vous n'est pas utilisable : {}", error.message), &format!("The rendezvous folder cannot be used: {}", error.message)).to_string(),
         ErrorKind::Unreachable => lang.pick(&format!("Réseau injoignable : {}", error.message), &format!("Network not reached: {}", error.message)).to_string(),
         ErrorKind::InvalidUrl => lang.pick(&format!("URL refusée : {}", error.message), &format!("URL refused: {}", error.message)).to_string(),
         ErrorKind::NotSupported => lang.pick(&format!("Pas pris en charge par les outils : {}", error.message), &format!("Not supported by the tools: {}", error.message)).to_string(),
@@ -139,25 +134,11 @@ fn find(client: &AdminClient, options: &Options, query: &str) -> Result<Environm
     client.find(query).map_err(|error| match error.kind {
         ErrorKind::UnknownEnvironment => options
             .lang
-            .pick(
-                &format!("Aucun environnement « {query} » dans l'espace « {} ». `cam env list` les donne.", options.namespace),
-                &format!("No environment \"{query}\" in namespace \"{}\". `cam env list` lists them.", options.namespace),
-            )
+            .pick(&format!("Aucun environnement « {query} » dans l'espace « {} ». `cam env list` les donne.", options.namespace), &format!("No environment \"{query}\" in namespace \"{}\". `cam env list` lists them.", options.namespace))
             .to_string(),
         ErrorKind::Ambiguous => {
-            let ids: Vec<String> = client
-                .environments()
-                .into_iter()
-                .filter(|environment| environment.name == query || environment.id.starts_with(query))
-                .map(|environment| environment.id)
-                .collect();
-            options
-                .lang
-                .pick(
-                    &format!("Plusieurs environnements correspondent à « {query} » : {} ; donne l'id complet.", ids.join(", ")),
-                    &format!("Several environments match \"{query}\": {}; give the whole id.", ids.join(", ")),
-                )
-                .to_string()
+            let ids: Vec<String> = client.environments().into_iter().filter(|environment| environment.name == query || environment.id.starts_with(query)).map(|environment| environment.id).collect();
+            options.lang.pick(&format!("Plusieurs environnements correspondent à « {query} » : {} ; donne l'id complet.", ids.join(", ")), &format!("Several environments match \"{query}\": {}; give the whole id.", ids.join(", "))).to_string()
         }
         _ => describe(&error, options),
     })
@@ -166,10 +147,7 @@ fn find(client: &AdminClient, options: &Options, query: &str) -> Result<Environm
 fn env_list(client: &AdminClient, options: &Options) -> String {
     let environments = client.environments();
     if options.json {
-        let list: Vec<Value> = environments
-            .iter()
-            .map(|environment| json!({"id": environment.id, "name": environment.name, "node": environment.node_id, "agents": environment.agents}))
-            .collect();
+        let list: Vec<Value> = environments.iter().map(|environment| json!({"id": environment.id, "name": environment.name, "node": environment.node_id, "agents": environment.agents})).collect();
         return Value::Array(list).to_string();
     }
     if environments.is_empty() {
@@ -232,10 +210,7 @@ fn agent_list(client: &mut AdminClient, options: &Options, query: &str) -> Outco
         return Ok(Msg::NoAgent.format(options.lang, &[&environment.name]));
     }
     let lang = options.lang;
-    let rows: Vec<Vec<String>> = agents
-        .iter()
-        .map(|agent| vec![cell(&agent["name"]), cell(&agent["type"]), agent_state(agent["state"].as_str().unwrap_or("·"), lang), cell(&agent["id"])])
-        .collect();
+    let rows: Vec<Vec<String>> = agents.iter().map(|agent| vec![cell(&agent["name"]), cell(&agent["type"]), agent_state(agent["state"].as_str().unwrap_or("·"), lang), cell(&agent["id"])]).collect();
     Ok(table(&[Msg::Name.text(lang), Msg::Type.text(lang), Msg::State.text(lang), Msg::Id.text(lang)], &rows))
 }
 
@@ -250,9 +225,7 @@ fn agent_id(agents: &[Value], query: &str, environment: &str, lang: Lang) -> Res
         [] => Err(Msg::UnknownAgent.format(lang, &[query, environment])),
         several => {
             let ids: Vec<String> = several.iter().map(|agent| cell(&agent["id"])).collect();
-            Err(lang
-                .pick(&format!("Plusieurs agents s'appellent « {query} » : {} ; donne son id.", ids.join(", ")), &format!("Several agents are named \"{query}\": {}; give its id.", ids.join(", ")))
-                .to_string())
+            Err(lang.pick(&format!("Plusieurs agents s'appellent « {query} » : {} ; donne son id.", ids.join(", ")), &format!("Several agents are named \"{query}\": {}; give its id.", ids.join(", "))).to_string())
         }
     }
 }

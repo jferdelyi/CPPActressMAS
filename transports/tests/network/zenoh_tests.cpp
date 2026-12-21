@@ -101,6 +101,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		bool m_sent = false;
@@ -111,7 +112,9 @@ namespace {
 	// refused one again at the next turn (the directory may not know the receiver yet); stops with the keepers.
 	struct OrderedSender final : cam::Agent {
 		OrderedSender(const std::string& p_name, cam::AgentId p_target_id, const int p_total) :
-				Agent(p_name), m_target_id(p_target_id), m_total(p_total) {}
+				Agent(p_name),
+				m_target_id(p_target_id),
+				m_total(p_total) {}
 		void default_action() override {
 			while (m_next < m_total && send(m_target_id, "o" + std::to_string(m_next))) {
 				m_next++;
@@ -120,6 +123,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		int m_total;
@@ -148,6 +152,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		int m_turns = 0;
 	};
@@ -166,6 +171,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -183,6 +189,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		int m_next = 0;
 	};
@@ -192,7 +199,8 @@ namespace {
 		explicit Watcher(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			for (const auto& l_environment: get_environment()->environments()) {
-				if (l_environment.m_online && std::find(m_seen.begin(), m_seen.end(), l_environment.m_id) == m_seen.end()) {
+				if (l_environment.m_online &&
+					std::find(m_seen.begin(), m_seen.end(), l_environment.m_id) == m_seen.end()) {
 					m_seen.push_back(l_environment.m_id);
 					g_recorder.record(get_name() + ":seen:" + l_environment.m_name);
 				}
@@ -201,6 +209,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		std::vector<std::string> m_seen;
 	};
@@ -209,17 +218,26 @@ namespace {
 	struct Traveler final : cam::Agent {
 		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
 		Traveler(const std::string& p_name, std::string p_home_id, std::string p_away_id) :
-				Agent(p_name), m_home_id(std::move(p_home_id)), m_away_id(std::move(p_away_id)) {}
+				Agent(p_name),
+				m_home_id(std::move(p_home_id)),
+				m_away_id(std::move(p_away_id)) {}
 		void setup() override { g_recorder.record(get_name() + ":setup@" + get_environment()->get_id()); }
 		void default_action() override {
 			// The counter follows the agent: one per successful move, one at the end (attempts do not count).
 			if (m_hops == 0) {
-				if (move(m_away_id)) { m_hops = 1; ++m_counter; }
+				if (move(m_away_id)) {
+					m_hops = 1;
+					++m_counter;
+				}
 			} else if (m_hops == 1) {
-				if (move(m_home_id)) { m_hops = 2; ++m_counter; }
+				if (move(m_home_id)) {
+					m_hops = 2;
+					++m_counter;
+				}
 			} else {
 				++m_counter;
-				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() + " counter=" + std::to_string(m_counter));
+				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() +
+								  " counter=" + std::to_string(m_counter));
 				stop();
 			}
 		}
@@ -232,6 +250,7 @@ namespace {
 			m_hops = p_state.at("hops").get<int>();
 			m_counter = p_state.at("counter").get<int>();
 		}
+
 	private:
 		std::string m_home_id;
 		std::string m_away_id;
@@ -242,13 +261,26 @@ namespace {
 	// Environment recording its transport hooks (simulation thread).
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label) :
-			Environment({.m_turns = 0, .m_mode = Mode::Sequential, .m_delay_after_turn = TURN_DELAY_MS, .m_endpoint = {.m_name = p_label}}),
-			m_label(std::move(p_label)) {}
+				Environment({.m_turns = 0,
+							 .m_mode = Mode::Sequential,
+							 .m_delay_after_turn = TURN_DELAY_MS,
+							 .m_endpoint = {.m_name = p_label}}),
+				m_label(std::move(p_label)) {}
+
 	protected:
-		void on_transport_event(const cam::transport::TransportEvent p_event) override { g_recorder.record(m_label + ":transport:" + to_string(p_event)); }
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
-		void on_delivery_failure(const cam::transport::Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
+		void on_transport_event(const cam::transport::TransportEvent p_event) override {
+			g_recorder.record(m_label + ":transport:" + to_string(p_event));
+		}
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":joined:" + p_info.m_name);
+		}
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":left:" + p_info.m_name);
+		}
+		void on_delivery_failure(const cam::transport::Error& p_error) override {
+			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
+		}
+
 	private:
 		std::string m_label;
 	};
@@ -281,7 +313,8 @@ namespace {
 
 	// Runs the environments in threads until the condition holds or the deadline passes.
 	template<typename Predicate>
-	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate, const std::chrono::milliseconds p_timeout) {
+	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate,
+				   const std::chrono::milliseconds p_timeout) {
 		g_stop_keepers = false;
 		std::vector<std::thread> l_threads;
 		for (cam::Environment* l_environment: p_environments) {
@@ -308,7 +341,8 @@ namespace {
 	std::string g_self;
 
 	// serve: the peer meets the test only through Zenoh; serve-machine: through the loopback of the machine too
-	std::string peer_command(const std::uint16_t p_port, const std::string& p_namespace, const std::string& p_scenario = "serve") {
+	std::string peer_command(const std::uint16_t p_port, const std::string& p_namespace,
+							 const std::string& p_scenario = "serve") {
 		return "\"" + g_self + "\" --peer " + p_scenario + " " + std::to_string(p_port) + " " + p_namespace;
 	}
 
@@ -319,13 +353,16 @@ namespace {
 			return 2;
 		}
 		if (p_scenario == "serve") {
-			cam::test::peer::leave_machine_bus();  // this test is about the network: the two processes meet only through it
+			cam::test::peer::
+				leave_machine_bus();  // this test is about the network: the two processes meet only through it
 		}
-		return cam::test::peer::serve<Traveler>(zenoh(static_cast<std::uint16_t>(std::stoi(p_port)), p_namespace), g_recorder, g_stop_keepers);
+		return cam::test::peer::serve<Traveler>(zenoh(static_cast<std::uint16_t>(std::stoi(p_port)), p_namespace),
+												g_recorder, g_stop_keepers);
 	}
 
 	// The environment of the test seen from it, by name
-	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment, const std::string& p_name) {
+	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
+																	 const std::string& p_name) {
 		for (const auto& l_info: p_environment.environments()) {
 			if (l_info.m_name == p_name) {
 				return l_info;
@@ -350,7 +387,8 @@ TEST_SUITE("zenoh") {
 
 	TEST_CASE("the envelope codec is chosen by the network, per namespace") {
 		std::uint16_t l_port = 17452;
-		for (const auto& [l_name, l_codec]: {std::pair{"compact", cam::Codec::Compact}, std::pair{"json", cam::Codec::Json}}) {
+		for (const auto& [l_name, l_codec]:
+			 {std::pair{"compact", cam::Codec::Compact}, std::pair{"json", cam::Codec::Json}}) {
 			CAPTURE(l_name);
 			g_recorder.clear();
 			TestEnvironment l_env_a("A");
@@ -362,7 +400,8 @@ TEST_SUITE("zenoh") {
 			l_env_b.add<Keeper>("keeper-b");
 			l_env_a.add<RemoteSender>("sender", l_receiver);
 			l_env_a.add<Keeper>("keeper-a");
-			const bool l_delivered = run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+			const bool l_delivered = run_until(
+				{&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 			CHECK(l_delivered);
 			CHECK(l_env_b.statistics().m_rejected == 0);
 			REQUIRE(l_env_a.disconnect());
@@ -387,10 +426,12 @@ TEST_SUITE("zenoh") {
 		l_env_a.add<RemoteSender>("sender", l_receiver);
 		l_env_a.add<Keeper>("keeper-a");
 
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
-		CHECK(g_recorder.contains("format:[sender -> receiver]: \"hello from afar\""));  // the name of the sender crossed the peers
+		CHECK(g_recorder.contains(
+			"format:[sender -> receiver]: \"hello from afar\""));  // the name of the sender crossed the peers
 		CHECK(l_env_a.statistics().m_sent >= 1);
 		CHECK(l_env_b.statistics().m_delivered >= 1);
 		CHECK(l_env_b.statistics().m_rejected == 0);
@@ -431,8 +472,9 @@ TEST_SUITE("zenoh") {
 		l_env_a.add<Watcher>("watcher-a");
 		l_env_b.add<Watcher>("watcher-b");
 
-		const bool l_seen = run_until({&l_env_a, &l_env_b},
-									  [] { return g_recorder.contains("watcher-a:seen:B") && g_recorder.contains("watcher-b:seen:A"); }, 15s);
+		const bool l_seen = run_until(
+			{&l_env_a, &l_env_b},
+			[] { return g_recorder.contains("watcher-a:seen:B") && g_recorder.contains("watcher-b:seen:A"); }, 15s);
 		CHECK(l_seen);
 		CHECK(g_recorder.contains("A:joined:B"));
 		CHECK(g_recorder.contains("B:joined:A"));
@@ -460,7 +502,8 @@ TEST_SUITE("zenoh") {
 		l_env_c.add<RemoteSender>("sender", l_receiver);
 		l_env_c.add<Keeper>("keeper-c");
 		std::thread l_thread_c(&cam::Environment::start, &l_env_c);
-		const bool l_delivered = cam::test::wait_until([] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			cam::test::wait_until([] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		g_stop_keepers = true;
 		l_thread_c.join();
 		l_thread_a.join();
@@ -529,7 +572,8 @@ TEST_SUITE("zenoh") {
 		l_two.add<Receiver>("receiver-two");
 		l_two.add<Watcher>("watcher-two");
 
-		const bool l_waved = run_until({&l_one_a, &l_one_b, &l_two}, [] { return g_recorder.contains("receiver-one:\"wave\""); }, 15s);
+		const bool l_waved =
+			run_until({&l_one_a, &l_one_b, &l_two}, [] { return g_recorder.contains("receiver-one:\"wave\""); }, 15s);
 		CHECK(l_waved);
 		CHECK(g_recorder.count_of("receiver-two:\"wave\"") == 0);
 		CHECK(g_recorder.contains("watcher-one:seen:one-a"));
@@ -545,14 +589,16 @@ TEST_SUITE("zenoh") {
 		const auto l_result = cam::transport::open("zenoh:///cam-test-none");
 		REQUIRE_FALSE(l_result);
 		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
-		const auto l_parsed = cam::transport::parse_url("zenoh://127.0.0.1:7447/lab?mode=client&listen=tcp/127.0.0.1:7448,tcp/127.0.0.1:7449");
+		const auto l_parsed = cam::transport::parse_url(
+			"zenoh://127.0.0.1:7447/lab?mode=client&listen=tcp/127.0.0.1:7448,tcp/127.0.0.1:7449");
 		REQUIRE(l_parsed);
 		CHECK(l_parsed.value().m_config.m_endpoint == "tcp/127.0.0.1:7447");
 		CHECK(l_parsed.value().m_config.m_namespace == "lab");
 		CHECK(l_parsed.value().m_options.size() == 2);
 	}
 
-	TEST_CASE("two environments with the same Zenoh network: the first listens on the meeting point, the second connects") {
+	TEST_CASE(
+		"two environments with the same Zenoh network: the first listens on the meeting point, the second connects") {
 		g_recorder.clear();
 		TestEnvironment l_env_a("A");
 		TestEnvironment l_env_b("B");
@@ -562,7 +608,8 @@ TEST_SUITE("zenoh") {
 		l_env_b.add<Keeper>("keeper-b");
 		l_env_a.add<RemoteSender>("sender", l_receiver);
 		l_env_a.add<Keeper>("keeper-a");
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
@@ -570,7 +617,8 @@ TEST_SUITE("zenoh") {
 
 	// Connected without a factory: the loopback of the process beside Zenoh.
 
-	TEST_CASE("two environments of this process on Zenoh reach each other through the loopback, even when their peers do not meet") {
+	TEST_CASE(
+		"two environments of this process on Zenoh reach each other through the loopback, even when their peers do not meet") {
 		g_recorder.clear();
 		TestEnvironment l_env_a("A");
 		TestEnvironment l_env_b("B");
@@ -581,12 +629,15 @@ TEST_SUITE("zenoh") {
 		l_env_b.add<Keeper>("keeper-b");
 		l_env_a.add<RemoteSender>("sender", l_receiver);
 		l_env_a.add<Keeper>("keeper-a");
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
 		const auto l_environments = l_env_a.environments();
 		CHECK(std::count_if(l_environments.begin(), l_environments.end(),
-							[&l_env_b](const cam::transport::EnvironmentInfo& p_info) { return p_info.m_id == l_env_b.get_id(); }) == 1);
+							[&l_env_b](const cam::transport::EnvironmentInfo& p_info) {
+								return p_info.m_id == l_env_b.get_id();
+							}) == 1);
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
 	}
@@ -603,15 +654,18 @@ TEST_SUITE("zenoh") {
 		l_env_a.add<Keeper>("keeper-a");
 		// Once the wave arrived, one more second for a copy through Zenoh, which must be dropped
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [&l_first] {
-			if (!g_recorder.contains("receiver:\"wave\"")) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 15s);
+		const bool l_delivered = run_until(
+			{&l_env_b, &l_env_a},
+			[&l_first] {
+				if (!g_recorder.contains("receiver:\"wave\"")) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"wave\"") == 1);
 		REQUIRE(l_env_a.disconnect());
@@ -627,7 +681,8 @@ TEST_SUITE("zenoh") {
 		l_env_a.add<Keeper>("keeper-a");
 		l_env_b.add<RemoteSender>("sender", l_receiver);
 		l_env_b.add<Keeper>("keeper-b");
-		const bool l_delivered = run_until({&l_env_a, &l_env_b}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			run_until({&l_env_a, &l_env_b}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
 		REQUIRE(l_env_b.disconnect());
 	}
@@ -677,10 +732,12 @@ TEST_SUITE("zenoh") {
 		CHECK_FALSE(cam::transport::open_unshared(l_listen));
 		REQUIRE(l_env_b.disconnect());
 		// The last holder gone, the session is closed and the port free
-		bool l_free = cam::test::wait_until([&l_listen] {
-			const auto l_transport = cam::transport::open_unshared(l_listen);
-			return l_transport && l_transport.value()->close(2s);
-		}, 5s);
+		bool l_free = cam::test::wait_until(
+			[&l_listen] {
+				const auto l_transport = cam::transport::open_unshared(l_listen);
+				return l_transport && l_transport.value()->close(2s);
+			},
+			5s);
 		CHECK(l_free);
 	}
 
@@ -709,15 +766,18 @@ TEST_SUITE("zenoh") {
 		l_env_a.add<Keeper>("keeper-a");
 		// Once the message arrived, one more second for a second copy, which must not come
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [&l_first] {
-			if (!g_recorder.contains("receiver:\"hello from afar\"")) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 15s);
+		const bool l_delivered = run_until(
+			{&l_env_b, &l_env_a},
+			[&l_first] {
+				if (!g_recorder.contains("receiver:\"hello from afar\"")) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
 		REQUIRE(l_env_a.disconnect());
@@ -769,16 +829,19 @@ TEST_SUITE("zenoh") {
 		l_parent.add<Keeper>("keeper");
 		// Once the answer and both waves arrived, one more second for a second copy, which must not come
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
-			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
-				l_peer.count("record listener-b:\"wave\"") == 0) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&l_peer, &l_first] {
+				if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+					l_peer.count("record listener-b:\"wave\"") == 0) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			30s);
 		CHECK(l_done);
 		// One node: both environments of the peer are reached through its one session
 		const auto l_peer_a = environment_named(l_parent, "peer-a");
@@ -813,20 +876,24 @@ TEST_SUITE("zenoh") {
 		// know the echo yet. The echo answers an address no directory knows, through the network the request came by
 		std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
 		std::optional<std::string> l_answer;
-		const bool l_done = run_until({&l_parent}, [&] {
-			if (!l_reply.valid()) {
-				l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
-			}
-			if (l_reply.wait_for(0s) != std::future_status::ready) {
-				return false;
-			}
-			const auto l_result = l_reply.get();
-			if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
-				return false;
-			}
-			l_answer = l_result ? l_result.value()->to_string() : std::string("error:") + to_string(l_result.error().m_code);
-			return true;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&] {
+				if (!l_reply.valid()) {
+					l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
+				}
+				if (l_reply.wait_for(0s) != std::future_status::ready) {
+					return false;
+				}
+				const auto l_result = l_reply.get();
+				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+					return false;
+				}
+				l_answer = l_result ? l_result.value()->to_string()
+									: std::string("error:") + to_string(l_result.error().m_code);
+				return true;
+			},
+			30s);
 		CHECK(l_done);
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
@@ -842,18 +909,20 @@ TEST_SUITE("zenoh") {
 		{
 			const cam::Client l_client(zenoh(17482, "cam-test-peer-admin"), {.m_name = "parent"});
 			std::optional<json> l_agents;
-			CHECK(cam::test::wait_until([&] {
-				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
-				if (l_reply.wait_for(5s) != std::future_status::ready) {
-					return false;
-				}
-				const auto l_result = l_reply.get();
-				if (!l_result) {
-					return false;  // not known yet
-				}
-				l_agents = l_result.value()->as_json();
-				return true;
-			}, 20s));
+			CHECK(cam::test::wait_until(
+				[&] {
+					auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+					if (l_reply.wait_for(5s) != std::future_status::ready) {
+						return false;
+					}
+					const auto l_result = l_reply.get();
+					if (!l_result) {
+						return false;  // not known yet
+					}
+					l_agents = l_result.value()->as_json();
+					return true;
+				},
+				20s));
 			REQUIRE(l_agents);
 			bool l_echo = false;
 			for (const auto& l_agent: (*l_agents)["agents"]) {
@@ -881,7 +950,8 @@ TEST_SUITE("zenoh") {
 			cam::AdapterContext* const l_context = l_bus->context();
 			REQUIRE(l_context);
 			// The echo of the peer answers the adapter by its id, which the peer learned from the presence of the client
-			CHECK(cam::test::wait_until([&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
+			CHECK(cam::test::wait_until(
+				[&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
 			CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 20s));
 			REQUIRE_FALSE(l_bus->received().empty());
 			CHECK(l_bus->received().front().m_text == "\"pong\"");
@@ -924,12 +994,16 @@ TEST_SUITE("zenoh") {
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
 		l_parent.add<Keeper>("keeper");
 		bool l_killed = false;
-		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
-			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
-				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
-			}
-			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
-		}, 30s);
+		const bool l_left = run_until(
+			{&l_parent},
+			[&l_killed, &l_pid] {
+				if (!l_killed && g_recorder.contains("parent:joined:peer-a") &&
+					g_recorder.contains("parent:joined:peer-b")) {
+					l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+				}
+				return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+			},
+			30s);
 		CHECK(l_killed);
 		CHECK(l_left);
 		if (!l_left) {
@@ -941,11 +1015,13 @@ TEST_SUITE("zenoh") {
 		CHECK(l_peer.count("bye") == 0);
 		REQUIRE(l_parent.disconnect());
 		std::error_code l_ignored;
-		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)), l_ignored);  // killed: it could not
+		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)),
+									l_ignored);  // killed: it could not
 	}
 #endif
 
-	TEST_CASE("two processes of the machine on Zenoh reach each other through the loopback of the machine, even when their peers do not meet") {
+	TEST_CASE(
+		"two processes of the machine on Zenoh reach each other through the loopback of the machine, even when their peers do not meet") {
 		g_recorder.clear();
 		TestEnvironment l_parent("parent");
 		REQUIRE(connect_beside(l_parent, zenoh(17476, "cam-test-machine-zenoh")));  // listens on 17476
@@ -961,16 +1037,19 @@ TEST_SUITE("zenoh") {
 		l_parent.add<cam::test::peer::Waver>("waver", 2, g_stop_keepers);
 		l_parent.add<Keeper>("keeper");
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
-			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
-				l_peer.count("record listener-b:\"wave\"") == 0) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&l_peer, &l_first] {
+				if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+					l_peer.count("record listener-b:\"wave\"") == 0) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			30s);
 		CHECK(l_done);
 		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
 		REQUIRE(l_parent.disconnect());
@@ -989,22 +1068,31 @@ TEST_SUITE("zenoh") {
 		// the peer may learn it through either path first; the order is a race, hence several visitors
 		constexpr int VISITORS = 8;
 		for (int l_visitor = 1; l_visitor <= VISITORS + 1; l_visitor++) {
-			const std::string l_name = l_visitor <= VISITORS ? "visitor-" + std::to_string(l_visitor) : "parent";  // the peer ends with "parent"
+			const std::string l_name = l_visitor <= VISITORS ? "visitor-" + std::to_string(l_visitor)
+															 : "parent";  // the peer ends with "parent"
 			CAPTURE(l_name);
 			TestEnvironment l_environment(l_name);
 			REQUIRE(connect_beside(l_environment, zenoh(17478, "cam-test-two-paths")));
 			l_environment.add<Keeper>("keeper");
-			const bool l_known = run_until({&l_environment}, [&] {
-				return l_peer.count("record peer-a:joined:" + l_name) > 0 && l_peer.count("record peer-b:joined:" + l_name) > 0 &&
-					   g_recorder.contains(l_name + ":joined:peer-a") && g_recorder.contains(l_name + ":joined:peer-b");
-			}, 20s);
+			const bool l_known = run_until(
+				{&l_environment},
+				[&] {
+					return l_peer.count("record peer-a:joined:" + l_name) > 0 &&
+						   l_peer.count("record peer-b:joined:" + l_name) > 0 &&
+						   g_recorder.contains(l_name + ":joined:peer-a") &&
+						   g_recorder.contains(l_name + ":joined:peer-b");
+				},
+				20s);
 			CHECK(l_known);
 			std::this_thread::sleep_for(300ms);  // time for the other path to report it too
 			REQUIRE(l_environment.disconnect());  // a clean departure, on both paths
 			if (l_visitor <= VISITORS) {
-				CHECK(cam::test::wait_until([&] {
-					return l_peer.count("record peer-a:left:" + l_name) > 0 && l_peer.count("record peer-b:left:" + l_name) > 0;
-				}, 10s));
+				CHECK(cam::test::wait_until(
+					[&] {
+						return l_peer.count("record peer-a:left:" + l_name) > 0 &&
+							   l_peer.count("record peer-b:left:" + l_name) > 0;
+					},
+					10s));
 				std::this_thread::sleep_for(300ms);
 			}
 		}
@@ -1049,7 +1137,10 @@ TEST_SUITE("zenoh") {
 		l_presence.m_namespace = "cam-test-one-path";
 		l_presence.m_online = true;
 		l_presence_envelope.m_payload = std::move(l_presence);
-		REQUIRE(l_loopback.value()->publish(l_on_loopback, cam::transport::Address{cam::transport::AddressKind::EnvPresence, "cam-test-one-path", l_sender}, l_presence_envelope));
+		REQUIRE(l_loopback.value()->publish(
+			l_on_loopback,
+			cam::transport::Address{cam::transport::AddressKind::EnvPresence, "cam-test-one-path", l_sender},
+			l_presence_envelope));
 		const auto l_zenoh = cam::transport::open_unshared("zenoh://127.0.0.1:17480/cam-test-one-path");
 		REQUIRE(l_zenoh);
 		cam::transport::Endpoint l_on_zenoh(l_sender, cam::transport::EndpointConfig{.m_name = "S"});
@@ -1068,15 +1159,21 @@ TEST_SUITE("zenoh") {
 		const std::string l_text = "one path";
 		l_message.m_content.assign(l_text.begin(), l_text.end());
 		// Zenoh needs a moment to route to R: the message is published until R records it, at most 10 s
-		const bool l_delivered = run_until({&l_environment}, [&] {
-			if (g_recorder.contains("receiver:one path")) {
-				return true;
-			}
-			(void) l_zenoh.value()->publish(l_on_zenoh, cam::transport::Address{cam::transport::AddressKind::EnvIn, "cam-test-one-path", l_environment.get_id()}, l_message);
-			l_message.m_sequence++;  // a flow delivers its sequences in order, from 1
-			std::this_thread::sleep_for(100ms);
-			return false;
-		}, 10s);
+		const bool l_delivered = run_until(
+			{&l_environment},
+			[&] {
+				if (g_recorder.contains("receiver:one path")) {
+					return true;
+				}
+				(void) l_zenoh.value()->publish(l_on_zenoh,
+												cam::transport::Address{cam::transport::AddressKind::EnvIn,
+																		"cam-test-one-path", l_environment.get_id()},
+												l_message);
+				l_message.m_sequence++;  // a flow delivers its sequences in order, from 1
+				std::this_thread::sleep_for(100ms);
+				return false;
+			},
+			10s);
 		CHECK(l_delivered);
 		const auto l_known = environment_named(l_environment, "S");  // known through the loopback
 		REQUIRE(l_known);
@@ -1087,7 +1184,8 @@ TEST_SUITE("zenoh") {
 		REQUIRE(l_environment.disconnect());
 	}
 
-	TEST_CASE("a message by id through Zenoh is delivered even when its receiver knows the sender through the machine") {
+	TEST_CASE(
+		"a message by id through Zenoh is delivered even when its receiver knows the sender through the machine") {
 		g_recorder.clear();
 		// The peer is there first, on 17479 and in the rendezvous folder of the test: two paths to it
 		cam::test::PeerProcess l_peer(peer_command(17479, "cam-test-by-id", "serve-machine"));
@@ -1101,14 +1199,16 @@ TEST_SUITE("zenoh") {
 		// peer already knows it through the machine; the order is a race, hence several visitors
 		constexpr int VISITORS = 8;
 		for (int l_visitor = 1; l_visitor <= VISITORS + 1; l_visitor++) {
-			const std::string l_name = l_visitor <= VISITORS ? "visitor-" + std::to_string(l_visitor) : "parent";  // the peer ends with "parent"
+			const std::string l_name = l_visitor <= VISITORS ? "visitor-" + std::to_string(l_visitor)
+															 : "parent";  // the peer ends with "parent"
 			const std::string l_caller = "caller-" + std::to_string(l_visitor);
 			CAPTURE(l_name);
 			TestEnvironment l_environment(l_name);
 			REQUIRE(connect_beside(l_environment, zenoh(17479, "cam-test-by-id")));
 			l_environment.add<cam::test::peer::Caller>(l_caller, *l_echo, g_recorder, g_stop_keepers);
 			l_environment.add<Keeper>("keeper");
-			const bool l_answered = run_until({&l_environment}, [&] { return g_recorder.contains(l_caller + ":\"pong\""); }, 10s);
+			const bool l_answered =
+				run_until({&l_environment}, [&] { return g_recorder.contains(l_caller + ":\"pong\""); }, 10s);
 			CHECK(l_answered);
 			REQUIRE(l_environment.disconnect());
 		}
@@ -1126,7 +1226,8 @@ TEST_SUITE("zenoh") {
 		l_env_a.add<RemoteSender>("sender", l_receiver);
 		l_env_a.add<Keeper>("keeper-a");
 		// Nothing can arrive: two seconds without the message nor any environment seen
-		const bool l_crossed = run_until({&l_env_b, &l_env_a}, [] { return recorded_prefix("sender:sent") || recorded_prefix("watcher:seen"); }, 2s);
+		const bool l_crossed = run_until(
+			{&l_env_b, &l_env_a}, [] { return recorded_prefix("sender:sent") || recorded_prefix("watcher:seen"); }, 2s);
 		CHECK_FALSE(l_crossed);
 		CHECK_FALSE(g_recorder.contains("receiver:\"hello from afar\""));
 		REQUIRE(l_env_a.disconnect());

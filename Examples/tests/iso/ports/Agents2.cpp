@@ -55,20 +55,17 @@ class MyAgent2 final : public cam::Agent {
 	public:
 		explicit MyAgent2(const std::string& p_name) : Agent(p_name) {}
 
-		void setup() override {
-			send_by_name("agent1", "start from 2");
-		}
+		void setup() override { send_by_name("agent1", "start from 2"); }
 
-		void action(const cam::MessagePointer& p_message) override {
-			cam::dotnet::write_line(format(p_message));
-		}
+		void action(const cam::MessagePointer& p_message) override { cam::dotnet::write_line(format(p_message)); }
 };
 
 int main() {
-	cam::Environment l_environment({.m_turns = 100,
-									.m_mode = cam::EnvironmentMasMode::SequentialRandom,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 100,
+		 .m_mode = cam::EnvironmentMasMode::SequentialRandom,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<MyAgent1>("agent1");
 	l_environment.add<MyAgent2>("agent2");

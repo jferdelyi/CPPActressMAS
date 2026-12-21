@@ -53,7 +53,8 @@ namespace cam::test {
 		 * @param p_command The command, for the shell
 		 **/
 		explicit PeerProcess(const std::string& p_command) :
-				m_pipe(CAM_PEER_POPEN(shell_line(p_command).c_str(), "r")), m_started(m_pipe != nullptr) {
+				m_pipe(CAM_PEER_POPEN(shell_line(p_command).c_str(), "r")),
+				m_started(m_pipe != nullptr) {
 			if (m_pipe) {
 				m_reader = std::thread([this] { read(); });
 			}
@@ -102,18 +103,21 @@ namespace cam::test {
 		 * @param p_timeout The deadline
 		 * @return The rest of the first such line, or nothing at the deadline
 		 **/
-		[[nodiscard]] std::optional<std::string> wait_for_prefix(const std::string& p_prefix, const std::chrono::milliseconds p_timeout) const {
+		[[nodiscard]] std::optional<std::string> wait_for_prefix(const std::string& p_prefix,
+																 const std::chrono::milliseconds p_timeout) const {
 			std::optional<std::string> l_rest;
-			(void) wait_until([&] {
-				const std::lock_guard<std::mutex> l_lock(m_mutex);
-				for (const auto& l_line: m_lines) {
-					if (l_line.rfind(p_prefix, 0) == 0) {
-						l_rest = l_line.substr(p_prefix.size());
-						return true;
+			(void) wait_until(
+				[&] {
+					const std::lock_guard<std::mutex> l_lock(m_mutex);
+					for (const auto& l_line: m_lines) {
+						if (l_line.rfind(p_prefix, 0) == 0) {
+							l_rest = l_line.substr(p_prefix.size());
+							return true;
+						}
 					}
-				}
-				return false;
-			}, p_timeout);
+					return false;
+				},
+				p_timeout);
 			return l_rest;
 		}
 

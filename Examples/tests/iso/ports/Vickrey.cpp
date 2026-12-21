@@ -33,26 +33,24 @@
 #include <CPPActressMAS/util/DotnetRandom.h>
 
 struct Settings {
-	static constexpr int s_no_bidders = 5;
-	static constexpr int s_reserve_price = 100;
-	static constexpr int s_min_price = 50;
-	static constexpr int s_max_price = 500;
-	static constexpr int s_increment = 10;
+		static constexpr int s_no_bidders = 5;
+		static constexpr int s_reserve_price = 100;
+		static constexpr int s_min_price = 50;
+		static constexpr int s_max_price = 500;
+		static constexpr int s_increment = 10;
 };
 
 class AuctioneerAgent final : public cam::Agent {
 	private:
 		struct Bid {
-			std::string m_bidder;
-			int m_bid_value;
+				std::string m_bidder;
+				int m_bid_value;
 		};
 
 		std::vector<Bid> m_bids;
 		int m_turns_to_wait = 0;
 
-		void handle_bid(const std::string& p_sender, const int p_price) {
-			m_bids.push_back({p_sender, p_price});
-		}
+		void handle_bid(const std::string& p_sender, const int p_price) { m_bids.push_back({p_sender, p_price}); }
 
 		void handle_finish() {
 			std::string l_highest_bidder;
@@ -76,7 +74,8 @@ class AuctioneerAgent final : public cam::Agent {
 				std::reverse(l_bid_values.begin(), l_bid_values.end());
 				const int l_winning_price = l_bid_values.at(1);  // second price
 
-				cam::dotnet::write_line("[auctioneer]: Auction finished. Sold to " + l_highest_bidder + " for price " + std::to_string(l_winning_price) + ".");
+				cam::dotnet::write_line("[auctioneer]: Auction finished. Sold to " + l_highest_bidder + " for price " +
+										std::to_string(l_winning_price) + ".");
 				broadcast("winner " + l_highest_bidder);
 			}
 
@@ -97,11 +96,10 @@ class AuctioneerAgent final : public cam::Agent {
 				const auto [l_action, l_parameters] = p_message->parse_rest();
 
 				if (l_action == "bid") {
-					handle_bid(get_agent_name(p_message->get_sender()).value_or(""), cam::dotnet::to_int32(l_parameters));
+					handle_bid(get_agent_name(p_message->get_sender()).value_or(""),
+							   cam::dotnet::to_int32(l_parameters));
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 
 		void default_action() override {
@@ -115,9 +113,7 @@ class BidderAgent final : public cam::Agent {
 	private:
 		int m_valuation;
 
-		void handle_start() const {
-			send_by_name("auctioneer", "bid " + std::to_string(m_valuation));
-		}
+		void handle_start() const { send_by_name("auctioneer", "bid " + std::to_string(m_valuation)); }
 
 		void handle_winner(const std::string& p_winner) {
 			if (p_winner == get_name()) {
@@ -144,22 +140,22 @@ class BidderAgent final : public cam::Agent {
 				} else if (l_action == "winner") {
 					handle_winner(l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 int main(int argc, char** argv) {
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	cam::DotnetRandom l_rand(cam::dotnet::next_site_seed("Program.cs:28"));
 
 	for (int i = 1; i <= Settings::s_no_bidders; i++) {
-		const int l_agent_valuation = Settings::s_min_price + l_rand.next(Settings::s_max_price - Settings::s_min_price);
+		const int l_agent_valuation =
+			Settings::s_min_price + l_rand.next(Settings::s_max_price - Settings::s_min_price);
 		l_environment.add<BidderAgent>((i < 10 ? "bidder0" : "bidder") + std::to_string(i), l_agent_valuation);
 	}
 

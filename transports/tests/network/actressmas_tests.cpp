@@ -81,6 +81,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		std::string m_label;
 	};
@@ -89,7 +90,9 @@ namespace {
 	// replies.
 	struct Pinger final : cam::Agent {
 		Pinger(const std::string& p_name, std::string p_target, const std::size_t p_containers) :
-				Agent(p_name), m_target(std::move(p_target)), m_containers(p_containers) {}
+				Agent(p_name),
+				m_target(std::move(p_target)),
+				m_containers(p_containers) {}
 		void action(const cam::MessagePointer& p_message) override {
 			g_recorder.record(get_name() + ":received:" + p_message->to_string());
 			g_recorder.record(get_name() + ":format:" + format(p_message));
@@ -107,6 +110,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		std::string m_target;
 		std::size_t m_containers;
@@ -115,19 +119,33 @@ namespace {
 
 	// Environment recording its transport hooks (simulation thread).
 	struct TestEnvironment final : cam::Environment {
-		explicit TestEnvironment(std::string p_label) : Environment(0, Mode::Sequential, TURN_DELAY_MS), m_label(std::move(p_label)) {}
+		explicit TestEnvironment(std::string p_label) :
+				Environment(0, Mode::Sequential, TURN_DELAY_MS),
+				m_label(std::move(p_label)) {}
+
 	protected:
-		void on_transport_event(const cam::transport::TransportEvent p_event) override { g_recorder.record(m_label + ":transport:" + to_string(p_event)); }
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
-		void on_delivery_failure(const cam::transport::Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
+		void on_transport_event(const cam::transport::TransportEvent p_event) override {
+			g_recorder.record(m_label + ":transport:" + to_string(p_event));
+		}
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":joined:" + p_info.m_name);
+		}
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":left:" + p_info.m_name);
+		}
+		void on_delivery_failure(const cam::transport::Error& p_error) override {
+			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
+		}
+
 	private:
 		std::string m_label;
 	};
 
 	// A container of this process on the relay
-	cam::transport::Result<void> connect(cam::Environment& p_environment, const cam::test::ActressMasRelay& p_relay, const std::string& p_container) {
-		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::ActressMas, .m_port = static_cast<std::uint16_t>(p_relay.port()),
+	cam::transport::Result<void> connect(cam::Environment& p_environment, const cam::test::ActressMasRelay& p_relay,
+										 const std::string& p_container) {
+		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::ActressMas,
+										   .m_port = static_cast<std::uint16_t>(p_relay.port()),
 										   .m_container = p_container};
 		if (auto l_result = p_environment.set_network(l_network); !l_result) {
 			return l_result;
@@ -136,10 +154,12 @@ namespace {
 	}
 
 	// A transport of its own, with no environment, on the relay
-	std::shared_ptr<cam::transport::ActressMasTransport> open_transport(const cam::test::ActressMasRelay& p_relay, const std::string& p_container) {
+	std::shared_ptr<cam::transport::ActressMasTransport> open_transport(const cam::test::ActressMasRelay& p_relay,
+																		const std::string& p_container) {
 		cam::transport::TransportConfig l_config;
 		l_config.m_endpoint = "127.0.0.1:" + std::to_string(p_relay.port());
-		auto l_transport = std::make_shared<cam::transport::ActressMasTransport>(l_config, cam::transport::ActressMasOptions{p_container});
+		auto l_transport = std::make_shared<cam::transport::ActressMasTransport>(
+			l_config, cam::transport::ActressMasOptions{p_container});
 		if (!l_transport->open()) {
 			return nullptr;
 		}
@@ -148,7 +168,8 @@ namespace {
 
 	// Runs the environments in threads until the condition holds or the deadline passes.
 	template<typename Predicate>
-	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate, const std::chrono::milliseconds p_timeout) {
+	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate,
+				   const std::chrono::milliseconds p_timeout) {
 		g_stop_keepers = false;
 		std::vector<std::thread> l_threads;
 		for (cam::Environment* l_environment: p_environments) {
@@ -183,14 +204,15 @@ namespace {
 
 	// A frame whose header is valid and whose body is not: its base64 decodes to zeros, which no record starts with
 	std::vector<std::uint8_t> unreadable_frame() {
-		auto l_frame = cam::transport::ActressMasCodec::encode_frame({"Server", "Solo", std::string(cam::transport::ActressMasCodec::INFORM_CONTAINERS), ""});
+		auto l_frame = cam::transport::ActressMasCodec::encode_frame(
+			{"Server", "Solo", std::string(cam::transport::ActressMasCodec::INFORM_CONTAINERS), ""});
 		for (std::size_t i = cam::transport::ActressMasCodec::HEADER_SIZE; i < l_frame.size(); i++) {
 			l_frame[i] = (i - cam::transport::ActressMasCodec::HEADER_SIZE) % 2 == 0 ? 0x41 : 0x00;
 		}
 		return l_frame;
 	}
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("actressmas") {
 
@@ -205,9 +227,10 @@ TEST_SUITE("actressmas") {
 		l_env_1.add<Keeper>("keeper-1");
 		l_env_2.add<Keeper>("keeper-2");
 
-		const bool l_joined = run_until({&l_env_1, &l_env_2}, [] {
-			return g_recorder.contains("C1:joined:Container2") && g_recorder.contains("C2:joined:Container1");
-		}, 10s);
+		const bool l_joined = run_until(
+			{&l_env_1, &l_env_2},
+			[] { return g_recorder.contains("C1:joined:Container2") && g_recorder.contains("C2:joined:Container1"); },
+			10s);
 		CHECK(l_joined);
 		CHECK(g_recorder.contains("C1:transport:connected"));
 
@@ -235,7 +258,8 @@ TEST_SUITE("actressmas") {
 		l_env_3.add<Responder>("pong", "C3");
 		l_env_3.add<Keeper>("keeper-3");
 
-		const bool l_answered = run_until({&l_env_1, &l_env_2, &l_env_3}, [] { return recorded_prefix("ping:received:"); }, 10s);
+		const bool l_answered =
+			run_until({&l_env_1, &l_env_2, &l_env_3}, [] { return recorded_prefix("ping:received:"); }, 10s);
 		CHECK(l_answered);
 		CHECK(count_prefix("C2:pong:received:") == 1);
 		CHECK(count_prefix("C3:pong:received:") == 0);
@@ -251,7 +275,8 @@ TEST_SUITE("actressmas") {
 		REQUIRE(l_env_3.disconnect());
 	}
 
-	TEST_CASE("a message by name without a container goes to every other container, and only the one with that agent delivers it") {
+	TEST_CASE(
+		"a message by name without a container goes to every other container, and only the one with that agent delivers it") {
 		g_recorder.clear();
 		cam::test::ActressMasRelay l_relay;
 		REQUIRE(l_relay.start());
@@ -268,7 +293,8 @@ TEST_SUITE("actressmas") {
 		l_env_3.add<Responder>("other", "C3");
 		l_env_3.add<Keeper>("keeper-3");
 
-		const bool l_answered = run_until({&l_env_1, &l_env_2, &l_env_3}, [] { return recorded_prefix("ping:received:"); }, 10s);
+		const bool l_answered =
+			run_until({&l_env_1, &l_env_2, &l_env_3}, [] { return recorded_prefix("ping:received:"); }, 10s);
 		CHECK(l_answered);
 		CHECK(count_prefix("C2:pong:received:") == 1);
 		CHECK_FALSE(recorded_prefix("C3:other:received:"));
@@ -321,11 +347,13 @@ TEST_SUITE("actressmas") {
 		l_relay.stop();
 		CHECK(cam::test::wait_until([&] { return !l_transport->is_connected(); }, 5s));
 		const auto l_events = l_endpoint.take_events();
-		CHECK(std::find(l_events.begin(), l_events.end(), cam::transport::TransportEvent::Disconnected) != l_events.end());
+		CHECK(std::find(l_events.begin(), l_events.end(), cam::transport::TransportEvent::Disconnected) !=
+			  l_events.end());
 		cam::transport::Envelope l_message = l_endpoint.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_message.m_target_kind = cam::transport::TargetKind::Name;
 		l_message.m_target_name = "pong@Container2";
-		const auto l_result = l_transport->publish(l_endpoint, l_endpoint.address(cam::transport::AddressKind::AllIn), l_message);
+		const auto l_result =
+			l_transport->publish(l_endpoint, l_endpoint.address(cam::transport::AddressKind::AllIn), l_message);
 		REQUIRE_FALSE(l_result);
 		CHECK(l_result.error().m_code == cam::transport::ErrorCode::NotConnected);
 		REQUIRE(l_endpoint.detach());
@@ -348,7 +376,9 @@ TEST_SUITE("actressmas") {
 
 		// The presence of the environment: the server keeps the list
 		cam::transport::Envelope l_presence = l_endpoint.make_envelope(cam::transport::EnvelopeKind::Presence);
-		CHECK(l_transport->publish(l_endpoint, l_endpoint.address(cam::transport::AddressKind::EnvPresence, l_endpoint.environment_id()), l_presence));
+		CHECK(l_transport->publish(
+			l_endpoint, l_endpoint.address(cam::transport::AddressKind::EnvPresence, l_endpoint.environment_id()),
+			l_presence));
 
 		// Migration
 		cam::transport::Envelope l_offer = l_endpoint.make_envelope(cam::transport::EnvelopeKind::AgentOffer);
@@ -357,7 +387,8 @@ TEST_SUITE("actressmas") {
 		CHECK(l_moved.error().m_code == cam::transport::ErrorCode::NotSupported);
 
 		// Broadcast and fragment of a name
-		for (const cam::transport::TargetKind l_kind: {cam::transport::TargetKind::Broadcast, cam::transport::TargetKind::Fragment}) {
+		for (const cam::transport::TargetKind l_kind:
+			 {cam::transport::TargetKind::Broadcast, cam::transport::TargetKind::Fragment}) {
 			cam::transport::Envelope l_message = l_endpoint.make_envelope(cam::transport::EnvelopeKind::Message);
 			l_message.m_target_kind = l_kind;
 			l_message.m_target_name = "pong";
@@ -376,7 +407,8 @@ TEST_SUITE("actressmas") {
 		cam::transport::Envelope l_by_id = l_endpoint.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_by_id.m_target_kind = cam::transport::TargetKind::Id;
 		l_by_id.m_target_id = "0123456789abcde";
-		const auto l_unknown = l_transport->publish(l_endpoint, l_endpoint.address(cam::transport::AddressKind::EnvIn, cam::generate_uuid()), l_by_id);
+		const auto l_unknown = l_transport->publish(
+			l_endpoint, l_endpoint.address(cam::transport::AddressKind::EnvIn, cam::generate_uuid()), l_by_id);
 		REQUIRE_FALSE(l_unknown);
 		CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::UnknownDestination);
 		REQUIRE(l_endpoint.detach());
@@ -394,7 +426,8 @@ TEST_SUITE("actressmas") {
 		CHECK(l_transport->is_connected());
 
 		// An agent of the C# cannot run here: it is refused and counted
-		const auto l_move = cam::transport::ActressMasCodec::encode_frame({"Other", "Solo", std::string(cam::transport::ActressMasCodec::REQUEST_MOVE_AGENT), "AAAA"});
+		const auto l_move = cam::transport::ActressMasCodec::encode_frame(
+			{"Other", "Solo", std::string(cam::transport::ActressMasCodec::REQUEST_MOVE_AGENT), "AAAA"});
 		REQUIRE(l_relay.send_raw("Solo", l_move));
 		CHECK(cam::test::wait_until([&] { return l_transport->refused_moves() == 1; }, 5s));
 		CHECK(l_transport->is_connected());
@@ -417,7 +450,6 @@ TEST_SUITE("actressmas") {
 		CHECK(std::chrono::steady_clock::now() - l_start < 2s);
 		CHECK_FALSE(l_transport->is_connected());
 	}
-
 }
 
 int main(int argc, char** argv) {

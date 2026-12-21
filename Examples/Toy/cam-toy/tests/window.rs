@@ -986,14 +986,9 @@ fn loading_asks_to_confirm_with_the_focus_on_cancel_then_replaces_the_agents_of_
     let path = folder.join("load.json");
     let state = json!({"x": 0.1, "y": 0.2, "heading": 1.0, "walls": "open"});
     let wanderer = |name: &str, state: Option<serde_json::Value>| SavedAgent { name: name.into(), agent_type: "Wanderer".into(), saved_state: state };
-    Scenario {
-        environments: vec![
-            SavedEnvironment { name: "zone-1".into(), agents: vec![wanderer("a", Some(state.clone())), wanderer("b", None)] },
-            SavedEnvironment { name: "zone-9".into(), agents: vec![wanderer("c", None)] },
-        ],
-    }
-    .write(&path)
-    .unwrap();
+    Scenario { environments: vec![SavedEnvironment { name: "zone-1".into(), agents: vec![wanderer("a", Some(state.clone())), wanderer("b", None)] }, SavedEnvironment { name: "zone-9".into(), agents: vec![wanderer("c", None)] }] }
+        .write(&path)
+        .unwrap();
     let mut harness = harness(Lang::Fr);
     file_named(&mut harness, "Fichier du scénario", &path);
     click(&mut harness, "Charger…");

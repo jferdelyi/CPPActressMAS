@@ -17,8 +17,8 @@
 
 //! What `cam` prints, in English (the default) and in French (`--lang fr`): every text has both, a test checks it.
 
-use cam_protocol::lang::fill;
 pub use cam_protocol::lang::Lang;
+use cam_protocol::lang::fill;
 
 /// The fixed texts of `cam`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

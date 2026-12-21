@@ -62,7 +62,8 @@ namespace {
 		int m_current_id = 0;
 
 		[[nodiscard]] static std::size_t index(const int p_line, const int p_column) {
-			return static_cast<std::size_t>(p_line) * static_cast<std::size_t>(Settings::s_grid_size) + static_cast<std::size_t>(p_column);
+			return static_cast<std::size_t>(p_line) * static_cast<std::size_t>(Settings::s_grid_size) +
+				   static_cast<std::size_t>(p_column);
 		}
 
 	public:
@@ -74,9 +75,7 @@ namespace {
 
 		bool add_agent_to_map(FlockAgent& p_agent, int p_line, int p_column);
 
-		std::string create_name() {
-			return "a" + std::to_string(m_current_id++);
-		}
+		std::string create_name() { return "a" + std::to_string(m_current_id++); }
 
 		void count_insects(int& p_no_ants) const {
 			p_no_ants = 0;
@@ -116,20 +115,13 @@ namespace {
 		int m_column = 0;  // position on the grid
 
 		// Program.cs: the coordinates, no last move, and AddAgentToMap into the free cell checked by the caller
-		FlockAgent(const std::string& p_name, const double p_x, const double p_y) :
-				Agent(p_name),
-				m_x(p_x),
-				m_y(p_y) {
+		FlockAgent(const std::string& p_name, const double p_x, const double p_y) : Agent(p_name), m_x(p_x), m_y(p_y) {
 			s_world->add_agent_to_map(*this, static_cast<int>(std::floor(p_x)), static_cast<int>(std::floor(p_y)));
 		}
 
-		void setup() override {
-			m_world = s_world.get();
-		}
+		void setup() override { m_world = s_world.get(); }
 
-		void default_action() override {
-			step();
-		}
+		void default_action() override { step(); }
 	};
 
 	bool World::add_agent_to_map(FlockAgent& p_agent, const int p_line, const int p_column) {
@@ -229,8 +221,10 @@ namespace {
 		const double l_mom_x = m_last_x;
 		const double l_mom_y = m_last_y;
 
-		double l_ddx = s_cohesion * l_cohe_x + s_avoidance * l_avoid_x + s_consistency * l_cons_x + s_randomness * l_rand_x + s_momentum * l_mom_x;
-		double l_ddy = s_cohesion * l_cohe_y + s_avoidance * l_avoid_y + s_consistency * l_cons_y + s_randomness * l_rand_y + s_momentum * l_mom_y;
+		double l_ddx = s_cohesion * l_cohe_x + s_avoidance * l_avoid_x + s_consistency * l_cons_x +
+					   s_randomness * l_rand_x + s_momentum * l_mom_x;
+		double l_ddy = s_cohesion * l_cohe_y + s_avoidance * l_avoid_y + s_consistency * l_cons_y +
+					   s_randomness * l_rand_y + s_momentum * l_mom_y;
 
 		const double l_dis = std::sqrt(l_ddx * l_ddx + l_ddy * l_ddy);
 		if (l_dis > 0.0) {
@@ -303,7 +297,8 @@ namespace {
 
 	public:
 		WorldEnvironment(const int p_no_turns, const unsigned int p_seed) :
-				Environment({.m_turns = p_no_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed}),
+				Environment(
+					{.m_turns = p_no_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed}),
 				m_sw("world-state.txt") {
 			m_sw << "Ants\n";
 		}
@@ -336,7 +331,7 @@ namespace {
 		return l_numbers;
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 1000);

@@ -78,14 +78,22 @@ namespace {
 			for (const auto& l_queued: l_transfer->m_queue) {
 				l_queue.push_back(to_json(l_queued));
 			}
-			return {{"type", "transfer"}, {"transfer_id", l_transfer->m_transfer_id}, {"type_name", l_transfer->m_type_name},
-					{"agent_id", l_transfer->m_agent_id}, {"agent_name", l_transfer->m_agent_name},
-					{"state_encoding", static_cast<int>(l_transfer->m_state_encoding)}, {"state", hex(l_transfer->m_state)},
-					{"queue", l_queue}, {"uses_observables", l_transfer->m_uses_observables}, {"observables", hex(l_transfer->m_observables)}};
+			return {{"type", "transfer"},
+					{"transfer_id", l_transfer->m_transfer_id},
+					{"type_name", l_transfer->m_type_name},
+					{"agent_id", l_transfer->m_agent_id},
+					{"agent_name", l_transfer->m_agent_name},
+					{"state_encoding", static_cast<int>(l_transfer->m_state_encoding)},
+					{"state", hex(l_transfer->m_state)},
+					{"queue", l_queue},
+					{"uses_observables", l_transfer->m_uses_observables},
+					{"observables", hex(l_transfer->m_observables)}};
 		}
 		if (const auto* l_control = std::get_if<cam::transport::AgentControl>(&p_envelope.m_payload)) {
-			json l_result = {{"type", "control"}, {"transfer_id", l_control->m_transfer_id},
-							 {"agent_id", l_control->m_agent_id}, {"accepted", l_control->m_accepted},
+			json l_result = {{"type", "control"},
+							 {"transfer_id", l_control->m_transfer_id},
+							 {"agent_id", l_control->m_agent_id},
+							 {"accepted", l_control->m_accepted},
 							 {"reason", l_control->m_reason}};
 			// Since 1.3, and only when announced: the descriptions of the vectors written before have no such key
 			if (l_control->m_hold_ms != 0) {
@@ -108,9 +116,14 @@ namespace {
 			for (const auto& [l_id, l_name]: l_presence->m_agents) {
 				l_agents.push_back({{"id", l_id}, {"name", l_name}});
 			}
-			json l_result = {{"type", "presence"}, {"node_id", l_presence->m_node_id}, {"environment_id", l_presence->m_environment_id},
-							 {"environment_name", l_presence->m_environment_name}, {"namespace", l_presence->m_namespace},
-							 {"online", l_presence->m_online}, {"timestamp_ms", l_presence->m_timestamp_ms}, {"agents", l_agents}};
+			json l_result = {{"type", "presence"},
+							 {"node_id", l_presence->m_node_id},
+							 {"environment_id", l_presence->m_environment_id},
+							 {"environment_name", l_presence->m_environment_name},
+							 {"namespace", l_presence->m_namespace},
+							 {"online", l_presence->m_online},
+							 {"timestamp_ms", l_presence->m_timestamp_ms},
+							 {"agents", l_agents}};
 			if (l_presence->m_turn) {
 				l_result["turn"] = *l_presence->m_turn;
 			}
@@ -121,23 +134,37 @@ namespace {
 			return l_result;
 		}
 		if (const auto* l_event = std::get_if<cam::transport::DirectoryEvent>(&p_envelope.m_payload)) {
-			return {{"type", "directory"}, {"event", static_cast<int>(l_event->m_event)}, {"agent_id", l_event->m_agent_id},
-					{"agent_name", l_event->m_agent_name}, {"environment_id", l_event->m_environment_id},
+			return {{"type", "directory"},
+					{"event", static_cast<int>(l_event->m_event)},
+					{"agent_id", l_event->m_agent_id},
+					{"agent_name", l_event->m_agent_name},
+					{"environment_id", l_event->m_environment_id},
 					{"previous_environment_id", l_event->m_previous_environment_id}};
 		}
 		return {{"type", "none"}};
 	}
 
 	json to_json(const cam::transport::Envelope& p_envelope) {
-		json l_json = {{"version_major", p_envelope.m_version_major}, {"version_minor", p_envelope.m_version_minor},
-				{"kind", static_cast<int>(p_envelope.m_kind)}, {"sender_environment", p_envelope.m_sender_environment},
-				{"origin_environment", p_envelope.m_origin_environment}, {"epoch", p_envelope.m_epoch},
-				{"stream_kind", static_cast<int>(p_envelope.m_stream_kind)}, {"stream_target", p_envelope.m_stream_target},
-				{"sequence", p_envelope.m_sequence}, {"conversation_id", p_envelope.m_conversation_id},
-				{"sender_agent", p_envelope.m_sender_agent}, {"target_kind", static_cast<int>(p_envelope.m_target_kind)},
-				{"target_id", p_envelope.m_target_id}, {"target_name", p_envelope.m_target_name}, {"first_only", p_envelope.m_first_only},
-				{"scope", static_cast<int>(p_envelope.m_scope)}, {"content_encoding", static_cast<int>(p_envelope.m_content_encoding)},
-				{"content", hex(p_envelope.m_content)}, {"priority", p_envelope.m_priority}, {"payload", payload_to_json(p_envelope)}};
+		json l_json = {{"version_major", p_envelope.m_version_major},
+					   {"version_minor", p_envelope.m_version_minor},
+					   {"kind", static_cast<int>(p_envelope.m_kind)},
+					   {"sender_environment", p_envelope.m_sender_environment},
+					   {"origin_environment", p_envelope.m_origin_environment},
+					   {"epoch", p_envelope.m_epoch},
+					   {"stream_kind", static_cast<int>(p_envelope.m_stream_kind)},
+					   {"stream_target", p_envelope.m_stream_target},
+					   {"sequence", p_envelope.m_sequence},
+					   {"conversation_id", p_envelope.m_conversation_id},
+					   {"sender_agent", p_envelope.m_sender_agent},
+					   {"target_kind", static_cast<int>(p_envelope.m_target_kind)},
+					   {"target_id", p_envelope.m_target_id},
+					   {"target_name", p_envelope.m_target_name},
+					   {"first_only", p_envelope.m_first_only},
+					   {"scope", static_cast<int>(p_envelope.m_scope)},
+					   {"content_encoding", static_cast<int>(p_envelope.m_content_encoding)},
+					   {"content", hex(p_envelope.m_content)},
+					   {"priority", p_envelope.m_priority},
+					   {"payload", payload_to_json(p_envelope)}};
 		// Since 1.1, and only when known: the descriptions of the 1.0 vectors have no such key
 		if (!p_envelope.m_sender_name.empty()) {
 			l_json["sender_name"] = p_envelope.m_sender_name;
@@ -210,7 +237,8 @@ namespace {
 				l_presence.m_turn = l_payload.at("turn").get<std::uint64_t>();
 			}
 			for (const auto& l_agent: l_payload.at("agents")) {
-				l_presence.m_agents.emplace_back(l_agent.at("id").get<std::string>(), l_agent.at("name").get<std::string>());
+				l_presence.m_agents.emplace_back(l_agent.at("id").get<std::string>(),
+												 l_agent.at("name").get<std::string>());
 			}
 			if (l_payload.contains("kind")) {
 				l_presence.m_kind = static_cast<cam::transport::PresenceKind>(l_payload.at("kind").get<int>());
@@ -454,22 +482,22 @@ namespace {
 	};
 
 	const Sample SAMPLES[] = {
-			{"message_by_id", message_by_id},
-			{"message_by_name_first_only", message_by_name_first_only},
-			{"broadcast_forwarded", broadcast_forwarded},
-			{"text_message", text_message},
-			{"empty_message", empty_message},
-			{"presence_online", presence_online},
-			{"presence_offline", presence_offline},
-			{"directory_added", directory_added},
-			{"agent_accept", agent_accept},
-			{"agent_offer_with_queue", agent_offer_with_queue},
-			{"message_with_sender_name", message_with_sender_name},
-			{"agent_offer_with_named_queue", agent_offer_with_named_queue},
-			{"presence_client", presence_client},
-			{"agent_accept_with_hold", agent_accept_with_hold},
-			{"agent_committed", agent_committed},
-			{"agent_commit_with_positions", agent_commit_with_positions},
+		{"message_by_id", message_by_id},
+		{"message_by_name_first_only", message_by_name_first_only},
+		{"broadcast_forwarded", broadcast_forwarded},
+		{"text_message", text_message},
+		{"empty_message", empty_message},
+		{"presence_online", presence_online},
+		{"presence_offline", presence_offline},
+		{"directory_added", directory_added},
+		{"agent_accept", agent_accept},
+		{"agent_offer_with_queue", agent_offer_with_queue},
+		{"message_with_sender_name", message_with_sender_name},
+		{"agent_offer_with_named_queue", agent_offer_with_named_queue},
+		{"presence_client", presence_client},
+		{"agent_accept_with_hold", agent_accept_with_hold},
+		{"agent_committed", agent_committed},
+		{"agent_commit_with_positions", agent_commit_with_positions},
 	};
 
 	std::vector<std::uint8_t> read_file(const std::string& p_path) {
@@ -482,7 +510,8 @@ namespace {
 		l_out.write(reinterpret_cast<const char*>(p_bytes.data()), static_cast<std::streamsize>(p_bytes.size()));
 	}
 
-	std::vector<std::uint8_t> encode(const cam::transport::EnvelopeCodec& p_codec, const cam::transport::Envelope& p_envelope) {
+	std::vector<std::uint8_t> encode(const cam::transport::EnvelopeCodec& p_codec,
+									 const cam::transport::Envelope& p_envelope) {
 		auto l_result = p_codec.encode(p_envelope);
 		REQUIRE(l_result);
 		return l_result.value();
@@ -494,7 +523,8 @@ TEST_SUITE("envelope_codec") {
 
 	TEST_CASE("header: magic, codec id, major version") {
 		std::vector<std::uint8_t> l_bytes;
-		cam::transport::EnvelopeCodec::write_header(l_bytes, cam::transport::CompactCodec::ID, cam::transport::CompactCodec::VERSION_MAJOR);
+		cam::transport::EnvelopeCodec::write_header(l_bytes, cam::transport::CompactCodec::ID,
+													cam::transport::CompactCodec::VERSION_MAJOR);
 		REQUIRE(l_bytes.size() == cam::transport::ENVELOPE_HEADER_SIZE);
 		CHECK(l_bytes[0] == cam::transport::ENVELOPE_MAGIC);
 		CHECK(l_bytes[1] == 1);
@@ -560,36 +590,36 @@ TEST_SUITE("envelope_codec") {
 	TEST_CASE("binary vectors v1 of every codec") {
 		const bool l_write = cam::test::environment_variable("CAM_WRITE_VECTORS").has_value();
 		for (const auto& l_name: cam::transport::codec_names()) {
-		const auto l_codec_pointer = cam::transport::make_codec(l_name);
-		const cam::transport::EnvelopeCodec& l_codec = *l_codec_pointer;
-		const std::string l_directory = std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/";
-		for (const Sample& l_sample: SAMPLES) {
-			CAPTURE(l_name);
-			CAPTURE(l_sample.m_name);
-			const std::string l_bin_path = l_directory + l_sample.m_name + ".bin";
-			const std::string l_json_path = l_directory + l_sample.m_name + ".json";
-			const cam::transport::Envelope l_original = l_sample.m_make();
-			if (l_write) {
-				write_file(l_bin_path, encode(l_codec, l_original));
-				const std::string l_text = to_json(l_original).dump(2) + "\n";
-				write_file(l_json_path, bytes(l_text));
-			}
-			const auto l_bin = read_file(l_bin_path);
-			const auto l_json_bytes = read_file(l_json_path);
-			REQUIRE_MESSAGE(!l_bin.empty(), "missing vector " << l_bin_path);
-			REQUIRE_MESSAGE(!l_json_bytes.empty(), "missing vector " << l_json_path);
-			const json l_description = json::parse(l_json_bytes.begin(), l_json_bytes.end());
+			const auto l_codec_pointer = cam::transport::make_codec(l_name);
+			const cam::transport::EnvelopeCodec& l_codec = *l_codec_pointer;
+			const std::string l_directory = std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/";
+			for (const Sample& l_sample: SAMPLES) {
+				CAPTURE(l_name);
+				CAPTURE(l_sample.m_name);
+				const std::string l_bin_path = l_directory + l_sample.m_name + ".bin";
+				const std::string l_json_path = l_directory + l_sample.m_name + ".json";
+				const cam::transport::Envelope l_original = l_sample.m_make();
+				if (l_write) {
+					write_file(l_bin_path, encode(l_codec, l_original));
+					const std::string l_text = to_json(l_original).dump(2) + "\n";
+					write_file(l_json_path, bytes(l_text));
+				}
+				const auto l_bin = read_file(l_bin_path);
+				const auto l_json_bytes = read_file(l_json_path);
+				REQUIRE_MESSAGE(!l_bin.empty(), "missing vector " << l_bin_path);
+				REQUIRE_MESSAGE(!l_json_bytes.empty(), "missing vector " << l_json_path);
+				const json l_description = json::parse(l_json_bytes.begin(), l_json_bytes.end());
 
-			// The description is the source of truth: it encodes to the pinned bytes...
-			const cam::transport::Envelope l_described = from_json(l_description);
-			CHECK(hex(encode(l_codec, l_described)) == hex(l_bin));
-			// ...and the pinned bytes decode to the description.
-			const auto l_decoded = l_codec.decode(l_bin, MAX_BYTES);
-			REQUIRE_MESSAGE(l_decoded.has_value(), (l_decoded ? std::string() : l_decoded.error().m_message));
-			CHECK(to_json(l_decoded.value()) == l_description);
-			// The in-code sample still matches its vector (a change of either is deliberate).
-			CHECK(to_json(l_original) == l_description);
-		}
+				// The description is the source of truth: it encodes to the pinned bytes...
+				const cam::transport::Envelope l_described = from_json(l_description);
+				CHECK(hex(encode(l_codec, l_described)) == hex(l_bin));
+				// ...and the pinned bytes decode to the description.
+				const auto l_decoded = l_codec.decode(l_bin, MAX_BYTES);
+				REQUIRE_MESSAGE(l_decoded.has_value(), (l_decoded ? std::string() : l_decoded.error().m_message));
+				CHECK(to_json(l_decoded.value()) == l_description);
+				// The in-code sample still matches its vector (a change of either is deliberate).
+				CHECK(to_json(l_original) == l_description);
+			}
 		}
 	}
 
@@ -615,21 +645,25 @@ TEST_SUITE("envelope_codec") {
 		}
 	}
 
-	TEST_CASE("the kind of a presence travels from version 1.2 on, and a presence written before reads as an environment") {
+	TEST_CASE(
+		"the kind of a presence travels from version 1.2 on, and a presence written before reads as an environment") {
 		for (const auto& l_name: cam::transport::codec_names()) {
 			CAPTURE(l_name);
 			const auto l_codec = cam::transport::make_codec(l_name);
 			const auto l_decoded = l_codec->decode(encode(*l_codec, presence_client()), MAX_BYTES);
 			REQUIRE(l_decoded.has_value());
-			CHECK(std::get<cam::transport::Presence>(l_decoded.value().m_payload).m_kind == cam::transport::PresenceKind::Client);
+			CHECK(std::get<cam::transport::Presence>(l_decoded.value().m_payload).m_kind ==
+				  cam::transport::PresenceKind::Client);
 			// The presences pinned before 1.2 are read as those of environments
 			for (const std::string l_vector: {"presence_online", "presence_offline"}) {
 				CAPTURE(l_vector);
-				const auto l_bin = read_file(std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/" + l_vector + ".bin");
+				const auto l_bin =
+					read_file(std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/" + l_vector + ".bin");
 				REQUIRE_FALSE(l_bin.empty());
 				const auto l_pinned = l_codec->decode(l_bin, MAX_BYTES);
 				REQUIRE(l_pinned.has_value());
-				CHECK(std::get<cam::transport::Presence>(l_pinned.value().m_payload).m_kind == cam::transport::PresenceKind::Environment);
+				CHECK(std::get<cam::transport::Presence>(l_pinned.value().m_payload).m_kind ==
+					  cam::transport::PresenceKind::Environment);
 			}
 			// A 1.1 presence has no kind: the compact codec does not even write one
 			cam::transport::Envelope l_old = presence_client();
@@ -637,12 +671,14 @@ TEST_SUITE("envelope_codec") {
 			const auto l_old_decoded = l_codec->decode(encode(*l_codec, l_old), MAX_BYTES);
 			REQUIRE(l_old_decoded.has_value());
 			if (l_name == "compact") {
-				CHECK(std::get<cam::transport::Presence>(l_old_decoded.value().m_payload).m_kind == cam::transport::PresenceKind::Environment);
+				CHECK(std::get<cam::transport::Presence>(l_old_decoded.value().m_payload).m_kind ==
+					  cam::transport::PresenceKind::Environment);
 			}
 		}
 	}
 
-	TEST_CASE("the kind of a client costs one byte in compact, a field in protobuf and a key in JSON; an environment writes none") {
+	TEST_CASE(
+		"the kind of a client costs one byte in compact, a field in protobuf and a key in JSON; an environment writes none") {
 		cam::transport::Envelope l_environment = presence_client();
 		std::get<cam::transport::Presence>(l_environment.m_payload).m_kind = cam::transport::PresenceKind::Environment;
 		SUBCASE("compact: one byte at the end of the presence, a value it does not know refused") {
@@ -672,7 +708,8 @@ TEST_SUITE("envelope_codec") {
 			CHECK(l_plain_text.find("\"kind\":\"environment\"") == std::string::npos);
 			std::string l_bad = l_text;
 			l_bad.replace(l_bad.find("\"kind\":\"client\""), 15, "\"kind\":\"robot\"");
-			std::vector<std::uint8_t> l_frame(l_client.begin(), l_client.begin() + cam::transport::ENVELOPE_HEADER_SIZE);
+			std::vector<std::uint8_t> l_frame(l_client.begin(),
+											  l_client.begin() + cam::transport::ENVELOPE_HEADER_SIZE);
 			l_frame.insert(l_frame.end(), l_bad.begin(), l_bad.end());
 			CHECK_FALSE(l_codec.decode(l_frame, MAX_BYTES));
 		}
@@ -788,9 +825,16 @@ TEST_SUITE("envelope_codec") {
 		SUBCASE("an unknown field is skipped") {
 			auto l_bytes = l_good;
 			// field 99, varint: tag = (99 << 3) | 0 = 792 → varint 0x98 0x06, value 1
-			l_bytes.push_back(0x98); l_bytes.push_back(0x06); l_bytes.push_back(0x01);
+			l_bytes.push_back(0x98);
+			l_bytes.push_back(0x06);
+			l_bytes.push_back(0x01);
 			// field 100, length-delimited: tag (100 << 3) | 2 = 802 → varint 0xA2 0x06, length 3, three bytes
-			l_bytes.push_back(0xA2); l_bytes.push_back(0x06); l_bytes.push_back(3); l_bytes.push_back('a'); l_bytes.push_back('b'); l_bytes.push_back('c');
+			l_bytes.push_back(0xA2);
+			l_bytes.push_back(0x06);
+			l_bytes.push_back(3);
+			l_bytes.push_back('a');
+			l_bytes.push_back('b');
+			l_bytes.push_back('c');
 			const auto l_decoded = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_MESSAGE(l_decoded.has_value(), (l_decoded ? std::string() : l_decoded.error().m_message));
 			CHECK(to_json(l_decoded.value()) == to_json(l_original));
@@ -809,7 +853,8 @@ TEST_SUITE("envelope_codec") {
 		SUBCASE("an enum out of range is refused by the validation") {
 			auto l_bytes = l_good;
 			l_bytes.push_back((3 << 3) | 0);  // kind, last occurrence wins
-			l_bytes.push_back(200); l_bytes.push_back(1);
+			l_bytes.push_back(200);
+			l_bytes.push_back(1);
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
 			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidEnvelope);
@@ -829,7 +874,8 @@ TEST_SUITE("envelope_codec") {
 			// is just the header, the version, the kind and the four identifiers with their tags.
 			const auto l_empty = encode(l_codec, empty_message());
 			CHECK(l_empty.size() < l_good.size());
-			CHECK(l_empty.size() <= cam::transport::ENVELOPE_HEADER_SIZE + 2 + 2 + 4 * (2 + 36) + 2 + 6);  // version, kind, four identifiers, epoch, sequence: nothing else
+			CHECK(l_empty.size() <= cam::transport::ENVELOPE_HEADER_SIZE + 2 + 2 + 4 * (2 + 36) + 2 +
+										6);  // version, kind, four identifiers, epoch, sequence: nothing else
 		}
 	}
 
@@ -854,8 +900,9 @@ TEST_SUITE("envelope_codec") {
 			CHECK_FALSE(l_codec.decode(l_frame, MAX_BYTES));
 		}
 		SUBCASE("unknown members are ignored and absent members take their default") {
-			const std::string l_minimal = "{\"version_major\":1,\"kind\":\"message\",\"sender_environment\":\"" + ENV_A + "\",\"stream_target\":\"" + ENV_B +
-										  "\",\"sender_agent\":\"" + AGENT_1 + "\",\"target_id\":\"" + AGENT_2 + "\",\"future_member\":{\"x\":1}}";
+			const std::string l_minimal = "{\"version_major\":1,\"kind\":\"message\",\"sender_environment\":\"" +
+										  ENV_A + "\",\"stream_target\":\"" + ENV_B + "\",\"sender_agent\":\"" +
+										  AGENT_1 + "\",\"target_id\":\"" + AGENT_2 + "\",\"future_member\":{\"x\":1}}";
 			std::vector<std::uint8_t> l_frame(l_bytes.begin(), l_bytes.begin() + cam::transport::ENVELOPE_HEADER_SIZE);
 			l_frame.insert(l_frame.end(), l_minimal.begin(), l_minimal.end());
 			const auto l_decoded = l_codec.decode(l_frame, MAX_BYTES);
@@ -864,8 +911,9 @@ TEST_SUITE("envelope_codec") {
 			CHECK(l_decoded.value().m_content.empty());
 		}
 		SUBCASE("bad base64 is refused") {
-			const std::string l_bad = "{\"version_major\":1,\"kind\":\"message\",\"sender_environment\":\"" + ENV_A + "\",\"stream_target\":\"" + ENV_B +
-									  "\",\"sender_agent\":\"" + AGENT_1 + "\",\"target_id\":\"" + AGENT_2 + "\",\"content\":\"not*base64\"}";
+			const std::string l_bad = "{\"version_major\":1,\"kind\":\"message\",\"sender_environment\":\"" + ENV_A +
+									  "\",\"stream_target\":\"" + ENV_B + "\",\"sender_agent\":\"" + AGENT_1 +
+									  "\",\"target_id\":\"" + AGENT_2 + "\",\"content\":\"not*base64\"}";
 			std::vector<std::uint8_t> l_frame(l_bytes.begin(), l_bytes.begin() + cam::transport::ENVELOPE_HEADER_SIZE);
 			l_frame.insert(l_frame.end(), l_bad.begin(), l_bad.end());
 			CHECK_FALSE(l_codec.decode(l_frame, MAX_BYTES));
@@ -895,10 +943,12 @@ TEST_SUITE("envelope_codec") {
 			CHECK(l_large.error().m_code == cam::transport::ErrorCode::TooLarge);
 			// A cut inside the first string field never decodes; compact, with its fixed layout, refuses any
 			// cut, while a proto3 or JSON prefix ending on a field boundary may still be a valid envelope.
-			const std::vector<std::uint8_t> l_inside(l_good.begin(), l_good.begin() + cam::transport::ENVELOPE_HEADER_SIZE + 8);
+			const std::vector<std::uint8_t> l_inside(l_good.begin(),
+													 l_good.begin() + cam::transport::ENVELOPE_HEADER_SIZE + 8);
 			CHECK_FALSE(l_codec->decode(l_inside, MAX_BYTES));
 			for (std::size_t l_size = 0; l_size < l_good.size(); l_size += 7) {
-				const std::vector<std::uint8_t> l_cut(l_good.begin(), l_good.begin() + static_cast<std::ptrdiff_t>(l_size));
+				const std::vector<std::uint8_t> l_cut(l_good.begin(),
+													  l_good.begin() + static_cast<std::ptrdiff_t>(l_size));
 				const auto l_result = l_codec->decode(l_cut, MAX_BYTES);
 				if (l_name == "compact") {
 					CHECK_FALSE(l_result);
@@ -929,7 +979,8 @@ TEST_SUITE("envelope_codec") {
 
 		SUBCASE("truncated anywhere") {
 			for (std::size_t l_size = 0; l_size < l_good.size(); l_size += 7) {
-				const std::vector<std::uint8_t> l_cut(l_good.begin(), l_good.begin() + static_cast<std::ptrdiff_t>(l_size));
+				const std::vector<std::uint8_t> l_cut(l_good.begin(),
+													  l_good.begin() + static_cast<std::ptrdiff_t>(l_size));
 				const auto l_result = l_codec.decode(l_cut, MAX_BYTES);
 				CHECK_FALSE(l_result);
 			}
@@ -973,7 +1024,10 @@ TEST_SUITE("envelope_codec") {
 		SUBCASE("absurd string length") {
 			auto l_bytes = l_good;
 			// first string: sender environment, length at offset 6
-			l_bytes[6] = 0xFF; l_bytes[7] = 0xFF; l_bytes[8] = 0xFF; l_bytes[9] = 0x7F;
+			l_bytes[6] = 0xFF;
+			l_bytes[7] = 0xFF;
+			l_bytes[8] = 0xFF;
+			l_bytes[9] = 0x7F;
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
 			CHECK(l_result.error().m_code == cam::transport::ErrorCode::TooLarge);
@@ -1046,7 +1100,8 @@ TEST_SUITE("envelope_codec") {
 		}
 		SUBCASE("presence of a kind no version knows") {
 			cam::transport::Envelope l_presence = presence_client();
-			std::get<cam::transport::Presence>(l_presence.m_payload).m_kind = static_cast<cam::transport::PresenceKind>(2);
+			std::get<cam::transport::Presence>(l_presence.m_payload).m_kind =
+				static_cast<cam::transport::PresenceKind>(2);
 			CHECK_FALSE(validate_envelope(l_presence, MAX_BYTES));
 		}
 		SUBCASE("presence with an invalid namespace") {
@@ -1124,14 +1179,22 @@ TEST_SUITE("envelope_codec") {
 
 		const cam::transport::Address l_in{cam::transport::AddressKind::EnvIn, "lab-1", ENV_B};
 		CHECK(l_in.to_key() == "cam/v1/lab-1/env/" + ENV_B + "/in");
-		CHECK(cam::transport::Address{cam::transport::AddressKind::EnvAgent, "default", ENV_B}.to_key() == "cam/v1/default/env/" + ENV_B + "/agent");
-		CHECK(cam::transport::Address{cam::transport::AddressKind::EnvQuery, "default", ENV_B}.to_key() == "cam/v1/default/env/" + ENV_B + "/query");
-		CHECK(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", ENV_B}.to_key() == "cam/v1/default/env/" + ENV_B + "/presence");
-		CHECK(cam::transport::Address{cam::transport::AddressKind::AllIn, "default", ""}.to_key() == "cam/v1/default/all/in");
-		CHECK(cam::transport::Address{cam::transport::AddressKind::NodePresence, "default", NODE}.to_key() == "cam/v1/default/node/" + NODE + "/presence");
-		for (const cam::transport::AddressKind l_kind: {cam::transport::AddressKind::EnvIn, cam::transport::AddressKind::EnvAgent, cam::transport::AddressKind::EnvQuery, cam::transport::AddressKind::EnvPresence,
-										cam::transport::AddressKind::AllIn, cam::transport::AddressKind::NodePresence}) {
-			const cam::transport::Address l_address{l_kind, "lab-1", l_kind == cam::transport::AddressKind::AllIn ? std::string() : ENV_A};
+		CHECK(cam::transport::Address{cam::transport::AddressKind::EnvAgent, "default", ENV_B}.to_key() ==
+			  "cam/v1/default/env/" + ENV_B + "/agent");
+		CHECK(cam::transport::Address{cam::transport::AddressKind::EnvQuery, "default", ENV_B}.to_key() ==
+			  "cam/v1/default/env/" + ENV_B + "/query");
+		CHECK(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", ENV_B}.to_key() ==
+			  "cam/v1/default/env/" + ENV_B + "/presence");
+		CHECK(cam::transport::Address{cam::transport::AddressKind::AllIn, "default", ""}.to_key() ==
+			  "cam/v1/default/all/in");
+		CHECK(cam::transport::Address{cam::transport::AddressKind::NodePresence, "default", NODE}.to_key() ==
+			  "cam/v1/default/node/" + NODE + "/presence");
+		for (const cam::transport::AddressKind l_kind:
+			 {cam::transport::AddressKind::EnvIn, cam::transport::AddressKind::EnvAgent,
+			  cam::transport::AddressKind::EnvQuery, cam::transport::AddressKind::EnvPresence,
+			  cam::transport::AddressKind::AllIn, cam::transport::AddressKind::NodePresence}) {
+			const cam::transport::Address l_address{
+				l_kind, "lab-1", l_kind == cam::transport::AddressKind::AllIn ? std::string() : ENV_A};
 			const auto l_parsed = cam::transport::Address::parse(l_address.to_key());
 			REQUIRE(l_parsed);
 			CHECK(*l_parsed == l_address);

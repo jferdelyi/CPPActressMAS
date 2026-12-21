@@ -54,8 +54,8 @@ class BeneficiaryAgent final : public cam::Agent {
 		void handle_result(const std::vector<std::string>& p_parameters) {
 			const int l_lights = cam::dotnet::to_int32(p_parameters.at(0));
 			const int l_tax = cam::dotnet::to_int32(p_parameters.at(1));
-			std::cout << "[" + get_name() + "]: My net benefit after tax is " << m_net_benefits.at(static_cast<std::size_t>(l_lights)) - l_tax
-					  << std::endl;
+			std::cout << "[" + get_name() + "]: My net benefit after tax is "
+					  << m_net_benefits.at(static_cast<std::size_t>(l_lights)) - l_tax << std::endl;
 			stop();
 		}
 
@@ -74,7 +74,8 @@ class BeneficiaryAgent final : public cam::Agent {
 			m_net_benefits.clear();
 			m_net_benefits_text.clear();
 			for (int i = 0; i < settings::NO_OPTIONS; i++) {
-				m_net_benefits.push_back(l_total_benefits.at(static_cast<std::size_t>(i)) - i * settings::UNIT_COST / settings::NO_BENEFICIARIES);
+				m_net_benefits.push_back(l_total_benefits.at(static_cast<std::size_t>(i)) -
+										 i * settings::UNIT_COST / settings::NO_BENEFICIARIES);
 				m_net_benefits_text += (i == 0 ? "" : " ") + std::to_string(m_net_benefits.back());
 			}
 			std::cout << "[" + get_name() + "]: My net benefits are (" + m_net_benefits_text + ")" << std::endl;
@@ -89,9 +90,7 @@ class BeneficiaryAgent final : public cam::Agent {
 				} else if (l_action == "result") {
 					handle_result(l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -149,16 +148,19 @@ class DecisionMakerAgent final : public cam::Agent {
 				const char l_beneficiary = static_cast<char>('a' + k);
 				if (l_best_option != l_best_option_without_k) {
 					m_taxes[static_cast<std::size_t>(k)] = l_largest_without_k - l_previous_largest_without_k;
-					std::cout << "[" + get_name() + "]: " << l_beneficiary << " is pivotal - from " << l_best_option_without_k
-							  << " - and its tax is " << m_taxes[static_cast<std::size_t>(k)] << std::endl;
+					std::cout << "[" + get_name() + "]: " << l_beneficiary << " is pivotal - from "
+							  << l_best_option_without_k << " - and its tax is " << m_taxes[static_cast<std::size_t>(k)]
+							  << std::endl;
 				} else {
-					std::cout << "[" + get_name() + "]: " << l_beneficiary << " is not pivotal and its tax is 0" << std::endl;
+					std::cout << "[" + get_name() + "]: " << l_beneficiary << " is not pivotal and its tax is 0"
+							  << std::endl;
 				}
 			}
 
 			for (int i = 0; i < settings::NO_BENEFICIARIES; i++) {
 				const std::string l_name(1, static_cast<char>('a' + i));
-				send_by_name(l_name, "result " + std::to_string(l_best_option) + " " + std::to_string(m_taxes[static_cast<std::size_t>(i)]));
+				send_by_name(l_name, "result " + std::to_string(l_best_option) + " " +
+										 std::to_string(m_taxes[static_cast<std::size_t>(i)]));
 			}
 		}
 
@@ -179,9 +181,7 @@ class DecisionMakerAgent final : public cam::Agent {
 				if (l_action == "benefits") {
 					handle_benefits(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 

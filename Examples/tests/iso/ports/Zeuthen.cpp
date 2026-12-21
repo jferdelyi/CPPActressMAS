@@ -52,7 +52,8 @@ class BargainingAgent final : public cam::Agent {
 			// for our example, with linear utility functions, the new proposal can be computed analytically
 			if (get_name() == "agent1") {
 				for (double d = p_d1; d <= p_d2; d += eps()) {
-					if (m_my_utility_function(d) * m_others_utility_function(d) > m_my_utility_function(p_d2) * m_others_utility_function(p_d2)) {
+					if (m_my_utility_function(d) * m_others_utility_function(d) >
+						m_my_utility_function(p_d2) * m_others_utility_function(p_d2)) {
 						// this inequality is equivalent to: risk1(d) > risk2(d2)
 						return d;
 					}
@@ -60,7 +61,8 @@ class BargainingAgent final : public cam::Agent {
 				return p_d2;
 			}
 			for (double d = p_d1; d >= p_d2; d -= eps()) {
-				if (m_my_utility_function(d) * m_others_utility_function(d) > m_my_utility_function(p_d2) * m_others_utility_function(p_d2)) {
+				if (m_my_utility_function(d) * m_others_utility_function(d) >
+					m_my_utility_function(p_d2) * m_others_utility_function(p_d2)) {
 					return d;
 				}
 			}
@@ -87,18 +89,21 @@ class BargainingAgent final : public cam::Agent {
 			const double l_my_risk = risk(m_my_utility_function, m_my_proposal, m_others_proposal);
 			const double l_others_risk = risk(m_others_utility_function, m_others_proposal, m_my_proposal);
 
-			cam::dotnet::write_line("[" + get_name() + "]: My risk is " + cam::dotnet::format_fixed(l_my_risk, 4) + " and the other's risk is " +
-									cam::dotnet::format_fixed(l_others_risk, 4));
+			cam::dotnet::write_line("[" + get_name() + "]: My risk is " + cam::dotnet::format_fixed(l_my_risk, 4) +
+									" and the other's risk is " + cam::dotnet::format_fixed(l_others_risk, 4));
 
-			if ((l_my_risk < l_others_risk) || (are_equal(l_my_risk, l_others_risk) && m_rand->next_double() < 0.5)) {  // on equality, concede randomly
+			if ((l_my_risk < l_others_risk) || (are_equal(l_my_risk, l_others_risk) &&
+												m_rand->next_double() < 0.5)) {  // on equality, concede randomly
 				m_my_proposal = new_proposal(m_my_proposal, m_others_proposal);
-				cam::dotnet::write_line("[" + get_name() + "]: I will concede with new proposal " + cam::dotnet::format_fixed(m_my_proposal, 1));
+				cam::dotnet::write_line("[" + get_name() + "]: I will concede with new proposal " +
+										cam::dotnet::format_fixed(m_my_proposal, 1));
 				send_by_name(m_others_name, "propose " + cam::dotnet::to_string(m_my_proposal));
 			} else {
 				cam::dotnet::write_line("[" + get_name() + "]: I will not concede");
 
 				const double l_eps = eps();
-				get_environment()->set_global_data("Eps", l_eps / 10.0);  // to avoid a blockage when finishing with equal risks
+				get_environment()->set_global_data(
+					"Eps", l_eps / 10.0);  // to avoid a blockage when finishing with equal risks
 
 				send_by_name(m_others_name, "continue");
 			}
@@ -115,9 +120,7 @@ class BargainingAgent final : public cam::Agent {
 			stop();
 		}
 
-		static bool are_equal(const double p_x, const double p_y) {
-			return std::abs(p_x - p_y) < 1e-10;
-		}
+		static bool are_equal(const double p_x, const double p_y) { return std::abs(p_x - p_y) < 1e-10; }
 
 	public:
 		explicit BargainingAgent(const std::string& p_name) : Agent(p_name) {}
@@ -153,17 +156,16 @@ class BargainingAgent final : public cam::Agent {
 				} else if (l_action == "accept") {
 					handle_accept();
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
 int main() {
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::EnvironmentMasMode::Sequential,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::EnvironmentMasMode::Sequential,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 	l_environment.add<BargainingAgent>("agent1");
 	l_environment.add<BargainingAgent>("agent2");
 

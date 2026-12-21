@@ -19,8 +19,7 @@
 //! wire format, written and read by hand as in src/CPPActressMAS/transport/codec/ProtobufCodec.cpp.
 
 use crate::envelope::{
-    AgentControl, AgentEntry, AgentTransfer, ContentEncoding, DirectoryEvent, DirectoryEventKind, Envelope, EnvelopeKind, MAX_LIST_ITEMS,
-    MAX_STRING_BYTES, Payload, Presence, PresenceKind, Scope, StreamKind, StreamPosition, TargetKind, validate,
+    AgentControl, AgentEntry, AgentTransfer, ContentEncoding, DirectoryEvent, DirectoryEventKind, Envelope, EnvelopeKind, MAX_LIST_ITEMS, MAX_STRING_BYTES, Payload, Presence, PresenceKind, Scope, StreamKind, StreamPosition, TargetKind, validate,
 };
 use crate::error::{Error, ErrorKind, Result};
 

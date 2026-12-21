@@ -53,22 +53,34 @@ namespace {
 
 	// Environment with a label, recording its transport hooks.
 	struct TestEnvironment final : cam::Environment {
-		explicit TestEnvironment(std::string p_label, const Mode p_mode = Mode::Sequential) : Environment(1, p_mode), m_label(std::move(p_label)) {
+		explicit TestEnvironment(std::string p_label, const Mode p_mode = Mode::Sequential) :
+				Environment(1, p_mode),
+				m_label(std::move(p_label)) {
 			g_labels[get_id()] = m_label;
 		}
 		// From a whole configuration
-		TestEnvironment(std::string p_label, const cam::EnvironmentConfig& p_config) : Environment(p_config), m_label(std::move(p_label)) {
+		TestEnvironment(std::string p_label, const cam::EnvironmentConfig& p_config) :
+				Environment(p_config),
+				m_label(std::move(p_label)) {
 			g_labels[get_id()] = m_label;
 		}
 		// Accepting only the given agent types: the catalogue of the process is shared by every environment
 		TestEnvironment(std::string p_label, std::vector<std::string> p_accepted_types) :
-				Environment({.m_turns = 1, .m_mode = Mode::Sequential, .m_accepted_agent_types = std::move(p_accepted_types)}),
+				Environment(
+					{.m_turns = 1, .m_mode = Mode::Sequential, .m_accepted_agent_types = std::move(p_accepted_types)}),
 				m_label(std::move(p_label)) {
 			g_labels[get_id()] = m_label;
 		}
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
-		void on_delivery_failure(const cam::transport::Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":joined:" + p_info.m_name);
+		}
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":left:" + p_info.m_name);
+		}
+		void on_delivery_failure(const cam::transport::Error& p_error) override {
+			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
+		}
+
 	private:
 		std::string m_label;
 	};
@@ -81,11 +93,14 @@ namespace {
 	struct Traveler final : cam::Agent {
 		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
 		Traveler(const std::string& p_name, std::string p_home, std::string p_away) :
-				Agent(p_name), m_home(std::move(p_home)), m_away(std::move(p_away)) {}
+				Agent(p_name),
+				m_home(std::move(p_home)),
+				m_away(std::move(p_away)) {}
 
 		void setup() override {
 			m_observables->insert_or_assign("hops", m_hops);
-			g_recorder.record(get_name() + ":setup@" + label_of(get_environment()) + " counter=" + std::to_string(m_counter));
+			g_recorder.record(get_name() + ":setup@" + label_of(get_environment()) +
+							  " counter=" + std::to_string(m_counter));
 		}
 
 		void default_action() override {
@@ -97,8 +112,8 @@ namespace {
 				m_hops = 2;
 				g_recorder.record(get_name() + ":move:" + code(move(m_home)));
 			} else {
-				g_recorder.record(get_name() + ":done@" + label_of(get_environment()) + " counter=" + std::to_string(m_counter)
-								  + " hops=" + get_observables()->at("hops").dump());
+				g_recorder.record(get_name() + ":done@" + label_of(get_environment()) + " counter=" +
+								  std::to_string(m_counter) + " hops=" + get_observables()->at("hops").dump());
 				stop();
 			}
 		}
@@ -152,6 +167,7 @@ namespace {
 			m_target = p_state.at("target").get<std::string>();
 			m_moved = p_state.at("moved").get<bool>();
 		}
+
 	private:
 		std::string m_target;
 		bool m_moved = false;
@@ -160,11 +176,13 @@ namespace {
 	// Receiver that moves once at its first default_action and records every message it handles.
 	struct MovingReceiver final : cam::Agent {
 		explicit MovingReceiver(const std::string& p_name) : Agent(p_name) {}
-		MovingReceiver(const std::string& p_name, std::string p_target) : Agent(p_name), m_target(std::move(p_target)) {}
+		MovingReceiver(const std::string& p_name, std::string p_target) :
+				Agent(p_name),
+				m_target(std::move(p_target)) {}
 		void setup() override { g_recorder.record(get_name() + ":setup@" + label_of(get_environment())); }
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string() + "@" + label_of(get_environment())
-							  + (p_message->get_sender_environment().empty() ? "" : " remote"));
+			g_recorder.record(get_name() + ":" + p_message->to_string() + "@" + label_of(get_environment()) +
+							  (p_message->get_sender_environment().empty() ? "" : " remote"));
 			g_recorder.record(get_name() + ":from:" + p_message->get_sender_name() + ":" + p_message->to_string());
 			if (p_message->kind() == cam::ContentKind::Text) {
 				g_recorder.record(get_name() + ":text:" + p_message->as_text());
@@ -181,6 +199,7 @@ namespace {
 			m_target = p_state.at("target").get<std::string>();
 			m_moved = p_state.at("moved").get<bool>();
 		}
+
 	private:
 		std::string m_target;
 		bool m_moved = false;
@@ -191,15 +210,20 @@ namespace {
 
 	// Sends "<prefix><n>" to a given id every turn, from its second turn.
 	struct Feeder final : cam::Agent {
-		Feeder(const std::string& p_name, cam::AgentId p_target_id, std::string p_prefix, const FeedKind p_kind = FeedKind::Bytes) :
-				Agent(p_name), m_target_id(p_target_id), m_prefix(std::move(p_prefix)), m_kind(p_kind) {}
+		Feeder(const std::string& p_name, cam::AgentId p_target_id, std::string p_prefix,
+			   const FeedKind p_kind = FeedKind::Bytes) :
+				Agent(p_name),
+				m_target_id(p_target_id),
+				m_prefix(std::move(p_prefix)),
+				m_kind(p_kind) {}
 		void default_action() override {
 			const std::string l_text = m_prefix + std::to_string(++m_count);
-			const auto l_result = m_kind == FeedKind::Bytes ? send(m_target_id, raw(l_text), l_text.size())
-								: m_kind == FeedKind::Text ? send(m_target_id, l_text)
-								: send(m_target_id, cam::Text(l_text));
+			const auto l_result = m_kind == FeedKind::Bytes  ? send(m_target_id, raw(l_text), l_text.size())
+								  : m_kind == FeedKind::Text ? send(m_target_id, l_text)
+															 : send(m_target_id, cam::Text(l_text));
 			g_recorder.record(get_name() + ":" + l_text + ":" + code(l_result));
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		std::string m_prefix;
@@ -216,6 +240,7 @@ namespace {
 				g_recorder.record(get_name() + ":move:" + code(move(m_target)));
 			}
 		}
+
 	private:
 		std::string m_target;
 		bool m_moved = false;
@@ -231,6 +256,7 @@ namespace {
 				g_recorder.record(get_name() + ":move:" + code(move(m_target)));
 			}
 		}
+
 	private:
 		std::string m_target;
 		bool m_done = false;
@@ -239,15 +265,18 @@ namespace {
 	// Sends "<prefix><n>" every turn with the network scope: to every agent, or to the first agent of a name.
 	struct NetworkCaller final : cam::Agent {
 		NetworkCaller(const std::string& p_name, std::string p_prefix, std::string p_receiver_name = {}) :
-				Agent(p_name), m_prefix(std::move(p_prefix)), m_receiver_name(std::move(p_receiver_name)) {}
+				Agent(p_name),
+				m_prefix(std::move(p_prefix)),
+				m_receiver_name(std::move(p_receiver_name)) {}
 		void default_action() override {
 			cam::transport::SendOptions l_options;
 			l_options.m_scope = cam::transport::Scope::Network;
 			const std::string l_text = m_prefix + std::to_string(++m_count);
 			const auto l_result = m_receiver_name.empty() ? broadcast(l_text, l_options)
-														 : send_by_name(m_receiver_name, l_text, true, l_options);
+														  : send_by_name(m_receiver_name, l_text, true, l_options);
 			g_recorder.record(get_name() + ":" + l_text + ":" + code(l_result));
 		}
+
 	private:
 		std::string m_prefix;
 		std::string m_receiver_name;
@@ -264,7 +293,8 @@ namespace {
 	struct Rover final : cam::Agent {
 		explicit Rover(const std::string& p_name) : Agent(p_name) {}
 		Rover(const std::string& p_name, std::vector<std::string> p_route) :
-				Agent(p_name), m_route(std::move(p_route)) {}
+				Agent(p_name),
+				m_route(std::move(p_route)) {}
 		void action(const cam::MessagePointer& p_message) override {
 			g_recorder.record(get_name() + ":" + p_message->to_string() + "@" + label_of(get_environment()));
 			step();
@@ -281,6 +311,7 @@ namespace {
 			m_route = p_state.at("route").get<std::vector<std::string>>();
 			m_next = p_state.at("next").get<std::size_t>();
 		}
+
 	private:
 		std::vector<std::string> m_route;
 		std::size_t m_next = 0;
@@ -305,14 +336,16 @@ namespace {
 	}
 
 	std::shared_ptr<cam::transport::LoopbackTransport> open_loopback(cam::transport::LoopbackOptions p_options = {}) {
-		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{}, std::move(p_options));
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{},
+																			   std::move(p_options));
 		REQUIRE(l_transport->open());
 		return l_transport;
 	}
 
-	cam::transport::EndpointConfig config(const std::string& p_name, const std::chrono::milliseconds p_migration_timeout = 5000ms,
-						  const std::chrono::milliseconds p_accept_hold = 15000ms,
-						  const std::chrono::milliseconds p_commit_retry = 1000ms) {
+	cam::transport::EndpointConfig config(const std::string& p_name,
+										  const std::chrono::milliseconds p_migration_timeout = 5000ms,
+										  const std::chrono::milliseconds p_accept_hold = 15000ms,
+										  const std::chrono::milliseconds p_commit_retry = 1000ms) {
 		cam::transport::EndpointConfig l_config;
 		l_config.m_name = p_name;
 		l_config.m_migration_timeout = p_migration_timeout;
@@ -412,8 +445,8 @@ TEST_SUITE("migration") {
 
 		const auto l_entries = g_recorder.entries();
 		const std::vector<std::string> l_expected = {
-				"A:joined:B", "B:joined:A", "t:setup@A counter=0", "t:move:ok", "t:setup@B counter=1", "t:move:ok",
-				"t:setup@A counter=2", "t:done@A counter=3 hops=2"};
+			"A:joined:B",          "B:joined:A", "t:setup@A counter=0", "t:move:ok",
+			"t:setup@B counter=1", "t:move:ok",  "t:setup@A counter=2", "t:done@A counter=3 hops=2"};
 		CHECK(l_entries == l_expected);
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
@@ -444,11 +477,13 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.disconnect());
 	}
 
-	TEST_CASE("with the setup in the same turn, an agent that arrives runs its setup and its action in its first turn there") {
+	TEST_CASE(
+		"with the setup in the same turn, an agent that arrives runs its setup and its action in its first turn there") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
 		TestEnvironment l_a("A");
-		TestEnvironment l_b("B", cam::EnvironmentConfig{.m_turns = 1, .m_mode = Mode::Sequential, .m_run_setup_separately = false});
+		TestEnvironment l_b(
+			"B", cam::EnvironmentConfig{.m_turns = 1, .m_mode = Mode::Sequential, .m_run_setup_separately = false});
 		l_a.register_agent_type<Hopper>("Hopper");
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
@@ -492,7 +527,9 @@ TEST_SUITE("migration") {
 	TEST_CASE("lost acceptance: the origin times out, aborts and restores; the destination discards") {
 		g_recorder.clear();
 		cam::transport::LoopbackOptions l_options;
-		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept); };
+		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) {
+			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept);
+		};
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
@@ -523,7 +560,9 @@ TEST_SUITE("migration") {
 	TEST_CASE("late acceptance: ignored and counted, the agent stays at the origin") {
 		g_recorder.clear();
 		cam::transport::LoopbackOptions l_options;
-		l_options.m_hold_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept); };
+		l_options.m_hold_if = [](const cam::transport::Envelope& p_envelope) {
+			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentAccept);
+		};
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
@@ -552,7 +591,9 @@ TEST_SUITE("migration") {
 	TEST_CASE("every confirmation lost: the destination releases the agent, which comes back to its origin") {
 		g_recorder.clear();
 		cam::transport::LoopbackOptions l_options;
-		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) { return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit); };
+		l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) {
+			return is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit);
+		};
 		auto l_transport = open_loopback(l_options);
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
@@ -1652,7 +1693,8 @@ TEST_SUITE("migration") {
 			const std::string l_text = "a" + std::to_string(l_count);
 			INFO(l_text);
 			CHECK(g_recorder.count_of("v:" + l_text + "@A") + g_recorder.count_of("v:" + l_text + "@B") +
-				  g_recorder.count_of("v:" + l_text + "@C") == 1);
+					  g_recorder.count_of("v:" + l_text + "@C") ==
+				  1);
 			l_sent = l_count;
 		}
 		CHECK(l_sent == 7);  // one a turn of A after its setup

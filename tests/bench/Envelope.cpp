@@ -76,10 +76,13 @@ namespace {
 			l_sink += touch(l_decoded.value());
 		}
 		const auto l_decode_end = std::chrono::steady_clock::now();
-		const double l_encode_ns = std::chrono::duration<double, std::nano>(l_encode_end - l_encode_start).count() / static_cast<double>(p_count);
-		const double l_decode_ns = std::chrono::duration<double, std::nano>(l_decode_end - l_encode_end).count() / static_cast<double>(p_count);
-		std::cout << p_codec.name() << " content=" << p_content_size << " encode_ns=" << l_encode_ns << " decode_ns=" << l_decode_ns
-				  << " bytes=" << l_first.value().size() << " sink=" << (l_sink & 1) << std::endl;
+		const double l_encode_ns = std::chrono::duration<double, std::nano>(l_encode_end - l_encode_start).count() /
+								   static_cast<double>(p_count);
+		const double l_decode_ns = std::chrono::duration<double, std::nano>(l_decode_end - l_encode_end).count() /
+								   static_cast<double>(p_count);
+		std::cout << p_codec.name() << " content=" << p_content_size << " encode_ns=" << l_encode_ns
+				  << " decode_ns=" << l_decode_ns << " bytes=" << l_first.value().size() << " sink=" << (l_sink & 1)
+				  << std::endl;
 	}
 
 } // namespace

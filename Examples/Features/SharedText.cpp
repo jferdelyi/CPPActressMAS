@@ -41,17 +41,14 @@ namespace {
 	};
 
 	// Broadcasts its text once, at its setup.
-	template<typename T>
-	class Broadcaster final : public cam::Agent {
+	template<typename T> class Broadcaster final : public cam::Agent {
 		private:
 			T m_text;
 
 		public:
 			Broadcaster(const std::string& p_name, T p_text) : Agent(p_name), m_text(std::move(p_text)) {}
 
-			void setup() override {
-				broadcast(m_text);
-			}
+			void setup() override { broadcast(m_text); }
 	};
 
 	// One environment, one broadcast to every reader: the time of the run and the characters received
@@ -67,9 +64,11 @@ namespace {
 			l_environment.add<Broadcaster<T>>("broadcaster", p_text);
 			l_environment.start();
 		}
-		const double l_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - l_start).count();
+		const double l_ms =
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - l_start).count();
 		std::cout << p_label << ": " << l_ms << " ms, " << g_received_characters << " characters received"
-				  << (g_received_characters == p_size * static_cast<std::size_t>(p_receivers) ? "" : " (MISSING)") << std::endl;
+				  << (g_received_characters == p_size * static_cast<std::size_t>(p_receivers) ? "" : " (MISSING)")
+				  << std::endl;
 	}
 
 } // namespace

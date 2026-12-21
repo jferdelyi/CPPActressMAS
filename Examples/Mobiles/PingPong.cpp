@@ -31,44 +31,41 @@
 // Zenoh (pong listening on the meeting point, ping connecting to it) or MQTT, see main.
 
 class PingAgent : public cam::Agent {
-public:
-	explicit PingAgent(const std::string& p_name) : Agent(p_name) {}
+	public:
+		explicit PingAgent(const std::string& p_name) : Agent(p_name) {}
 
-	void setup() override {
-		std::cout << "[" << get_name() << "] Sending request" << std::endl;
-		// The pong agent lives in another environment: network scope, asked explicitly.
-		cam::transport::SendOptions l_options;
-		l_options.m_scope = cam::transport::Scope::Network;
-		send_by_name("PongAgent", {{"data", "request-info"}, {"from", get_name()}}, true, l_options);
-	}
+		void setup() override {
+			std::cout << "[" << get_name() << "] Sending request" << std::endl;
+			// The pong agent lives in another environment: network scope, asked explicitly.
+			cam::transport::SendOptions l_options;
+			l_options.m_scope = cam::transport::Scope::Network;
+			send_by_name("PongAgent", {{"data", "request-info"}, {"from", get_name()}}, true, l_options);
+		}
 
-	void action(const cam::MessagePointer& p_message) override {
-		std::cout << p_message->content() << std::endl;
-	}
+		void action(const cam::MessagePointer& p_message) override { std::cout << p_message->content() << std::endl; }
 };
 
 class PongAgent : public cam::Agent {
-public:
-	explicit PongAgent(const std::string& p_name) : Agent(p_name) {}
+	public:
+		explicit PongAgent(const std::string& p_name) : Agent(p_name) {}
 
-	void setup() override {
-		std::cout << "[" << get_name() << "] Waiting for requests..." << std::endl;
-	}
+		void setup() override { std::cout << "[" << get_name() << "] Waiting for requests..." << std::endl; }
 
-	void action(const cam::MessagePointer& p_message) override {
-		std::cout << p_message->content() << std::endl;
-		if (p_message->content()["data"] == "request-info") {
-			std::string l_info = "Info 1 from agent " + get_name() + " in container " + get_environment()->get_id();
-			send(p_message->get_sender(), l_info);
+		void action(const cam::MessagePointer& p_message) override {
+			std::cout << p_message->content() << std::endl;
+			if (p_message->content()["data"] == "request-info") {
+				std::string l_info = "Info 1 from agent " + get_name() + " in container " + get_environment()->get_id();
+				send(p_message->get_sender(), l_info);
 
-			l_info = "Info 2 from agent " + get_name() + " in container " + get_environment()->get_id();
-			send(p_message->get_sender(), l_info);
+				l_info = "Info 2 from agent " + get_name() + " in container " + get_environment()->get_id();
+				send(p_message->get_sender(), l_info);
+			}
 		}
-	}
 };
 
 // The network named on the command line: <protocol> [host] [port], from p_first; none without protocol.
-std::optional<cam::NetworkConfig> network_of(const int p_argc, char** p_argv, const int p_first, const std::string& p_namespace) {
+std::optional<cam::NetworkConfig> network_of(const int p_argc, char** p_argv, const int p_first,
+											 const std::string& p_namespace) {
 	cam::NetworkConfig l_network{.m_namespace = p_namespace};
 	if (p_argc <= p_first) {
 		return l_network;
@@ -107,10 +104,16 @@ int main(int argc, char** argv) {
 	}
 
 	// A remote message reaches its agent at the turn after its reception: a few turns are needed.
-	cam::Environment l_environment_b({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 100, .m_network = *l_network});
-	cam::Environment l_environment_a({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 100, .m_network = *l_network});
+	cam::Environment l_environment_b({.m_turns = 10,
+									  .m_mode = cam::EnvironmentMasMode::Parallel,
+									  .m_delay_after_turn = 100,
+									  .m_network = *l_network});
+	cam::Environment l_environment_a({.m_turns = 10,
+									  .m_mode = cam::EnvironmentMasMode::Parallel,
+									  .m_delay_after_turn = 100,
+									  .m_network = *l_network});
 	// Connected before their threads start, so that each environment knows the other at its first turn
-	for (auto* const l_environment : {&l_environment_b, &l_environment_a}) {
+	for (auto* const l_environment: {&l_environment_b, &l_environment_a}) {
 		if (const auto l_result = l_environment->connect(); !l_result) {
 			std::cerr << "Cannot connect: " << l_result.error().m_message << std::endl;
 			return 1;

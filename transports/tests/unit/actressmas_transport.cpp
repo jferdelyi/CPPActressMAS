@@ -103,7 +103,8 @@ TEST_SUITE("actressmas transport") {
 
 	TEST_CASE("the content travels as the text of the C#") {
 		SUBCASE("a text stays a text") {
-			const auto l_text = ActressMasTransport::text_of(message_with(std::string("request-info"), ContentEncoding::Text));
+			const auto l_text =
+				ActressMasTransport::text_of(message_with(std::string("request-info"), ContentEncoding::Text));
 			REQUIRE(l_text);
 			CHECK(l_text.value() == "request-info");
 			Envelope l_back;
@@ -137,5 +138,4 @@ TEST_SUITE("actressmas transport") {
 			CHECK(l_back.m_content_encoding == ContentEncoding::Text);
 		}
 	}
-
 }

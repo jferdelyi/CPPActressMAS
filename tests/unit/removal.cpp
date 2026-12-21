@@ -41,7 +41,9 @@ namespace {
 	// Records each of its actions, and every message it receives.
 	struct Victim final : cam::Agent {
 		explicit Victim(const std::string& p_name) : Agent(p_name) {}
-		void action(const cam::MessagePointer& p_message) override { g_recorder.record("victim:got:" + p_message->as_text()); }
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record("victim:got:" + p_message->as_text());
+		}
 		void default_action() override { g_recorder.record("victim:run"); }
 	};
 
@@ -60,6 +62,7 @@ namespace {
 			g_recorder.record("killer:count:" + std::to_string(agents_count()));
 			g_recorder.record("killer:found:" + std::to_string(get_agents_by_name("victim").size()));
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -100,6 +103,7 @@ namespace {
 		void action(const cam::MessagePointer& p_message) override {
 			g_recorder.record("twin" + std::to_string(m_index) + ":" + p_message->as_text());
 		}
+
 	private:
 		int m_index;
 	};
@@ -113,6 +117,7 @@ namespace {
 				get_environment()->remove(m_removed);
 			}
 		}
+
 	private:
 		cam::AgentId m_removed;
 		bool m_done = false;
@@ -134,6 +139,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		int m_actions;
 		int m_done = 0;
@@ -146,6 +152,7 @@ namespace {
 			get_environment()->remove(m_friend);
 			++g_destroyed;
 		}
+
 	private:
 		cam::AgentId m_friend;
 	};
@@ -154,14 +161,16 @@ namespace {
 
 TEST_SUITE("removal") {
 
-	TEST_CASE("in Parallel mode a victim removed during a turn runs once in that turn, then never, and is gone at once") {
+	TEST_CASE(
+		"in Parallel mode a victim removed during a turn runs once in that turn, then never, and is gone at once") {
 		g_recorder.clear();
 		cam::Environment l_env(4, Mode::Parallel);
 		l_env.add<Killer>("killer");
 		for (int i = 0; i < 50; i++) {
 			l_env.add<Victim>("victim");
 		}
-		l_env.start();  // turn 0: setup; turn 1: the killer removes the victims, each of them runs in this turn, as in the C#
+		l_env
+			.start();  // turn 0: setup; turn 1: the killer removes the victims, each of them runs in this turn, as in the C#
 		CHECK(g_recorder.count_of("victim:run") == 50);
 		CHECK(g_recorder.count_of("victim:got:late") == 0);  // sent after the removal: dropped, as the C#
 		CHECK(g_recorder.contains("killer:count:1"));
@@ -177,7 +186,8 @@ TEST_SUITE("removal") {
 			l_env.add<Killer>("killer");
 			l_env.add<Victim>("victim");
 			l_env.start();
-			CHECK(g_recorder.count_of("victim:run") == 0);  // removed earlier in turn 1: skipped, as the C# (ContainsKey)
+			CHECK(g_recorder.count_of("victim:run") ==
+				  0);  // removed earlier in turn 1: skipped, as the C# (ContainsKey)
 			CHECK(l_env.agents_count() == 1);
 		}
 		g_recorder.clear();

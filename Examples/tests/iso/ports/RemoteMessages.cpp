@@ -88,14 +88,10 @@ class Container final : public cam::Environment {
 // The agents of a container write to its console
 class ContainerAgent : public cam::Agent {
 	protected:
-		[[nodiscard]] Container& container() const {
-			return *static_cast<Container*>(get_environment());
-		}
+		[[nodiscard]] Container& container() const { return *static_cast<Container*>(get_environment()); }
 
 		// Global.Rtb.AppendText: the text box of the form, the console of the reference without WinForms
-		void append_text(const std::string& p_text) const {
-			container().write(p_text);
-		}
+		void append_text(const std::string& p_text) const { container().write(p_text); }
 
 	public:
 		explicit ContainerAgent(const std::string& p_name) : Agent(p_name) {}
@@ -116,9 +112,7 @@ class PingAgent final : public ContainerAgent {
 		void action(const cam::MessagePointer& p_message) override {
 			try {
 				append_text("\t" + format(p_message) + "\r\n");
-			} catch (const std::exception& p_exception) {
-				append_text(std::string(p_exception.what()) + "\r\n");
-			}
+			} catch (const std::exception& p_exception) { append_text(std::string(p_exception.what()) + "\r\n"); }
 		}
 };
 
@@ -126,24 +120,21 @@ class PongAgent final : public ContainerAgent {
 	public:
 		explicit PongAgent(const std::string& p_name) : ContainerAgent(p_name) {}
 
-		void setup() override {
-			append_text("[" + get_name() + "] Waiting for requests...\r\n");
-		}
+		void setup() override { append_text("[" + get_name() + "] Waiting for requests...\r\n"); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			try {
 				append_text("\t" + format(p_message) + "\r\n");
 
 				if (p_message->to_string() == "request-info") {
-					std::string l_info = "Info 1 from agent " + get_name() + " in container " + container().container_name();
+					std::string l_info =
+						"Info 1 from agent " + get_name() + " in container " + container().container_name();
 					send(p_message->get_sender(), l_info);
 
 					l_info = "Info 2 from agent " + get_name() + " in container " + container().container_name();
 					send(p_message->get_sender(), l_info);
 				}
-			} catch (const std::exception& p_exception) {
-				append_text(std::string(p_exception.what()) + "\r\n");
-			}
+			} catch (const std::exception& p_exception) { append_text(std::string(p_exception.what()) + "\r\n"); }
 		}
 };
 
@@ -178,7 +169,8 @@ int main(int argc, char** argv) {
 	if (argc > 2) {
 		const auto l_protocol = cam::protocol_of(argv[2]);
 		if (!l_protocol) {
-			cam::dotnet::write_line(std::string("Unknown protocol ") + argv[2] + ": loopback, zenoh, mqtt, mqtts or actressmas");
+			cam::dotnet::write_line(std::string("Unknown protocol ") + argv[2] +
+									": loopback, zenoh, mqtt, mqtts or actressmas");
 			return 1;
 		}
 		l_network.m_protocol = *l_protocol;
@@ -208,7 +200,8 @@ int main(int argc, char** argv) {
 	// Both registered before either runs its MAS, as the containers of the oracle with their server
 	for (Container* const l_container: l_running) {
 		if (const auto l_result = l_container->connect(); !l_result) {
-			cam::dotnet::write_line("Cannot connect " + l_container->container_name() + ": " + l_result.error().m_message);
+			cam::dotnet::write_line("Cannot connect " + l_container->container_name() + ": " +
+									l_result.error().m_message);
 			return 1;
 		}
 	}

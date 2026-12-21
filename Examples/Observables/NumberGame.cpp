@@ -70,9 +70,11 @@ class MyAgent final : public cam::Agent {
 			if (m_observable_agents.empty()) {
 				std::cout << "I did't see anything interesting." << std::endl;
 			} else {
-				std::cout << "My number is " << m_observables->at("Number").get<std::string>() << " and I saw:" << std::endl;
+				std::cout << "My number is " << m_observables->at("Number").get<std::string>()
+						  << " and I saw:" << std::endl;
 				for (const auto& l_observed: m_observable_agents) {
-					std::cout << l_observed->at("Name").get<std::string>() << " with number = " << l_observed->at("Number").get<std::string>() << std::endl;
+					std::cout << l_observed->at("Name").get<std::string>()
+							  << " with number = " << l_observed->at("Number").get<std::string>() << std::endl;
 				}
 			}
 
@@ -84,10 +86,11 @@ class MyAgent final : public cam::Agent {
 };
 
 int main() {
-	cam::Environment l_environment({.m_turns = 10,
-									.m_mode = cam::EnvironmentMasMode::Sequential,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::RandomEngine::DotNet});
+	cam::Environment l_environment(
+		{.m_turns = 10,
+		 .m_mode = cam::EnvironmentMasMode::Sequential,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::RandomEngine::DotNet});
 
 	l_environment.add<MyAgent>("Agent1");
 	l_environment.add<MyAgent>("Agent2");

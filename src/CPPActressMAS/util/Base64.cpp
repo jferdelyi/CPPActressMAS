@@ -50,8 +50,8 @@ namespace cam {
 		l_out.reserve((p_bytes.size() + 2) / 3 * 4);
 		std::size_t i = 0;
 		for (; i + 2 < p_bytes.size(); i += 3) {
-			const std::uint32_t l_block = (static_cast<std::uint32_t>(p_bytes[i]) << 16) | (static_cast<std::uint32_t>(p_bytes[i + 1]) << 8) |
-										  p_bytes[i + 2];
+			const std::uint32_t l_block = (static_cast<std::uint32_t>(p_bytes[i]) << 16) |
+										  (static_cast<std::uint32_t>(p_bytes[i + 1]) << 8) | p_bytes[i + 2];
 			l_out.push_back(ALPHABET[(l_block >> 18) & 63]);
 			l_out.push_back(ALPHABET[(l_block >> 12) & 63]);
 			l_out.push_back(ALPHABET[(l_block >> 6) & 63]);
@@ -63,7 +63,8 @@ namespace cam {
 			l_out.push_back(ALPHABET[(l_block >> 12) & 63]);
 			l_out.append("==");
 		} else if (i + 2 == p_bytes.size()) {
-			const std::uint32_t l_block = (static_cast<std::uint32_t>(p_bytes[i]) << 16) | (static_cast<std::uint32_t>(p_bytes[i + 1]) << 8);
+			const std::uint32_t l_block =
+				(static_cast<std::uint32_t>(p_bytes[i]) << 16) | (static_cast<std::uint32_t>(p_bytes[i + 1]) << 8);
 			l_out.push_back(ALPHABET[(l_block >> 18) & 63]);
 			l_out.push_back(ALPHABET[(l_block >> 12) & 63]);
 			l_out.push_back(ALPHABET[(l_block >> 6) & 63]);
@@ -100,8 +101,9 @@ namespace cam {
 					}
 				}
 			}
-			const std::uint32_t l_block = (static_cast<std::uint32_t>(l_values[0]) << 18) | (static_cast<std::uint32_t>(l_values[1]) << 12) |
-										  (static_cast<std::uint32_t>(l_values[2]) << 6) | static_cast<std::uint32_t>(l_values[3]);
+			const std::uint32_t l_block =
+				(static_cast<std::uint32_t>(l_values[0]) << 18) | (static_cast<std::uint32_t>(l_values[1]) << 12) |
+				(static_cast<std::uint32_t>(l_values[2]) << 6) | static_cast<std::uint32_t>(l_values[3]);
 			l_out.push_back(static_cast<std::uint8_t>(l_block >> 16));
 			if (l_padding < 2) {
 				l_out.push_back(static_cast<std::uint8_t>(l_block >> 8));

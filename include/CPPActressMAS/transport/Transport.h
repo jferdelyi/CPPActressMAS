@@ -83,7 +83,8 @@ namespace cam::transport {
 		 * @param p_envelope The envelope
 		 * @return Success or an error
 		 **/
-		virtual Result<void> publish(const Endpoint& p_sender, const Address& p_address, const Envelope& p_envelope) = 0;
+		virtual Result<void> publish(const Endpoint& p_sender, const Address& p_address,
+									 const Envelope& p_envelope) = 0;
 
 		/**
 		 * What this transport can do.
@@ -169,8 +170,7 @@ namespace cam::transport {
 		 * @param p_action Callable taking Endpoint&
 		 * @return False if the environment is not attached here
 		 **/
-		template<typename Action>
-		bool with(const std::string& p_environment_id, Action&& p_action) const {
+		template<typename Action> bool with(const std::string& p_environment_id, Action&& p_action) const {
 			const std::shared_lock<std::shared_mutex> l_lock(m_mutex);
 			if (Endpoint* l_endpoint = find_unlocked(p_environment_id); l_endpoint) {
 				p_action(*l_endpoint);
@@ -184,8 +184,7 @@ namespace cam::transport {
 		 * @param p_except Endpoint to leave out (may be null)
 		 * @param p_action Callable taking Endpoint&
 		 **/
-		template<typename Action>
-		void for_each(const Endpoint* p_except, Action&& p_action) const {
+		template<typename Action> void for_each(const Endpoint* p_except, Action&& p_action) const {
 			const std::shared_lock<std::shared_mutex> l_lock(m_mutex);
 			for (Endpoint* l_endpoint: m_endpoints) {
 				if (l_endpoint != p_except) {
@@ -224,7 +223,8 @@ namespace cam::transport {
 		 * @param p_envelope The envelope
 		 * @return What happened
 		 **/
-		LocalDelivery deliver_locally(const Endpoint* p_sender, const Address& p_address, const Envelope& p_envelope) const;
+		LocalDelivery deliver_locally(const Endpoint* p_sender, const Address& p_address,
+									  const Envelope& p_envelope) const;
 	};
 
 } // namespace cam::transport

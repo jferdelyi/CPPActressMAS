@@ -118,7 +118,8 @@ namespace cam::test {
 			std::size_t l_received = 0;
 			while (l_received < p_buffer.size()) {
 #if defined(_WIN32)
-				const int l_count = ::recv(p_socket, reinterpret_cast<char*>(p_buffer.data() + l_received), static_cast<int>(p_buffer.size() - l_received), 0);
+				const int l_count = ::recv(p_socket, reinterpret_cast<char*>(p_buffer.data() + l_received),
+										   static_cast<int>(p_buffer.size() - l_received), 0);
 #else
 				const auto l_count = ::recv(p_socket, p_buffer.data() + l_received, p_buffer.size() - l_received, 0);
 #endif
@@ -135,9 +136,11 @@ namespace cam::test {
 			std::size_t l_sent = 0;
 			while (l_sent < p_bytes.size()) {
 #if defined(_WIN32)
-				const int l_count = ::send(p_client.m_socket, reinterpret_cast<const char*>(p_bytes.data() + l_sent), static_cast<int>(p_bytes.size() - l_sent), 0);
+				const int l_count = ::send(p_client.m_socket, reinterpret_cast<const char*>(p_bytes.data() + l_sent),
+										   static_cast<int>(p_bytes.size() - l_sent), 0);
 #elif defined(MSG_NOSIGNAL)
-				const auto l_count = ::send(p_client.m_socket, p_bytes.data() + l_sent, p_bytes.size() - l_sent, MSG_NOSIGNAL);
+				const auto l_count =
+					::send(p_client.m_socket, p_bytes.data() + l_sent, p_bytes.size() - l_sent, MSG_NOSIGNAL);
 #else
 				const auto l_count = ::send(p_client.m_socket, p_bytes.data() + l_sent, p_bytes.size() - l_sent, 0);
 #endif
@@ -185,14 +188,16 @@ namespace cam::test {
 		void read_container(const std::shared_ptr<Client> p_client) {
 			using cam::transport::ActressMasCodec;
 			std::vector<std::uint8_t> l_frame(ActressMasCodec::HEADER_SIZE);
-			while (read_exact(p_client->m_socket, std::span<std::uint8_t>(l_frame.data(), ActressMasCodec::HEADER_SIZE))) {
+			while (
+				read_exact(p_client->m_socket, std::span<std::uint8_t>(l_frame.data(), ActressMasCodec::HEADER_SIZE))) {
 				const auto l_size = ActressMasCodec::read_frame_size(l_frame, 1u << 20);
 				if (!l_size) {
 					break;
 				}
 				l_frame.resize(l_size.value());
-				if (!read_exact(p_client->m_socket, std::span<std::uint8_t>(l_frame.data() + ActressMasCodec::HEADER_SIZE,
-																			 l_size.value() - ActressMasCodec::HEADER_SIZE))) {
+				if (!read_exact(p_client->m_socket,
+								std::span<std::uint8_t>(l_frame.data() + ActressMasCodec::HEADER_SIZE,
+														l_size.value() - ActressMasCodec::HEADER_SIZE))) {
 					break;
 				}
 				if (const auto l_message = ActressMasCodec::decode_frame(l_frame, 1u << 20); l_message) {
@@ -210,7 +215,8 @@ namespace cam::test {
 			if (p_message.m_sender == ActressMasCodec::SERVER) {
 				return;
 			}
-			if (p_message.m_receiver == ActressMasCodec::SERVER && p_message.m_info == ActressMasCodec::REQUEST_REGISTER) {
+			if (p_message.m_receiver == ActressMasCodec::SERVER &&
+				p_message.m_info == ActressMasCodec::REQUEST_REGISTER) {
 				std::unique_lock<std::mutex> l_lock(m_mutex);
 				const bool l_taken = std::any_of(m_clients.begin(), m_clients.end(), [&](const auto& p_other) {
 					return p_other->m_name == p_message.m_sender;
@@ -220,11 +226,13 @@ namespace cam::test {
 					return;
 				}
 				l_lock.unlock();
-				send_message(p_client, {std::string(ActressMasCodec::SERVER), p_message.m_sender, std::string(ActressMasCodec::INFORM_INVALID_NAME), ""});
+				send_message(p_client, {std::string(ActressMasCodec::SERVER), p_message.m_sender,
+										std::string(ActressMasCodec::INFORM_INVALID_NAME), ""});
 				shutdown_socket(p_client.m_socket);
 				return;
 			}
-			if (p_message.m_info != ActressMasCodec::SEND_REMOTE_MESSAGE && p_message.m_info != ActressMasCodec::REQUEST_MOVE_AGENT) {
+			if (p_message.m_info != ActressMasCodec::SEND_REMOTE_MESSAGE &&
+				p_message.m_info != ActressMasCodec::REQUEST_MOVE_AGENT) {
 				return;
 			}
 			std::vector<std::shared_ptr<Client>> l_targets;
@@ -298,8 +306,9 @@ namespace cam::test {
 				}
 				l_lock.unlock();
 				for (std::size_t i = 0; i < l_registered.size(); i++) {
-					send_message(*l_registered[i], {std::string(cam::transport::ActressMasCodec::SERVER), l_names[i],
-													std::string(cam::transport::ActressMasCodec::INFORM_CONTAINERS), l_list});
+					send_message(*l_registered[i],
+								 {std::string(cam::transport::ActressMasCodec::SERVER), l_names[i],
+								  std::string(cam::transport::ActressMasCodec::INFORM_CONTAINERS), l_list});
 				}
 				l_lock.lock();
 			}
@@ -351,7 +360,8 @@ namespace cam::test {
 #else
 			socklen_t l_length = sizeof(l_address);
 #endif
-			if (bind(m_listener, reinterpret_cast<const sockaddr*>(&l_address), sizeof(l_address)) != 0 || listen(m_listener, 16) != 0 ||
+			if (bind(m_listener, reinterpret_cast<const sockaddr*>(&l_address), sizeof(l_address)) != 0 ||
+				listen(m_listener, 16) != 0 ||
 				getsockname(m_listener, reinterpret_cast<sockaddr*>(&l_address), &l_length) != 0) {
 				close_socket(m_listener);
 				m_listener = NO_SOCKET;

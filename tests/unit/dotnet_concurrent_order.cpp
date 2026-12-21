@@ -229,7 +229,9 @@ TEST_CASE("names the dictionary of the C# refuses") {
 		CHECK(l_table.size() == 2);
 	}
 	SUBCASE("an invalid UTF-8 byte counts as U+FFFD") {
-		CHECK(cam::dotnet_string_hash("a\xFF" "b") == cam::dotnet_string_hash("a\xEF\xBF\xBD" "b"));
+		CHECK(cam::dotnet_string_hash("a\xFF"
+									  "b") == cam::dotnet_string_hash("a\xEF\xBF\xBD"
+																	  "b"));
 		CHECK(cam::dotnet_string_hash("\xC3") == cam::dotnet_string_hash("\xEF\xBF\xBD"));
 	}
 }

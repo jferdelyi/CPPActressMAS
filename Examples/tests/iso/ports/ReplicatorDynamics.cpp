@@ -33,32 +33,32 @@
 #include <CPPActressMAS/Environment.h>
 
 struct Game {
-	// Symmetric normal-form game payoff matrix A, where A[i,j] is the payoff of pure strategy i against pure strategy j.
-	// Must be square and have strictly positive payoffs for the basic x_i' = x_i * (u_i / u_bar) replicator rule.
-	static inline std::vector<std::vector<double>> s_payoff_matrix;
+		// Symmetric normal-form game payoff matrix A, where A[i,j] is the payoff of pure strategy i against pure strategy j.
+		// Must be square and have strictly positive payoffs for the basic x_i' = x_i * (u_i / u_bar) replicator rule.
+		static inline std::vector<std::vector<double>> s_payoff_matrix;
 
-	static int no_strategies() { return static_cast<int>(s_payoff_matrix.size()); }
+		static int no_strategies() { return static_cast<int>(s_payoff_matrix.size()); }
 
-	static std::vector<double> compute_expected_payoffs(const std::vector<double>& p_x) {
-		const auto l_n = static_cast<std::size_t>(no_strategies());
-		std::vector<double> l_u(l_n);
-		for (std::size_t i = 0; i < l_n; i++) {
-			double l_ui = 0.0;
-			for (std::size_t j = 0; j < l_n; j++) {
-				l_ui += s_payoff_matrix[i][j] * p_x[j];
+		static std::vector<double> compute_expected_payoffs(const std::vector<double>& p_x) {
+			const auto l_n = static_cast<std::size_t>(no_strategies());
+			std::vector<double> l_u(l_n);
+			for (std::size_t i = 0; i < l_n; i++) {
+				double l_ui = 0.0;
+				for (std::size_t j = 0; j < l_n; j++) {
+					l_ui += s_payoff_matrix[i][j] * p_x[j];
+				}
+				l_u[i] = l_ui;
 			}
-			l_u[i] = l_ui;
+			return l_u;
 		}
-		return l_u;
-	}
 
-	static double compute_average_payoff(const std::vector<double>& p_x, const std::vector<double>& p_u) {
-		double l_u_bar = 0.0;
-		for (std::size_t i = 0; i < p_x.size(); i++) {
-			l_u_bar += p_x[i] * p_u[i];
+		static double compute_average_payoff(const std::vector<double>& p_x, const std::vector<double>& p_u) {
+			double l_u_bar = 0.0;
+			for (std::size_t i = 0; i < p_x.size(); i++) {
+				l_u_bar += p_x[i] * p_u[i];
+			}
+			return l_u_bar;
 		}
-		return l_u_bar;
-	}
 };
 
 class GameAgent final : public cam::Agent {
@@ -129,7 +129,8 @@ class GameAgent final : public cam::Agent {
 					l_value /= l_sum;
 				}
 				// The C# format "F2)" is a custom one, not F2: never reached here, the proportions keep summing to 1
-				cam::dotnet::write_line("State normalized: sum before normalization = " + cam::dotnet::format_custom_f2_paren(l_sum));
+				cam::dotnet::write_line("State normalized: sum before normalization = " +
+										cam::dotnet::format_custom_f2_paren(l_sum));
 			}
 
 			const auto l_u = Game::compute_expected_payoffs(l_x);
@@ -156,7 +157,8 @@ class GameAgent final : public cam::Agent {
 
 			for (int i = 0; i < m_no_strategies; i++) {
 				const std::string& l_name = m_strategy_names[static_cast<std::size_t>(i)];
-				const std::string l_msg = "payoff " + cam::dotnet::to_string(l_u[static_cast<std::size_t>(i)]) + " " + cam::dotnet::to_string(l_u_bar);
+				const std::string l_msg = "payoff " + cam::dotnet::to_string(l_u[static_cast<std::size_t>(i)]) + " " +
+										  cam::dotnet::to_string(l_u_bar);
 				send_by_name(l_name, l_msg);
 			}
 
@@ -186,8 +188,8 @@ class GameAgent final : public cam::Agent {
 				m_current_proportions[l_name] = std::numeric_limits<double>::quiet_NaN();
 			}
 
-			cam::dotnet::write_line("Replicator dynamics with " + std::to_string(m_no_strategies) + " strategies for " + std::to_string(m_max_rounds) +
-									" rounds.");
+			cam::dotnet::write_line("Replicator dynamics with " + std::to_string(m_no_strategies) + " strategies for " +
+									std::to_string(m_max_rounds) + " rounds.");
 
 			start_next_round();
 		}
@@ -228,7 +230,8 @@ class StrategyAgent final : public cam::Agent {
 			const double l_u_bar = cam::dotnet::to_double(l_toks[1]);
 
 			if (l_u_bar <= 0.0) {
-				cam::dotnet::write_line(get_name() + ": average payoff non-positive (" + cam::dotnet::to_string(l_u_bar) + "), proportion not updated.");
+				cam::dotnet::write_line(get_name() + ": average payoff non-positive (" +
+										cam::dotnet::to_string(l_u_bar) + "), proportion not updated.");
 				return;
 			}
 
@@ -237,26 +240,29 @@ class StrategyAgent final : public cam::Agent {
 			// Discrete-time replicator update: x_i' = x_i * (u_i / u_bar)
 			m_proportion = m_proportion * (l_ui / l_u_bar);
 
-			cam::dotnet::write_line(get_name() + ": ui = " + cam::dotnet::format_fixed(l_ui, 2) + ", ubar = " + cam::dotnet::format_fixed(l_u_bar, 2) +
-									", x(old) = " + cam::dotnet::format_fixed(l_old_proportion, 4) + ", x(new) = " +
-									cam::dotnet::format_fixed(m_proportion, 2));
+			cam::dotnet::write_line(get_name() + ": ui = " + cam::dotnet::format_fixed(l_ui, 2) +
+									", ubar = " + cam::dotnet::format_fixed(l_u_bar, 2) +
+									", x(old) = " + cam::dotnet::format_fixed(l_old_proportion, 4) +
+									", x(new) = " + cam::dotnet::format_fixed(m_proportion, 2));
 		}
 
 		void handle_stop() {
-			cam::dotnet::write_line("Final proportion for " + get_name() + ": " + cam::dotnet::format_fixed(m_proportion, 2));
+			cam::dotnet::write_line("Final proportion for " + get_name() + ": " +
+									cam::dotnet::format_fixed(m_proportion, 2));
 			stop();
 		}
 
 	public:
-		StrategyAgent(const std::string& p_name, const std::string& p_coordinator_name, const int p_index, const double p_initial_proportion) :
+		StrategyAgent(const std::string& p_name, const std::string& p_coordinator_name, const int p_index,
+					  const double p_initial_proportion) :
 				Agent(p_name),
 				m_coordinator_name(p_coordinator_name),
 				m_index(p_index),
 				m_proportion(p_initial_proportion) {}
 
 		void setup() override {
-			cam::dotnet::write_line(get_name() + " (strategy " + std::to_string(m_index) + ") initial proportion = " +
-									cam::dotnet::format_fixed(m_proportion, 4));
+			cam::dotnet::write_line(get_name() + " (strategy " + std::to_string(m_index) +
+									") initial proportion = " + cam::dotnet::format_fixed(m_proportion, 4));
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
@@ -290,10 +296,11 @@ int main(int argc, char** argv) {
 	// Initial distribution over strategies; must sum to 1.0
 	const std::vector<double> l_initial_proportions = {0.5, 0.5};
 
-	cam::Environment l_environment({.m_turns = 0,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = 0,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	std::vector<std::string> l_strategy_names(static_cast<std::size_t>(l_n));
 	for (int i = 0; i < l_n; i++) {
@@ -305,7 +312,8 @@ int main(int argc, char** argv) {
 	l_environment.add<GameAgent>("game", l_strategy_names, l_max_rounds);
 
 	for (int i = 0; i < l_n; i++) {
-		l_environment.add<StrategyAgent>(l_strategy_names[static_cast<std::size_t>(i)], "game", i, l_initial_proportions[static_cast<std::size_t>(i)]);
+		l_environment.add<StrategyAgent>(l_strategy_names[static_cast<std::size_t>(i)], "game", i,
+										 l_initial_proportions[static_cast<std::size_t>(i)]);
 	}
 
 	l_environment.start();

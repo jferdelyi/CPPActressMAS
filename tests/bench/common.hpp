@@ -84,7 +84,8 @@ namespace bench {
 			} else if (l_argument == "--csv") {
 				l_options.m_csv = true;
 			} else {
-				std::cerr << "usage: " << p_argv[0] << " [--sequential|--parallel] [--turns N] [--trials N] [--agents N] [--pairs N]"
+				std::cerr << "usage: " << p_argv[0]
+						  << " [--sequential|--parallel] [--turns N] [--trials N] [--agents N] [--pairs N]"
 						  << " [--messages N] [--seed N] [--csv]\n";
 				std::exit(2);
 			}
@@ -112,7 +113,8 @@ namespace bench {
 		 * @return Microseconds
 		 **/
 		[[nodiscard]] long long elapsed_us() const {
-			return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - m_start).count();
+			return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - m_start)
+				.count();
 		}
 	};
 

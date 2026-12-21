@@ -155,7 +155,8 @@ class PlanetAgent final : public cam::Agent {
 			l_res_pos.push_back(l_comp_pos);  // the position of the base
 
 			for (int i = 1; i <= l_no_resources; i++) {
-				while (std::find(l_res_pos.begin(), l_res_pos.end(), l_comp_pos) != l_res_pos.end()) {  // resources do not overlap
+				while (std::find(l_res_pos.begin(), l_res_pos.end(), l_comp_pos) !=
+					   l_res_pos.end()) {  // resources do not overlap
 					const int l_x = next(l_size);
 					const int l_y = next(l_size);
 					l_comp_pos = std::to_string(l_x) + " " + std::to_string(l_y);
@@ -185,9 +186,7 @@ class PlanetAgent final : public cam::Agent {
 				}
 
 				// the form would be redrawn here
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -236,14 +235,11 @@ class ExplorerAgent final : public cam::Agent {
 						m_y++;
 					}
 					break;
-				default:
-					break;
+				default: break;
 			}
 		}
 
-		static int sign(const int p_value) {
-			return (p_value > 0) - (p_value < 0);
-		}
+		static int sign(const int p_value) { return (p_value > 0) - (p_value < 0); }
 
 		void move_to_base() {
 			const int l_dx = m_x - m_size / 2;
@@ -256,9 +252,7 @@ class ExplorerAgent final : public cam::Agent {
 			}
 		}
 
-		[[nodiscard]] std::string position() const {
-			return std::to_string(m_x) + " " + std::to_string(m_y);
-		}
+		[[nodiscard]] std::string position() const { return std::to_string(m_x) + " " + std::to_string(m_y); }
 
 	public:
 		explicit ExplorerAgent(const std::string& p_name) : Agent(p_name) {}
@@ -307,9 +301,7 @@ class ExplorerAgent final : public cam::Agent {
 					move_randomly();
 					send_by_name("planet", "change " + position());
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -318,11 +310,12 @@ int main(int argc, char** argv) {
 	const int l_delay = argc > 2 ? std::atoi(argv[2]) : 100;
 
 	// no turn limit, run in parallel
-	cam::Environment l_environment({.m_turns = l_turns,
-									.m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
-									.m_delay_after_turn = l_delay,
-									.m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
-									.m_random = cam::dotnet::random_engine()});
+	cam::Environment l_environment(
+		{.m_turns = l_turns,
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_delay_after_turn = l_delay,
+		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
+		 .m_random = cam::dotnet::random_engine()});
 
 	l_environment.add<PlanetAgent>("planet");
 

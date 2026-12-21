@@ -25,9 +25,9 @@ namespace {
 
 	// White space of Char.IsWhiteSpace: the separators of String.Split() without argument
 	bool is_white_space(const char32_t p_code) {
-		return (p_code >= 0x09 && p_code <= 0x0D) || p_code == 0x20 || p_code == 0x85 || p_code == 0xA0 || p_code == 0x1680 ||
-			   (p_code >= 0x2000 && p_code <= 0x200A) || p_code == 0x2028 || p_code == 0x2029 || p_code == 0x202F ||
-			   p_code == 0x205F || p_code == 0x3000;
+		return (p_code >= 0x09 && p_code <= 0x0D) || p_code == 0x20 || p_code == 0x85 || p_code == 0xA0 ||
+			   p_code == 0x1680 || (p_code >= 0x2000 && p_code <= 0x200A) || p_code == 0x2028 || p_code == 0x2029 ||
+			   p_code == 0x202F || p_code == 0x205F || p_code == 0x3000;
 	}
 
 	// Words of a UTF-8 text split at every white space, empty words kept, as String.Split() (an invalid byte is one
@@ -36,7 +36,11 @@ namespace {
 		std::vector<std::string> l_words(1);
 		for (std::size_t i = 0; i < p_text.size();) {
 			const auto l_lead = static_cast<unsigned char>(p_text[i]);
-			std::size_t l_length = l_lead < 0x80 ? 1 : (l_lead >> 5) == 0x6 ? 2 : (l_lead >> 4) == 0xE ? 3 : (l_lead >> 3) == 0x1E ? 4 : 1;
+			std::size_t l_length = l_lead < 0x80           ? 1
+								   : (l_lead >> 5) == 0x6  ? 2
+								   : (l_lead >> 4) == 0xE  ? 3
+								   : (l_lead >> 3) == 0x1E ? 4
+														   : 1;
 			if (i + l_length > p_text.size()) {
 				l_length = 1;
 			}
@@ -67,49 +71,41 @@ namespace {
 cam::Message::Message(AgentId p_sender, AgentId p_receiver, const json& p_message) :
 		m_sender(p_sender),
 		m_receiver(p_receiver),
-		m_content(std::shared_ptr<const json>(std::allocate_shared<json>(RecyclingAllocator<json>(), p_message))) {
-}
+		m_content(std::shared_ptr<const json>(std::allocate_shared<json>(RecyclingAllocator<json>(), p_message))) {}
 
 cam::Message::Message(AgentId p_sender, AgentId p_receiver, std::shared_ptr<const json> p_message) :
 		m_sender(p_sender),
 		m_receiver(p_receiver),
-		m_content(p_message ? MessageContent(std::move(p_message)) : MessageContent()) {
-}
+		m_content(p_message ? MessageContent(std::move(p_message)) : MessageContent()) {}
 
 cam::Message::Message(AgentId p_sender, AgentId p_receiver, std::string p_text) :
 		m_sender(p_sender),
 		m_receiver(p_receiver),
-		m_content(std::move(p_text)) {
-}
+		m_content(std::move(p_text)) {}
 
 cam::Message::Message(AgentId p_sender, AgentId p_receiver, const uint8_t* p_message, const size_t& p_length) :
 		m_sender(p_sender),
 		m_receiver(p_receiver),
-		m_content(p_message ? std::vector(p_message, p_message + p_length) : std::vector<std::uint8_t>()) {
-}
+		m_content(p_message ? std::vector(p_message, p_message + p_length) : std::vector<std::uint8_t>()) {}
 
 cam::Message::Message(AgentId p_sender, AgentId p_receiver, MessageContent p_content) :
 		m_sender(p_sender),
 		m_receiver(p_receiver),
-		m_content(std::move(p_content)) {
-}
+		m_content(std::move(p_content)) {}
 
 cam::Message::Message(Key, const AgentId& p_sender, const std::string& p_sender_name, const AgentId& p_receiver,
 					  MessageContent&& p_content, const std::string& p_sender_environment) :
 		m_sender(p_sender),
 		m_sender_name(p_sender_name),
-		m_sender_environment(p_sender_environment.empty() ? nullptr : std::make_unique<const std::string>(p_sender_environment)),
+		m_sender_environment(p_sender_environment.empty() ? nullptr
+														  : std::make_unique<const std::string>(p_sender_environment)),
 		m_receiver(p_receiver),
-		m_content(std::move(p_content)) {
-}
+		m_content(std::move(p_content)) {}
 
 cam::Text::Text(std::string p_text) :
-		m_text(std::allocate_shared<std::string>(RecyclingAllocator<std::string>(), std::move(p_text))) {
-}
+		m_text(std::allocate_shared<std::string>(RecyclingAllocator<std::string>(), std::move(p_text))) {}
 
-cam::Text::Text(const char* p_text) :
-		Text(std::string(p_text ? p_text : "")) {
-}
+cam::Text::Text(const char* p_text) : Text(std::string(p_text ? p_text : "")) {}
 
 void* cam::Message::operator new([[maybe_unused]] const std::size_t p_size) {
 	// A final class: the size asked is always that of a message
@@ -120,11 +116,7 @@ void cam::Message::operator delete(void* p_pointer) noexcept {
 	FreeBlocks<sizeof(Message)>::release(p_pointer);
 }
 
-cam::Message::Message() :
-		m_sender(),
-		m_receiver(),
-		m_content() {
-}
+cam::Message::Message() : m_sender(), m_receiver(), m_content() {}
 
 const std::string& cam::Message::get_sender_environment() const {
 	return m_sender_environment ? *m_sender_environment : s_no_text;

@@ -34,8 +34,8 @@ pub fn answer(mode: &str, boundaries: u64, received: u64, lost: u64) -> Value {
 }
 
 /// The ids of the twelve charging stations.
-pub const AGENT_IDS: [&str; 12] = ["Qm7tR2xK9pLw4Za", "b8NvX3cJ6hYe1Uf", "Kp2Ws9dT5mGq7Rn", "7fK2pQ9xL4mN8rT", "Zx4Lc8Vb1Nm6Qw3", "Hj5Gf2Ds9Ap3Lk7",
-                               "Tr6Ye1Uw8Io4Pq2", "Mn3Bv7Cx5Za9Sd1", "Fg8Hj2Kl6Qw4Er9", "Yu1Io5Pa3Sd7Fg2", "Wq9Er3Ty7Ui1Op5", "Lk4Jh8Gf2Ds6Az0"];
+pub const AGENT_IDS: [&str; 12] =
+    ["Qm7tR2xK9pLw4Za", "b8NvX3cJ6hYe1Uf", "Kp2Ws9dT5mGq7Rn", "7fK2pQ9xL4mN8rT", "Zx4Lc8Vb1Nm6Qw3", "Hj5Gf2Ds9Ap3Lk7", "Tr6Ye1Uw8Io4Pq2", "Mn3Bv7Cx5Za9Sd1", "Fg8Hj2Kl6Qw4Er9", "Yu1Io5Pa3Sd7Fg2", "Wq9Er3Ty7Ui1Op5", "Lk4Jh8Gf2Ds6Az0"];
 
 /// The agent types an environment accepts.
 pub fn types(names: &[&str]) -> Option<Vec<String>> {
@@ -56,12 +56,32 @@ pub fn site() -> Vec<Reading> {
         network: None,
         processes: 2,
         environments: vec![
-            EnvironmentReading { info: info("e1", "bornes-recharge", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 12), environment: Some(answer("parallel", 18_508 + 24 * step, 10_000 + 318 * step, 0)), agents: Some(bornes.clone()), types: types(&["BorneRecharge"]) },
-            EnvironmentReading { info: info("e3", "stockage", "9e1b77d2-1a2b-4c3d-8e9f-a0b1c2d3e4f5", 3), environment: Some(answer("sequential_random", 9_204 + 10 * step, 2_000 + 48 * step, 2)), agents: Some(batteries.clone()), types: types(&["Batterie", "BorneRecharge"]) },
-            EnvironmentReading { info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1), environment: Some(answer("sequential", 18_506 + 24 * step, 1_000 + 46 * step, 0)), agents: Some(manager.clone()), types: types(&["Superviseur"]) },
+            EnvironmentReading {
+                info: info("e1", "bornes-recharge", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 12),
+                environment: Some(answer("parallel", 18_508 + 24 * step, 10_000 + 318 * step, 0)),
+                agents: Some(bornes.clone()),
+                types: types(&["BorneRecharge"]),
+            },
+            EnvironmentReading {
+                info: info("e3", "stockage", "9e1b77d2-1a2b-4c3d-8e9f-a0b1c2d3e4f5", 3),
+                environment: Some(answer("sequential_random", 9_204 + 10 * step, 2_000 + 48 * step, 2)),
+                agents: Some(batteries.clone()),
+                types: types(&["Batterie", "BorneRecharge"]),
+            },
+            EnvironmentReading {
+                info: info("e2", "superviseur", "4c6a4504-f5cb-4229-8df7-d92be3a54262", 1),
+                environment: Some(answer("sequential", 18_506 + 24 * step, 1_000 + 46 * step, 0)),
+                agents: Some(manager.clone()),
+                types: types(&["Superviseur"]),
+            },
         ],
-        agent: (step == 1).then(|| ("e1".to_string(), json!({"cam-admin": 1, "op": "agent", "id": AGENT_IDS[6], "name": "borne-07", "type": "BorneRecharge", "state": "alive",
-            "observables": {"puissance_kw": 22.0, "consigne_kw": 18.0, "vehicule_branche": true}, "saved_state": {"puissance_kw": 22.0, "consigne_kw": 18.0, "session_kwh": 14.6}}))),
+        agent: (step == 1).then(|| {
+            (
+                "e1".to_string(),
+                json!({"cam-admin": 1, "op": "agent", "id": AGENT_IDS[6], "name": "borne-07", "type": "BorneRecharge", "state": "alive",
+            "observables": {"puissance_kw": 22.0, "consigne_kw": 18.0, "vehicule_branche": true}, "saved_state": {"puissance_kw": 22.0, "consigne_kw": 18.0, "session_kwh": 14.6}}),
+            )
+        }),
         error: None,
     };
     vec![reading(0, 0), reading(1000, 1)]

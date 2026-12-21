@@ -128,9 +128,11 @@ namespace {
 		// The setup turn, then two turns per generation (evolve, update), and one more to show the last one
 		const int l_turns = 2 * p_generations + 4;
 #if defined(_WIN32)
-		const std::string l_command = "cd /d \"" + l_folder.string() + "\" && \"" + CAM_GAME_OF_LIFE + "\" " + std::to_string(l_turns) + " 0";
+		const std::string l_command =
+			"cd /d \"" + l_folder.string() + "\" && \"" + CAM_GAME_OF_LIFE + "\" " + std::to_string(l_turns) + " 0";
 #else
-		const std::string l_command = "cd \"" + l_folder.string() + "\" && \"" + CAM_GAME_OF_LIFE + "\" " + std::to_string(l_turns) + " 0";
+		const std::string l_command =
+			"cd \"" + l_folder.string() + "\" && \"" + CAM_GAME_OF_LIFE + "\" " + std::to_string(l_turns) + " 0";
 #endif
 		std::string l_output;
 		FILE* l_pipe = CAM_POPEN(l_command.c_str(), "r");

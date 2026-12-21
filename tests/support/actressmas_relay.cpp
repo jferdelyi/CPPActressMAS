@@ -38,7 +38,8 @@ namespace {
 	// "{port}" replaced by the port, the whole between double quotes
 	std::string argument(std::string p_argument, const int p_port) {
 		static const std::string s_placeholder = "{port}";
-		for (std::size_t l_at = p_argument.find(s_placeholder); l_at != std::string::npos; l_at = p_argument.find(s_placeholder)) {
+		for (std::size_t l_at = p_argument.find(s_placeholder); l_at != std::string::npos;
+			 l_at = p_argument.find(s_placeholder)) {
 			p_argument.replace(l_at, s_placeholder.size(), std::to_string(p_port));
 		}
 		return "\"" + p_argument + "\"";
@@ -50,8 +51,10 @@ int main(int argc, char** argv) {
 	std::chrono::milliseconds l_period(50);
 	std::chrono::milliseconds l_swap(0);
 	int l_index = 1;
-	for (; l_index + 1 < argc && (std::string(argv[l_index]) == "--period" || std::string(argv[l_index]) == "--swap"); l_index += 2) {
-		(std::string(argv[l_index]) == "--period" ? l_period : l_swap) = std::chrono::milliseconds(std::atoi(argv[l_index + 1]));
+	for (; l_index + 1 < argc && (std::string(argv[l_index]) == "--period" || std::string(argv[l_index]) == "--swap");
+		 l_index += 2) {
+		(std::string(argv[l_index]) == "--period" ? l_period : l_swap) =
+			std::chrono::milliseconds(std::atoi(argv[l_index + 1]));
 	}
 	if (l_index >= argc || std::string(argv[l_index]) != "--" || l_index + 1 >= argc) {
 		std::cerr << "usage: cam_actressmas_relay [--period <ms>] [--swap <ms>] -- <command> [arguments...]\n";

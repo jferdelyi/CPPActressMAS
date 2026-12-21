@@ -31,7 +31,8 @@ namespace cam::transport {
 		return EnvelopeHeader{p_bytes[1], p_bytes[2]};
 	}
 
-	void EnvelopeCodec::write_header(std::vector<std::uint8_t>& p_out, const std::uint8_t p_codec_id, const std::uint8_t p_version_major) {
+	void EnvelopeCodec::write_header(std::vector<std::uint8_t>& p_out, const std::uint8_t p_codec_id,
+									 const std::uint8_t p_version_major) {
 		p_out.push_back(ENVELOPE_MAGIC);
 		p_out.push_back(p_codec_id);
 		p_out.push_back(p_version_major);
@@ -54,7 +55,8 @@ namespace cam::transport {
 		if (static_cast<std::uint8_t>(p_envelope.m_scope) > static_cast<std::uint8_t>(Scope::Network)) {
 			return invalid_envelope("unknown scope");
 		}
-		if (static_cast<std::uint8_t>(p_envelope.m_content_encoding) > static_cast<std::uint8_t>(ContentEncoding::Json)) {
+		if (static_cast<std::uint8_t>(p_envelope.m_content_encoding) >
+			static_cast<std::uint8_t>(ContentEncoding::Json)) {
 			return invalid_envelope("unknown content encoding");
 		}
 		if (!is_valid_identifier(p_envelope.m_sender_environment)) {
@@ -71,7 +73,8 @@ namespace cam::transport {
 			return invalid_envelope("invalid stream target");
 		}
 		if (p_envelope.m_content.size() > p_max_content_bytes) {
-			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "content larger than the configured maximum");
+			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+							  "content larger than the configured maximum");
 		}
 		if (p_envelope.m_kind == EnvelopeKind::Message) {
 			if (!is_valid_identifier(p_envelope.m_sender_agent)) {
@@ -85,7 +88,8 @@ namespace cam::transport {
 					break;
 				case TargetKind::Name:
 				case TargetKind::Fragment:
-					if (p_envelope.m_target_name.empty() || p_envelope.m_target_name.size() > ENVELOPE_MAX_STRING_BYTES) {
+					if (p_envelope.m_target_name.empty() ||
+						p_envelope.m_target_name.size() > ENVELOPE_MAX_STRING_BYTES) {
 						return invalid_envelope("invalid target name");
 					}
 					break;
@@ -95,8 +99,7 @@ namespace cam::transport {
 					}
 					break;
 				case TargetKind::Broadcast:
-				default:
-					break;
+				default: break;
 			}
 			if (!std::holds_alternative<std::monostate>(p_envelope.m_payload)) {
 				return invalid_envelope("a message carries no typed payload");
@@ -110,8 +113,10 @@ namespace cam::transport {
 				l_transfer->m_type_name.empty() || l_transfer->m_type_name.size() > ENVELOPE_MAX_STRING_BYTES) {
 				return invalid_envelope("invalid agent transfer");
 			}
-			if (l_transfer->m_state.size() > p_max_content_bytes || l_transfer->m_observables.size() > p_max_content_bytes) {
-				return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "agent state larger than the configured maximum");
+			if (l_transfer->m_state.size() > p_max_content_bytes ||
+				l_transfer->m_observables.size() > p_max_content_bytes) {
+				return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+								  "agent state larger than the configured maximum");
 			}
 		} else if (p_envelope.m_kind == EnvelopeKind::AgentAccept || p_envelope.m_kind == EnvelopeKind::AgentReject ||
 				   p_envelope.m_kind == EnvelopeKind::AgentCommit || p_envelope.m_kind == EnvelopeKind::AgentAbort ||
@@ -151,7 +156,8 @@ namespace cam::transport {
 			if (!l_event) {
 				return invalid_envelope("directory event without payload");
 			}
-			if (static_cast<std::uint8_t>(l_event->m_event) > static_cast<std::uint8_t>(DirectoryEventKind::AgentMoved) ||
+			if (static_cast<std::uint8_t>(l_event->m_event) >
+					static_cast<std::uint8_t>(DirectoryEventKind::AgentMoved) ||
 				!is_valid_identifier(l_event->m_agent_id) || !is_valid_identifier(l_event->m_environment_id)) {
 				return invalid_envelope("invalid directory event");
 			}
@@ -197,7 +203,8 @@ namespace cam::transport {
 					return false;
 				}
 			} else {
-				const bool l_hex = (l_char >= '0' && l_char <= '9') || (l_char >= 'a' && l_char <= 'f') || (l_char >= 'A' && l_char <= 'F');
+				const bool l_hex = (l_char >= '0' && l_char <= '9') || (l_char >= 'a' && l_char <= 'f') ||
+								   (l_char >= 'A' && l_char <= 'F');
 				if (!l_hex) {
 					return false;
 				}

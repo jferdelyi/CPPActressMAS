@@ -53,7 +53,9 @@ namespace {
 			g_recorder.record(l_copy == p_message ? "copy shares" : "copy differs");
 			cam::MessagePointer l_assigned;
 			l_assigned = p_message;
-			g_recorder.record(l_assigned == p_message && (*l_assigned).as_text() == p_message->as_text() ? "assignment shares" : "assignment differs");
+			g_recorder.record(l_assigned == p_message && (*l_assigned).as_text() == p_message->as_text()
+								  ? "assignment shares"
+								  : "assignment differs");
 			cam::MessagePointer l_moved = std::move(l_copy);
 			g_recorder.record(l_copy == nullptr && !l_copy ? "moved-from is null" : "moved-from is not null");
 			m_kept.push_back(std::move(l_moved));
@@ -64,6 +66,7 @@ namespace {
 			}
 			m_kept.clear();
 		}
+
 	private:
 		std::vector<cam::MessagePointer> m_kept;
 	};
@@ -79,6 +82,7 @@ namespace {
 			}
 			g_recorder.record("echo");
 		}
+
 	private:
 		std::vector<cam::MessagePointer> m_kept;
 	};

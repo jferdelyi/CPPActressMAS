@@ -36,8 +36,7 @@ namespace cam {
 	/**
 	 * Wire name of an agent type fixed by CAM_AGENT_TYPE(T); no name otherwise.
 	 **/
-	template<typename T>
-	struct AgentTypeName {};
+	template<typename T> struct AgentTypeName {};
 
 	/**
 	 * Catalogue of the agent types of the process, for migration: the wire name of each type, and a factory
@@ -96,10 +95,11 @@ namespace cam {
 		 * built from a name (a type that cannot is never moved).
 		 * @return True, so that it can initialize a static
 		 **/
-		template<ConceptAgent T>
-		static bool catalogue() {
+		template<ConceptAgent T> static bool catalogue() {
 			if constexpr (std::is_constructible_v<T, const std::string&>) {
-				Factory l_factory = [](const std::string& p_name) -> AgentPointer { return std::make_shared<T>(p_name); };
+				Factory l_factory = [](const std::string& p_name) -> AgentPointer {
+					return std::make_shared<T>(p_name);
+				};
 				if constexpr (requires { AgentTypeName<T>::VALUE; }) {
 					add(std::type_index(typeid(T)), AgentTypeName<T>::VALUE, std::move(l_factory), true);
 				} else {
@@ -120,6 +120,8 @@ namespace cam {
  * so that a program that only receives T by migration can build it. At global scope, right after the class.
  * In a static library, a translation unit that only holds this line may be dropped by the linker.
  **/
+// clang-format off
 #define CAM_AGENT_TYPE(T) \
 	template<> struct cam::AgentTypeName<T> { static constexpr const char* VALUE = #T; }; \
 	static const bool CAM_AGENT_TYPE_CONCAT(s_cam_agent_type_, __LINE__) = cam::AgentTypes::catalogue<T>()
+// clang-format on

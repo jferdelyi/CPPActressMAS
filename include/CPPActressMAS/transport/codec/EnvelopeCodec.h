@@ -109,7 +109,8 @@ namespace cam::transport {
 		 * @param p_max_bytes Maximum accepted size
 		 * @return The envelope, or an error
 		 **/
-		[[nodiscard]] virtual Result<Envelope> decode(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes) const = 0;
+		[[nodiscard]] virtual Result<Envelope> decode(std::span<const std::uint8_t> p_bytes,
+													  std::size_t p_max_bytes) const = 0;
 
 		/**
 		 * Read the header of an encoded envelope.
@@ -124,7 +125,8 @@ namespace cam::transport {
 		 * @param p_codec_id The codec identifier
 		 * @param p_version_major The codec major version
 		 **/
-		static void write_header(std::vector<std::uint8_t>& p_out, std::uint8_t p_codec_id, std::uint8_t p_version_major);
+		static void write_header(std::vector<std::uint8_t>& p_out, std::uint8_t p_codec_id,
+								 std::uint8_t p_version_major);
 	};
 
 	/**

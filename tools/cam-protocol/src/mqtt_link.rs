@@ -123,17 +123,12 @@ fn tls_config(settings: &MqttSettings) -> Result<rustls::ClientConfig> {
             roots.add(certificate.map_err(|error| tls_error("cannot read the ca file", &error))?).map_err(|error| tls_error("invalid ca certificate", &error))?;
         }
     }
-    let builder = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .map_err(|error| tls_error("TLS refused", &error))?
-        .with_root_certificates(roots);
+    let builder = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider())).with_safe_default_protocol_versions().map_err(|error| tls_error("TLS refused", &error))?.with_root_certificates(roots);
     if settings.certificate_file.is_empty() {
         return Ok(builder.with_no_client_auth());
     }
-    let certificates = CertificateDer::pem_file_iter(&settings.certificate_file)
-        .map_err(|error| tls_error("cannot read the certificate", &error))?
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(|error| tls_error("cannot read the certificate", &error))?;
+    let certificates =
+        CertificateDer::pem_file_iter(&settings.certificate_file).map_err(|error| tls_error("cannot read the certificate", &error))?.collect::<std::result::Result<Vec<_>, _>>().map_err(|error| tls_error("cannot read the certificate", &error))?;
     let key = PrivateKeyDer::from_pem_file(&settings.key_file).map_err(|error| tls_error("cannot read the key", &error))?;
     builder.with_client_auth_cert(certificates, key).map_err(|error| tls_error("invalid certificate or key", &error))
 }
@@ -190,14 +185,9 @@ fn read(mut connection: Connection, client: &Client, shared: &Shared, joining: &
         match notification {
             Ok(Event::Incoming(Packet::ConnAck(_))) => {
                 // What is addressed to the client, the network scope, the presences of every environment and node
-                let filters = [
-                    AddressKind::EnvIn.key(namespace, &joining.environment_id),
-                    AddressKind::AllIn.key(namespace, ""),
-                    format!("cam/v1/{namespace}/env/+/presence"),
-                    format!("cam/v1/{namespace}/node/+/presence"),
-                ]
-                .into_iter()
-                .map(|topic| Filter { nolocal: true, ..Filter::new(topic, QOS) });
+                let filters = [AddressKind::EnvIn.key(namespace, &joining.environment_id), AddressKind::AllIn.key(namespace, ""), format!("cam/v1/{namespace}/env/+/presence"), format!("cam/v1/{namespace}/node/+/presence")]
+                    .into_iter()
+                    .map(|topic| Filter { nolocal: true, ..Filter::new(topic, QOS) });
                 let _ = client.subscribe_many(filters);
                 let _ = client.publish(AddressKind::NodePresence.key(namespace, &joining.node_id), QOS, true, node_presence(namespace, &joining.node_id, true));
                 let _ = client.publish(AddressKind::EnvPresence.key(namespace, &joining.environment_id), QOS, true, joining.presence.clone());

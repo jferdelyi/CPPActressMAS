@@ -68,7 +68,9 @@ namespace {
 	// Answers "re:<text>" to the sender of each text; leaves when the test says so.
 	struct Answerer final : cam::Agent {
 		Answerer(const std::string& p_name, std::atomic<bool>& p_leave) : Agent(p_name), m_leave(p_leave) {}
-		void action(const cam::MessagePointer& p_message) override { (void) send(p_message->get_sender(), "re:" + p_message->as_text()); }
+		void action(const cam::MessagePointer& p_message) override {
+			(void) send(p_message->get_sender(), "re:" + p_message->as_text());
+		}
 		void default_action() override {
 			if (m_leave.load()) {
 				stop();
@@ -80,7 +82,9 @@ namespace {
 	// Counts its turns.
 	struct CountingEnvironment final : cam::Environment {
 		explicit CountingEnvironment(cam::NetworkConfig p_network = {}) :
-				Environment(cam::EnvironmentConfig{.m_turns = 0, .m_mode = cam::EnvironmentMasMode::Parallel, .m_network = std::move(p_network),
+				Environment(cam::EnvironmentConfig{.m_turns = 0,
+												   .m_mode = cam::EnvironmentMasMode::Parallel,
+												   .m_network = std::move(p_network),
 												   .m_stop_if_empty = false}) {}
 		void turn_finished(const int) override { m_turns.fetch_add(1); }
 		std::atomic<int> m_turns{0};
@@ -88,7 +92,9 @@ namespace {
 
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
-		explicit Started(cam::Environment& p_environment) : m_environment(p_environment), m_thread(&cam::Environment::start, &p_environment) {}
+		explicit Started(cam::Environment& p_environment) :
+				m_environment(p_environment),
+				m_thread(&cam::Environment::start, &p_environment) {}
 		Started(const Started&) = delete;
 		Started& operator=(const Started&) = delete;
 		~Started() {
@@ -125,7 +131,8 @@ namespace {
 
 } // namespace
 
-TEST_CASE("an agent reaches an adapter by name, by id, by fragment and among all, at the turn boundary on the thread of the environment") {
+TEST_CASE(
+	"an agent reaches an adapter by name, by id, by fragment and among all, at the turn boundary on the thread of the environment") {
 	CountingEnvironment l_environment;
 	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
 	const auto l_id = l_environment.attach(l_bus);
@@ -201,7 +208,8 @@ TEST_CASE("an adapter of another environment of the process is reached by name a
 	const Started l_other_started(l_other);
 	// By id once the directory of the other environment knows it, through the presence of its host
 	const cam::AgentId l_sender = cam::AgentId::generate();
-	CHECK(cam::test::wait_until([&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("by id"))); }, 5s));
+	CHECK(cam::test::wait_until(
+		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("by id"))); }, 5s));
 	cam::transport::SendOptions l_network;
 	l_network.m_scope = cam::transport::Scope::Network;
 	REQUIRE(l_other.send_content_by_name(l_sender, "bus", std::string("by name"), false, true, l_network));
@@ -222,7 +230,8 @@ TEST_CASE("an adapter attached during the simulation is announced to the other e
 	const auto l_id = l_host.attach(l_bus);
 	REQUIRE(l_id);
 	const cam::AgentId l_sender = cam::AgentId::generate();
-	CHECK(cam::test::wait_until([&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("late"))); }, 5s));
+	CHECK(cam::test::wait_until(
+		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("late"))); }, 5s));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 }
 
@@ -243,16 +252,19 @@ TEST_CASE("a detached adapter is closed and unreachable; a name taken and an ada
 	const Started l_host_started(l_host);
 	const Started l_other_started(l_other);
 	const cam::AgentId l_sender = cam::AgentId::generate();
-	REQUIRE(cam::test::wait_until([&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("before"))); }, 5s));
+	REQUIRE(cam::test::wait_until(
+		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("before"))); }, 5s));
 	REQUIRE(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 	REQUIRE(l_host.detach("bus"));
 	CHECK(l_bus->m_closed.load() == 1);
 	CHECK(l_host.detach("bus").error().m_code == cam::transport::ErrorCode::NotAttached);
 	// Its removal reaches the directory of the other environment: the id is not known there any more
-	CHECK(cam::test::wait_until([&] {
-		const auto l_sent = l_other.send_content(l_sender, l_id.value(), std::string("after"));
-		return !l_sent && l_sent.error().m_code == cam::transport::ErrorCode::UnknownDestination;
-	}, 5s));
+	CHECK(cam::test::wait_until(
+		[&] {
+			const auto l_sent = l_other.send_content(l_sender, l_id.value(), std::string("after"));
+			return !l_sent && l_sent.error().m_code == cam::transport::ErrorCode::UnknownDestination;
+		},
+		5s));
 	std::this_thread::sleep_for(100ms);
 	CHECK(l_bus->received().size() == 1);
 }
@@ -265,9 +277,8 @@ TEST_CASE("an adapter detached while its messages are being served receives none
 	// On the serving thread, once the messages of the adapter left its inbox and before it is locked to receive them
 	g_detaching = &l_environment;
 	g_detached = false;
-	const BeforeServe l_hook([](const std::string& p_name) {
-		g_detached = static_cast<bool>(g_detaching->detach(p_name));
-	});
+	const BeforeServe l_hook(
+		[](const std::string& p_name) { g_detached = static_cast<bool>(g_detaching->detach(p_name)); });
 	const Started l_started(l_environment);
 	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("while detached")));
 	REQUIRE(cam::test::wait_until([] { return g_detached.load(); }, 5s));
@@ -297,14 +308,16 @@ TEST_CASE("a client attaches an adapter: a gateway between a bus and the agents 
 	cam::AdapterContext* const l_context = l_bus->context();
 	REQUIRE(l_context);
 	// The answerer of the site, reached once the client knows it; its reply comes back to the adapter
-	CHECK(cam::test::wait_until([&] {
-		auto l_reply = l_context->ask_by_name("answerer", std::string("question"), 2s);
-		if (l_reply.wait_for(3s) != std::future_status::ready) {
-			return false;
-		}
-		const auto l_result = l_reply.get();
-		return l_result && l_result.value()->as_text() == "re:question";
-	}, 10s));
+	CHECK(cam::test::wait_until(
+		[&] {
+			auto l_reply = l_context->ask_by_name("answerer", std::string("question"), 2s);
+			if (l_reply.wait_for(3s) != std::future_status::ready) {
+				return false;
+			}
+			const auto l_result = l_reply.get();
+			return l_result && l_result.value()->as_text() == "re:question";
+		},
+		10s));
 	REQUIRE(l_context->send_by_name("answerer", std::string("push")));
 	CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 5s));
 	CHECK(texts(*l_bus) == std::vector<std::string>{"re:push"});
@@ -329,13 +342,16 @@ TEST_CASE("an adapter asks the administration service of its environment by its 
 		return l_result.value();
 	};
 	// A JSON value gets a JSON value
-	const json l_environment_answer = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}))->as_json();
+	const json l_environment_answer =
+		l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}))->as_json();
 	CHECK(l_environment_answer["id"] == l_environment.get_id());
 	const json l_agents = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}))->as_json();
 	REQUIRE(l_agents.contains("agents"));
 	REQUIRE(l_agents["agents"].size() == 1);
 	CHECK(l_agents["agents"][0]["name"] == "sensor");
-	const json l_agent = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agent"}, {"id", l_agents["agents"][0]["id"]}}))->as_json();
+	const json l_agent = l_ask(std::make_shared<const json>(
+								   json{{"cam-admin", 1}, {"op", "agent"}, {"id", l_agents["agents"][0]["id"]}}))
+							 ->as_json();
 	CHECK(l_agent["name"] == "sensor");
 	// A text gets a text
 	const cam::MessagePointer l_text = l_ask(std::string(R"({"cam-admin": 1, "op": "agents"})"));
@@ -344,11 +360,13 @@ TEST_CASE("an adapter asks the administration service of its environment by its 
 }
 
 TEST_CASE("with the administration off, the service reached by its name answers that it is off") {
-	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false, .m_admin = false});
+	cam::Environment l_environment(
+		{.m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false, .m_admin = false});
 	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
 	REQUIRE(l_environment.attach(l_bus));
 	const Started l_started(l_environment);
-	auto l_reply = l_bus->context()->ask_by_name("cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}), 5s);
+	auto l_reply = l_bus->context()->ask_by_name(
+		"cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}), 5s);
 	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 	const auto l_result = l_reply.get();
 	REQUIRE(l_result);
@@ -367,11 +385,13 @@ TEST_CASE("the administration service answers its name from its own environment 
 	const Started l_second_started(l_second);
 	REQUIRE(cam::test::wait_until([&l_second] { return !l_second.environments().empty(); }, 5s));
 	// By name to every environment: only the service of the environment of the probe answers
-	REQUIRE(l_probe->context()->send_by_name("cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}})));
+	REQUIRE(l_probe->context()->send_by_name(
+		"cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}})));
 	// The name as a fragment, here and through the network: the agents whose name holds it, never a service
 	cam::transport::SendOptions l_network;
 	l_network.m_scope = cam::transport::Scope::Network;
-	REQUIRE(l_second.send_content_by_name(l_probe_id.value(), "cam-admin", std::string("by fragment"), true, false, l_network));
+	REQUIRE(l_second.send_content_by_name(l_probe_id.value(), "cam-admin", std::string("by fragment"), true, false,
+										  l_network));
 	REQUIRE(cam::test::wait_until([&l_probe] { return l_probe->received().size() == 2; }, 5s));
 	std::this_thread::sleep_for(300ms);
 	const auto l_received = l_probe->received();
@@ -428,7 +448,8 @@ TEST_CASE("an environment without a network path serves its adapters and its adm
 	const Started l_started(l_environment);
 	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("offline")));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
-	auto l_reply = l_bus->context()->ask_by_name("cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}), 5s);
+	auto l_reply = l_bus->context()->ask_by_name(
+		"cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}), 5s);
 	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 	const auto l_result = l_reply.get();
 	REQUIRE(l_result);

@@ -68,22 +68,27 @@ namespace {
 
 		public:
 			PingAgent(const std::string& p_name, const cam::AgentId& p_pong_id, const long p_round_trips) :
-					Agent(p_name), m_pong_id(p_pong_id), m_round_trips(p_round_trips) {}
+					Agent(p_name),
+					m_pong_id(p_pong_id),
+					m_round_trips(p_round_trips) {}
 
 			void action(const cam::MessagePointer&) override {
 				if (++m_count < m_round_trips) {
 					send(m_pong_id, std::string("ping"));
 					return;
 				}
-				const double l_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_start).count();
-				std::cout << m_count << " round trips in " << l_ms << " ms: " << l_ms * 1000.0 / static_cast<double>(m_count)
-						  << " us per round trip, " << static_cast<double>(2 * m_count) / l_ms << " messages per ms" << std::endl;
+				const double l_ms =
+					std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_start).count();
+				std::cout << m_count << " round trips in " << l_ms
+						  << " ms: " << l_ms * 1000.0 / static_cast<double>(m_count) << " us per round trip, "
+						  << static_cast<double>(2 * m_count) / l_ms << " messages per ms" << std::endl;
 				g_done.store(true);
 				stop();
 			}
 
 			void default_action() override {
-				if (!m_started && send(m_pong_id, std::string("ping"))) {  // refused until the directory knows the pong agent
+				if (!m_started &&
+					send(m_pong_id, std::string("ping"))) {  // refused until the directory knows the pong agent
 					m_started = true;
 					m_start = std::chrono::steady_clock::now();
 				}
@@ -91,7 +96,8 @@ namespace {
 	};
 
 	// The network named on the command line: <protocol> [host] [port], from p_first; none without protocol.
-	std::optional<cam::NetworkConfig> network_of(const int p_argc, char** p_argv, const int p_first, const std::string& p_namespace) {
+	std::optional<cam::NetworkConfig> network_of(const int p_argc, char** p_argv, const int p_first,
+												 const std::string& p_namespace) {
 		cam::NetworkConfig l_network{.m_namespace = p_namespace};
 		if (p_argc <= p_first) {
 			return l_network;
@@ -122,8 +128,10 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 
-	cam::Environment l_environment_a({.m_mode = cam::EnvironmentMasMode::Sequential, .m_network = *l_network, .m_endpoint = {.m_name = "A"}});
-	cam::Environment l_environment_b({.m_mode = cam::EnvironmentMasMode::Sequential, .m_network = *l_network, .m_endpoint = {.m_name = "B"}});
+	cam::Environment l_environment_a(
+		{.m_mode = cam::EnvironmentMasMode::Sequential, .m_network = *l_network, .m_endpoint = {.m_name = "A"}});
+	cam::Environment l_environment_b(
+		{.m_mode = cam::EnvironmentMasMode::Sequential, .m_network = *l_network, .m_endpoint = {.m_name = "B"}});
 	// Connected before their threads start (A first: with Zenoh it is the peer that listens); without protocol, each
 	// joins the loopback at its start, and the ping agent waits for the directory to know the pong agent
 	if (l_network->m_protocol != cam::Protocol::None) {

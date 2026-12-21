@@ -108,13 +108,9 @@ class Container final : public cam::Environment {
 // The agents of a container write to its console
 class ContainerAgent : public cam::Agent {
 	protected:
-		[[nodiscard]] Container& container() const {
-			return *static_cast<Container*>(get_environment());
-		}
+		[[nodiscard]] Container& container() const { return *static_cast<Container*>(get_environment()); }
 
-		void write_line(const std::string& p_text) const {
-			container().write_line(p_text);
-		}
+		void write_line(const std::string& p_text) const { container().write_line(p_text); }
 
 		// Agent.CanMove
 		[[nodiscard]] bool can_move(const std::string& p_destination) const {
@@ -198,9 +194,7 @@ class MobileAgent final : public ContainerAgent {
 			try {
 				write_line("\t" + format(p_message));
 				m_log += "Received info: " + p_message->to_string() + "\r\n";  // info from static agents
-			} catch (const std::exception& p_exception) {
-				write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { write_line(p_exception.what()); }
 		}
 
 		void default_action() override {
@@ -278,7 +272,8 @@ int main(int argc, char** argv) {
 	// at its first turn
 	for (Container* const l_container: {&l_container1, &l_container2, &l_container3}) {
 		if (const auto l_result = l_container->connect(); !l_result) {
-			cam::dotnet::write_line("Cannot connect " + l_container->container_name() + ": " + l_result.error().m_message);
+			cam::dotnet::write_line("Cannot connect " + l_container->container_name() + ": " +
+									l_result.error().m_message);
 			return 1;
 		}
 	}
@@ -290,7 +285,8 @@ int main(int argc, char** argv) {
 
 	// The scenario is over once the mobile agent has printed its report at home (at most 60 s)
 	const auto l_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-	while (l_container1.console().find("Stopping") == std::string::npos && std::chrono::steady_clock::now() < l_deadline) {
+	while (l_container1.console().find("Stopping") == std::string::npos &&
+		   std::chrono::steady_clock::now() < l_deadline) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 	Container::s_stop = true;

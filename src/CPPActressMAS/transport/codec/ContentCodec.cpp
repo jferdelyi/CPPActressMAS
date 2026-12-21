@@ -29,12 +29,10 @@ namespace cam::transport {
 				case ContentEncoding::Cbor:
 				case ContentEncoding::MessagePack:
 				case ContentEncoding::Ubjson:
-				case ContentEncoding::Json:
-					return true;
+				case ContentEncoding::Json: return true;
 				case ContentEncoding::Raw:
 				case ContentEncoding::Text:
-				default:
-					return false;
+				default: return false;
 			}
 		}
 
@@ -84,12 +82,12 @@ namespace cam::transport {
 				return p_options.m_encoding.value_or(ContentEncoding::Raw);
 			case 4:  // shared text
 				return ContentEncoding::Text;
-			default:
-				return ContentEncoding::Raw;
+			default: return ContentEncoding::Raw;
 		}
 	}
 
-	Result<std::vector<std::uint8_t>> encode_content(const MessageContent& p_content, const ContentEncoding p_encoding) {
+	Result<std::vector<std::uint8_t>> encode_content(const MessageContent& p_content,
+													 const ContentEncoding p_encoding) {
 		if (const auto* l_text = std::get_if<std::string>(&p_content)) {
 			return std::vector<std::uint8_t>(l_text->begin(), l_text->end());
 		}
@@ -108,14 +106,12 @@ namespace cam::transport {
 		return std::vector<std::uint8_t>();
 	}
 
-	Result<MessageContent> decode_content(const std::span<const std::uint8_t> p_bytes, const ContentEncoding p_encoding) {
+	Result<MessageContent> decode_content(const std::span<const std::uint8_t> p_bytes,
+										  const ContentEncoding p_encoding) {
 		switch (p_encoding) {
-			case ContentEncoding::Text:
-				return MessageContent(std::string(p_bytes.begin(), p_bytes.end()));
-			case ContentEncoding::Raw:
-				return MessageContent(std::vector<std::uint8_t>(p_bytes.begin(), p_bytes.end()));
-			default:
-				break;
+			case ContentEncoding::Text: return MessageContent(std::string(p_bytes.begin(), p_bytes.end()));
+			case ContentEncoding::Raw: return MessageContent(std::vector<std::uint8_t>(p_bytes.begin(), p_bytes.end()));
+			default: break;
 		}
 		if (!is_json_encoding(p_encoding)) {
 			return invalid_envelope("unknown content encoding");

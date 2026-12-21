@@ -27,7 +27,7 @@ mod saved;
 
 use cam_console::model::{AgentState, Lang};
 use cam_console::reader::{Act, Action, Names, Outcome};
-use cam_toy::scenario::{Flaw, Job, LoadPlan, SavedAgent, SavedEnvironment, Scenario, ScenarioError, Step, JOB_READINGS};
+use cam_toy::scenario::{Flaw, JOB_READINGS, Job, LoadPlan, SavedAgent, SavedEnvironment, Scenario, ScenarioError, Step};
 use cam_toy::scene::ToyReading;
 use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use saved::states;

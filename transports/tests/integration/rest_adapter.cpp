@@ -75,7 +75,9 @@ namespace {
 
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
-		explicit Started(cam::Environment& p_environment) : m_environment(p_environment), m_thread(&cam::Environment::start, &p_environment) {}
+		explicit Started(cam::Environment& p_environment) :
+				m_environment(p_environment),
+				m_thread(&cam::Environment::start, &p_environment) {}
 		Started(const Started&) = delete;
 		Started& operator=(const Started&) = delete;
 		~Started() {
@@ -92,9 +94,14 @@ namespace {
 
 	cam::RestAdapterConfig web(const std::uint16_t p_port = 0) {
 		return {.m_port = p_port,
-				.m_push = {{"/v1/stations/:id/power", "supervisor"}, {"/v1/notes", "supervisor", true}, {"/v1/data.json", "supervisor", true}},
-				.m_ask = {{"/v1/site/state", "supervisor"}, {"/v1/site/echo", "supervisor"}, {"/v1/site/mute", "mute"},
-						  {"/v1/site/nobody", "nobody"}, {"/v1/cam-admin", "cam-admin", true}},
+				.m_push = {{"/v1/stations/:id/power", "supervisor"},
+						   {"/v1/notes", "supervisor", true},
+						   {"/v1/data.json", "supervisor", true}},
+				.m_ask = {{"/v1/site/state", "supervisor"},
+						  {"/v1/site/echo", "supervisor"},
+						  {"/v1/site/mute", "mute"},
+						  {"/v1/site/nobody", "nobody"},
+						  {"/v1/cam-admin", "cam-admin", true}},
 				.m_ask_timeout = 500ms};
 	}
 
@@ -115,13 +122,16 @@ TEST_CASE("the bus pushes to an agent, asks it, and reads the value the agent se
 	REQUIRE(l_pushed);
 	CHECK(l_pushed->status == 202);
 	REQUIRE(l_client.Post("/v1/notes", "hello", "text/plain"));
-	CHECK(cam::test::wait_until([] { return g_recorder.contains("power:48.5") && g_recorder.contains("text:hello"); }, 5s));
+	CHECK(cam::test::wait_until([] { return g_recorder.contains("power:48.5") && g_recorder.contains("text:hello"); },
+								5s));
 
 	// Act: the agent set the value of a path, read by a GET; nothing there before
-	CHECK(cam::test::wait_until([&l_client] {
-		const auto l_read = l_client.Get("/v1/stations/07/setpoint");
-		return l_read && l_read->status == 200 && l_read->body == "32";
-	}, 5s));
+	CHECK(cam::test::wait_until(
+		[&l_client] {
+			const auto l_read = l_client.Get("/v1/stations/07/setpoint");
+			return l_read && l_read->status == 200 && l_read->body == "32";
+		},
+		5s));
 	const auto l_nothing = l_client.Get("/v1/stations/08/setpoint");
 	REQUIRE(l_nothing);
 	CHECK(l_nothing->status == 404);
@@ -160,7 +170,8 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 	REQUIRE(l_answer.contains("agents"));
 	REQUIRE(l_answer["agents"].size() == 1);
 	CHECK(l_answer["agents"][0]["name"] == "supervisor");
-	const auto l_environment = l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "environment"})", "application/json");
+	const auto l_environment =
+		l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "environment"})", "application/json");
 	REQUIRE(l_environment);
 	CHECK(json::parse(l_environment->body)["id"] == l_site.get_id());
 }
@@ -224,10 +235,12 @@ TEST_CASE("a method that a path does not take gets 405 and the methods it takes;
 	// A value set on a path that is no route: read by a GET
 	const auto l_order = std::make_shared<const json>(json{{"path", "/v1/limit"}, {"payload", 40}});
 	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_id.value(), l_order));
-	REQUIRE(cam::test::wait_until([&l_client] {
-		const auto l_read = l_client.Get("/v1/limit");
-		return l_read && l_read->status == 200;
-	}, 5s));
+	REQUIRE(cam::test::wait_until(
+		[&l_client] {
+			const auto l_read = l_client.Get("/v1/limit");
+			return l_read && l_read->status == 200;
+		},
+		5s));
 	const auto l_check = [&l_client](const char* p_method, const std::string& p_path, const int p_status,
 									 const std::string& p_allow) {
 		httplib::Request l_request;

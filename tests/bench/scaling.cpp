@@ -44,7 +44,8 @@ int main(int argc, char** argv) {
 	const int l_runs = l_arguments.size() > 1 ? std::atoi(l_arguments[1].c_str()) : 0;
 	if (l_arguments.size() < 4 || l_arguments[2] != "--" || l_max_ratio <= 0 || l_runs < 2 || l_agents_index == 0 ||
 		std::atoi(l_arguments[l_agents_index].c_str()) < 1) {
-		std::cerr << "usage: cam_bench_scaling <max ratio> <runs, 2 at least> -- <command> [args...] --agents <N> [args...]\n";
+		std::cerr
+			<< "usage: cam_bench_scaling <max ratio> <runs, 2 at least> -- <command> [args...] --agents <N> [args...]\n";
 		return 2;
 	}
 	const int l_agents = std::atoi(l_arguments[l_agents_index].c_str());
@@ -54,7 +55,8 @@ int main(int argc, char** argv) {
 	for (const int l_count: {l_agents, 4 * l_agents}) {
 		std::string l_command;
 		for (std::size_t i = 3; i < l_arguments.size(); i++) {
-			l_command += (i == 3 ? "" : " ") + bench::quote(i == l_agents_index ? std::to_string(l_count) : l_arguments[i]);
+			l_command +=
+				(i == 3 ? "" : " ") + bench::quote(i == l_agents_index ? std::to_string(l_count) : l_arguments[i]);
 		}
 		l_commands.push_back(l_command);
 	}
@@ -66,8 +68,9 @@ int main(int argc, char** argv) {
 			const std::string l_output = bench::run(l_commands[l_size], l_exit_code);
 			const auto l_time = bench::value_of_run("ms", l_output);
 			if (l_exit_code != 0 || !l_time) {
-				std::cout << "FAIL run " << l_run << " exited with status " << l_exit_code << " or printed no time: " << l_commands[l_size]
-						  << "\n" << l_output;
+				std::cout << "FAIL run " << l_run << " exited with status " << l_exit_code
+						  << " or printed no time: " << l_commands[l_size] << "\n"
+						  << l_output;
 				return 2;
 			}
 			if (l_run > 1) {
@@ -80,9 +83,9 @@ int main(int argc, char** argv) {
 	const double l_large = bench::median(l_times[1]);
 	const double l_ratio = l_large / l_small;
 	const bool l_within = l_ratio < l_max_ratio;
-	std::cout << std::fixed << std::setprecision(3) << l_agents << " agents: median " << l_small << " ms; " << 4 * l_agents
-			  << " agents: median " << l_large << " ms; " << std::setprecision(2) << "ratio " << l_ratio << " (at most "
-			  << l_max_ratio << ") over " << l_times[0].size() << " runs each\n"
+	std::cout << std::fixed << std::setprecision(3) << l_agents << " agents: median " << l_small << " ms; "
+			  << 4 * l_agents << " agents: median " << l_large << " ms; " << std::setprecision(2) << "ratio " << l_ratio
+			  << " (at most " << l_max_ratio << ") over " << l_times[0].size() << " runs each\n"
 			  << (l_within ? "scaling within the ratio\n" : "FAIL the cost grows faster than the ratio\n");
 	return l_within ? 0 : 1;
 }

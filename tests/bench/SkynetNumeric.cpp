@@ -71,9 +71,7 @@ namespace {
 		}
 
 	private:
-		void report(const long p_value) const {
-			send_by_name("a" + std::to_string(m_parent_id), json(p_value), true);
-		}
+		void report(const long p_value) const { send_by_name("a" + std::to_string(m_parent_id), json(p_value), true); }
 	};
 
 } // namespace

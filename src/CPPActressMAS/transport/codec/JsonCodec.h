@@ -73,7 +73,8 @@ namespace cam::transport {
 		 * @param p_max_bytes Largest size accepted
 		 * @return The envelope, or a validation error
 		 **/
-		[[nodiscard]] Result<Envelope> decode(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes) const override;
+		[[nodiscard]] Result<Envelope> decode(std::span<const std::uint8_t> p_bytes,
+											  std::size_t p_max_bytes) const override;
 	};
 
 } // namespace cam::transport

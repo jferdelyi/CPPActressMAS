@@ -51,11 +51,7 @@ pub fn table(header: &[&str], rows: &[Vec<String>]) -> String {
 /// Labelled lines, the values aligned after the longest label.
 pub fn fields(pairs: &[(String, String)]) -> String {
     let width = pairs.iter().map(|(label, _)| label.chars().count()).max().unwrap_or(0);
-    pairs
-        .iter()
-        .map(|(label, value)| format!("{label}{} : {value}", " ".repeat(width - label.chars().count())))
-        .collect::<Vec<_>>()
-        .join("\n")
+    pairs.iter().map(|(label, value)| format!("{label}{} : {value}", " ".repeat(width - label.chars().count()))).collect::<Vec<_>>().join("\n")
 }
 
 /// A header of a table as a label: « NŒUD » gives « Nœud ».

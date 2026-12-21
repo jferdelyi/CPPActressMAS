@@ -105,7 +105,9 @@ namespace cam::transport {
 			}
 
 		public:
-			explicit Reader(const std::span<const std::uint8_t> p_in, const std::size_t p_offset) : m_in(p_in), m_position(p_offset) {}
+			explicit Reader(const std::span<const std::uint8_t> p_in, const std::size_t p_offset) :
+					m_in(p_in),
+					m_position(p_offset) {}
 
 			// The first failure, if any.
 			[[nodiscard]] const std::optional<Error>& error() const { return m_error; }
@@ -289,15 +291,15 @@ namespace cam::transport {
 			write_payload(p_writer, p_envelope, p_codec);
 		}
 
-		Result<Envelope> read_envelope(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes, const CompactCodec& p_codec, int p_depth);
+		Result<Envelope> read_envelope(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes,
+									   const CompactCodec& p_codec, int p_depth);
 
 		// Reads the payload of an envelope from its tag; a reading error is kept by the reader
-		void read_payload(Reader& p_reader, Envelope& p_envelope, const std::size_t p_max_bytes, const CompactCodec& p_codec, const int p_depth) {
+		void read_payload(Reader& p_reader, Envelope& p_envelope, const std::size_t p_max_bytes,
+						  const CompactCodec& p_codec, const int p_depth) {
 			const std::uint8_t l_tag = p_reader.u8();
 			switch (l_tag) {
-				case PAYLOAD_NONE:
-					p_envelope.m_payload = std::monostate{};
-					break;
+				case PAYLOAD_NONE: p_envelope.m_payload = std::monostate{}; break;
 				case PAYLOAD_TRANSFER: {
 					AgentTransfer l_transfer;
 					l_transfer.m_transfer_id = p_reader.text();
@@ -397,9 +399,7 @@ namespace cam::transport {
 					p_envelope.m_payload = std::move(l_event);
 					break;
 				}
-				default:
-					p_reader.fail("unknown payload tag");
-					break;
+				default: p_reader.fail("unknown payload tag"); break;
 			}
 		}
 
@@ -414,7 +414,8 @@ namespace cam::transport {
 				return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedCodec, "unexpected codec id");
 			}
 			if (l_header.value().m_version_major != p_codec.version_major()) {
-				return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion, "unsupported compact codec version");
+				return make_error(ErrorCategory::Validation, ErrorCode::UnsupportedVersion,
+								  "unsupported compact codec version");
 			}
 			Reader l_reader(p_bytes, ENVELOPE_HEADER_SIZE);
 			Envelope l_envelope;
@@ -464,9 +465,11 @@ namespace cam::transport {
 		return l_out;
 	}
 
-	Result<Envelope> CompactCodec::decode(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes) const {
+	Result<Envelope> CompactCodec::decode(const std::span<const std::uint8_t> p_bytes,
+										  const std::size_t p_max_bytes) const {
 		if (p_bytes.size() > p_max_bytes) {
-			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "envelope larger than the configured maximum");
+			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+							  "envelope larger than the configured maximum");
 		}
 		return read_envelope(p_bytes, p_max_bytes, *this, 0);
 	}

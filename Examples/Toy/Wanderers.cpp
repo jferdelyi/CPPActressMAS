@@ -75,9 +75,9 @@ namespace {
 
 			// On its way to the next zone: where it arrives there, and its heading if the move fails (a wall after all)
 			struct Crossing {
-				double m_x;
-				double m_y;
-				double m_heading_back;
+					double m_x;
+					double m_y;
+					double m_heading_back;
 			};
 
 			// Its own generator, seeded from its name: no state shared with the other agents, which run in parallel
@@ -90,9 +90,7 @@ namespace {
 			std::optional<Crossing> m_crossing;
 
 			// Rounded to 4 decimals: the toy reads every position several times a second
-			static double rounded(const double p_value) {
-				return std::round(p_value * 10000.0) / 10000.0;
-			}
+			static double rounded(const double p_value) { return std::round(p_value * 10000.0) / 10000.0; }
 
 			void publish() {
 				(*m_observables)["x"] = rounded(m_x);
@@ -103,7 +101,8 @@ namespace {
 			// The number of an object at a key, from 0 to 1, or the value kept when it has none
 			static double unit_at(const json& p_object, const char* p_key, const double p_kept) {
 				const auto l_value = p_object.find(p_key);
-				return l_value != p_object.end() && l_value->is_number() ? std::clamp(l_value->get<double>(), 0.0, 1.0) : p_kept;
+				return l_value != p_object.end() && l_value->is_number() ? std::clamp(l_value->get<double>(), 0.0, 1.0)
+																		 : p_kept;
 			}
 
 			// A place sent by the toy, {"x": 0.8, "y": 0.25}
@@ -144,9 +143,7 @@ namespace {
 					m_y(std::uniform_real_distribution<double>(0.1, 0.9)(m_random)),
 					m_heading(std::uniform_real_distribution<double>(0.0, 2.0 * std::numbers::pi)(m_random)) {}
 
-			void setup() override {
-				publish();
-			}
+			void setup() override { publish(); }
 
 			void default_action() override {
 				// Still here after it set off for the next zone: the move failed, the side was a wall after all
@@ -163,7 +160,8 @@ namespace {
 				m_y += STEP * std::sin(m_heading);
 				// A side lets it go on into the zone beyond, or sends it back as a ball off a wall
 				if (m_x < 0.0 || m_x > 1.0) {
-					if (cross(m_x < 0.0 ? "left" : "right", m_x < 0.0 ? m_x + 1.0 : m_x - 1.0, std::clamp(m_y, 0.0, 1.0), std::numbers::pi - m_heading)) {
+					if (cross(m_x < 0.0 ? "left" : "right", m_x < 0.0 ? m_x + 1.0 : m_x - 1.0,
+							  std::clamp(m_y, 0.0, 1.0), std::numbers::pi - m_heading)) {
 						return;
 					}
 					m_x = std::clamp(m_x < 0.0 ? -m_x : 2.0 - m_x, 0.0, 1.0);
@@ -189,7 +187,8 @@ namespace {
 					set_place(*l_hold);
 					m_held_until = std::chrono::steady_clock::now() + HOLD_FOR;
 				}
-				if (const auto l_walls = l_content.find("walls"); l_walls != l_content.end() && (*l_walls == "open" || *l_walls == "closed")) {
+				if (const auto l_walls = l_content.find("walls");
+					l_walls != l_content.end() && (*l_walls == "open" || *l_walls == "closed")) {
 					m_open = *l_walls == "open";
 					publish();
 				}
@@ -216,14 +215,13 @@ namespace {
 
 	// Runs until the standard input closes.
 	void wait_for_the_end_of_input() {
-		for (std::string l_line; std::getline(std::cin, l_line);) {
-		}
+		for (std::string l_line; std::getline(std::cin, l_line);) {}
 	}
 
 	// A zone to open: its name, and its wanderers, each with the state it starts from (none: drawn from its name)
 	struct ZonePlan {
-		std::string m_name;
-		std::vector<std::pair<std::string, std::optional<json>>> m_wanderers;
+			std::string m_name;
+			std::vector<std::pair<std::string, std::optional<json>>> m_wanderers;
 	};
 
 	// Four zones, three wanderers each
@@ -247,7 +245,8 @@ namespace {
 		}
 		const json l_scenario = json::parse(l_file);
 		if (const int l_version = l_scenario.at("cam-scenario"); l_version != 1) {
-			throw std::runtime_error(p_path + ": version " + std::to_string(l_version) + " unknown, this program reads version 1");
+			throw std::runtime_error(p_path + ": version " + std::to_string(l_version) +
+									 " unknown, this program reads version 1");
 		}
 		std::vector<ZonePlan> l_zones;
 		for (const json& l_environment: l_scenario.at("environments")) {
@@ -257,10 +256,13 @@ namespace {
 			}
 			for (const json& l_agent: l_environment.value("agents", json::array())) {
 				if (const std::string l_type = l_agent.at("type"); l_type != "Wanderer") {
-					throw std::runtime_error(p_path + ": unknown agent type " + l_type + ", this program builds Wanderer");
+					throw std::runtime_error(p_path + ": unknown agent type " + l_type +
+											 ", this program builds Wanderer");
 				}
 				const auto l_state = l_agent.find("saved_state");
-				l_zone.m_wanderers.emplace_back(l_agent.at("name").get<std::string>(), l_state != l_agent.end() ? std::optional<json>(*l_state) : std::nullopt);
+				l_zone.m_wanderers.emplace_back(l_agent.at("name").get<std::string>(),
+												l_state != l_agent.end() ? std::optional<json>(*l_state)
+																		 : std::nullopt);
 			}
 		}
 		return l_zones;
@@ -271,13 +273,19 @@ namespace {
 	// neighbours again.
 	class Zones {
 		public:
-			Zones(cam::NetworkConfig p_network, const int p_turns) : m_network(std::move(p_network)), m_turns(p_turns) {}
+			Zones(cam::NetworkConfig p_network, const int p_turns) :
+					m_network(std::move(p_network)),
+					m_turns(p_turns) {}
 
 			// A zone, not connected yet: the settings of every zone, emptied by the moves it keeps running
 			cam::Environment& open(const std::string& p_name) {
 				Zone& l_zone = m_zones.emplace_back(p_name, std::make_unique<cam::Environment>(cam::EnvironmentConfig{
-						.m_turns = m_turns, .m_mode = cam::EnvironmentMasMode::Parallel, .m_delay_after_turn = 50, .m_network = m_network,
-						.m_endpoint = {.m_name = p_name}, .m_stop_if_empty = false}));
+																.m_turns = m_turns,
+																.m_mode = cam::EnvironmentMasMode::Parallel,
+																.m_delay_after_turn = 50,
+																.m_network = m_network,
+																.m_endpoint = {.m_name = p_name},
+																.m_stop_if_empty = false}));
 				l_zone.m_environment->register_agent_type<Wanderer>("Wanderer");
 				l_zone.m_environment->set_environment_factory([this](const std::string& p_zone) { create(p_zone); });
 				return *l_zone.m_environment;
@@ -327,19 +335,22 @@ namespace {
 				}
 				for (const Zone& l_zone: m_zones) {
 					const auto l_statistics = l_zone.m_environment->statistics();
-					std::cout << l_zone.m_name << ": " << l_zone.m_environment->agents_count() << " wanderers, rejected " << l_statistics.m_rejected
-							  << " lost " << l_statistics.m_lost << ", failed " << l_statistics.m_migrations_failed
-							  << ", unconfirmed " << l_statistics.m_migrations_unconfirmed << std::endl;
+					std::cout << l_zone.m_name << ": " << l_zone.m_environment->agents_count()
+							  << " wanderers, rejected " << l_statistics.m_rejected << " lost " << l_statistics.m_lost
+							  << ", failed " << l_statistics.m_migrations_failed << ", unconfirmed "
+							  << l_statistics.m_migrations_unconfirmed << std::endl;
 				}
 			}
 
 		private:
 			struct Zone {
-				Zone(std::string p_name, std::unique_ptr<cam::Environment> p_environment) : m_name(std::move(p_name)), m_environment(std::move(p_environment)) {}
-				std::string m_name;
-				std::unique_ptr<cam::Environment> m_environment;
-				std::thread m_thread;
-				bool m_live = true;
+					Zone(std::string p_name, std::unique_ptr<cam::Environment> p_environment) :
+							m_name(std::move(p_name)),
+							m_environment(std::move(p_environment)) {}
+					std::string m_name;
+					std::unique_ptr<cam::Environment> m_environment;
+					std::thread m_thread;
+					bool m_live = true;
 			};
 
 			// The factory of the channel, on the thread of the zone asked: an empty zone, connected, run, and every zone
@@ -349,7 +360,8 @@ namespace {
 				if (m_ending) {
 					throw std::runtime_error("the program ends");
 				}
-				if (std::ranges::any_of(m_zones, [&p_name](const Zone& p_zone) { return p_zone.m_live && p_zone.m_name == p_name; })) {
+				if (std::ranges::any_of(
+						m_zones, [&p_name](const Zone& p_zone) { return p_zone.m_live && p_zone.m_name == p_name; })) {
 					throw std::runtime_error("a zone named " + p_name + " runs here");
 				}
 				cam::Environment& l_environment = open(p_name);
@@ -381,7 +393,9 @@ namespace {
 				for (const Zone& l_zone: m_zones) {
 					if (l_zone.m_live) {
 						std::string l_lower = l_zone.m_name;
-						std::ranges::transform(l_lower, l_lower.begin(), [](const unsigned char p_letter) { return static_cast<char>(std::tolower(p_letter)); });
+						std::ranges::transform(l_lower, l_lower.begin(), [](const unsigned char p_letter) {
+							return static_cast<char>(std::tolower(p_letter));
+						});
 						l_order.emplace_back(std::move(l_lower), l_zone.m_environment.get());
 					}
 				}
@@ -418,7 +432,7 @@ namespace {
 			bool m_ending = false;
 	};
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	cam::transports::enable_all();  // the network transports of this build
@@ -452,7 +466,8 @@ int main(int argc, char** argv) {
 		std::cerr << "Wanderers: " << *l_scenario << " is not a scenario: " << p_error.what() << std::endl;
 		return 2;
 	}
-	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = l_arguments.empty() ? "toy" : l_arguments[0]};
+	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback,
+								 .m_namespace = l_arguments.empty() ? "toy" : l_arguments[0]};
 	if (l_zenoh) {
 		l_network.m_protocol = cam::Protocol::Zenoh;
 		l_network.m_port = static_cast<std::uint16_t>(std::stoi(l_arguments[2]));

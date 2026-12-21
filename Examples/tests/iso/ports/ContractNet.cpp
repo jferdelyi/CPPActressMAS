@@ -46,129 +46,129 @@
 // ---------------------------------------------------------------- the TSP of the example
 
 struct Location {
-	std::string m_name;
-	double m_latitude;
-	double m_longitude;
+		std::string m_name;
+		double m_latitude;
+		double m_longitude;
 };
 
 // A path of the TSP: its locations (indexes into the problem) and its length in metres
 struct IntegerPath {
-	std::vector<int> m_locations;
-	int m_length = std::numeric_limits<int>::min();
+		std::vector<int> m_locations;
+		int m_length = std::numeric_limits<int>::min();
 
-	[[nodiscard]] bool contains(const int p_location) const {
-		for (const int l_location: m_locations) {
-			if (l_location == p_location) {
-				return true;
+		[[nodiscard]] bool contains(const int p_location) const {
+			for (const int l_location: m_locations) {
+				if (l_location == p_location) {
+					return true;
+				}
 			}
+			return false;
 		}
-		return false;
-	}
 
-	[[nodiscard]] double get_path_length() const {
-		return static_cast<double>(m_length) / 1000.0;
-	}
+		[[nodiscard]] double get_path_length() const { return static_cast<double>(m_length) / 1000.0; }
 };
 
 struct TSP {
-	static double to_radians(const double p_angle) {
-		return std::numbers::pi / 180.0 * p_angle;
-	}
+		static double to_radians(const double p_angle) { return std::numbers::pi / 180.0 * p_angle; }
 
-	static double dist_from(const double p_lat1, const double p_lng1, const double p_lat2, const double p_lng2) {
-		const double l_earth_radius = 6371000;  // meters
-		const double l_d_lat = to_radians(p_lat2 - p_lat1);
-		const double l_d_lng = to_radians(p_lng2 - p_lng1);
-		const double l_a = std::sin(l_d_lat / 2) * std::sin(l_d_lat / 2) +
-						   std::cos(to_radians(p_lat1)) * std::cos(to_radians(p_lat2)) * std::sin(l_d_lng / 2) * std::sin(l_d_lng / 2);
-		const double l_c = 2 * std::atan2(std::sqrt(l_a), std::sqrt(1 - l_a));
-		const double l_dist = static_cast<float>(l_earth_radius * l_c);
-		return l_dist;
-	}
-
-	// ProblemBuilder.BuildIntegerArray with the first location fixed, then NearestNeighborSolver.Solve
-	static IntegerPath solve(const std::vector<Location>& p_locations) {
-		const int l_count = static_cast<int>(p_locations.size());
-		const int l_fixed_first_location = 0;
-		std::vector<int> l_distances(static_cast<std::size_t>(l_count) * static_cast<std::size_t>(l_count));
-		for (int i = 0; i < l_count; i++) {
-			for (int j = 0; j < l_count; j++) {
-				const Location& l_from = p_locations[static_cast<std::size_t>(i)];
-				const Location& l_to = p_locations[static_cast<std::size_t>(j)];
-				// MapToInt: (int)(value * intMultiplicator), the multiplicator being 1
-				l_distances[static_cast<std::size_t>(i * l_count + j)] =
-						static_cast<int>(dist_from(l_from.m_latitude, l_from.m_longitude, l_to.m_latitude, l_to.m_longitude) * 1);
-			}
+		static double dist_from(const double p_lat1, const double p_lng1, const double p_lat2, const double p_lng2) {
+			const double l_earth_radius = 6371000;  // meters
+			const double l_d_lat = to_radians(p_lat2 - p_lat1);
+			const double l_d_lng = to_radians(p_lng2 - p_lng1);
+			const double l_a = std::sin(l_d_lat / 2) * std::sin(l_d_lat / 2) +
+							   std::cos(to_radians(p_lat1)) * std::cos(to_radians(p_lat2)) * std::sin(l_d_lng / 2) *
+								   std::sin(l_d_lng / 2);
+			const double l_c = 2 * std::atan2(std::sqrt(l_a), std::sqrt(1 - l_a));
+			const double l_dist = static_cast<float>(l_earth_radius * l_c);
+			return l_dist;
 		}
 
-		IntegerPath l_start;
-		for (int j = 0; j < l_count; j++) {
-			std::vector<IntegerPath> l_neighbors;
+		// ProblemBuilder.BuildIntegerArray with the first location fixed, then NearestNeighborSolver.Solve
+		static IntegerPath solve(const std::vector<Location>& p_locations) {
+			const int l_count = static_cast<int>(p_locations.size());
+			const int l_fixed_first_location = 0;
+			std::vector<int> l_distances(static_cast<std::size_t>(l_count) * static_cast<std::size_t>(l_count));
 			for (int i = 0; i < l_count; i++) {
-				if (!l_start.contains(i)) {
-					IntegerPath l_neighbor = l_start;
-					l_neighbor.m_locations.push_back(i);
-					l_neighbors.push_back(std::move(l_neighbor));
+				for (int j = 0; j < l_count; j++) {
+					const Location& l_from = p_locations[static_cast<std::size_t>(i)];
+					const Location& l_to = p_locations[static_cast<std::size_t>(j)];
+					// MapToInt: (int)(value * intMultiplicator), the multiplicator being 1
+					l_distances[static_cast<std::size_t>(i * l_count + j)] = static_cast<int>(
+						dist_from(l_from.m_latitude, l_from.m_longitude, l_to.m_latitude, l_to.m_longitude) * 1);
 				}
 			}
-			// CalculateLengths
-			for (auto& l_path: l_neighbors) {
-				if (l_fixed_first_location >= 0 && !l_path.m_locations.empty() && l_path.m_locations[0] != l_fixed_first_location) {
-					l_path.m_length = std::numeric_limits<int>::max();
-					continue;
+
+			IntegerPath l_start;
+			for (int j = 0; j < l_count; j++) {
+				std::vector<IntegerPath> l_neighbors;
+				for (int i = 0; i < l_count; i++) {
+					if (!l_start.contains(i)) {
+						IntegerPath l_neighbor = l_start;
+						l_neighbor.m_locations.push_back(i);
+						l_neighbors.push_back(std::move(l_neighbor));
+					}
 				}
-				int l_result = 0;
-				for (std::size_t i = 1; i < l_path.m_locations.size(); i++) {
-					l_result += l_distances[static_cast<std::size_t>(l_path.m_locations[i - 1] * l_count + l_path.m_locations[i])];
+				// CalculateLengths
+				for (auto& l_path: l_neighbors) {
+					if (l_fixed_first_location >= 0 && !l_path.m_locations.empty() &&
+						l_path.m_locations[0] != l_fixed_first_location) {
+						l_path.m_length = std::numeric_limits<int>::max();
+						continue;
+					}
+					int l_result = 0;
+					for (std::size_t i = 1; i < l_path.m_locations.size(); i++) {
+						l_result += l_distances[static_cast<std::size_t>(l_path.m_locations[i - 1] * l_count +
+																		 l_path.m_locations[i])];
+					}
+					l_path.m_length = l_result;
 				}
-				l_path.m_length = l_result;
+				// neighbors.Sort(): CompareTo compares the lengths as doubles
+				cam::dotnet::list_sort(l_neighbors, [](const IntegerPath& p_a, const IntegerPath& p_b) {
+					const auto l_a = static_cast<double>(p_a.m_length);
+					const auto l_b = static_cast<double>(p_b.m_length);
+					return l_a < l_b ? -1 : (l_a > l_b ? 1 : 0);
+				});
+				l_start = l_neighbors[0];
 			}
-			// neighbors.Sort(): CompareTo compares the lengths as doubles
-			cam::dotnet::list_sort(l_neighbors, [](const IntegerPath& p_a, const IntegerPath& p_b) {
-				const auto l_a = static_cast<double>(p_a.m_length);
-				const auto l_b = static_cast<double>(p_b.m_length);
-				return l_a < l_b ? -1 : (l_a > l_b ? 1 : 0);
-			});
-			l_start = l_neighbors[0];
+			return l_start;
 		}
-		return l_start;
-	}
 };
 
 // ---------------------------------------------------------------- the protocol
 
-enum class Performatives { CallForProposals, Propose, Refuse, AcceptProposal, RejectProposal, InformDone, InformResult, Failure };
+enum class Performatives {
+	CallForProposals,
+	Propose,
+	Refuse,
+	AcceptProposal,
+	RejectProposal,
+	InformDone,
+	InformResult,
+	Failure
+};
 
 std::string to_string(const Performatives p_performative) {
 	switch (p_performative) {
-		case Performatives::CallForProposals:
-			return "CallForProposals";
-		case Performatives::Propose:
-			return "Propose";
-		case Performatives::Refuse:
-			return "Refuse";
-		case Performatives::AcceptProposal:
-			return "AcceptProposal";
-		case Performatives::RejectProposal:
-			return "RejectProposal";
-		case Performatives::InformDone:
-			return "InformDone";
-		case Performatives::InformResult:
-			return "InformResult";
-		case Performatives::Failure:
-			return "Failure";
+		case Performatives::CallForProposals: return "CallForProposals";
+		case Performatives::Propose: return "Propose";
+		case Performatives::Refuse: return "Refuse";
+		case Performatives::AcceptProposal: return "AcceptProposal";
+		case Performatives::RejectProposal: return "RejectProposal";
+		case Performatives::InformDone: return "InformDone";
+		case Performatives::InformResult: return "InformResult";
+		case Performatives::Failure: return "Failure";
 	}
 	return "";
 }
 
 struct CNPMessage {
-	int m_index = -1;  // its place in the table of the objects, carried by the messages
-	std::string m_sender;
-	Performatives m_performative;
-	Location m_task;
-	double m_initiator_payoff = 0;
-	double m_participant_payoff = 0;
-	double m_contract_price = 0;
+		int m_index = -1;  // its place in the table of the objects, carried by the messages
+		std::string m_sender;
+		Performatives m_performative;
+		Location m_task;
+		double m_initiator_payoff = 0;
+		double m_participant_payoff = 0;
+		double m_contract_price = 0;
 };
 
 // The CNPMessage objects the messages refer to, as the references of the C#
@@ -185,11 +185,11 @@ class CNPMessages {
 		}
 
 	public:
-		static std::shared_ptr<CNPMessage> create(const std::string& p_sender, const Performatives p_performative, const Location& p_task,
-												  const double p_initiator_payoff) {
+		static std::shared_ptr<CNPMessage> create(const std::string& p_sender, const Performatives p_performative,
+												  const Location& p_task, const double p_initiator_payoff) {
 			const std::scoped_lock l_lock(mutex());
-			auto l_message = std::make_shared<CNPMessage>(
-					CNPMessage{static_cast<int>(table().size()), p_sender, p_performative, p_task, p_initiator_payoff, 0, 0});
+			auto l_message = std::make_shared<CNPMessage>(CNPMessage{static_cast<int>(table().size()), p_sender,
+																	 p_performative, p_task, p_initiator_payoff, 0, 0});
 			table().push_back(l_message);
 			return l_message;
 		}
@@ -277,9 +277,7 @@ class TaskCollection {
 			solve();
 		}
 
-		[[nodiscard]] double payoff() const {
-			return compute_payoff(m_assignment, m_length);
-		}
+		[[nodiscard]] double payoff() const { return compute_payoff(m_assignment, m_length); }
 
 		[[nodiscard]] std::string solution() const {
 			std::string l_sb;
@@ -350,8 +348,10 @@ class PostmanAgent final : public cam::Agent {
 		}
 
 		void display_status() const {
-			cam::dotnet::write_line("\n" + get_name() + "\nTour: " + m_tasks.solution() + "\nPayoff: " + cam::dotnet::format_fixed(m_tasks.payoff() + m_money, 2) +
-									" (" + cam::dotnet::format_fixed(m_tasks.payoff(), 2) + " + " + cam::dotnet::format_fixed(m_money, 2) + ")");
+			cam::dotnet::write_line("\n" + get_name() + "\nTour: " + m_tasks.solution() +
+									"\nPayoff: " + cam::dotnet::format_fixed(m_tasks.payoff() + m_money, 2) + " (" +
+									cam::dotnet::format_fixed(m_tasks.payoff(), 2) + " + " +
+									cam::dotnet::format_fixed(m_money, 2) + ")");
 		}
 
 		void send_calls_for_proposals() const {
@@ -437,7 +437,9 @@ class PostmanAgent final : public cam::Agent {
 		}
 
 	public:
-		PostmanAgent(const std::string& p_name, std::vector<Location> p_init_assign) : Agent(p_name), m_tasks(std::move(p_init_assign)) {}
+		PostmanAgent(const std::string& p_name, std::vector<Location> p_init_assign) :
+				Agent(p_name),
+				m_tasks(std::move(p_init_assign)) {}
 
 		void setup() override {
 			const std::scoped_lock l_lock(lock());
@@ -455,9 +457,12 @@ class PostmanAgent final : public cam::Agent {
 				}
 
 				const auto l_msg = CNPMessages::get(p_message->content().get<int>());
-				cam::dotnet::write_line("\n" + get_agent_name(p_message->get_sender()).value_or("") + " -> " + get_name() + ": " + to_string(l_msg->m_performative) +
-										" " + l_msg->m_task.m_name + " " + cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + " " +
-										cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + " " + cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
+				cam::dotnet::write_line("\n" + get_agent_name(p_message->get_sender()).value_or("") + " -> " +
+										get_name() + ": " + to_string(l_msg->m_performative) + " " +
+										l_msg->m_task.m_name + " " +
+										cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + " " +
+										cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + " " +
+										cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
 
 				switch (l_msg->m_performative) {
 					case Performatives::CallForProposals: {
@@ -468,14 +473,16 @@ class PostmanAgent final : public cam::Agent {
 							l_msg->m_participant_payoff = l_payoff;
 
 							// the final payoffs of the initiator and the participant should be equal
-							const double l_average_price = (l_msg->m_initiator_payoff + l_msg->m_participant_payoff) / 2.0;
+							const double l_average_price =
+								(l_msg->m_initiator_payoff + l_msg->m_participant_payoff) / 2.0;
 
 							// intiator pays ContractPrice to the participant
 							l_msg->m_contract_price = l_average_price - l_payoff;
 
 							m_cfps.push_back(l_msg);
-							cam::dotnet::write_line(get_name() + " receives cfp " + l_msg->m_task.m_name + " with " + cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) +
-													"/" + cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
+							cam::dotnet::write_line(get_name() + " receives cfp " + l_msg->m_task.m_name + " with " +
+													cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
+													cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
 													cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
 						}
 						break;
@@ -485,16 +492,20 @@ class PostmanAgent final : public cam::Agent {
 						// the agent has the role of intiator
 
 						m_proposals.push_back(l_msg);
-						cam::dotnet::write_line(get_name() + " receives proposal " + l_msg->m_task.m_name + " with " + cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) +
-												"/" + cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" + cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
+						cam::dotnet::write_line(get_name() + " receives proposal " + l_msg->m_task.m_name + " with " +
+												cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
+												cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
+												cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
 						break;
 
 					case Performatives::AcceptProposal:
 						// the agent has the role of participant
 
 						// the participant receives the task and the payment
-						cam::dotnet::write_line(get_name() + " is given " + l_msg->m_task.m_name + " with " + cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
-												cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" + cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
+						cam::dotnet::write_line(get_name() + " is given " + l_msg->m_task.m_name + " with " +
+												cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
+												cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
+												cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
 						m_tasks.add_task(l_msg->m_task);
 						m_money += l_msg->m_contract_price;
 						break;
@@ -504,12 +515,9 @@ class PostmanAgent final : public cam::Agent {
 					case Performatives::RejectProposal:
 					case Performatives::InformDone:
 					case Performatives::InformResult:
-					case Performatives::Failure:
-						break;
+					case Performatives::Failure: break;
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 
 		void default_action() override {
@@ -525,9 +533,7 @@ class PostmanAgent final : public cam::Agent {
 				} else if (l_turn % 7 == 6) {
 					send_calls_for_proposals();
 				}
-			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(p_exception.what());
-			}
+			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
 };
 
@@ -579,7 +585,8 @@ int main(int argc, char** argv) {
 	// end of exchanges
 
 	for (int j = 0; j < l_no_postmen; j++) {
-		l_environment.send_content_by_name(cam::AgentId("env"), "postman" + std::to_string(j + 1), cam::MessageContent(std::string("finish")), false, true);
+		l_environment.send_content_by_name(cam::AgentId("env"), "postman" + std::to_string(j + 1),
+										   cam::MessageContent(std::string("finish")), false, true);
 	}
 
 	l_environment.continue_simulation(1);

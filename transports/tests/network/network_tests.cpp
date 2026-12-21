@@ -124,6 +124,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		bool m_sent = false;
@@ -133,7 +134,9 @@ namespace {
 	// refused one again at the next turn (the directory may not know the receiver yet); stops with the keepers.
 	struct OrderedSender final : cam::Agent {
 		OrderedSender(const std::string& p_name, cam::AgentId p_target_id, const int p_total) :
-				Agent(p_name), m_target_id(p_target_id), m_total(p_total) {}
+				Agent(p_name),
+				m_target_id(p_target_id),
+				m_total(p_total) {}
 		void default_action() override {
 			while (m_next < m_total && send(m_target_id, "o" + std::to_string(m_next))) {
 				m_next++;
@@ -142,6 +145,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		int m_total;
@@ -170,6 +174,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		cam::AgentId m_target_id;
 		int m_turns = 0;
@@ -187,6 +192,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -202,6 +208,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		int m_next = 0;
 	};
@@ -211,7 +218,8 @@ namespace {
 		explicit Watcher(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			for (const auto& l_environment: get_environment()->environments()) {
-				if (l_environment.m_online && std::find(m_seen.begin(), m_seen.end(), l_environment.m_id) == m_seen.end()) {
+				if (l_environment.m_online &&
+					std::find(m_seen.begin(), m_seen.end(), l_environment.m_id) == m_seen.end()) {
 					m_seen.push_back(l_environment.m_id);
 					g_recorder.record(get_name() + ":seen:" + l_environment.m_name);
 				}
@@ -220,6 +228,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		std::vector<std::string> m_seen;
 	};
@@ -228,7 +237,9 @@ namespace {
 	struct Traveler final : cam::Agent {
 		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
 		Traveler(const std::string& p_name, std::string p_home_id, std::string p_away_id) :
-				Agent(p_name), m_home_id(std::move(p_home_id)), m_away_id(std::move(p_away_id)) {}
+				Agent(p_name),
+				m_home_id(std::move(p_home_id)),
+				m_away_id(std::move(p_away_id)) {}
 
 		void setup() override { g_recorder.record(get_name() + ":setup@" + get_environment()->get_id()); }
 
@@ -246,7 +257,8 @@ namespace {
 				}
 			} else {
 				++m_counter;
-				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() + " counter=" + std::to_string(m_counter));
+				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() +
+								  " counter=" + std::to_string(m_counter));
 				stop();
 			}
 		}
@@ -272,13 +284,26 @@ namespace {
 	// Environment recording its transport hooks (simulation thread).
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label) :
-			Environment({.m_turns = 0, .m_mode = Mode::Sequential, .m_delay_after_turn = TURN_DELAY_MS, .m_endpoint = {.m_name = p_label}}),
-			m_label(std::move(p_label)) {}
+				Environment({.m_turns = 0,
+							 .m_mode = Mode::Sequential,
+							 .m_delay_after_turn = TURN_DELAY_MS,
+							 .m_endpoint = {.m_name = p_label}}),
+				m_label(std::move(p_label)) {}
+
 	protected:
-		void on_transport_event(const cam::transport::TransportEvent p_event) override { g_recorder.record(m_label + ":transport:" + to_string(p_event)); }
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":joined:" + p_info.m_name); }
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override { g_recorder.record(m_label + ":left:" + p_info.m_name); }
-		void on_delivery_failure(const cam::transport::Error& p_error) override { g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code)); }
+		void on_transport_event(const cam::transport::TransportEvent p_event) override {
+			g_recorder.record(m_label + ":transport:" + to_string(p_event));
+		}
+		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":joined:" + p_info.m_name);
+		}
+		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+			g_recorder.record(m_label + ":left:" + p_info.m_name);
+		}
+		void on_delivery_failure(const cam::transport::Error& p_error) override {
+			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
+		}
+
 	private:
 		std::string m_label;
 	};
@@ -295,7 +320,10 @@ namespace {
 
 	// One node per environment on the broker, in the namespace of the test.
 	cam::NetworkConfig mqtt(const std::string& p_namespace, const cam::Codec p_codec = cam::Codec::Protobuf) {
-		return {.m_protocol = cam::Protocol::Mqtt, .m_host = g_host, .m_port = g_port, .m_namespace = p_namespace + "-" + process_suffix(),
+		return {.m_protocol = cam::Protocol::Mqtt,
+				.m_host = g_host,
+				.m_port = g_port,
+				.m_namespace = p_namespace + "-" + process_suffix(),
 				.m_codec = p_codec};
 	}
 
@@ -321,7 +349,8 @@ namespace {
 
 	// Runs the environments in threads until the condition holds or the deadline passes.
 	template<typename Predicate>
-	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate, const std::chrono::milliseconds p_timeout) {
+	bool run_until(std::vector<cam::Environment*> p_environments, Predicate p_predicate,
+				   const std::chrono::milliseconds p_timeout) {
 		g_stop_keepers = false;
 		std::vector<std::thread> l_threads;
 		for (cam::Environment* l_environment: p_environments) {
@@ -577,13 +606,16 @@ namespace {
 			return 2;
 		}
 		cam::test::peer::leave_machine_bus();  // this test is about the network: the two processes meet only through it
-		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Mqtt, .m_host = g_host,
-										   .m_port = static_cast<std::uint16_t>(std::stoi(p_port)), .m_namespace = p_namespace};
+		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Mqtt,
+										   .m_host = g_host,
+										   .m_port = static_cast<std::uint16_t>(std::stoi(p_port)),
+										   .m_namespace = p_namespace};
 		return cam::test::peer::serve<Traveler>(l_network, g_recorder, g_stop_keepers);
 	}
 
 	// The environment of the test seen from it, by name
-	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment, const std::string& p_name) {
+	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
+																	 const std::string& p_name) {
 		for (const auto& l_info: p_environment.environments()) {
 			if (l_info.m_name == p_name) {
 				return l_info;
@@ -601,7 +633,7 @@ namespace {
 		return false;
 	}
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("mqtt") {
 
@@ -617,10 +649,12 @@ TEST_SUITE("mqtt") {
 		l_env_a.add<RemoteSender>("sender", l_receiver);
 		l_env_a.add<Keeper>("keeper-a");
 
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
-		CHECK(g_recorder.contains("format:[sender -> receiver]: \"hello from afar\""));  // the name of the sender crossed the broker
+		CHECK(g_recorder.contains(
+			"format:[sender -> receiver]: \"hello from afar\""));  // the name of the sender crossed the broker
 		CHECK(g_recorder.contains("sender:sent"));
 		CHECK(l_env_a.statistics().m_sent >= 1);
 		CHECK(l_env_b.statistics().m_delivered >= 1);
@@ -912,7 +946,8 @@ TEST_SUITE("mqtt") {
 #endif
 
 	TEST_CASE("the envelope codec is chosen by the network, per namespace") {
-		for (const auto& [l_name, l_codec]: {std::pair{"compact", cam::Codec::Compact}, std::pair{"json", cam::Codec::Json}}) {
+		for (const auto& [l_name, l_codec]:
+			 {std::pair{"compact", cam::Codec::Compact}, std::pair{"json", cam::Codec::Json}}) {
 			CAPTURE(l_name);
 			g_recorder.clear();
 			TestEnvironment l_env_a("A");
@@ -923,7 +958,8 @@ TEST_SUITE("mqtt") {
 			l_env_b.add<Keeper>("keeper-b");
 			l_env_a.add<RemoteSender>("sender", l_receiver);
 			l_env_a.add<Keeper>("keeper-a");
-			const bool l_delivered = run_until({&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+			const bool l_delivered = run_until(
+				{&l_env_b, &l_env_a}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 			CHECK(l_delivered);
 			CHECK(l_env_b.statistics().m_rejected == 0);
 			REQUIRE(l_env_a.disconnect());
@@ -940,8 +976,9 @@ TEST_SUITE("mqtt") {
 		l_env_a.add<Watcher>("watcher-a");
 		l_env_b.add<Watcher>("watcher-b");
 
-		const bool l_seen = run_until({&l_env_a, &l_env_b},
-									  [] { return g_recorder.contains("watcher-a:seen:B") && g_recorder.contains("watcher-b:seen:A"); }, 15s);
+		const bool l_seen = run_until(
+			{&l_env_a, &l_env_b},
+			[] { return g_recorder.contains("watcher-a:seen:B") && g_recorder.contains("watcher-b:seen:A"); }, 15s);
 		CHECK(l_seen);
 		CHECK(cam::transport::is_canonical_uuid(l_env_a.get_id()));
 		CHECK(l_env_a.get_id() != l_env_b.get_id());
@@ -994,14 +1031,16 @@ TEST_SUITE("mqtt") {
 		l_two.add<Receiver>("receiver-two");
 		l_two.add<Watcher>("watcher-two");
 
-		const bool l_waved = run_until({&l_one_a, &l_one_b, &l_two}, [] { return g_recorder.contains("receiver-one:\"wave\""); }, 15s);
+		const bool l_waved =
+			run_until({&l_one_a, &l_one_b, &l_two}, [] { return g_recorder.contains("receiver-one:\"wave\""); }, 15s);
 		CHECK(l_waved);
 		CHECK(g_recorder.count_of("receiver-two:\"wave\"") == 0);
 		CHECK(g_recorder.contains("watcher-one:seen:one-a"));
 		CHECK_FALSE(g_recorder.contains("watcher-two:seen:one-a"));
 		CHECK_FALSE(g_recorder.contains("watcher-two:seen:one-b"));
 		for (const auto& l_info: l_two.environments()) {
-			MESSAGE("two knows: id=" << l_info.m_id << " name=" << l_info.m_name << " node=" << l_info.m_node << " online=" << l_info.m_online);
+			MESSAGE("two knows: id=" << l_info.m_id << " name=" << l_info.m_name << " node=" << l_info.m_node
+									 << " online=" << l_info.m_online);
 		}
 		CHECK(l_two.environments().empty());
 		REQUIRE(l_one_a.disconnect());
@@ -1034,25 +1073,32 @@ TEST_SUITE("mqtt") {
 		const bool l_lost = cam::test::wait_until([] { return g_recorder.contains("A:transport:disconnected"); }, 30s);
 		CHECK(l_lost);
 		CHECK(std::system((g_broker_control + " start").c_str()) == 0);
-		const bool l_back = cam::test::wait_until([] { return g_recorder.contains("A:transport:reconnected") && g_recorder.contains("B:transport:reconnected"); }, 60s);
+		const bool l_back = cam::test::wait_until(
+			[] {
+				return g_recorder.contains("A:transport:reconnected") && g_recorder.contains("B:transport:reconnected");
+			},
+			60s);
 		CHECK(l_back);
 		const std::size_t l_before = g_recorder.count();
-		const bool l_again = cam::test::wait_until([l_before] {
-			for (const auto& l_entry: g_recorder.entries()) {
-				if (l_entry.rfind("receiver:\"ping", 0) == 0 && l_entry != "receiver:\"ping1\"") {
-					return true;
+		const bool l_again = cam::test::wait_until(
+			[l_before] {
+				for (const auto& l_entry: g_recorder.entries()) {
+					if (l_entry.rfind("receiver:\"ping", 0) == 0 && l_entry != "receiver:\"ping1\"") {
+						return true;
+					}
 				}
-			}
-			return g_recorder.count() > l_before + 1000;
-		}, 30s);
+				return g_recorder.count() > l_before + 1000;
+			},
+			30s);
 		CHECK(l_again);
 		if (!l_again) {
 			for (const auto& l_entry: g_recorder.entries()) {
 				MESSAGE(l_entry);
 			}
 			MESSAGE("A sent=" << l_env_a.statistics().m_sent << " lost=" << l_env_a.statistics().m_lost
-					<< " B received=" << l_env_b.statistics().m_received << " delivered=" << l_env_b.statistics().m_delivered
-					<< " rejected=" << l_env_b.statistics().m_rejected << " unknown=" << l_env_b.statistics().m_unknown_destination);
+							  << " B received=" << l_env_b.statistics().m_received << " delivered="
+							  << l_env_b.statistics().m_delivered << " rejected=" << l_env_b.statistics().m_rejected
+							  << " unknown=" << l_env_b.statistics().m_unknown_destination);
 		}
 		g_stop_keepers = true;
 		l_thread_a.join();
@@ -1075,15 +1121,18 @@ TEST_SUITE("mqtt") {
 		l_env_a.add<Keeper>("keeper-a");
 		// Once the wave arrived, one more second for a copy through the broker, which must be dropped
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [&l_first] {
-			if (!g_recorder.contains("receiver:\"wave\"")) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 15s);
+		const bool l_delivered = run_until(
+			{&l_env_b, &l_env_a},
+			[&l_first] {
+				if (!g_recorder.contains("receiver:\"wave\"")) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"wave\"") == 1);
 		REQUIRE(l_env_a.disconnect());
@@ -1135,15 +1184,18 @@ TEST_SUITE("mqtt") {
 		l_env_a.add<Keeper>("keeper-a");
 		// Once the message arrived, one more second for a second copy, which must not come
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_delivered = run_until({&l_env_b, &l_env_a}, [&l_first] {
-			if (!g_recorder.contains("receiver:\"hello from afar\"")) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 15s);
+		const bool l_delivered = run_until(
+			{&l_env_b, &l_env_a},
+			[&l_first] {
+				if (!g_recorder.contains("receiver:\"hello from afar\"")) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			15s);
 		CHECK(l_delivered);
 		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
 		REQUIRE(l_env_a.disconnect());
@@ -1179,7 +1231,8 @@ TEST_SUITE("mqtt") {
 
 	// Two processes: this program and itself as a peer (Peer.hpp), whose two environments share one MQTT client.
 
-	TEST_CASE("another process on the broker: its two environments are one node, answer by id and receive a broadcast once each") {
+	TEST_CASE(
+		"another process on the broker: its two environments are one node, answer by id and receive a broadcast once each") {
 		g_recorder.clear();
 		TestEnvironment l_parent("parent");
 		const cam::NetworkConfig l_network = mqtt("cam-test-peer");
@@ -1196,16 +1249,19 @@ TEST_SUITE("mqtt") {
 		l_parent.add<Keeper>("keeper");
 		// Once the answer and both waves arrived, one more second for a second copy, which must not come
 		std::optional<std::chrono::steady_clock::time_point> l_first;
-		const bool l_done = run_until({&l_parent}, [&l_peer, &l_first] {
-			if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
-				l_peer.count("record listener-b:\"wave\"") == 0) {
-				return false;
-			}
-			if (!l_first) {
-				l_first = std::chrono::steady_clock::now();
-			}
-			return std::chrono::steady_clock::now() - *l_first >= 1s;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&l_peer, &l_first] {
+				if (!g_recorder.contains("caller:\"pong\"") || l_peer.count("record listener-a:\"wave\"") == 0 ||
+					l_peer.count("record listener-b:\"wave\"") == 0) {
+					return false;
+				}
+				if (!l_first) {
+					l_first = std::chrono::steady_clock::now();
+				}
+				return std::chrono::steady_clock::now() - *l_first >= 1s;
+			},
+			30s);
 		CHECK(l_done);
 		// One node: both environments of the peer are reached through its one client
 		const auto l_peer_a = environment_named(l_parent, "peer-a");
@@ -1224,7 +1280,8 @@ TEST_SUITE("mqtt") {
 		CHECK(l_peer.count("bye") == 1);
 	}
 
-	TEST_CASE("a request from outside reaches an agent of another process through the broker, and its reply comes back") {
+	TEST_CASE(
+		"a request from outside reaches an agent of another process through the broker, and its reply comes back") {
 		g_recorder.clear();
 		TestEnvironment l_parent("parent");
 		const cam::NetworkConfig l_network = mqtt("cam-test-peer-ask");
@@ -1241,20 +1298,24 @@ TEST_SUITE("mqtt") {
 		// know the echo yet. The echo answers an address no directory knows, through the network the request came by
 		std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
 		std::optional<std::string> l_answer;
-		const bool l_done = run_until({&l_parent}, [&] {
-			if (!l_reply.valid()) {
-				l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
-			}
-			if (l_reply.wait_for(0s) != std::future_status::ready) {
-				return false;
-			}
-			const auto l_result = l_reply.get();
-			if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
-				return false;
-			}
-			l_answer = l_result ? l_result.value()->to_string() : std::string("error:") + to_string(l_result.error().m_code);
-			return true;
-		}, 30s);
+		const bool l_done = run_until(
+			{&l_parent},
+			[&] {
+				if (!l_reply.valid()) {
+					l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
+				}
+				if (l_reply.wait_for(0s) != std::future_status::ready) {
+					return false;
+				}
+				const auto l_result = l_reply.get();
+				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+					return false;
+				}
+				l_answer = l_result ? l_result.value()->to_string()
+									: std::string("error:") + to_string(l_result.error().m_code);
+				return true;
+			},
+			30s);
 		CHECK(l_done);
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
@@ -1271,18 +1332,20 @@ TEST_SUITE("mqtt") {
 		{
 			const cam::Client l_client(l_network, {.m_name = "parent"});
 			std::optional<json> l_agents;
-			CHECK(cam::test::wait_until([&] {
-				auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
-				if (l_reply.wait_for(5s) != std::future_status::ready) {
-					return false;
-				}
-				const auto l_result = l_reply.get();
-				if (!l_result) {
-					return false;  // not known yet
-				}
-				l_agents = l_result.value()->as_json();
-				return true;
-			}, 20s));
+			CHECK(cam::test::wait_until(
+				[&] {
+					auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+					if (l_reply.wait_for(5s) != std::future_status::ready) {
+						return false;
+					}
+					const auto l_result = l_reply.get();
+					if (!l_result) {
+						return false;  // not known yet
+					}
+					l_agents = l_result.value()->as_json();
+					return true;
+				},
+				20s));
 			REQUIRE(l_agents);
 			bool l_echo = false;
 			for (const auto& l_agent: (*l_agents)["agents"]) {
@@ -1330,12 +1393,16 @@ TEST_SUITE("mqtt") {
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
 		l_parent.add<Keeper>("keeper");
 		bool l_killed = false;
-		const bool l_left = run_until({&l_parent}, [&l_killed, &l_pid] {
-			if (!l_killed && g_recorder.contains("parent:joined:peer-a") && g_recorder.contains("parent:joined:peer-b")) {
-				l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
-			}
-			return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
-		}, 30s);
+		const bool l_left = run_until(
+			{&l_parent},
+			[&l_killed, &l_pid] {
+				if (!l_killed && g_recorder.contains("parent:joined:peer-a") &&
+					g_recorder.contains("parent:joined:peer-b")) {
+					l_killed = cam::test::PeerProcess::kill(std::stol(*l_pid));
+				}
+				return g_recorder.contains("parent:left:peer-a") && g_recorder.contains("parent:left:peer-b");
+			},
+			30s);
 		CHECK(l_killed);
 		CHECK(l_left);
 		if (!l_left) {
@@ -1347,7 +1414,8 @@ TEST_SUITE("mqtt") {
 		CHECK(l_peer.count("bye") == 0);
 		REQUIRE(l_parent.disconnect());
 		std::error_code l_ignored;
-		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)), l_ignored);  // killed: it could not
+		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)),
+									l_ignored);  // killed: it could not
 	}
 #endif
 
@@ -1362,7 +1430,8 @@ TEST_SUITE("mqtt") {
 		l_env_a.add<RemoteSender>("sender", l_receiver);
 		l_env_a.add<Keeper>("keeper-a");
 		// Nothing can arrive: two seconds without the message nor any environment seen
-		const bool l_crossed = run_until({&l_env_b, &l_env_a}, [] { return recorded_prefix("sender:sent") || recorded_prefix("watcher:seen"); }, 2s);
+		const bool l_crossed = run_until(
+			{&l_env_b, &l_env_a}, [] { return recorded_prefix("sender:sent") || recorded_prefix("watcher:seen"); }, 2s);
 		CHECK_FALSE(l_crossed);
 		CHECK_FALSE(g_recorder.contains("receiver:\"hello from afar\""));
 		REQUIRE(l_env_a.disconnect());
@@ -1375,7 +1444,8 @@ TEST_SUITE("mqtt") {
 		const auto l_network = mqtt("cam-test-beside-codec", cam::Codec::Json);
 		const std::string l_refusal = "N:failure:invalid configuration";
 		TestEnvironment l_local("L");
-		REQUIRE(l_local.set_network({.m_protocol = cam::Protocol::Loopback, .m_namespace = l_network.m_namespace,
+		REQUIRE(l_local.set_network({.m_protocol = cam::Protocol::Loopback,
+									 .m_namespace = l_network.m_namespace,
 									 .m_codec = cam::Codec::Json}));
 		REQUIRE(l_local.connect());
 		TestEnvironment l_env("N");
@@ -1386,8 +1456,8 @@ TEST_SUITE("mqtt") {
 			l_env.add<Keeper>("keeper-n");
 			l_local.add<RemoteSender>("sender", l_receiver);
 			l_local.add<Keeper>("keeper-l");
-			const bool l_delivered = run_until({&l_env, &l_local},
-											   [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+			const bool l_delivered =
+				run_until({&l_env, &l_local}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 			CHECK(l_delivered);
 			CHECK_FALSE(g_recorder.contains(l_refusal));
 		}
@@ -1416,8 +1486,8 @@ TEST_SUITE("mqtt") {
 		l_env.add<Keeper>("keeper-n");
 		l_local.add<RemoteSender>("sender", l_receiver);
 		l_local.add<Keeper>("keeper-l");
-		const bool l_delivered = run_until({&l_env, &l_local},
-										   [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
+		const bool l_delivered =
+			run_until({&l_env, &l_local}, [] { return g_recorder.contains("receiver:\"hello from afar\""); }, 15s);
 		CHECK(l_delivered);
 		CHECK(l_env.statistics().m_delivered >= 1);
 		REQUIRE(l_env.disconnect());

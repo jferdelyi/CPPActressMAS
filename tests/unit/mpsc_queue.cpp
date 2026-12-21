@@ -48,7 +48,8 @@ TEST_SUITE("unit") {
 		}
 	}
 
-	TEST_CASE("items enqueued by several threads while the consumer dequeues are all received once, in order per producer") {
+	TEST_CASE(
+		"items enqueued by several threads while the consumer dequeues are all received once, in order per producer") {
 		constexpr int PRODUCERS = 4;
 		constexpr int ITEMS = 20000;
 		cam::MPSCQueue<int> l_queue;

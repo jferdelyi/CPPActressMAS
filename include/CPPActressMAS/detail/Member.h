@@ -87,8 +87,8 @@ namespace cam {
 		 * @param p_content The content
 		 * @return Success, or the error of the send
 		 **/
-		virtual transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name, const AgentId& p_receiver_id,
-													 MessageContent p_content) = 0;
+		virtual transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+													 const AgentId& p_receiver_id, MessageContent p_content) = 0;
 
 		/**
 		 * Send a content for an adapter of the member to the first agent of a name (AdapterContext::send_by_name).
@@ -98,8 +98,10 @@ namespace cam {
 		 * @param p_content The content
 		 * @return Success, or the error of the send
 		 **/
-		virtual transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-															 const std::string& p_receiver_name, MessageContent p_content) = 0;
+		virtual transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id,
+															 const std::string& p_adapter_name,
+															 const std::string& p_receiver_name,
+															 MessageContent p_content) = 0;
 
 		/**
 		 * Ask an agent for an adapter of the member (AdapterContext::ask).
@@ -108,8 +110,8 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error
 		 **/
-		virtual std::future<transport::Result<MessagePointer>> adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
-																		   std::chrono::milliseconds p_timeout) = 0;
+		virtual std::future<transport::Result<MessagePointer>>
+		adapter_ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
 
 		/**
 		 * Ask the first agent of a name for an adapter of the member (AdapterContext::ask_by_name).
@@ -119,8 +121,9 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error
 		 **/
-		virtual std::future<transport::Result<MessagePointer>> adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name,
-																				   MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
+		virtual std::future<transport::Result<MessagePointer>>
+		adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
+							std::chrono::milliseconds p_timeout) = 0;
 
 		/**
 		 * Handler called when the connection of the transport changes (connected, lost, recovered).
@@ -161,7 +164,8 @@ namespace cam {
 		/**
 		 * Builds the transport of the network from its URL and its configuration (see Environment::TransportFactory).
 		 **/
-		using TransportFactory = std::function<transport::Result<std::shared_ptr<transport::Transport>>(const std::string& p_url, transport::TransportConfig p_config)>;
+		using TransportFactory = std::function<transport::Result<std::shared_ptr<transport::Transport>>(
+			const std::string& p_url, transport::TransportConfig p_config)>;
 
 	protected:
 		/**
@@ -197,10 +201,11 @@ namespace cam {
 			[[nodiscard]] const std::string& name() const override;
 			transport::Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) override;
 			transport::Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) override;
-			[[nodiscard]] std::future<transport::Result<MessagePointer>> ask(const AgentId& p_receiver_id, MessageContent p_content,
-																			 std::chrono::milliseconds p_timeout) override;
-			[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
-																					 std::chrono::milliseconds p_timeout) override;
+			[[nodiscard]] std::future<transport::Result<MessagePointer>>
+			ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout) override;
+			[[nodiscard]] std::future<transport::Result<MessagePointer>>
+			ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+						std::chrono::milliseconds p_timeout) override;
 
 			/**
 			 * The member it is attached to.
@@ -414,8 +419,8 @@ namespace cam {
 		 * @param p_kind What it announces itself as
 		 * @throw std::invalid_argument for an invalid namespace ([a-z0-9-]{1,32})
 		 **/
-		Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network, transport::EndpointConfig p_endpoint_config,
-			   transport::PresenceKind p_kind);
+		Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network,
+			   transport::EndpointConfig p_endpoint_config, transport::PresenceKind p_kind);
 
 		/**
 		 * Build a message for a local queue.
@@ -426,10 +431,12 @@ namespace cam {
 		 * @param p_sender_environment Origin environment of a message received through the transport
 		 * @return The message
 		 **/
-		static MessagePointer make_message(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
-										   MessageContent&& p_content, const std::string& p_sender_environment) {
+		static MessagePointer make_message(const AgentId& p_sender_id, const std::string& p_sender_name,
+										   const AgentId& p_receiver_id, MessageContent&& p_content,
+										   const std::string& p_sender_environment) {
 			// The message carries its counter, and its block is recycled by the thread that drops the last pointer
-			return MessagePointer(new Message(Message::Key(), p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+			return MessagePointer(new Message(Message::Key(), p_sender_id, p_sender_name, p_receiver_id,
+											  std::move(p_content), p_sender_environment));
 		}
 
 		//###############################################################
@@ -448,7 +455,8 @@ namespace cam {
 		 * @param p_config The endpoint configuration
 		 * @return Success, or an error
 		 **/
-		transport::Result<void> connect(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config);
+		transport::Result<void> connect(std::shared_ptr<transport::Transport> p_transport,
+										transport::EndpointConfig p_config);
 
 		/**
 		 * Replace the network, used by the next connection (see Environment::set_network()).
@@ -495,7 +503,8 @@ namespace cam {
 		 * @param p_url The URL
 		 * @return The open transport, or an error
 		 **/
-		[[nodiscard]] transport::Result<std::shared_ptr<transport::Transport>> open_transport(const std::string& p_url) const;
+		[[nodiscard]] transport::Result<std::shared_ptr<transport::Transport>>
+		open_transport(const std::string& p_url) const;
 
 		/**
 		 * The configuration of a transport built from the network: namespace, codec, credentials and TLS.
@@ -511,8 +520,8 @@ namespace cam {
 		 * @param p_implicit True for the loopback joined without configuration (set with the endpoint, under the same lock)
 		 * @return Success, or an error (already connected, null or closed transport...)
 		 **/
-		transport::Result<void> attach_transport(std::shared_ptr<transport::Transport> p_transport, transport::EndpointConfig p_config,
-												 bool p_implicit = false);
+		transport::Result<void> attach_transport(std::shared_ptr<transport::Transport> p_transport,
+												 transport::EndpointConfig p_config, bool p_implicit = false);
 
 		/**
 		 * Join the loopback of the process (namespace "default") without configuration, hidden; a member that cannot
@@ -601,7 +610,8 @@ namespace cam {
 		 * @param p_agent_id The agent
 		 * @param p_agent_name Its name
 		 **/
-		void announce_agent(transport::DirectoryEventKind p_event, const AgentId& p_agent_id, const std::string& p_agent_name);
+		void announce_agent(transport::DirectoryEventKind p_event, const AgentId& p_agent_id,
+							const std::string& p_agent_name);
 
 		/**
 		 * Queue a directory event for the end of the turn, on every endpoint.
@@ -636,8 +646,9 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or UnknownDestination, or the error of the transport
 		 **/
-		transport::Result<void> send(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
-									 MessageContent& p_content, const transport::SendOptions& p_options) const;
+		transport::Result<void> send(const AgentId& p_sender_id, const std::string& p_sender_name,
+									 const AgentId& p_receiver_id, MessageContent& p_content,
+									 const transport::SendOptions& p_options) const;
 
 		/**
 		 * Send a message of network scope (by name, by fragment, broadcast) to the other environments: those of the
@@ -651,8 +662,9 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, NotConnected offline, or the error of the transport
 		 **/
-		transport::Result<void> send_to_network(transport::TargetKind p_target_kind, const std::string& p_receiver_name, bool p_first_only,
-												const AgentId& p_sender_id, const std::string& p_sender_name, const MessageContent& p_content,
+		transport::Result<void> send_to_network(transport::TargetKind p_target_kind, const std::string& p_receiver_name,
+												bool p_first_only, const AgentId& p_sender_id,
+												const std::string& p_sender_name, const MessageContent& p_content,
 												const transport::SendOptions& p_options) const;
 
 		/**
@@ -663,16 +675,17 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return The answer, or an error
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>> ask_environment(const std::string& p_environment_id, json p_request,
-																					 std::chrono::milliseconds p_timeout,
-																					 const transport::SendOptions& p_options) const;
+		[[nodiscard]] std::future<transport::Result<MessagePointer>>
+		ask_environment(const std::string& p_environment_id, json p_request, std::chrono::milliseconds p_timeout,
+						const transport::SendOptions& p_options) const;
 
 		/**
 		 * Register a request from outside the agents under a new reply address.
 		 * @param p_timeout How long its reply is awaited
 		 * @return The reply address and the future of the reply
 		 **/
-		std::pair<AgentId, std::future<transport::Result<MessagePointer>>> open_ask(std::chrono::milliseconds p_timeout) const;
+		std::pair<AgentId, std::future<transport::Result<MessagePointer>>>
+		open_ask(std::chrono::milliseconds p_timeout) const;
 
 		/**
 		 * Give a reply to the request waiting at an address, if one waits there.
@@ -734,10 +747,12 @@ namespace cam {
 		 * @param p_origin_environment Environment whose agent emitted the message, when this one forwards it
 		 * @return Success, OutboxFull or NotAttached
 		 **/
-		transport::Result<void> enqueue_message(transport::Endpoint& p_endpoint, const transport::Address& p_address, transport::TargetKind p_target_kind,
-												const std::string& p_target_id, const std::string& p_target_name, bool p_first_only,
-												const std::string& p_sender_id, const std::string& p_sender_name, std::vector<std::uint8_t> p_content,
-												ContentEncoding p_content_encoding, const transport::SendOptions& p_options,
+		transport::Result<void> enqueue_message(transport::Endpoint& p_endpoint, const transport::Address& p_address,
+												transport::TargetKind p_target_kind, const std::string& p_target_id,
+												const std::string& p_target_name, bool p_first_only,
+												const std::string& p_sender_id, const std::string& p_sender_name,
+												std::vector<std::uint8_t> p_content, ContentEncoding p_content_encoding,
+												const transport::SendOptions& p_options,
 												const std::string& p_origin_environment = {}) const;
 
 		/**
@@ -755,10 +770,13 @@ namespace cam {
 		 * @param p_origin_environment Environment whose agent emitted the message, when this one forwards it
 		 * @return Success, a validation error of the content, OutboxFull or NotAttached
 		 **/
-		transport::Result<void> enqueue_content(transport::Endpoint& p_endpoint, const transport::Address& p_address, transport::TargetKind p_target_kind,
-												const std::string& p_target_id, const std::string& p_target_name, bool p_first_only,
-												const std::string& p_sender_id, const std::string& p_sender_name, const MessageContent& p_content,
-												const transport::SendOptions& p_options, const std::string& p_origin_environment = {}) const;
+		transport::Result<void> enqueue_content(transport::Endpoint& p_endpoint, const transport::Address& p_address,
+												transport::TargetKind p_target_kind, const std::string& p_target_id,
+												const std::string& p_target_name, bool p_first_only,
+												const std::string& p_sender_id, const std::string& p_sender_name,
+												const MessageContent& p_content,
+												const transport::SendOptions& p_options,
+												const std::string& p_origin_environment = {}) const;
 
 		//###############################################################
 		//	Adapters
@@ -788,8 +806,9 @@ namespace cam {
 		 * @param p_sender_environment Origin environment of a message received through the transport
 		 * @return True if an adapter has that id
 		 **/
-		bool deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
-								MessageContent& p_content, const std::string& p_sender_environment = {}) const;
+		bool deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name,
+								const AgentId& p_receiver_id, MessageContent& p_content,
+								const std::string& p_sender_environment = {}) const;
 
 		/**
 		 * Queue a message for the adapters of a name, or whose name holds a fragment (any thread).
@@ -802,8 +821,9 @@ namespace cam {
 		 * @param p_sender_environment Origin environment of a message received through the transport
 		 * @return True if at least one adapter received it
 		 **/
-		bool deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name, const std::string& p_receiver_name,
-										 const MessageContent& p_content, bool p_is_fragment, bool p_first_only,
+		bool deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+										 const std::string& p_receiver_name, const MessageContent& p_content,
+										 bool p_is_fragment, bool p_first_only,
 										 const std::string& p_sender_environment = {}) const;
 
 		/**
@@ -854,7 +874,8 @@ namespace cam {
 		 * @param p_deadline The deadline, or nothing
 		 * @param p_stop True when the host stops
 		 **/
-		void wait(std::optional<std::chrono::steady_clock::time_point> p_deadline, const std::atomic<bool>& p_stop) const;
+		void wait(std::optional<std::chrono::steady_clock::time_point> p_deadline,
+				  const std::atomic<bool>& p_stop) const;
 
 		/**
 		 * The nearest deadline of the member: a request from outside, envelopes held behind a missing sequence.

@@ -40,16 +40,20 @@ namespace {
 	constexpr std::size_t MAX_BYTES = 1u << 20;
 
 	// Frames, and Message streams, captured from the C# code
-	const std::vector<std::string> FRAMES = {"request_register", "inform_containers", "inform_containers_empty", "inform_invalid_name",
-											 "send_remote_message", "send_remote_reply", "null_content", "request_move_agent_mono"};
-	const std::vector<std::string> MESSAGES = {"message_remote", "message_reply", "message_conversation", "message_empty_content",
-											   "message_null_content", "message_null_conversation", "message_unicode",
-											   "message_contentobj_string", "message_contentobj_int"};
+	const std::vector<std::string> FRAMES = {"request_register",    "inform_containers",      "inform_containers_empty",
+											 "inform_invalid_name", "send_remote_message",    "send_remote_reply",
+											 "null_content",        "request_move_agent_mono"};
+	const std::vector<std::string> MESSAGES = {"message_remote",        "message_reply",
+											   "message_conversation",  "message_empty_content",
+											   "message_null_content",  "message_null_conversation",
+											   "message_unicode",       "message_contentobj_string",
+											   "message_contentobj_int"};
 
 	// The cases whose strings are all set, which the C++ writer reproduces exactly (it never writes a null string)
-	const std::vector<std::string> REPRODUCIBLE = {"request_register", "inform_containers", "inform_containers_empty", "inform_invalid_name",
-												   "send_remote_message", "send_remote_reply", "request_move_agent_mono",
-												   "message_remote", "message_reply", "message_conversation"};
+	const std::vector<std::string> REPRODUCIBLE = {
+		"request_register",    "inform_containers",   "inform_containers_empty", "inform_invalid_name",
+		"send_remote_message", "send_remote_reply",   "request_move_agent_mono", "message_remote",
+		"message_reply",       "message_conversation"};
 
 	std::vector<std::uint8_t> read_file(const std::string& p_path) {
 		std::ifstream l_file(p_path, std::ios::binary);
@@ -84,7 +88,8 @@ namespace {
 	}
 
 	void check_remote(const RemoteMessage& p_message, const json& p_fields) {
-		const std::string l_content = p_fields["Content"].is_null() ? text_of(p_fields["ContentObj"]) : text_of(p_fields["Content"]);
+		const std::string l_content =
+			p_fields["Content"].is_null() ? text_of(p_fields["ContentObj"]) : text_of(p_fields["Content"]);
 		CHECK(p_message.m_content == l_content);
 		CHECK(p_message.m_conversation_id == text_of(p_fields["ConversationId"]));
 		CHECK(p_message.m_receiver == text_of(p_fields["Receiver"]));
@@ -92,16 +97,19 @@ namespace {
 	}
 
 	ContainerMessage container_of(const json& p_fields) {
-		return {text_of(p_fields["Sender"]), text_of(p_fields["Receiver"]), text_of(p_fields["Info"]), text_of(p_fields["Content"])};
+		return {text_of(p_fields["Sender"]), text_of(p_fields["Receiver"]), text_of(p_fields["Info"]),
+				text_of(p_fields["Content"])};
 	}
 
 	RemoteMessage remote_of(const json& p_fields) {
-		return {text_of(p_fields["Sender"]), text_of(p_fields["Receiver"]), text_of(p_fields["Content"]), text_of(p_fields["ConversationId"])};
+		return {text_of(p_fields["Sender"]), text_of(p_fields["Receiver"]), text_of(p_fields["Content"]),
+				text_of(p_fields["ConversationId"])};
 	}
 
 	// A valid frame whose body is replaced by the given text (for the malformed cases)
 	std::vector<std::uint8_t> frame_with_body(const std::string& p_text) {
-		std::vector<std::uint8_t> l_frame = ActressMasCodec::encode_frame({"Container1", "Server", "Request Register", ""});
+		std::vector<std::uint8_t> l_frame =
+			ActressMasCodec::encode_frame({"Container1", "Server", "Request Register", ""});
 		l_frame.resize(ActressMasCodec::HEADER_SIZE);
 		for (const char l_char: p_text) {
 			l_frame.push_back(static_cast<std::uint8_t>(l_char));
@@ -227,8 +235,10 @@ TEST_SUITE("actressmas codec") {
 		CHECK_FALSE(ActressMasCodec::read_container_nrbf(altered_stream("ContainerMessage", "ContainerMessagf")));
 		CHECK_FALSE(ActressMasCodec::read_container_nrbf(altered_stream("<Info>", "<Infx>")));
 		// A Message is not a ContainerMessage, and the reverse
-		CHECK_FALSE(ActressMasCodec::read_remote_nrbf(ActressMasCodec::write_nrbf(ContainerMessage{"a", "b", "c", "d"})));
-		CHECK_FALSE(ActressMasCodec::read_container_nrbf(ActressMasCodec::write_nrbf(RemoteMessage{"a", "b", "c", "d"})));
+		CHECK_FALSE(
+			ActressMasCodec::read_remote_nrbf(ActressMasCodec::write_nrbf(ContainerMessage{"a", "b", "c", "d"})));
+		CHECK_FALSE(
+			ActressMasCodec::read_container_nrbf(ActressMasCodec::write_nrbf(RemoteMessage{"a", "b", "c", "d"})));
 
 		auto l_stream = ActressMasCodec::write_nrbf(ContainerMessage{"a", "b", "c", "d"});
 		auto l_trailing = l_stream;
@@ -251,7 +261,8 @@ TEST_SUITE("actressmas codec") {
 		const auto l_position = l_text.find(l_second);
 		REQUIRE(l_position != std::string::npos);
 		l_text.replace(l_position, l_second.size(), std::string("\x09\x03\x00\x00\x00", 5));
-		const auto l_decoded = ActressMasCodec::read_container_nrbf(std::vector<std::uint8_t>(l_text.begin(), l_text.end()));
+		const auto l_decoded =
+			ActressMasCodec::read_container_nrbf(std::vector<std::uint8_t>(l_text.begin(), l_text.end()));
 		REQUIRE_MESSAGE(l_decoded, (l_decoded ? std::string() : l_decoded.error().m_message));
 		CHECK(l_decoded.value().m_info == "same");
 		CHECK(l_decoded.value().m_content == "same");

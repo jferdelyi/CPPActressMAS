@@ -38,39 +38,40 @@ namespace {
 
 	// Lowers the setpoint of a station that draws more than 40 kW; answers the state of the site.
 	class Supervisor final : public cam::Agent {
-	private:
-		int m_stations_seen = 0;
+		private:
+			int m_stations_seen = 0;
 
-	public:
-		explicit Supervisor(const std::string& p_name) : Agent(p_name) {}
+		public:
+			explicit Supervisor(const std::string& p_name) : Agent(p_name) {}
 
-		void action(const cam::MessagePointer& p_message) override {
-			const json& l_content = p_message->as_json();
-			const std::string l_path = l_content["path"].get<std::string>();
-			if (l_path.ends_with("/power")) {
-				// /v1/stations/<id>/power
-				const std::string l_station = l_path.substr(0, l_path.size() - std::string("/power").size());
-				++m_stations_seen;
-				if (l_content["payload"].get<double>() > 40.0) {
-					(void) send_by_name("web", json{{"path", l_station + "/setpoint"}, {"payload", 32}});
+			void action(const cam::MessagePointer& p_message) override {
+				const json& l_content = p_message->as_json();
+				const std::string l_path = l_content["path"].get<std::string>();
+				if (l_path.ends_with("/power")) {
+					// /v1/stations/<id>/power
+					const std::string l_station = l_path.substr(0, l_path.size() - std::string("/power").size());
+					++m_stations_seen;
+					if (l_content["payload"].get<double>() > 40.0) {
+						(void) send_by_name("web", json{{"path", l_station + "/setpoint"}, {"payload", 32}});
+					}
+				} else if (l_path.ends_with("/state")) {
+					(void) send(p_message->get_sender(), json{{"stations", m_stations_seen}, {"state", "supervised"}});
 				}
-			} else if (l_path.ends_with("/state")) {
-				(void) send(p_message->get_sender(), json{{"stations", m_stations_seen}, {"state", "supervised"}});
 			}
-		}
 	};
 
-} // namespace
+}  // namespace
 
 int main() {
 	// The site: a supervisor, and the adapter between it and the HTTP clients
 	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Sequential, .m_stop_if_empty = false});
 	l_site.add<Supervisor>("supervisor");
-	const auto l_web = std::make_shared<cam::RestAdapter>("web", cam::RestAdapterConfig{
-			.m_port = 0,                                                 // a free port of 127.0.0.1
-			.m_push = {{"/v1/stations/:id/power", "supervisor"}},        // the stations push their power
-			.m_ask = {{"/v1/site/state", "supervisor"},                  // the operator asks the supervisor
-					  {"/v1/cam-admin", "cam-admin", true}}});           // a tool asks the administration service
+	const auto l_web = std::make_shared<cam::RestAdapter>(
+		"web", cam::RestAdapterConfig{
+				   .m_port = 0,  // a free port of 127.0.0.1
+				   .m_push = {{"/v1/stations/:id/power", "supervisor"}},  // the stations push their power
+				   .m_ask = {{"/v1/site/state", "supervisor"},  // the operator asks the supervisor
+							 {"/v1/cam-admin", "cam-admin", true}}});  // a tool asks the administration service
 	if (const auto l_attached = l_site.attach(l_web); !l_attached) {
 		std::cout << "the REST adapter cannot listen: " << l_attached.error().m_message << std::endl;
 		return 1;
@@ -105,6 +106,7 @@ int main() {
 	std::cout << "operator answer: " << l_answer << std::endl;
 	std::cout << "agents: " << l_names << std::endl;
 	const auto l_statistics = l_web->statistics();
-	std::cout << l_statistics.m_pushed << " pushed, " << l_statistics.m_answered << " answered, " << l_statistics.m_set << " set" << std::endl;
+	std::cout << l_statistics.m_pushed << " pushed, " << l_statistics.m_answered << " answered, " << l_statistics.m_set
+			  << " set" << std::endl;
 	return l_setpoint == "32" && !l_answer.empty() && l_names == "supervisor" ? 0 : 1;
 }

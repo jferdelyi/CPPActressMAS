@@ -34,8 +34,11 @@ namespace {
 
 
 	// A transport for a scheme of the tests: the loopback, with the configuration of its URL
-	cam::transport::Result<std::shared_ptr<cam::transport::Transport>> make_test_transport(cam::transport::ParsedUrl& p_url, std::shared_ptr<const cam::transport::EnvelopeCodec> p_codec) {
-		return std::shared_ptr<cam::transport::Transport>(std::make_shared<cam::transport::LoopbackTransport>(std::move(p_url.m_config), cam::transport::LoopbackOptions{}, std::move(p_codec)));
+	cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
+	make_test_transport(cam::transport::ParsedUrl& p_url,
+						std::shared_ptr<const cam::transport::EnvelopeCodec> p_codec) {
+		return std::shared_ptr<cam::transport::Transport>(std::make_shared<cam::transport::LoopbackTransport>(
+			std::move(p_url.m_config), cam::transport::LoopbackOptions{}, std::move(p_codec)));
 	}
 
 	// How many times a scheme is listed
@@ -51,8 +54,8 @@ TEST_SUITE("transport registry") {
 	TEST_CASE("without their libraries, MQTT and Zenoh URLs are refused, and only the loopback is listed") {
 		CHECK(cam::transport::schemes() == std::vector<std::string>{"loopback"});
 		for (const auto& [l_url, l_call]: {std::pair{"mqtt://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
-				 std::pair{"mqtts://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
-				 std::pair{"zenoh://127.0.0.1:1/unit", "cam::transport::zenoh::enable()"}}) {
+										   std::pair{"mqtts://127.0.0.1:1/unit", "cam::transport::mqtt::enable()"},
+										   std::pair{"zenoh://127.0.0.1:1/unit", "cam::transport::zenoh::enable()"}}) {
 			CAPTURE(l_url);
 			const auto l_refused = cam::transport::open(l_url);
 			REQUIRE_FALSE(l_refused);
@@ -68,7 +71,8 @@ TEST_SUITE("transport registry") {
 		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotSupported);
 		CHECK(l_refused.error().m_message.find("cam::transport::actressmas::enable()") != std::string::npos);
 		// Through the network of an environment, the same refusal
-		cam::Environment l_env({.m_network = {.m_protocol = cam::Protocol::ActressMas, .m_port = 1, .m_container = "Container1"}});
+		cam::Environment l_env(
+			{.m_network = {.m_protocol = cam::Protocol::ActressMas, .m_port = 1, .m_container = "Container1"}});
 		const auto l_connected = l_env.connect();
 		REQUIRE_FALSE(l_connected);
 		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::NotSupported);
@@ -115,5 +119,4 @@ TEST_SUITE("transport registry") {
 			CHECK(listed("unit-thread-" + std::to_string(l_thread)) == 1);
 		}
 	}
-
 }

@@ -33,25 +33,19 @@ TEST_CASE("FNV-1a 64 gives the published vectors") {
 
 TEST_CASE("site_seed gives the seeds of the oracle shim") {
 	struct Vector {
-		const char* m_site;
-		std::uint64_t m_instance;
-		std::uint64_t m_base;
-		std::int32_t m_seed;
+			const char* m_site;
+			std::uint64_t m_instance;
+			std::uint64_t m_base;
+			std::int32_t m_seed;
 	};
 	const Vector l_vectors[] = {
-			{"EnvironmentMas.cs:61", 0, 0, 1644240549},
-			{"EnvironmentMas.cs:61", 1, 0, 1921065420},
-			{"EnvironmentMas.cs:61", 2, 0, 252614525},
-			{"EnvironmentMas.cs:61", 3, 0, 1988093695},
-			{"EnvironmentMas.cs:61", 4, 0, 910785032},
-			{"Program.cs:119", 0, 0, 510404372},
-			{"Program.cs:90", 0, 0, 932746367},
-			{"Program.cs:36", 0, 0, 787071105},
-			{"WorkerAgent.cs:9", 0, 0, 1092558013},
-			{"EnvironmentMas.cs:61", 0, 42, 197252999},
-			{"EnvironmentMas.cs:61", 1, 42, 1023968965},
-			{"Program.cs:119", 0, 42, 755820040},
-			{"Program.cs:90", 0, 42, 1342473750},
+		{"EnvironmentMas.cs:61", 0, 0, 1644240549},  {"EnvironmentMas.cs:61", 1, 0, 1921065420},
+		{"EnvironmentMas.cs:61", 2, 0, 252614525},   {"EnvironmentMas.cs:61", 3, 0, 1988093695},
+		{"EnvironmentMas.cs:61", 4, 0, 910785032},   {"Program.cs:119", 0, 0, 510404372},
+		{"Program.cs:90", 0, 0, 932746367},          {"Program.cs:36", 0, 0, 787071105},
+		{"WorkerAgent.cs:9", 0, 0, 1092558013},      {"EnvironmentMas.cs:61", 0, 42, 197252999},
+		{"EnvironmentMas.cs:61", 1, 42, 1023968965}, {"Program.cs:119", 0, 42, 755820040},
+		{"Program.cs:90", 0, 42, 1342473750},
 	};
 	for (const auto& l_vector: l_vectors) {
 		INFO(l_vector.m_site << " " << l_vector.m_instance << " " << l_vector.m_base);

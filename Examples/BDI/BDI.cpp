@@ -41,13 +41,7 @@
 #include <DotNet.hpp>
 #include <CPPActressMAS/Environment.h>
 
-enum class TerrainState {
-	Normal,
-	Fire,
-	Water,
-	GettingWater,
-	None
-};
+enum class TerrainState { Normal, Fire, Water, GettingWater, None };
 
 class TerrainAgent final : public cam::Agent {
 	private:
@@ -88,8 +82,10 @@ class TerrainAgent final : public cam::Agent {
 				l_right = state_at(m_patrol_position + 1);
 			}
 
-			send(p_sender, "percepts " + std::to_string(m_patrol_position) + " " + std::to_string(static_cast<int>(l_left)) + " " +
-						   std::to_string(static_cast<int>(l_current)) + " " + std::to_string(static_cast<int>(l_right)));
+			send(p_sender, "percepts " + std::to_string(m_patrol_position) + " " +
+							   std::to_string(static_cast<int>(l_left)) + " " +
+							   std::to_string(static_cast<int>(l_current)) + " " +
+							   std::to_string(static_cast<int>(l_right)));
 		}
 
 		// What the form of the C# would draw
@@ -175,9 +171,7 @@ class TerrainAgent final : public cam::Agent {
 				}
 
 				update_terrain_gui();
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -324,9 +318,7 @@ class PatrolAgent final : public cam::Agent {
 		}
 
 	public:
-		PatrolAgent(const std::string& p_name, const bool p_fixed) :
-				Agent(p_name),
-				m_fixed(p_fixed) {}
+		PatrolAgent(const std::string& p_name, const bool p_fixed) : Agent(p_name), m_fixed(p_fixed) {}
 
 		void setup() override {
 			std::cout << "Starting " << get_name() << std::endl;
@@ -359,9 +351,7 @@ class PatrolAgent final : public cam::Agent {
 				} else if (l_action == "fire-out") {
 					m_beliefs["have-water"] = 0;
 				}
-			} catch (const std::exception& p_exception) {
-				std::cout << p_exception.what() << std::endl;
-			}
+			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
 
@@ -376,10 +366,13 @@ int main(int argc, char** argv) {
 	const bool l_fixed = l_mode.starts_with("fixed");
 	const bool l_adjacent = l_mode.ends_with("-adjacent");
 	if (!l_fixed) {
-		std::cerr << "WARNING: legacy mode, the design bugs of the C# are kept (see the README); \"fixed\" corrects them" << std::endl;
+		std::cerr
+			<< "WARNING: legacy mode, the design bugs of the C# are kept (see the README); \"fixed\" corrects them"
+			<< std::endl;
 	}
 
-	cam::Environment l_environment({.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
+	cam::Environment l_environment(
+		{.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
 	l_environment.add<TerrainAgent>("terrain", l_fixed, l_adjacent);
 	l_environment.add<PatrolAgent>("patrol", l_fixed);
 	l_environment.set_global_data("Size", 15);

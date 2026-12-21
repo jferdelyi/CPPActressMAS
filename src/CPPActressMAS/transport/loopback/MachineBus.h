@@ -79,8 +79,8 @@ namespace cam::transport {
 		 * @param p_max_bytes Largest envelope accepted from a link
 		 * @param p_handlers What the bus hands to its transport
 		 **/
-		MachineBus(std::string p_namespace, std::string p_node_id, std::chrono::microseconds p_active_read, std::size_t p_max_bytes,
-				   Handlers p_handlers);
+		MachineBus(std::string p_namespace, std::string p_node_id, std::chrono::microseconds p_active_read,
+				   std::size_t p_max_bytes, Handlers p_handlers);
 
 		MachineBus(const MachineBus&) = delete;
 		MachineBus& operator=(const MachineBus&) = delete;

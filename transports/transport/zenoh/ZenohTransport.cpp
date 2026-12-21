@@ -166,12 +166,12 @@ namespace cam::transport {
 		++m_counter;
 	}
 
-	ZenohTransport::ZenohTransport(TransportConfig p_config, ZenohOptions p_options, std::shared_ptr<const EnvelopeCodec> p_codec) :
+	ZenohTransport::ZenohTransport(TransportConfig p_config, ZenohOptions p_options,
+								   std::shared_ptr<const EnvelopeCodec> p_codec) :
 			m_config(std::move(p_config)),
 			m_options(std::move(p_options)),
 			m_codec(p_codec ? std::move(p_codec) : std::make_shared<ProtobufCodec>()),
-			m_node_id(cam::generate_uuid()) {
-	}
+			m_node_id(cam::generate_uuid()) {}
 
 	ZenohTransport::~ZenohTransport() {
 		if (m_open.load()) {
@@ -204,7 +204,8 @@ namespace cam::transport {
 			case AddressKind::EnvIn:
 			case AddressKind::EnvAgent:
 			case AddressKind::EnvQuery:
-				m_registry.with(l_address->m_target, [&](Endpoint& p_target) { p_target.deliver(*l_address, std::move(p_bytes)); });
+				m_registry.with(l_address->m_target,
+								[&](Endpoint& p_target) { p_target.deliver(*l_address, std::move(p_bytes)); });
 				break;
 			case AddressKind::EnvPresence:
 				if (const auto l_decoded = m_codec->decode(p_bytes, m_config.m_max_envelope_bytes); l_decoded) {
@@ -246,7 +247,8 @@ namespace cam::transport {
 			}
 			l_environment = l_tail.substr(4);
 		}
-		if (l_node == m_node_id || !is_valid_identifier(l_node) || (!l_environment.empty() && !is_valid_identifier(l_environment))) {
+		if (l_node == m_node_id || !is_valid_identifier(l_node) ||
+			(!l_environment.empty() && !is_valid_identifier(l_environment))) {
 			return;
 		}
 		if (p_alive) {
@@ -301,17 +303,16 @@ namespace cam::transport {
 				l_options.timeout_ms = 2000;
 				l_options.target = Z_QUERY_TARGET_BEST_MATCHING;
 				m_node->m_session.get(
-						::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, p_environment_id)), "what=presence",
-						[this, p_environment_id](const ::zenoh::Reply& p_reply) {
-							CallbackGuard l_guard(m_callbacks);
-							try {
-								if (p_reply.is_ok()) {
-									on_presence_reply(p_environment_id, to_vector(p_reply.get_ok().get_payload()));
-								}
-							} catch (...) {
+					::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, p_environment_id)), "what=presence",
+					[this, p_environment_id](const ::zenoh::Reply& p_reply) {
+						CallbackGuard l_guard(m_callbacks);
+						try {
+							if (p_reply.is_ok()) {
+								on_presence_reply(p_environment_id, to_vector(p_reply.get_ok().get_payload()));
 							}
-						},
-						::zenoh::closures::none, std::move(l_options));
+						} catch (...) {}
+					},
+					::zenoh::closures::none, std::move(l_options));
 				release_to_callbacks(&m_callbacks);
 			} catch (const ::zenoh::ZException&) {
 				// The peer vanished between its token and our question: its token DELETE will follow.
@@ -329,11 +330,13 @@ namespace cam::transport {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "invalid namespace");
 		}
 		if (m_options.m_mode != "peer" && m_options.m_mode != "client") {
-			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "zenoh mode must be peer or client");
+			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+							  "zenoh mode must be peer or client");
 		}
 		if (m_options.m_connect.empty() && m_options.m_listen.empty() && !m_options.m_multicast_scouting) {
-			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-							  "zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast");
+			return make_error(
+				ErrorCategory::State, ErrorCode::InvalidConfiguration,
+				"zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast");
 		}
 		try {
 			::zenoh::Config l_config = ::zenoh::Config::create_default();
@@ -349,32 +352,34 @@ namespace cam::transport {
 			m_node = std::make_unique<Node>(std::move(l_config));
 
 			// Shared keys of the namespace: the explicit network scope and the presence of every environment.
-			for (const std::string& l_key: {key_of(AddressKind::AllIn), "cam/v1/" + m_config.m_namespace + "/env/*/presence"}) {
+			for (const std::string& l_key:
+				 {key_of(AddressKind::AllIn), "cam/v1/" + m_config.m_namespace + "/env/*/presence"}) {
 				m_node->m_shared.push_back(m_node->m_session.declare_subscriber(
-						::zenoh::KeyExpr(l_key),
-						[this](const ::zenoh::Sample& p_sample) {
-							CallbackGuard l_guard(m_callbacks);
-							try {
-								on_sample(std::string(p_sample.get_keyexpr().as_string_view()), to_vector(p_sample.get_payload()));
-							} catch (...) {
-							}
-						},
-						::zenoh::closures::none, remote_only()));
+					::zenoh::KeyExpr(l_key),
+					[this](const ::zenoh::Sample& p_sample) {
+						CallbackGuard l_guard(m_callbacks);
+						try {
+							on_sample(std::string(p_sample.get_keyexpr().as_string_view()),
+									  to_vector(p_sample.get_payload()));
+						} catch (...) {}
+					},
+					::zenoh::closures::none, remote_only()));
 			}
 			// Liveliness of the other nodes and environments, history included for the newcomer we are.
 			::zenoh::Session::LivelinessSubscriberOptions l_live_options;
 			l_live_options.history = true;
 			m_node->m_liveliness.emplace(m_node->m_session.liveliness_declare_subscriber(
-					::zenoh::KeyExpr(live_prefix() + "**"),
-					[this](const ::zenoh::Sample& p_sample) {
-						CallbackGuard l_guard(m_callbacks);
-						try {
-							on_liveliness(std::string(p_sample.get_keyexpr().as_string_view()), p_sample.get_kind() == Z_SAMPLE_KIND_PUT);
-						} catch (...) {
-						}
-					},
-					::zenoh::closures::none, std::move(l_live_options)));
-			m_node->m_node_token.emplace(m_node->m_session.liveliness_declare_token(::zenoh::KeyExpr(live_prefix() + m_node_id)));
+				::zenoh::KeyExpr(live_prefix() + "**"),
+				[this](const ::zenoh::Sample& p_sample) {
+					CallbackGuard l_guard(m_callbacks);
+					try {
+						on_liveliness(std::string(p_sample.get_keyexpr().as_string_view()),
+									  p_sample.get_kind() == Z_SAMPLE_KIND_PUT);
+					} catch (...) {}
+				},
+				::zenoh::closures::none, std::move(l_live_options)));
+			m_node->m_node_token.emplace(
+				m_node->m_session.liveliness_declare_token(::zenoh::KeyExpr(live_prefix() + m_node_id)));
 			release_to_callbacks(&m_callbacks);
 
 			// With explicit peers to reach, wait for the first link (bounded): a publication made before
@@ -454,42 +459,41 @@ namespace cam::transport {
 			Node::Handles l_handles;
 			for (const AddressKind l_kind: {AddressKind::EnvIn, AddressKind::EnvAgent}) {
 				l_handles.m_subscribers.push_back(m_node->m_session.declare_subscriber(
-						::zenoh::KeyExpr(key_of(l_kind, l_environment)),
-						[this](const ::zenoh::Sample& p_sample) {
-							CallbackGuard l_guard(m_callbacks);
-							try {
-								on_sample(std::string(p_sample.get_keyexpr().as_string_view()), to_vector(p_sample.get_payload()));
-							} catch (...) {
-							}
-						},
-						::zenoh::closures::none, remote_only()));
+					::zenoh::KeyExpr(key_of(l_kind, l_environment)),
+					[this](const ::zenoh::Sample& p_sample) {
+						CallbackGuard l_guard(m_callbacks);
+						try {
+							on_sample(std::string(p_sample.get_keyexpr().as_string_view()),
+									  to_vector(p_sample.get_payload()));
+						} catch (...) {}
+					},
+					::zenoh::closures::none, remote_only()));
 			}
 			// The queryable serves the current presence of this environment to the newcomers.
 			::zenoh::Session::QueryableOptions l_queryable_options;
 			l_queryable_options.complete = true;
 			l_queryable_options.allowed_origin = Z_LOCALITY_REMOTE;
 			l_handles.m_queryable.emplace(m_node->m_session.declare_queryable(
-					::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, l_environment)),
-					[this, l_environment](const ::zenoh::Query& p_query) {
-						CallbackGuard l_guard(m_callbacks);
-						try {
-							if (p_query.get_parameters().find("what=presence") == std::string_view::npos) {
-								return;
-							}
-							const auto l_entry = m_presence.find(l_environment);
-							if (!l_entry) {
-								return;
-							}
-							// On the key of the query: a query accepts only the replies whose key intersects its own
-							if (auto l_encoded = m_codec->encode(*l_entry); l_encoded) {
-								p_query.reply(p_query.get_keyexpr(), ::zenoh::Bytes(std::move(l_encoded.value())));
-							}
-						} catch (...) {
+				::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, l_environment)),
+				[this, l_environment](const ::zenoh::Query& p_query) {
+					CallbackGuard l_guard(m_callbacks);
+					try {
+						if (p_query.get_parameters().find("what=presence") == std::string_view::npos) {
+							return;
 						}
-					},
-					::zenoh::closures::none, std::move(l_queryable_options)));
+						const auto l_entry = m_presence.find(l_environment);
+						if (!l_entry) {
+							return;
+						}
+						// On the key of the query: a query accepts only the replies whose key intersects its own
+						if (auto l_encoded = m_codec->encode(*l_entry); l_encoded) {
+							p_query.reply(p_query.get_keyexpr(), ::zenoh::Bytes(std::move(l_encoded.value())));
+						}
+					} catch (...) {}
+				},
+				::zenoh::closures::none, std::move(l_queryable_options)));
 			l_handles.m_token.emplace(m_node->m_session.liveliness_declare_token(
-					::zenoh::KeyExpr(live_prefix() + m_node_id + "/env/" + l_environment)));
+				::zenoh::KeyExpr(live_prefix() + m_node_id + "/env/" + l_environment)));
 			release_to_callbacks(&m_callbacks);
 			const std::lock_guard<std::mutex> l_lock(m_node->m_mutex);
 			m_node->m_endpoints.emplace(l_environment, std::move(l_handles));
@@ -523,12 +527,14 @@ namespace cam::transport {
 		return {};
 	}
 
-	Result<void> ZenohTransport::publish(const Endpoint& p_sender, const Address& p_address, const Envelope& p_envelope) {
+	Result<void> ZenohTransport::publish(const Endpoint& p_sender, const Address& p_address,
+										 const Envelope& p_envelope) {
 		if (!m_open.load()) {
 			return make_error(ErrorCategory::State, ErrorCode::NotConnected, "zenoh transport not open");
 		}
 		if (p_address.m_namespace != m_config.m_namespace) {
-			return make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget, "address outside the transport namespace");
+			return make_error(ErrorCategory::Routing, ErrorCode::InvalidTarget,
+							  "address outside the transport namespace");
 		}
 		m_presence.remember(p_address, p_envelope);
 		const auto l_delivery = m_registry.deliver_locally(&p_sender, p_address, p_envelope);
@@ -540,7 +546,8 @@ namespace cam::transport {
 			return l_bytes.error();
 		}
 		if (l_bytes.value().size() > m_config.m_max_envelope_bytes) {
-			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge, "envelope larger than the configured maximum");
+			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+							  "envelope larger than the configured maximum");
 		}
 		return publish_bytes(p_address.to_key(), std::move(l_bytes.value()));
 	}
@@ -572,7 +579,8 @@ namespace cam::transport {
 			std::size_t l_start = 0;
 			while (l_start <= p_text.size()) {
 				const std::size_t l_comma = p_text.find(',', l_start);
-				const std::string l_value = p_text.substr(l_start, l_comma == std::string::npos ? std::string::npos : l_comma - l_start);
+				const std::string l_value =
+					p_text.substr(l_start, l_comma == std::string::npos ? std::string::npos : l_comma - l_start);
 				if (!l_value.empty()) {
 					l_values.push_back(l_value);
 				}
@@ -584,31 +592,34 @@ namespace cam::transport {
 			return l_values;
 		}
 
-	} // namespace
+	}  // namespace
 
 	void zenoh::enable() {
-		register_scheme("zenoh", [](ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) -> Result<std::shared_ptr<Transport>> {
-			ZenohOptions l_options;
-			if (!p_url.m_config.m_endpoint.empty()) {
-				l_options.m_connect.push_back(p_url.m_config.m_endpoint);
-			}
-			for (const auto& [l_key, l_value]: p_url.m_options) {
-				if (l_key == "mode") {
-					l_options.m_mode = l_value;
-				} else if (l_key == "scouting") {
-					l_options.m_multicast_scouting = true;
-				} else if (l_key == "listen") {
-					for (auto& l_endpoint: split_list(l_value)) {
-						l_options.m_listen.push_back(std::move(l_endpoint));
-					}
-				} else if (l_key == "connect") {
-					for (auto& l_endpoint: split_list(l_value)) {
-						l_options.m_connect.push_back(std::move(l_endpoint));
+		register_scheme(
+			"zenoh",
+			[](ParsedUrl& p_url, std::shared_ptr<const EnvelopeCodec> p_codec) -> Result<std::shared_ptr<Transport>> {
+				ZenohOptions l_options;
+				if (!p_url.m_config.m_endpoint.empty()) {
+					l_options.m_connect.push_back(p_url.m_config.m_endpoint);
+				}
+				for (const auto& [l_key, l_value]: p_url.m_options) {
+					if (l_key == "mode") {
+						l_options.m_mode = l_value;
+					} else if (l_key == "scouting") {
+						l_options.m_multicast_scouting = true;
+					} else if (l_key == "listen") {
+						for (auto& l_endpoint: split_list(l_value)) {
+							l_options.m_listen.push_back(std::move(l_endpoint));
+						}
+					} else if (l_key == "connect") {
+						for (auto& l_endpoint: split_list(l_value)) {
+							l_options.m_connect.push_back(std::move(l_endpoint));
+						}
 					}
 				}
-			}
-			return std::shared_ptr<Transport>(std::make_shared<ZenohTransport>(std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
-		});
+				return std::shared_ptr<Transport>(std::make_shared<ZenohTransport>(
+					std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
+			});
 	}
 
-} // namespace cam::transport
+}  // namespace cam::transport

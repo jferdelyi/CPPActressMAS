@@ -53,33 +53,17 @@ namespace cam::transport {
 	 * Stream of an envelope: the destination key it was published on. Ordering is guaranteed per
 	 * (sender environment, epoch, stream).
 	 **/
-	enum class StreamKind : std::uint8_t {
-		In = 0,
-		Agent = 1,
-		Query = 2,
-		Presence = 3,
-		All = 4
-	};
+	enum class StreamKind : std::uint8_t { In = 0, Agent = 1, Query = 2, Presence = 3, All = 4 };
 
 	/**
 	 * Kind of target of a message.
 	 **/
-	enum class TargetKind : std::uint8_t {
-		Id = 0,
-		Name = 1,
-		Fragment = 2,
-		Broadcast = 3,
-		Environment = 4
-	};
+	enum class TargetKind : std::uint8_t { Id = 0, Name = 1, Fragment = 2, Broadcast = 3, Environment = 4 };
 
 	/**
 	 * Directory events published on the presence key of the hosting environment.
 	 **/
-	enum class DirectoryEventKind : std::uint8_t {
-		AgentAdded = 0,
-		AgentRemoved = 1,
-		AgentMoved = 2
-	};
+	enum class DirectoryEventKind : std::uint8_t { AgentAdded = 0, AgentRemoved = 1, AgentMoved = 2 };
 
 	struct Envelope;
 

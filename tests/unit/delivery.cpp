@@ -70,7 +70,10 @@ namespace {
 	// Sends p_per_turn numbered texts to a receiver at each of its first p_turns actions.
 	struct Burst final : cam::Agent {
 		Burst(const std::string& p_name, cam::AgentId p_receiver_id, const int p_per_turn, const int p_turns) :
-				Agent(p_name), m_receiver_id(p_receiver_id), m_per_turn(p_per_turn), m_turns(p_turns) {}
+				Agent(p_name),
+				m_receiver_id(p_receiver_id),
+				m_per_turn(p_per_turn),
+				m_turns(p_turns) {}
 		void default_action() override {
 			if (m_turns == 0) {
 				return;
@@ -80,6 +83,7 @@ namespace {
 				send(m_receiver_id, get_name() + ":" + std::to_string(m_next++));
 			}
 		}
+
 	private:
 		cam::AgentId m_receiver_id;
 		int m_per_turn;
@@ -130,6 +134,7 @@ namespace {
 				stop();
 			}
 		}
+
 	private:
 		std::size_t m_expected;
 	};
@@ -163,6 +168,7 @@ namespace {
 		void action(const cam::MessagePointer& p_message) override {
 			g_recorder.record(get_name() + ":" + p_message->as_text() + ":" + std::to_string(g_turn.load()));
 		}
+
 	private:
 		bool m_pinged = false;
 	};
@@ -172,7 +178,9 @@ namespace {
 		explicit Observer(const std::string& p_name) : Agent(p_name, true) {}
 		void setup() override { (*m_observables)["name"] = get_name(); }
 		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override { return true; }
-		void see(const std::vector<cam::ObservablesPointer>&) override { g_recorder.record("see:" + std::to_string(g_turn.load())); }
+		void see(const std::vector<cam::ObservablesPointer>&) override {
+			g_recorder.record("see:" + std::to_string(g_turn.load()));
+		}
 	};
 
 	// Sends itself "self" at setup, and again from each of its first two readings; records the turn of each reading.
@@ -185,6 +193,7 @@ namespace {
 				send(get_id(), std::string("self"));
 			}
 		}
+
 	private:
 		int m_readings = 0;
 	};
@@ -200,6 +209,7 @@ namespace {
 			broadcast(std::string("by broadcast"));
 			stop();
 		}
+
 	private:
 		cam::AgentId m_reader_id;
 	};
@@ -238,6 +248,7 @@ namespace {
 			send_by_fragment_name("newc", std::string("by fragment"));
 			broadcast(std::string("by broadcast"));
 		}
+
 	private:
 		bool m_remove;
 		bool m_done = false;
@@ -262,6 +273,7 @@ namespace {
 			send(l_victims.front(), std::string("after removal"));
 			g_recorder.record("count after cull:" + std::to_string(agents_count()));
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -272,6 +284,7 @@ namespace {
 		void action(const cam::MessagePointer& p_message) override {
 			g_recorder.record("twin" + std::to_string(m_index) + ":" + p_message->as_text());
 		}
+
 	private:
 		int m_index;
 	};
@@ -289,6 +302,7 @@ namespace {
 			send_by_name("twin", std::string("by name"), true);
 			send_by_fragment_name("wi", std::string("by fragment"), true);
 		}
+
 	private:
 		cam::AgentId m_removed;
 		bool m_done = false;
@@ -303,19 +317,26 @@ namespace {
 	// Records every text it reads as "<name>:read:<text>".
 	struct Hearer final : cam::Agent {
 		explicit Hearer(const std::string& p_name) : Agent(p_name) {}
-		void action(const cam::MessagePointer& p_message) override { g_recorder.record(get_name() + ":read:" + p_message->as_text()); }
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record(get_name() + ":read:" + p_message->as_text());
+		}
 	};
 
 	// Broadcasts once, at its first action, asking for its own copy or not; records what it reads.
 	struct Crier final : cam::Agent {
-		Crier(const std::string& p_name, const bool p_include_sender) : Agent(p_name), m_include_sender(p_include_sender) {}
-		void action(const cam::MessagePointer& p_message) override { g_recorder.record(get_name() + ":read:" + p_message->as_text()); }
+		Crier(const std::string& p_name, const bool p_include_sender) :
+				Agent(p_name),
+				m_include_sender(p_include_sender) {}
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record(get_name() + ":read:" + p_message->as_text());
+		}
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
 				broadcast(std::string("hear"), cam::transport::SendOptions{.m_include_sender = m_include_sender});
 			}
 		}
+
 	private:
 		bool m_include_sender;
 		bool m_done = false;
@@ -323,14 +344,18 @@ namespace {
 
 	// Sends one text to several agents at its first action, and records the result.
 	struct Distributor final : cam::Agent {
-		Distributor(const std::string& p_name, std::vector<cam::AgentId> p_receivers) : Agent(p_name), m_receivers(std::move(p_receivers)) {}
+		Distributor(const std::string& p_name, std::vector<cam::AgentId> p_receivers) :
+				Agent(p_name),
+				m_receivers(std::move(p_receivers)) {}
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
 				const auto l_result = send_to_many(m_receivers, std::string("share"));
-				g_recorder.record(get_name() + ":" + (l_result ? std::string("ok") : cam::transport::to_string(l_result.error().m_code)));
+				g_recorder.record(get_name() + ":" +
+								  (l_result ? std::string("ok") : cam::transport::to_string(l_result.error().m_code)));
 			}
 		}
+
 	private:
 		std::vector<cam::AgentId> m_receivers;
 		bool m_done = false;
@@ -349,6 +374,7 @@ namespace {
 				g_recorder.record(get_name() + ":" + l_names);
 			}
 		}
+
 	private:
 		bool m_done = false;
 	};
@@ -381,8 +407,9 @@ namespace {
 TEST_SUITE("delivery") {
 
 	TEST_CASE("the messages of one sender reach their receiver in the order they were sent, in every mode") {
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
-											  std::pair{Mode::Parallel, "Parallel"}}) {
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
+			  std::pair{Mode::Parallel, "Parallel"}}) {
 			INFO(l_label);
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 8, .m_mode = l_mode, .m_seed = 3});
@@ -409,7 +436,8 @@ TEST_SUITE("delivery") {
 		std::thread l_runner([&l_env] { l_env.start(); });
 		REQUIRE(cam::test::wait_until([] { return g_recorder.contains("collector:setup"); }, std::chrono::seconds(30)));
 		for (int i = 0; i < 100; i++) {
-			l_env.send_content("outside", l_collector, cam::MessageContent(std::string("outside:" + std::to_string(i))));
+			l_env.send_content("outside", l_collector,
+							   cam::MessageContent(std::string("outside:" + std::to_string(i))));
 		}
 		l_env.send_content("outside", l_collector, cam::MessageContent(std::string("end")));
 		l_runner.join();
@@ -445,7 +473,8 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("waiter:end") == 1);
 	}
 
-	TEST_CASE("an environment kept alive by an idle agent serves messages from outside, and ends once that agent stops") {
+	TEST_CASE(
+		"an environment kept alive by an idle agent serves messages from outside, and ends once that agent stops") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 0, .m_mode = Mode::Parallel});
 		l_env.add<Idle>("idle");
@@ -574,8 +603,9 @@ TEST_SUITE("delivery") {
 	}
 
 	TEST_CASE("a message names its sender once the sender is gone, whatever the mode and the way it was sent") {
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
-											  std::pair{Mode::Parallel, "Parallel"}}) {
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
+			  std::pair{Mode::Parallel, "Parallel"}}) {
 			INFO(l_label);
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode, .m_seed = 5});
@@ -615,10 +645,16 @@ TEST_SUITE("delivery") {
 		}
 		l_utf8 += "z";
 		REQUIRE(l_utf8.size() == 23);
-		const std::vector<std::string> l_names{"f", std::string(15, 'f'), std::string(16, 'f'), std::string(22, 'f'),
-											   std::string(23, 'f'), std::string(200, 'f'), l_utf8};
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
-											  std::pair{Mode::Parallel, "Parallel"}}) {
+		const std::vector<std::string> l_names{"f",
+											   std::string(15, 'f'),
+											   std::string(16, 'f'),
+											   std::string(22, 'f'),
+											   std::string(23, 'f'),
+											   std::string(200, 'f'),
+											   l_utf8};
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
+			  std::pair{Mode::Parallel, "Parallel"}}) {
 			for (const std::string& l_name: l_names) {
 				INFO(l_label);
 				INFO(l_name.size());
@@ -636,8 +672,9 @@ TEST_SUITE("delivery") {
 	}
 
 	TEST_CASE("an agent added during a turn is reached at once by every send and search, and runs from the next turn") {
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
-											  std::pair{Mode::Parallel, "Parallel"}}) {
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
+			  std::pair{Mode::Parallel, "Parallel"}}) {
 			INFO(l_label);
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode, .m_seed = 5});
@@ -646,7 +683,8 @@ TEST_SUITE("delivery") {
 			CHECK(g_recorder.count_of("count:2") == 1);  // C#: Add is immediate
 			CHECK(g_recorder.count_of("by name:1") == 1);
 			CHECK(g_recorder.count_of("name:newcomer") == 1);
-			for (const char* l_text: {"newcomer:by id", "newcomer:by name", "newcomer:by fragment", "newcomer:by broadcast"}) {
+			for (const char* l_text:
+				 {"newcomer:by id", "newcomer:by name", "newcomer:by fragment", "newcomer:by broadcast"}) {
 				INFO(l_text);
 				CHECK(g_recorder.count_of(l_text) == 1);
 			}
@@ -656,7 +694,8 @@ TEST_SUITE("delivery") {
 	}
 
 	TEST_CASE("an agent removed before its insertion leaves at once, and never runs") {
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::Parallel, "Parallel"}}) {
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::Parallel, "Parallel"}}) {
 			INFO(l_label);
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode, .m_seed = 5});
@@ -669,9 +708,11 @@ TEST_SUITE("delivery") {
 		}
 	}
 
-	TEST_CASE("an inserted agent removed while added agents wait for their insertion leaves at once, and the added ones stay") {
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
-											  std::pair{Mode::Parallel, "Parallel"}}) {
+	TEST_CASE(
+		"an inserted agent removed while added agents wait for their insertion leaves at once, and the added ones stay") {
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
+			  std::pair{Mode::Parallel, "Parallel"}}) {
 			INFO(l_label);
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode, .m_seed = 5});
@@ -703,8 +744,9 @@ TEST_SUITE("delivery") {
 
 	TEST_CASE("a send to the first agent of a name or a fragment skips an agent removed in the turn, in every mode") {
 		// Each twin in turn is the removed one: whatever the order of the name index, the removed twin comes first once
-		for (const auto& [l_mode, l_label]: {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
-											  std::pair{Mode::Parallel, "Parallel"}}) {
+		for (const auto& [l_mode, l_label]:
+			 {std::pair{Mode::Sequential, "Sequential"}, std::pair{Mode::SequentialRandom, "SequentialRandom"},
+			  std::pair{Mode::Parallel, "Parallel"}}) {
 			for (const int l_removed: {0, 1}) {
 				INFO(l_label << ", twin" << l_removed << " removed");
 				g_recorder.clear();
@@ -735,7 +777,8 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("newcomer:setup") == 1);
 	}
 
-	TEST_CASE("agents added and messages sent from another thread while a Parallel start runs are all taken in, in order") {
+	TEST_CASE(
+		"agents added and messages sent from another thread while a Parallel start runs are all taken in, in order") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 0, .m_mode = Mode::Parallel});
 		const cam::AgentId l_collector = l_env.add<Collector>("collector");
@@ -743,7 +786,8 @@ TEST_SUITE("delivery") {
 		REQUIRE(cam::test::wait_until([] { return g_recorder.contains("collector:setup"); }, std::chrono::seconds(30)));
 		for (int i = 0; i < 100; i++) {
 			l_env.add<Quitter>("quitter");
-			l_env.send_content("outside", l_collector, cam::MessageContent(std::string("outside:" + std::to_string(i))));
+			l_env.send_content("outside", l_collector,
+							   cam::MessageContent(std::string("outside:" + std::to_string(i))));
 		}
 		l_env.send_content("outside", l_collector, cam::MessageContent(std::string("end")));
 		l_runner.join();
@@ -835,7 +879,8 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("distributor:unknown destination") == 1);
 	}
 
-	TEST_CASE("all_agents gives every living agent in its order, the agents not inserted yet last, as AllAgents of the C#") {
+	TEST_CASE(
+		"all_agents gives every living agent in its order, the agents not inserted yet last, as AllAgents of the C#") {
 		g_recorder.clear();
 		cam::Environment l_env(1, Mode::Sequential);
 		const cam::AgentId l_a = l_env.add<Hearer>("a");
@@ -848,5 +893,4 @@ TEST_SUITE("delivery") {
 		l_env.continue_simulation(1);  // the census sees the same, itself included
 		CHECK(g_recorder.entries() == std::vector<std::string>{"census:a,census,d"});
 	}
-
 }

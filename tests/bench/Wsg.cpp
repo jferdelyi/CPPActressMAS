@@ -69,7 +69,8 @@ namespace {
 		cam::DotnetRandom m_rand;
 
 		[[nodiscard]] static std::size_t index(const int p_line, const int p_column) {
-			return static_cast<std::size_t>(p_line) * static_cast<std::size_t>(Settings::s_grid_size) + static_cast<std::size_t>(p_column);
+			return static_cast<std::size_t>(p_line) * static_cast<std::size_t>(Settings::s_grid_size) +
+				   static_cast<std::size_t>(p_column);
 		}
 
 	public:
@@ -83,9 +84,7 @@ namespace {
 			}
 		}
 
-		std::string create_name(const bool p_sheep) {
-			return (p_sheep ? "a" : "d") + std::to_string(m_current_id++);
-		}
+		std::string create_name(const bool p_sheep) { return (p_sheep ? "a" : "d") + std::to_string(m_current_id++); }
 
 		// AddAgentToMap: the insect, created at that position, in its cell
 		void place(const bool p_sheep, const cam::AgentId& p_id, const int p_line, const int p_column) {
@@ -125,14 +124,16 @@ namespace {
 		void move(InsectAgent& p_agent, int p_new_line, int p_new_column);
 
 		// Breed: the offspring is created in the environment and placed on the map
-		void breed(const InsectAgent& p_agent, cam::Environment& p_environment, int p_new_line, int p_new_column, int p_e);
+		void breed(const InsectAgent& p_agent, cam::Environment& p_environment, int p_new_line, int p_new_column,
+				   int p_e);
 
 		// Eat: the wolf moves into the cell of the sheep, whose id is returned
 		cam::AgentId eat(InsectAgent& p_doodlebug, int p_new_line, int p_new_column);
 
 		void die(const InsectAgent& p_agent);
 
-		bool valid_movement(const InsectAgent& p_agent, Direction p_direction, CellState p_desired_state, int& p_new_line, int& p_new_column) const;
+		bool valid_movement(const InsectAgent& p_agent, Direction p_direction, CellState p_desired_state,
+							int& p_new_line, int& p_new_column) const;
 	};
 
 	// The world of the environment (its Memory["World"] in the C#) and the static Random of InsectAgent
@@ -156,9 +157,7 @@ namespace {
 			return false;
 		}
 
-		bool try_to_eat() {
-			return m_world->check_food(m_line, m_column);
-		}
+		bool try_to_eat() { return m_world->check_food(m_line, m_column); }
 
 		bool try_to_breed() {
 			std::vector<Direction> l_allowed_directions;
@@ -166,7 +165,8 @@ namespace {
 			int l_new_column = 0;
 
 			for (int i = 0; i < 4; i++) {
-				if (m_world->valid_movement(*this, static_cast<Direction>(i), CellState::Empty, l_new_line, l_new_column)) {
+				if (m_world->valid_movement(*this, static_cast<Direction>(i), CellState::Empty, l_new_line,
+											l_new_column)) {
 					l_allowed_directions.push_back(static_cast<Direction>(i));
 				}
 			}
@@ -176,11 +176,13 @@ namespace {
 			}
 
 			const int l_r = s_insect_rand->next(static_cast<std::int32_t>(l_allowed_directions.size()));
-			m_world->valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Empty, l_new_line, l_new_column);
+			m_world->valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Empty,
+									l_new_line, l_new_column);
 
 			const double l_r2 = s_insect_rand->next_double();
 			if (l_r2 < 0.4) {
-				m_world->breed(*this, *get_environment(), l_new_line, l_new_column, m_energy / 2);  // Environment.Add(newInsect)
+				m_world->breed(*this, *get_environment(), l_new_line, l_new_column,
+							   m_energy / 2);  // Environment.Add(newInsect)
 				return true;
 			}
 
@@ -238,9 +240,7 @@ namespace {
 			m_world = s_world.get();
 		}
 
-		void default_action() override {
-			ant_action();
-		}
+		void default_action() override { ant_action(); }
 	};
 
 	class DoodlebugAgent final : public InsectAgent {
@@ -278,7 +278,8 @@ namespace {
 			int l_new_column = 0;
 
 			for (int i = 0; i < 4; i++) {
-				if (m_world->valid_movement(*this, static_cast<Direction>(i), CellState::Sheep, l_new_line, l_new_column)) {
+				if (m_world->valid_movement(*this, static_cast<Direction>(i), CellState::Sheep, l_new_line,
+											l_new_column)) {
 					l_allowed_directions.push_back(static_cast<Direction>(i));
 				}
 			}
@@ -288,7 +289,8 @@ namespace {
 			}
 
 			const int l_r = s_insect_rand->next(static_cast<std::int32_t>(l_allowed_directions.size()));
-			m_world->valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Sheep, l_new_line, l_new_column);
+			m_world->valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Sheep,
+									l_new_line, l_new_column);
 
 			const cam::AgentId l_sheep = m_world->eat(*this, l_new_line, l_new_column);
 			get_environment()->remove(l_sheep);
@@ -307,9 +309,7 @@ namespace {
 			m_world = s_world.get();
 		}
 
-		void default_action() override {
-			doodlebug_action();
-		}
+		void default_action() override { doodlebug_action(); }
 	};
 
 	void World::move(InsectAgent& p_agent, const int p_new_line, const int p_new_column) {
@@ -323,7 +323,8 @@ namespace {
 		p_agent.m_column = p_new_column;
 	}
 
-	void World::breed(const InsectAgent& p_agent, cam::Environment& p_environment, const int p_new_line, const int p_new_column, const int p_e) {
+	void World::breed(const InsectAgent& p_agent, cam::Environment& p_environment, const int p_new_line,
+					  const int p_new_column, const int p_e) {
 		const bool l_sheep = p_agent.is_sheep();
 		const std::string l_name = create_name(l_sheep);
 		const cam::AgentId l_id = l_sheep ? p_environment.add<Sheep>(l_name, p_e, p_new_line, p_new_column)
@@ -352,8 +353,8 @@ namespace {
 		m_map[index(p_agent.m_line, p_agent.m_column)] = Cell();
 	}
 
-	bool World::valid_movement(const InsectAgent& p_agent, const Direction p_direction, const CellState p_desired_state, int& p_new_line,
-							   int& p_new_column) const {
+	bool World::valid_movement(const InsectAgent& p_agent, const Direction p_direction, const CellState p_desired_state,
+							   int& p_new_line, int& p_new_column) const {
 		const int l_current_line = p_agent.m_line;
 		const int l_current_column = p_agent.m_column;
 		p_new_line = l_current_line;
@@ -410,7 +411,8 @@ namespace {
 
 	public:
 		WorldEnvironment(const int p_no_turns, const unsigned int p_seed) :
-				Environment({.m_turns = p_no_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed}),
+				Environment(
+					{.m_turns = p_no_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed}),
 				m_sw("world-state.txt") {
 			m_sw << "Doodlebugs\tAnts\n";
 		}
@@ -446,7 +448,7 @@ namespace {
 		return l_numbers;
 	}
 
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 1000);

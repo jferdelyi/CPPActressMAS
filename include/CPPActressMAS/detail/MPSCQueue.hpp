@@ -34,8 +34,7 @@ namespace cam {
 	 * http://www.1024cores.net/home/lock-free-algorithms/queues/non-intrusive-mpsc-node-based-queue
 	 * The nodes come from the free blocks of each thread (FreeBlocks), so a warm queue allocates nothing.
 	 **/
-	template<typename T>
-	class MPSCQueue {
+	template<typename T> class MPSCQueue {
 		/**
 		 * Node struct.
 		 **/
@@ -60,9 +59,7 @@ namespace cam {
 		 * A node from the free blocks of the current thread.
 		 * @return The node
 		 **/
-		static MPSCQueueNode* acquire_node() {
-			return new(FreeBlocks<sizeof(MPSCQueueNode)>::acquire()) MPSCQueueNode;
-		}
+		static MPSCQueueNode* acquire_node() { return new(FreeBlocks<sizeof(MPSCQueueNode)>::acquire()) MPSCQueueNode; }
 
 		/**
 		 * Give a node back to the free blocks of the current thread, whose item was moved out.
@@ -86,7 +83,6 @@ namespace cam {
 		std::atomic<MPSCQueueNode*> m_tail;
 
 	public:
-
 		/**
 		 * MPSC (Multiple Producer Single Consumer) lock free queue constructor.
 		 **/
@@ -112,9 +108,7 @@ namespace cam {
 		 * Enqueue new item.
 		 * @param p_input_item new item
 		 **/
-		void enqueue(const T& p_input_item) {
-			enqueue(T(p_input_item));
-		}
+		void enqueue(const T& p_input_item) { enqueue(T(p_input_item)); }
 
 		/**
 		 * Enqueue new item, moved in.
