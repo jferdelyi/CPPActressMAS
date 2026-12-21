@@ -1,0 +1,42 @@
+# The style of the examples: as the core, access specifiers one step in
+BasedOnStyle: LLVM
+UseTab: ForContinuationAndIndentation
+TabWidth: 4
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 120
+NamespaceIndentation: All
+AccessModifierOffset: 0
+SortIncludes: Never
+ReflowComments: false
+PointerAlignment: Left
+SpaceBeforeRangeBasedForLoopColon: false
+SpaceAfterTemplateKeyword: false
+SpaceAfterCStyleCast: true
+IndentCaseLabels: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: All
+BreakConstructorInitializers: AfterColon
+PackConstructorInitializers: CurrentLine
+ConstructorInitializerIndentWidth: 8
+AlignAfterOpenBracket: Align
+MaxEmptyLinesToKeep: 2
+KeepEmptyLines:
+  AtStartOfBlock: true
+  AtStartOfFile: true
+  AtEndOfFile: true
+SpacesBeforeTrailingComments: 2
+AllowShortCaseLabelsOnASingleLine: true
+FixNamespaceComments: false
+AllowShortEnumsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Always
+AlignTrailingComments:
+  Kind: Leave
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterPlacementOperator: false
+SpaceBeforeParens: Custom
+IndentAccessModifiers: true
+BreakStringLiterals: false
+SortUsingDeclarations: Never

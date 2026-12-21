@@ -1,0 +1,4 @@
+# The style of the Rust code: long lines kept, the edition of the workspace
+edition = "2024"
+max_width = 250
+use_small_heuristics = "Max"

@@ -1,0 +1,41 @@
+# The style of the C++ of the repository, for clang-format 23.1.4 (the version the CI installs)
+BasedOnStyle: LLVM
+UseTab: ForContinuationAndIndentation
+TabWidth: 4
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 120
+NamespaceIndentation: All
+AccessModifierOffset: -4
+SortIncludes: Never
+ReflowComments: false
+PointerAlignment: Left
+SpaceBeforeRangeBasedForLoopColon: false
+SpaceAfterTemplateKeyword: false
+SpaceAfterCStyleCast: true
+IndentCaseLabels: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: All
+BreakConstructorInitializers: AfterColon
+PackConstructorInitializers: CurrentLine
+ConstructorInitializerIndentWidth: 8
+AlignAfterOpenBracket: Align
+MaxEmptyLinesToKeep: 2
+KeepEmptyLines:
+  AtStartOfBlock: true
+  AtStartOfFile: true
+  AtEndOfFile: true
+SpacesBeforeTrailingComments: 2
+AllowShortCaseLabelsOnASingleLine: true
+FixNamespaceComments: false
+AllowShortEnumsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Always
+AlignTrailingComments:
+  Kind: Leave
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterPlacementOperator: false
+SpaceBeforeParens: Custom
+BreakStringLiterals: false
+SortUsingDeclarations: Never
