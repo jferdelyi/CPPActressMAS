@@ -812,6 +812,7 @@ namespace cam {
 		 * The other environments known through the transport, or through the loopback joined without configuration
 		 * (snapshot of values).
 		 * @return The environments, empty offline
+		 * @snippet 08-migration/main.cpp move
 		 **/
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
 

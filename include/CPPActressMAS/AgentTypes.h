@@ -119,6 +119,7 @@ namespace cam {
  * Give the agent type T a stable wire name (its name as written) and put it in the catalogue of the process at start-up,
  * so that a program that only receives T by migration can build it. At global scope, right after the class.
  * In a static library, a translation unit that only holds this line may be dropped by the linker.
+ * @snippet 08-migration/main.cpp name
  **/
 // clang-format off
 #define CAM_AGENT_TYPE(T) \

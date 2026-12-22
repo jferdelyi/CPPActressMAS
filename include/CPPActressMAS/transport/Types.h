@@ -268,6 +268,7 @@ namespace cam::transport {
 	struct EndpointConfig {
 		/**
 		 * Name of the environment, announced in its presence (EnvironmentInfo::m_name of the others).
+		 * @snippet 08-migration/main.cpp environments
 		 **/
 		std::string m_name{};
 

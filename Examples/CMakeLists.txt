@@ -113,6 +113,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(SaveRestore CPPActressMAS::CPPActressMAS)
     apply_example_options(SaveRestore)
 
+    # An agent moves to another environment of the process with its state
+    add_executable(Migration ${CMAKE_CURRENT_LIST_DIR}/08-migration/main.cpp)
+    target_link_libraries(Migration CPPActressMAS::CPPActressMAS)
+    apply_example_options(Migration)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -131,12 +136,8 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
     apply_compile_options(Skynet)
 
-    # The network examples connect their environments from a URL (Environment::connect): loopback without
-    # argument, a network transport compiled in with a URL in argument.
-    add_executable(Mobile ${CMAKE_CURRENT_LIST_DIR}/Mobiles/Mobile.cpp)
-    target_link_libraries(Mobile CPPActressMAS_transports)
-    apply_compile_options(Mobile)
-
+    # The network example connects its environments from its arguments (Environment::connect): loopback without
+    # argument, a network transport compiled in with a protocol in argument.
     add_executable(MobilePingPong ${CMAKE_CURRENT_LIST_DIR}/Mobiles/PingPong.cpp)
     target_link_libraries(MobilePingPong CPPActressMAS_transports)
     apply_compile_options(MobilePingPong)

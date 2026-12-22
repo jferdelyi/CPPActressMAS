@@ -16,6 +16,7 @@ and which functions of CAM it uses.
 | [`05-observables/`](05-observables/README.md) | `Observables` | Seeing the others through their observables, without a message |
 | [`06-ask/`](06-ask/README.md) | `Ask` | The world outside asks an agent and waits for its reply |
 | [`07-save-restore/`](07-save-restore/README.md) | `SaveRestore` | Saving the state of an agent and taking it back |
+| [`08-migration/`](08-migration/README.md) | `Migration` | An agent moves to another environment of the process, with its state |
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
 
 ## The ports of the examples of ActressMAS
@@ -26,7 +27,7 @@ README with the C# example it ports and how far the port goes.
 | Folder | Examples | Topic |
 |---|---|---|
 | [`MAS/`](MAS/README.md) | `Reactive` | Reactive explorers bringing samples back to a base |
-| [`Mobiles/`](Mobiles/README.md) | `Mobile`, `MobilePingPong` | Several environments: agent migration and remote messages |
+| [`Mobiles/`](Mobiles/README.md) | `MobilePingPong` | Several environments: remote messages |
 | [`BDI/`](BDI/README.md) | `BDI` | A BDI patrol that puts out fires on a terrain (beliefs, desires, intentions, plans) |
 | [`MechanismDesign/`](MechanismDesign/README.md) | `MechanismDesign` | Taxes that make telling the truth the best choice (Clarke tax) |
 | [`PrisonerDilemma/`](PrisonerDilemma/README.md) | `PrisonerDilemma` | Ten rounds of the prisoner's dilemma, tit for tat |
@@ -37,7 +38,6 @@ README with the C# example it ports and how far the port goes.
 Their tests, and the tests that compare the ports of the C# examples with the C# originals, are in
 [`tests/`](tests/README.md).
 
-The examples run offline. `Mobile` and `MobilePingPong` put their environments on the loopback of the process by
-default (in memory, same process); a Zenoh or MQTT network can be given instead (`[protocol [host [port]]]`, see their
-sources). The inventory of the
+The examples run offline. `MobilePingPong` puts its environments on the loopback of the process by default (in
+memory, same process); a Zenoh or MQTT network can be given instead (`[protocol [host [port]]]`, see its source). The inventory of the
 C# examples and of what remains to port is kept outside the code, in the porting notes.

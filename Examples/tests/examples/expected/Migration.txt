@@ -1,0 +1,5 @@
+traveller: leaving home
+traveller: arrived on the island with ["a map"]
+keeper: hello from traveller
+traveller: now carries ["a map","a shell"]
+friend: postcard "greetings from the island"

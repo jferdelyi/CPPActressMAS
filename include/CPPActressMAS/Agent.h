@@ -376,6 +376,7 @@ namespace cam {
 		 * @param p_environment_id Destination environment id
 		 * @param p_options Send options (priority)
 		 * @return Success (move started), or NotConnected, UnknownDestination, UnknownAgentType, InTransit
+		 * @snippet 08-migration/main.cpp move
 		 **/
 		transport::Result<void> move(const std::string& p_environment_id, const transport::SendOptions& p_options = {});
 
@@ -385,6 +386,7 @@ namespace cam {
 		 * among those known through the transport.
 		 * @param p_environment_id Destination environment id
 		 * @return True if a move there may start
+		 * @snippet 08-migration/main.cpp move
 		 **/
 		[[nodiscard]] bool can_move(const std::string& p_environment_id) const;
 
