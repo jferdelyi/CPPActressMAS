@@ -528,6 +528,7 @@ namespace cam {
 		 * @param p_options Send options (encoding of a JSON value on the wire)
 		 * @return The reply; or UnknownDestination at once when no environment hosts the agent, Timeout once the
 		 * deadline has passed, Cancelled when the environment ends first
+		 * @snippet 06-ask/main.cpp ask
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout,
@@ -543,6 +544,7 @@ namespace cam {
 		 * @return The reply; or UnknownDestination at once when the local scope finds no agent of that name, NotConnected
 		 * when the network scope is asked offline, Timeout once the deadline has passed, Cancelled when the environment
 		 * ends first
+		 * @snippet 06-ask/main.cpp ask
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask_by_name(const std::string& p_receiver_name, MessageContent p_content, std::chrono::milliseconds p_timeout,

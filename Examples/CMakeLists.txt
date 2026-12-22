@@ -103,6 +103,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Observables CPPActressMAS::CPPActressMAS)
     apply_example_options(Observables)
 
+    # The world outside asks an agent and waits for its reply
+    add_executable(Ask ${CMAKE_CURRENT_LIST_DIR}/06-ask/main.cpp)
+    target_link_libraries(Ask CPPActressMAS::CPPActressMAS)
+    apply_example_options(Ask)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -158,10 +163,6 @@ if (BUILD_EXAMPLES)
     add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
     target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)
     apply_compile_options(SharedText)
-
-    add_executable(AskReply ${CMAKE_CURRENT_LIST_DIR}/Features/AskReply.cpp)
-    target_link_libraries(AskReply CPPActressMAS::CPPActressMAS)
-    apply_compile_options(AskReply)
 
     add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
     target_link_libraries(AdminProbe CPPActressMAS_transports)
