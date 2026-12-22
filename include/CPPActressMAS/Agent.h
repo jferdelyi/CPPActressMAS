@@ -212,6 +212,7 @@ namespace cam {
 		 * @param p_length The message size
 		 * @param p_options Send options (encoding tag of the bytes, priority)
 		 * @return Success, or UnknownDestination
+		 * @snippet 02-messages/main.cpp reply
 		 **/
 		transport::Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr,
 									 const size_t& p_length = 0, const transport::SendOptions& p_options = {}) const;
@@ -240,6 +241,7 @@ namespace cam {
 		 * @param p_first_only If true, only the first agent found (per environment)
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet 02-messages/main.cpp send
 		 **/
 		transport::Result<void> send_by_name(const std::string& p_receiver_name, const uint8_t* p_message = nullptr,
 											 const size_t& p_length = 0, bool p_first_only = true,
@@ -473,6 +475,7 @@ namespace cam {
 		/**
 		 * Compute action.
 		 * @param p_message The message to compute
+		 * @snippet 02-messages/main.cpp reply
 		 **/
 		virtual void action(const MessagePointer& p_message);
 

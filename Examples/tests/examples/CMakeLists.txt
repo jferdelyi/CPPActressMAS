@@ -26,8 +26,9 @@ function(cam_add_approval p_example p_sort)
 	endif()
 endfunction()
 
-# The rewritten examples whose output is the same at each run
+# The rewritten examples: the same output at each run, or the same lines once sorted (ON) when agents print in parallel
 cam_add_approval(Hello OFF)
+cam_add_approval(Messages OFF)
 # Of the ports, only Serialization is deterministic: the others draw at random or run in parallel, and their lines
 # change from one run to the next.
 cam_add_approval(Serialization OFF)
@@ -60,20 +61,7 @@ function(cam_add_example_oracle p_example)
 		cam_apply_tsan_suppressions(examples.${l_NAME})
 	endif()
 endfunction()
-cam_add_example_oracle(Exemple4 NAME Exemple4.fixed.oracle ORACLE Agents4 fixed)
 cam_add_example_oracle(BDI NAME BDI.fixed.oracle ORACLE BDI 120 0 fixed)
-if (TARGET Exemple4)
-	add_test(NAME examples.Exemple4.fixed COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Exemple4> fixed)
-	set_tests_properties(examples.Exemple4.fixed PROPERTIES LABELS examples TIMEOUT 120
-		PASS_REGULAR_EXPRESSION "Agent a5 turn 3 index 3" FAIL_REGULAR_EXPRESSION "turn 4")
-	cam_fail_on_sanitizer_report(examples.Exemple4.fixed)
-endif()
-if (TARGET MultipleMessages)
-	add_test(NAME examples.MultipleMessages.fixed COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:MultipleMessages> fixed)
-	set_tests_properties(examples.MultipleMessages.fixed PROPERTIES LABELS examples TIMEOUT 120
-		PASS_REGULAR_EXPRESSION "\\[Manager\\]: Worker[0-9] replying" FAIL_REGULAR_EXPRESSION "out of range|Exception")
-	cam_fail_on_sanitizer_report(examples.MultipleMessages.fixed)
-endif()
 if (TARGET BDI)
 	add_test(NAME examples.BDI.fixed_adjacent COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:BDI> 120 0 fixed-adjacent)
 	set_tests_properties(examples.BDI.fixed_adjacent PROPERTIES LABELS examples TIMEOUT 120

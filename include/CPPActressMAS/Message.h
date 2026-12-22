@@ -216,6 +216,7 @@ namespace cam {
 		/**
 		 * Get sender.
 		 * @return Sender.
+		 * @snippet 02-messages/main.cpp reply
 		 **/
 		[[nodiscard]] const AgentId& get_sender() const { return m_sender; }
 
@@ -224,6 +225,7 @@ namespace cam {
 		 * or when it lives in another environment; empty when unknown (a message built by hand, or sent from outside
 		 * the agents).
 		 * @return Sender name or empty
+		 * @snippet 02-messages/main.cpp reply
 		 **/
 		[[nodiscard]] const std::string& get_sender_name() const { return m_sender_name; }
 
@@ -255,6 +257,7 @@ namespace cam {
 		/**
 		 * Text content; empty when the message carries something else (see kind()).
 		 * @return The text
+		 * @snippet 02-messages/main.cpp reply
 		 **/
 		[[nodiscard]] const std::string& as_text() const;
 

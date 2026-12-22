@@ -1,0 +1,7 @@
+bob: ping 1 from alice
+alice: pong from bob
+bob: ping 2 from alice
+alice: pong from bob
+bob: ping 3 from alice
+alice: pong from bob
+bob: goodbye from alice

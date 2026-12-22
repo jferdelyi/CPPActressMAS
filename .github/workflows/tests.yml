@@ -294,7 +294,7 @@ jobs:
           $l_dll = Get-ChildItem -Path build/shared-msvc -Recurse -Filter CPPActressMAS.dll | Select-Object -First 1
           if ($null -eq $l_dll) { Write-Error "CPPActressMAS.dll not found"; exit 1 }
           $env:PATH = $l_dll.DirectoryName + ";" + $env:PATH
-          foreach ($l_name in @("Hello", "MultipleMessages")) {
+          foreach ($l_name in @("Hello", "Messages")) {
             $l_program = Get-ChildItem -Path build/shared-msvc -Recurse -Filter "$l_name.exe" | Select-Object -First 1
             if ($null -eq $l_program) { Write-Error "$l_name.exe not found"; exit 1 }
             & $l_program.FullName

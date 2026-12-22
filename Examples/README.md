@@ -10,6 +10,7 @@ and which functions of CAM it uses.
 | Folder | Executable | The idea |
 |---|---|---|
 | [`01-hello/`](01-hello/README.md) | `Hello` | One agent in an environment: its setup, its turns, its stop |
+| [`02-messages/`](02-messages/README.md) | `Messages` | Two agents write to each other by name, and answer their sender |
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
 
 ## The ports of the examples of ActressMAS
@@ -19,7 +20,7 @@ README with the C# example it ports and how far the port goes.
 
 | Folder | Examples | Topic |
 |---|---|---|
-| [`Simples/`](Simples/README.md) | `Exemple2` to `Exemple5`, `MultipleMessages`, `SendingObjects` | First steps: setup, actions, messages by name and id, stopping, objects in messages |
+| [`Simples/`](Simples/README.md) | `Exemple5`, `SendingObjects` | First steps: setup, actions, messages by name and id, stopping, objects in messages |
 | [`Observables/`](Observables/README.md) | `ColorGame`, `NumberGame` | Agents that see the observable properties of the others |
 | [`MAS/`](MAS/README.md) | `Reactive` | Reactive explorers bringing samples back to a base |
 | [`Mobiles/`](Mobiles/README.md) | `Mobile`, `MobilePingPong` | Several environments: agent migration and remote messages |
