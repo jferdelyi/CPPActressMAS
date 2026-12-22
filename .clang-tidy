@@ -1,0 +1,14 @@
+# The checks of the C++ of the repository, for clang-tidy 23.1.4 (the version the CI installs, tests/tools/clang-tidy.sh)
+# Likely bugs, needless copies and the static analyzer; the swapped parameters of the same type are too common in the
+# API (two ids, two names) to be read as findings.
+Checks: >-
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  performance-*,
+  clang-analyzer-*
+# The headers of the repository, not those of its dependencies
+HeaderFilterRegex: '.*'
+ExcludeHeaderFilterRegex: '.*/(ThirdParty|_deps)/.*'
+# The findings are shown, they fail nothing yet
+WarningsAsErrors: ''

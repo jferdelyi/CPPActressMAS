@@ -33,6 +33,29 @@ jobs:
       - name: Quick gate
         run: tests/run.sh --quick
 
+  # The findings of clang-tidy (.clang-tidy) on the library and on the transports but Zenoh, which the runner does not
+  # have: shown with their count by check, they fail nothing yet
+  clang-tidy:
+    name: clang-tidy 23.1.4, findings shown
+    runs-on: ubuntu-24.04
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: true
+      # The version of .clang-tidy, from PyPI, as clang-format
+      - name: clang-tidy 23.1.4
+        run: pipx install clang-tidy==23.1.4
+      # Built, so that the headers the build generates exist
+      - name: Configure and build
+        run: >-
+          cmake --preset debug -DCAM_TRANSPORT_ZENOH=OFF -DCAM_EXAMPLES_GUI=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          && cmake --build --preset debug
+      - name: clang-tidy
+        run: tests/tools/clang-tidy.sh build/debug
+
   # Everything macOS asks of one runner: the macOS arm64 runners are scarce, and each job that waits for one may be
   # given none (the job is then cancelled, the run fails)
   macos:
