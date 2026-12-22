@@ -18,5 +18,4 @@ graph rust Examples/Toy/cam-toy/src
 
 # The cycles of today, each named by its graph (its first folder) and a name, its modules on one line or more: one may
 # shrink, not grow, and no other may appear
-cycle include core CPPActressMAS/Agent CPPActressMAS/AgentTypes CPPActressMAS/Environment CPPActressMAS/detail/Admin
-cycle include core CPPActressMAS/detail/AgentCollection CPPActressMAS/detail/Member CPPActressMAS/detail/TurnPool
+# None today.

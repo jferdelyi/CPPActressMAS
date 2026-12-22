@@ -24,7 +24,7 @@
 #include <random>
 #include <thread>
 
-#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/EnvironmentConfig.h>
 
 namespace {
 

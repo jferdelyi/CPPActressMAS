@@ -230,6 +230,56 @@ namespace cam {
 		Host m_host;
 
 		/**
+		 * What its agents ask of the environment, relayed: the agents depend on AgentHost only, and a class derived
+		 * from the environment cannot override it by accident. Each function is relayed to the function of the
+		 * environment of the same name (EnvironmentAgentRelay.cpp).
+		 **/
+		class AgentRelay final : public AgentHost {
+		public:
+			/**
+			 * Constructor.
+			 * @param p_environment The environment relayed to
+			 **/
+			explicit AgentRelay(Environment& p_environment) : m_environment(p_environment) {}
+
+			transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+												 const AgentId& p_receiver_id, MessageContent p_content,
+												 const transport::SendOptions& p_options) const override;
+			transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+														 const std::string& p_receiver_name, MessageContent p_content,
+														 bool p_is_fragment, bool p_first_only,
+														 const transport::SendOptions& p_options) const override;
+			transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+													  MessageContent p_content,
+													  const transport::SendOptions& p_options) const override;
+			transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
+												 const transport::SendOptions& p_options) override;
+			[[nodiscard]] bool has_endpoint() const override;
+			[[nodiscard]] const std::string& get_id() const override;
+			[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const override;
+			[[nodiscard]] size_t count_agents() const override;
+			[[nodiscard]] std::vector<AgentId> find_agents(const std::string& p_name, bool p_is_fragment,
+														   bool p_first_only) const override;
+			[[nodiscard]] std::optional<std::string> find_agent_name(const AgentId& p_id) const override;
+			[[nodiscard]] std::vector<AgentId> list_agents() const override;
+			[[nodiscard]] std::vector<ObservablesPointer>
+			get_list_of_observable_agents(const Agent* p_perceiving_agent) const override;
+			void retire(Agent& p_agent) override;
+
+		private:
+			/**
+			 * The environment relayed to.
+			 **/
+			Environment& m_environment;
+		};
+
+		/**
+		 * The relay its agents call.
+		 **/
+		AgentRelay m_agent_host;
+
+
+		/**
 		 * Its member of the space (detail/Member.h): its id, its endpoints, its requests, its adapters, its wait.
 		 **/
 		Member m_member;
@@ -395,7 +445,7 @@ namespace cam {
 			(void) s_catalogued;
 			const AgentPointer l_agent = make_agent<T>(std::forward<decltype(p_args)>(p_args)...);
 			refuse_reserved_name(l_agent->get_name());
-			l_agent->set_environment(this);
+			l_agent->set_environment(this, &m_agent_host);
 			m_agent_collection.add(l_agent);
 			wake();
 			return l_agent->get_id();

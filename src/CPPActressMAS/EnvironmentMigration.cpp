@@ -420,7 +420,7 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 	AgentPointer l_agent;
 	try {
 		l_agent = l_factory(l_transfer->m_agent_name);
-		l_agent->set_environment(this);
+		l_agent->set_environment(this, &m_agent_host);
 		l_agent->set_identity(*l_agent_id, l_transfer->m_agent_name);
 		l_agent->m_is_using_observables = l_transfer->m_uses_observables;
 		if (!l_transfer->m_observables.empty()) {

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/detail/AgentHost.h>
 #include <CPPActressMAS/detail/MPSCQueue.hpp>
 #include <CPPActressMAS/transport/Types.h>
 
@@ -45,14 +46,6 @@ namespace cam {
 
 	template<typename T>
 	concept ConceptAgent = std::is_base_of_v<Agent, T>;
-
-	/**
-	 * Represents the observable properties of an agent. They depend on the set of
-	 * Observables properties of an agent and on the PerceptionFilter function of an
-	 * agent who wants to observe other agents.
-	 **/
-	using Observables = std::unordered_map<std::string, json>;
-	using ObservablesPointer = std::shared_ptr<const Observables>;
 
 	/**
 	 * The base class for an agent that runs on a turn-based manner in its
@@ -78,6 +71,11 @@ namespace cam {
 		 * The environment where the agent is.
 		 **/
 		Environment* m_environment;
+
+		/**
+		 * What the agent asks of its environment.
+		 **/
+		AgentHost* m_host;
 
 		/**
 		 * True if setup.
@@ -607,8 +605,21 @@ namespace cam {
 		/**
 		 * Set environment.
 		 * @param p_environment The environment
+		 * @param p_host What the agent asks of it
 		 **/
-		void set_environment(Environment* p_environment) { m_environment = p_environment; }
+		/**
+		 * What the agent asks of its environment, once it is in one.
+		 * @return The host
+		 **/
+		[[nodiscard]] AgentHost* host() const {
+			assert(m_host);
+			return m_host;
+		}
+
+		void set_environment(Environment* p_environment, AgentHost* p_host) {
+			m_environment = p_environment;
+			m_host = p_host;
+		}
 
 		/**
 		 * Give the agent the identity it had before a migration (environment only).

@@ -20,7 +20,6 @@
 #include <algorithm>
 #include <thread>
 
-#include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/util/Identifier.h>
 
@@ -45,6 +44,7 @@ cam::Agent::Agent(std::string p_name, const bool p_using_observables) :
 		m_id(AgentId::generate()),
 		m_name(std::move(p_name)),
 		m_environment(nullptr),
+		m_host(nullptr),
 		m_is_setup(false),
 		m_state(0),
 		m_in_transit(false),
@@ -113,7 +113,7 @@ void cam::Agent::internal_setup() {
 }
 
 void cam::Agent::internal_see() {
-	see(m_environment->get_list_of_observable_agents(this));
+	see(host()->get_list_of_observable_agents(this));
 }
 
 void cam::Agent::internal_action() {
@@ -127,8 +127,8 @@ void cam::Agent::internal_action() {
 }
 
 void cam::Agent::stop() {
-	if (m_environment) {
-		m_environment->retire(*this);
+	if (m_host) {
+		m_host->retire(*this);
 	} else {
 		m_state.fetch_or(DEAD, std::memory_order_relaxed);  // stopped before being added
 	}
@@ -164,114 +164,114 @@ namespace {
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const json& p_message,
 											  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content(m_id, m_name, p_receiver_id, json_content(p_message), p_options);
+	return host()->send_content(m_id, m_name, p_receiver_id, json_content(p_message), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, std::string p_text,
 											  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content(m_id, m_name, p_receiver_id, MessageContent(std::move(p_text)), p_options);
+	return host()->send_content(m_id, m_name, p_receiver_id, MessageContent(std::move(p_text)), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const char* p_text,
 											  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content(m_id, m_name, p_receiver_id, text_content(p_text), p_options);
+	return host()->send_content(m_id, m_name, p_receiver_id, text_content(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_text(const AgentId& p_receiver_id, const Text& p_text,
 												   const transport::SendOptions& p_options) const {
-	return get_environment()->send_content(m_id, m_name, p_receiver_id, MessageContent(p_text), p_options);
+	return host()->send_content(m_id, m_name, p_receiver_id, MessageContent(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const uint8_t* p_message,
 											  const size_t& p_length, const transport::SendOptions& p_options) const {
-	return get_environment()->send_content(m_id, m_name, p_receiver_id, bytes_content(p_message, p_length), p_options);
+	return host()->send_content(m_id, m_name, p_receiver_id, bytes_content(p_message, p_length), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const json& p_message,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_receiver_name, json_content(p_message), false,
-												   p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_receiver_name, json_content(p_message), false, p_first_only,
+										p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, std::string p_text,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_receiver_name, MessageContent(std::move(p_text)),
-												   false, p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_receiver_name, MessageContent(std::move(p_text)), false,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const char* p_text,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_receiver_name, text_content(p_text), false,
-												   p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_receiver_name, text_content(p_text), false, p_first_only,
+										p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_text_by_name(const std::string& p_name, const Text& p_text,
 														   const bool p_is_fragment, const bool p_first_only,
 														   const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_name, MessageContent(p_text), p_is_fragment,
-												   p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_name, MessageContent(p_text), p_is_fragment, p_first_only,
+										p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const uint8_t* p_message,
 													  const size_t& p_length, const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_receiver_name, bytes_content(p_message, p_length),
-												   false, p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_receiver_name, bytes_content(p_message, p_length), false,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name,
 															   const json& p_message, const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_fragment_name, json_content(p_message), true,
-												   p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_fragment_name, json_content(p_message), true, p_first_only,
+										p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
 															   const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_fragment_name, MessageContent(std::move(p_text)),
-												   true, p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_fragment_name, MessageContent(std::move(p_text)), true,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
 															   const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_fragment_name, text_content(p_text), true,
-												   p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_fragment_name, text_content(p_text), true, p_first_only,
+										p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name,
 															   const uint8_t* p_message, const size_t& p_length,
 															   const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return get_environment()->send_content_by_name(m_id, m_name, p_fragment_name, bytes_content(p_message, p_length),
-												   true, p_first_only, p_options);
+	return host()->send_content_by_name(m_id, m_name, p_fragment_name, bytes_content(p_message, p_length), true,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(const json& p_message,
 												   const transport::SendOptions& p_options) const {
-	return get_environment()->broadcast_content(m_id, m_name, json_content(p_message), p_options);
+	return host()->broadcast_content(m_id, m_name, json_content(p_message), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(std::string p_text, const transport::SendOptions& p_options) const {
-	return get_environment()->broadcast_content(m_id, m_name, MessageContent(std::move(p_text)), p_options);
+	return host()->broadcast_content(m_id, m_name, MessageContent(std::move(p_text)), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(const char* p_text, const transport::SendOptions& p_options) const {
-	return get_environment()->broadcast_content(m_id, m_name, text_content(p_text), p_options);
+	return host()->broadcast_content(m_id, m_name, text_content(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast_text(const Text& p_text,
 														const transport::SendOptions& p_options) const {
-	return get_environment()->broadcast_content(m_id, m_name, MessageContent(p_text), p_options);
+	return host()->broadcast_content(m_id, m_name, MessageContent(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(const uint8_t* p_message, const size_t& p_length,
 												   const transport::SendOptions& p_options) const {
-	return get_environment()->broadcast_content(m_id, m_name, bytes_content(p_message, p_length), p_options);
+	return host()->broadcast_content(m_id, m_name, bytes_content(p_message, p_length), p_options);
 }
 
 void cam::Agent::reset() {
@@ -281,7 +281,7 @@ void cam::Agent::reset() {
 
 cam::transport::Result<void> cam::Agent::move(const std::string& p_environment_id,
 											  const transport::SendOptions& p_options) {
-	const auto l_result = get_environment()->request_move(*this, p_environment_id, p_options);
+	const auto l_result = host()->request_move(*this, p_environment_id, p_options);
 	if (l_result) {
 		m_in_transit = true;
 	}
@@ -289,7 +289,7 @@ cam::transport::Result<void> cam::Agent::move(const std::string& p_environment_i
 }
 
 bool cam::Agent::can_move(const std::string& p_environment_id) const {
-	const Environment* const l_environment = get_environment();
+	const AgentHost* const l_environment = host();
 	if (!l_environment->has_endpoint() || p_environment_id == l_environment->get_id()) {
 		return false;
 	}
@@ -311,28 +311,28 @@ std::string cam::Agent::format(const MessagePointer& p_message) const {
 // The queries of an agent run during its turn, when no boundary changes the collection: without the lock of the
 // environment, which the calls from other threads take
 size_t cam::Agent::agents_count() const {
-	return get_environment()->count_agents();
+	return host()->count_agents();
 }
 
 std::vector<cam::AgentId> cam::Agent::get_agents_by_name(const std::string& p_name, bool p_first_only) const {
-	return get_environment()->find_agents(p_name, false, p_first_only);
+	return host()->find_agents(p_name, false, p_first_only);
 }
 
 std::optional<cam::AgentId> cam::Agent::get_first_agent_by_name(const std::string& p_name) const {
-	const auto l_agents = get_environment()->find_agents(p_name, false, true);
+	const auto l_agents = host()->find_agents(p_name, false, true);
 	return l_agents.empty() ? std::nullopt : std::optional<AgentId>(l_agents[0]);
 }
 
 std::optional<std::string> cam::Agent::get_agent_name(const AgentId& p_id) const {
-	return get_environment()->find_agent_name(p_id);
+	return host()->find_agent_name(p_id);
 }
 
 std::vector<cam::AgentId> cam::Agent::get_filtered_agents(const std::string& p_fragment_name, bool p_first_only) const {
-	return get_environment()->find_agents(p_fragment_name, true, p_first_only);
+	return host()->find_agents(p_fragment_name, true, p_first_only);
 }
 
 std::vector<cam::AgentId> cam::Agent::all_agents() const {
-	return get_environment()->list_agents();
+	return host()->list_agents();
 }
 
 bool cam::Agent::perception_filter(const ObservablesPointer&) const {

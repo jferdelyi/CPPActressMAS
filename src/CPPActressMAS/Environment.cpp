@@ -61,6 +61,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_agent_collection(p_config.m_mode, p_config.m_seed.value_or(std::random_device()()), p_config.m_random,
 						   p_config.m_run_setup_separately),
 		m_host(*this),
+		m_agent_host(*this),
 		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint,
 				 transport::PresenceKind::Environment),
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
@@ -79,7 +80,7 @@ cam::Environment::~Environment() {
 
 cam::AgentId cam::Environment::add(AgentPointer p_agent) {
 	refuse_reserved_name(p_agent->get_name());
-	p_agent->set_environment(this);
+	p_agent->set_environment(this, &m_agent_host);
 	m_agent_collection.add(p_agent);
 	wake();
 	return p_agent->get_id();
