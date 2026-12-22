@@ -274,6 +274,7 @@ namespace cam {
 		 * @param p_first_only If true, only the first agent found (per environment)
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet 03-broadcast/main.cpp broadcast
 		 **/
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name,
 													  const uint8_t* p_message = nullptr, const size_t& p_length = 0,
@@ -306,6 +307,7 @@ namespace cam {
 		 * @param p_length The message size
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet 03-broadcast/main.cpp broadcast
 		 **/
 		transport::Result<void> broadcast(const uint8_t* p_message = nullptr, const size_t& p_length = 0,
 										  const transport::SendOptions& p_options = {}) const;

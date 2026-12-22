@@ -88,6 +88,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Messages CPPActressMAS::CPPActressMAS)
     apply_example_options(Messages)
 
+    # A message to every agent, then to a group by a fragment of their names
+    add_executable(Broadcast ${CMAKE_CURRENT_LIST_DIR}/03-broadcast/main.cpp)
+    target_link_libraries(Broadcast CPPActressMAS::CPPActressMAS)
+    apply_example_options(Broadcast)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -98,10 +103,6 @@ if (BUILD_EXAMPLES)
     endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above
-    add_executable(Exemple5 ${CMAKE_CURRENT_LIST_DIR}/Simples/Exemple5.cpp)
-    target_link_libraries(Exemple5 CPPActressMAS::CPPActressMAS)
-    apply_compile_options(Exemple5)
-
     add_executable(SendingObjects ${CMAKE_CURRENT_LIST_DIR}/Simples/SendingObjects.cpp)
     target_link_libraries(SendingObjects CPPActressMAS::CPPActressMAS)
     apply_compile_options(SendingObjects)

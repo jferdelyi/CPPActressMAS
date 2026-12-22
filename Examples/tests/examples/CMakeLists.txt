@@ -29,6 +29,7 @@ endfunction()
 # The rewritten examples: the same output at each run, or the same lines once sorted (ON) when agents print in parallel
 cam_add_approval(Hello OFF)
 cam_add_approval(Messages OFF)
+cam_add_approval(Broadcast ON)
 # Of the ports, only Serialization is deterministic: the others draw at random or run in parallel, and their lines
 # change from one run to the next.
 cam_add_approval(Serialization OFF)
