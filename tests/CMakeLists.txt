@@ -30,8 +30,8 @@ add_test(NAME structure.boundaries
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -P ${CMAKE_CURRENT_LIST_DIR}/support/check_boundaries.cmake)
 set_tests_properties(structure.boundaries PROPERTIES LABELS structure TIMEOUT 60)
 
-# The files that git tracks have LF line endings, and only a script is executable (support/check_text_files.cmake);
-# outside a git checkout, the check is skipped
+# The files that git tracks have LF line endings, only a script is executable, and the shell scripts of the tests are
+# (support/check_text_files.cmake); outside a git checkout, the check is skipped
 add_test(NAME structure.text_files
 	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -P ${CMAKE_CURRENT_LIST_DIR}/support/check_text_files.cmake)
 set_tests_properties(structure.text_files PROPERTIES LABELS structure TIMEOUT 60

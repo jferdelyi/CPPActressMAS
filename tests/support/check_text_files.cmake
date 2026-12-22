@@ -1,9 +1,10 @@
 # Checks the line endings and the modes of the files that git tracks: cmake -DCAM_ROOT=<source folder> -P check_text_files.cmake
 #
 # Every text file of the repository is stored with LF line endings (.gitattributes), and only a script (a file that
-# starts with "#!") is executable. A file stored with CRLF or mixed line endings, or an executable file that is not a
-# script, is reported, and the check fails. Outside a git checkout (an exported source tree), there is nothing to read:
-# the check is skipped.
+# starts with "#!") is executable; a shell script of the tests (tests/**/*.sh, Examples/tests/**/*.sh) is, since the CI
+# and the docs run it by its path. A file stored with CRLF or mixed line endings, an executable file that is not a
+# script, or a shell script of the tests that is not executable, is reported, and the check fails. Outside a git
+# checkout (an exported source tree), there is nothing to read: the check is skipped.
 if (NOT CAM_ROOT)
 	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -P check_text_files.cmake")
 endif()
@@ -44,7 +45,9 @@ if (l_checked EQUAL 0)
 	message(FATAL_ERROR "text files: git ls-files --eol listed no file")
 endif()
 
-# Modes: 100755 only for a script
+# Modes: 100755 only for a script; a shell script of the tests (tests/**/*.sh, Examples/tests/**/*.sh), which the CI and
+# the docs run by its path, is 100755 (with core.fileMode false, git stores a new file as 100644 whatever its mode on
+# disk)
 cam_git(l_lines ls-files --stage)
 foreach (l_line IN LISTS l_lines)
 	if (l_line MATCHES "^100755 [0-9a-f]+ [0-9]+\t(.+)$")
@@ -54,6 +57,8 @@ foreach (l_line IN LISTS l_lines)
 		if (NOT l_start STREQUAL "#!")
 			list(APPEND l_problems "${l_file}: executable, but not a script")
 		endif()
+	elseif (l_line MATCHES "^100644 [0-9a-f]+ [0-9]+\t((Examples/)?tests/.+\\.sh)$")
+		list(APPEND l_problems "${CMAKE_MATCH_1}: a script of the tests, run by its path, but not executable")
 	endif()
 endforeach()
 
@@ -61,4 +66,4 @@ if (l_problems)
 	list(JOIN l_problems "\n  " l_shown)
 	message(FATAL_ERROR "text files: ${l_checked} files read, problems:\n  ${l_shown}")
 endif()
-message(STATUS "text files: ${l_checked} files read, LF line endings and script modes only")
+message(STATUS "text files: ${l_checked} files read, LF line endings, script modes")
