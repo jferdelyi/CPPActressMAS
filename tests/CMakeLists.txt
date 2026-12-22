@@ -69,6 +69,13 @@ add_test(NAME structure.ports
 	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_ports.cmake)
 set_tests_properties(structure.ports PROPERTIES LABELS structure TIMEOUT 60)
 
+# The default image of tests/run.sh --linux has the window packages that the examples need when they open windows by
+# default (support/check_linux_image.cmake)
+add_test(NAME structure.linux_image
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/..
+	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_linux_image.cmake)
+set_tests_properties(structure.linux_image PROPERTIES LABELS structure TIMEOUT 60)
+
 # The Release options of the core as CMake writes them (support/check_release_flags.cmake): no -march=native unless
 # CAM_NATIVE_ARCH asks for it, link-time optimization where the toolchain supports it, in a multi-configuration
 # generator too; the core is configured in a scratch folder, nothing is built

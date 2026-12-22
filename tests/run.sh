@@ -8,8 +8,8 @@
 #   type      unit, integration, network, characterization, iso, examples, rust, perf or structure (the CTest labels,
 #             tests/README.md)
 #   --linux   runs the same in a Linux container of the Podman machine: connection CAM_PODMAN_CONNECTION (cam by
-#             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh by default), build folder
-#             build/linux-<compiler>-<preset>
+#             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh-gui by default, the one with the
+#             window packages of the examples), build folder build/linux-<compiler>-<preset>
 #   --quick   the checks that build nothing, in a few seconds, one line PASS, FAIL or NOT RUN each: line endings
 #             and modes, types of tests, ports, the ratchet of tests/metrics.txt, the format of the C++ (clang-format
 #             23.1.4, the version the CI installs) and of the Rust (rustfmt); fails if one fails
@@ -120,7 +120,7 @@ if [ "$l_linux" = 1 ]; then
 	fi
 	exec podman --connection "${CAM_PODMAN_CONNECTION:-cam}" run --rm --pull=never --network=host \
 		-e CC="$l_cc" -e CXX="$l_cxx" -e CAM_BUILD_PREFIX="linux-$l_compiler-" -e CAM_MQTT_HOST -e CAM_MQTT_PORT \
-		${l_reference[@]+"${l_reference[@]}"} -v "$s_root:/src" -w /src "${CAM_LINUX_IMAGE:-localhost/cam-linux-dev:24.04-zenoh}" \
+		${l_reference[@]+"${l_reference[@]}"} -v "$s_root:/src" -w /src "${CAM_LINUX_IMAGE:-localhost/cam-linux-dev:24.04-zenoh-gui}" \
 		bash tests/run.sh "$l_preset" ${l_selected[@]+"${l_selected[@]}"}
 fi
 
