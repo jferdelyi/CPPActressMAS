@@ -30,6 +30,7 @@ endfunction()
 cam_add_approval(Hello OFF)
 cam_add_approval(Messages OFF)
 cam_add_approval(Broadcast ON)
+cam_add_approval(Objects OFF)
 # Of the ports, only Serialization is deterministic: the others draw at random or run in parallel, and their lines
 # change from one run to the next.
 cam_add_approval(Serialization OFF)

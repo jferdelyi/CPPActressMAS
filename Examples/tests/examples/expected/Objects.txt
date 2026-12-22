@@ -1,0 +1,2 @@
+shop: alice orders 3 x apple
+alice got: ready: 3 x apple

@@ -264,6 +264,7 @@ namespace cam {
 		/**
 		 * JSON content; null when the message carries something else (see kind()).
 		 * @return The JSON value
+		 * @snippet 04-objects/main.cpp read
 		 **/
 		[[nodiscard]] const json& as_json() const;
 

@@ -93,6 +93,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Broadcast CPPActressMAS::CPPActressMAS)
     apply_example_options(Broadcast)
 
+    # A type of your own in a message
+    add_executable(Objects ${CMAKE_CURRENT_LIST_DIR}/04-objects/main.cpp)
+    target_link_libraries(Objects CPPActressMAS::CPPActressMAS)
+    apply_example_options(Objects)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -103,10 +108,6 @@ if (BUILD_EXAMPLES)
     endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above
-    add_executable(SendingObjects ${CMAKE_CURRENT_LIST_DIR}/Simples/SendingObjects.cpp)
-    target_link_libraries(SendingObjects CPPActressMAS::CPPActressMAS)
-    apply_compile_options(SendingObjects)
-
     add_executable(PingPong ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/PingPong.cpp)
     target_link_libraries(PingPong CPPActressMAS::CPPActressMAS)
     apply_compile_options(PingPong)
