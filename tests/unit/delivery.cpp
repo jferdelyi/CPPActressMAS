@@ -361,6 +361,29 @@ namespace {
 		bool m_done = false;
 	};
 
+	// Sends one text to several agents at its first action, and records which receiver its error names.
+	struct FirstError final : cam::Agent {
+		FirstError(const std::string& p_name, std::vector<cam::AgentId> p_receivers) :
+				Agent(p_name),
+				m_receivers(std::move(p_receivers)) {}
+		void default_action() override {
+			if (!m_done) {
+				m_done = true;
+				const auto l_result = send_to_many(m_receivers, std::string("share"));
+				const std::string l_named =
+					l_result                                                           ? "ok"
+					: l_result.error().m_message.find("nobody-1") != std::string::npos ? "nobody-1"
+					: l_result.error().m_message.find("nobody-2") != std::string::npos ? "nobody-2"
+																					   : "other";
+				g_recorder.record(get_name() + ":names:" + l_named);
+			}
+		}
+
+	private:
+		std::vector<cam::AgentId> m_receivers;
+		bool m_done = false;
+	};
+
 	// Records the names of all the agents, at its first action.
 	struct Census final : cam::Agent {
 		explicit Census(const std::string& p_name) : Agent(p_name) {}
@@ -877,6 +900,17 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("a:read:share") == 1);
 		CHECK(g_recorder.count_of("b:read:share") == 1);
 		CHECK(g_recorder.count_of("distributor:unknown destination") == 1);
+	}
+
+	TEST_CASE("send_to_many gives the error of its first receiver that fails") {
+		g_recorder.clear();
+		cam::Environment l_env(3, Mode::Sequential);
+		const cam::AgentId l_a = l_env.add<Hearer>("a");
+		l_env.add<FirstError>("distributor",
+							  std::vector<cam::AgentId>{cam::AgentId("nobody-1"), l_a, cam::AgentId("nobody-2")});
+		l_env.start();
+		CHECK(g_recorder.count_of("a:read:share") == 1);
+		CHECK(g_recorder.count_of("distributor:names:nobody-1") == 1);
 	}
 
 	TEST_CASE(

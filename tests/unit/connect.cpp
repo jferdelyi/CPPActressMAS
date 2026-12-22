@@ -250,6 +250,17 @@ TEST_SUITE("connect") {
 		CHECK(l_codec.error().m_code == cam::transport::ErrorCode::UnsupportedCodec);
 	}
 
+	TEST_CASE("an environment refuses a transport of another namespace than the one of its network") {
+		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
+			cam::transport::TransportConfig{.m_namespace = "unit-connect-theirs"});
+		REQUIRE(l_transport->open());
+		cam::Environment l_env({.m_turns = 1, .m_network = loopback("unit-connect-mine")});
+		const auto l_result = l_env.connect(l_transport);
+		REQUIRE_FALSE(l_result);
+		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK_FALSE(l_env.is_connected());
+	}
+
 	TEST_CASE("a loopback namespace keeps the codec of the transport that opened it") {
 		cam::Environment l_a({.m_turns = 1, .m_network = loopback("unit-connect-codec", cam::Codec::Json)});
 		cam::Environment l_b({.m_turns = 1, .m_network = loopback("unit-connect-codec", cam::Codec::Compact)});

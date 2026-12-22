@@ -26,8 +26,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <CPPActressMAS/Environment.h>
@@ -74,6 +77,41 @@ namespace {
 			g_recorder.record(get_name() + ":see:" + std::to_string(p_observable_agents.size()));
 		}
 		void default_action() override { g_recorder.record(get_name() + ":act"); }
+	};
+
+	// The thread that runs start(): in Parallel mode, it runs agents too, beside the workers of the pool
+	std::thread::id g_simulation_thread;
+	std::atomic<bool> g_worker_started{false};
+	std::atomic<bool> g_sleeper_taken{false};
+
+	// Makes one worker end its share of the turn well after the others: the first agent a worker runs in a turn sleeps
+	// 100 ms; one that runs on the simulation thread first waits (1 s at most) until a worker starts one. The simulation
+	// thread so ends its share first, and sleeps until the last worker wakes it.
+	struct Late final : cam::Agent {
+		explicit Late(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			if (std::this_thread::get_id() == g_simulation_thread) {
+				const auto l_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+				while (!g_worker_started.load() && std::chrono::steady_clock::now() < l_deadline) {
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				}
+			} else {
+				g_worker_started.store(true);
+				if (!g_sleeper_taken.exchange(true)) {
+					std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				}
+			}
+			g_recorder.record(get_name() + ":acted");
+		}
+	};
+
+	// A new sleeper for each turn of the agents of the type Late
+	struct LateTurns final : cam::Environment {
+		using cam::Environment::Environment;
+		void turn_finished(int) override {
+			g_worker_started.store(false);
+			g_sleeper_taken.store(false);
+		}
 	};
 
 	// Records the end of each turn and the end of the simulation.
@@ -209,5 +247,21 @@ TEST_SUITE("turns") {
 		l_env.start();  // p1: setup, sees nothing yet; p2: setup, sees p1
 		CHECK(g_recorder.entries() ==
 			  std::vector<std::string>{"p1:setup", "p1:see:0", "p1:act", "p2:setup", "p2:see:1", "p2:act"});
+	}
+
+	TEST_CASE("in Parallel mode, the simulation thread sleeps until the last worker of the turn wakes it") {
+		// Without that wake-up, start() never returns, and the test ends on its timeout
+		g_recorder.clear();
+		g_simulation_thread = std::this_thread::get_id();
+		g_worker_started.store(false);
+		g_sleeper_taken.store(false);
+		LateTurns l_env({.m_turns = 3, .m_mode = Mode::Parallel, .m_run_setup_separately = false});
+		for (const std::string l_name: {"l1", "l2", "l3", "l4"}) {
+			l_env.add<Late>(l_name);
+		}
+		l_env.start();
+		for (const std::string l_name: {"l1", "l2", "l3", "l4"}) {
+			CHECK(g_recorder.count_of(l_name + ":acted") == 3);
+		}
 	}
 }
