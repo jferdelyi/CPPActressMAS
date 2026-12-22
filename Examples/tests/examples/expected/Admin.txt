@@ -1,0 +1,5 @@
+environment site: parallel, 3 agents
+  sensor-1, alive, observables {"celsius":20.5}
+  sensor-2, alive, observables {"celsius":21.5}
+  sensor-3, alive, observables {"celsius":22.5}
+sensor-1 saved {"celsius":20.5}

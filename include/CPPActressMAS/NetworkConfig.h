@@ -94,6 +94,7 @@ namespace cam {
 		/**
 		 * Namespace of the environment, on the loopback of the process as on the network ([a-z0-9-]{1,32}): the
 		 * environments of different namespaces never see each other.
+		 * @snippet 10-admin/main.cpp site
 		 **/
 		std::string m_namespace = "default";
 

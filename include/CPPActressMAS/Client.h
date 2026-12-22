@@ -52,6 +52,7 @@ namespace cam {
 		 * @param p_network The network; its namespace is the one joined (default without one)
 		 * @param p_endpoint The name of the client and the settings of its endpoint
 		 * @throws transport::TransportError when the network cannot be joined
+		 * @snippet 10-admin/main.cpp join
 		 **/
 		explicit Client(NetworkConfig p_network = {}, transport::EndpointConfig p_endpoint = {});
 
@@ -72,6 +73,7 @@ namespace cam {
 		/**
 		 * The environments the client knows in its namespace, offline ones included; the other clients are left out.
 		 * @return The environments
+		 * @snippet 10-admin/main.cpp client
 		 **/
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
 
@@ -107,6 +109,7 @@ namespace cam {
 		 * @param p_timeout How long the answer is awaited
 		 * @param p_options Send options (the encoding of the request; the answer takes it)
 		 * @return The answer, or UnknownDestination (a client among them), Timeout, Cancelled
+		 * @snippet 10-admin/main.cpp ask
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask_environment(const std::string& p_environment_id, json p_request, std::chrono::milliseconds p_timeout,

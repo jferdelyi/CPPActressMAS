@@ -123,6 +123,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Network CPPActressMAS_transports)
     apply_example_options(Network)
 
+    # A running system read from outside through its administration channel, by a client that hosts no agent
+    add_executable(Admin ${CMAKE_CURRENT_LIST_DIR}/10-admin/main.cpp)
+    target_link_libraries(Admin CPPActressMAS::CPPActressMAS)
+    apply_example_options(Admin)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -160,10 +165,6 @@ if (BUILD_EXAMPLES)
     add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
     target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)
     apply_compile_options(SharedText)
-
-    add_executable(AdminProbe ${CMAKE_CURRENT_LIST_DIR}/Features/AdminProbe.cpp)
-    target_link_libraries(AdminProbe CPPActressMAS_transports)
-    apply_compile_options(AdminProbe)
 
     # The host of the toy: wandering agents in four environments, drawn and moved by the window beside it (cam-toy)
     add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
