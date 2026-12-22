@@ -227,6 +227,7 @@ namespace cam {
 		 * the agents).
 		 * @return Sender name or empty
 		 * @snippet 02-messages/main.cpp reply
+		 * @snippet 12-contract-net/main.cpp manager
 		 **/
 		[[nodiscard]] const std::string& get_sender_name() const { return m_sender_name; }
 

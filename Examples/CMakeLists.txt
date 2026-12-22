@@ -142,6 +142,11 @@ if (BUILD_EXAMPLES)
         apply_example_options(AdapterMqtt)
     endif()
 
+    # An interaction protocol: the contract net, with its performatives in the content of the messages
+    add_executable(ContractNet ${CMAKE_CURRENT_LIST_DIR}/12-contract-net/main.cpp)
+    target_link_libraries(ContractNet CPPActressMAS::CPPActressMAS)
+    apply_example_options(ContractNet)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp

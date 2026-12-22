@@ -215,6 +215,7 @@ namespace cam {
 		 * @param p_options Send options (encoding tag of the bytes, priority)
 		 * @return Success, or UnknownDestination
 		 * @snippet 02-messages/main.cpp reply
+		 * @snippet 12-contract-net/main.cpp contractor
 		 **/
 		transport::Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr,
 									 const size_t& p_length = 0, const transport::SendOptions& p_options = {}) const;

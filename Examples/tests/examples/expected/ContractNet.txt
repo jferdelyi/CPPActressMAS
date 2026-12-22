@@ -1,0 +1,7 @@
+cfp: carry 12 t to the port
+contractor-a proposes 120
+contractor-b refuses
+contractor-c proposes 95
+reject contractor-a
+accept contractor-c
+contractor-c: done

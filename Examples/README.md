@@ -20,6 +20,7 @@ and which functions of CAM it uses.
 | [`09-network/`](09-network/README.md) | `Network` | Two processes talk, on the machine bus or through Zenoh or MQTT |
 | [`10-admin/`](10-admin/README.md) | `Admin` | A running system read from outside, through its administration channel |
 | [`11-adapter/`](11-adapter/README.md) | `Adapter`, `AdapterMqtt` | One agent joined to the world outside, through REST or MQTT, without knowing which |
+| [`12-contract-net/`](12-contract-net/README.md) | `ContractNet` | An interaction protocol: a call for proposals, the cheapest one accepted |
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
 
 ## The ports of the examples of ActressMAS
