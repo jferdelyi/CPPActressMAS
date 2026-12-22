@@ -150,7 +150,7 @@ jobs:
             /mosquitto/certs/server.crt /mosquitto/certs/server.key >> "$RUNNER_TEMP/mosquitto.conf"
           docker run -d --name mosquitto -p 127.0.0.1:1883:1883 -p 127.0.0.1:8883:8883 \
             -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
-            -v "$RUNNER_TEMP/mqtt-tls:/mosquitto/certs:ro" eclipse-mosquitto:2.1.2-alpine
+            -v "$RUNNER_TEMP/mqtt-tls:/mosquitto/certs:ro" eclipse-mosquitto:2.1.2-alpine@sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98
           timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/1883) 2>/dev/null; do sleep 1; done'
           timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/8883) 2>/dev/null; do sleep 1; done'
           {

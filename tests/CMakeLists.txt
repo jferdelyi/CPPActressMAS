@@ -76,6 +76,12 @@ add_test(NAME structure.linux_image
 	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_linux_image.cmake)
 set_tests_properties(structure.linux_image PROPERTIES LABELS structure TIMEOUT 60)
 
+# Every action of the CI is pinned by a commit and every image it starts by a digest (support/check_ci_pins.cmake)
+add_test(NAME structure.ci_pins
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/..
+	-P ${CMAKE_CURRENT_LIST_DIR}/support/check_ci_pins.cmake)
+set_tests_properties(structure.ci_pins PROPERTIES LABELS structure TIMEOUT 60)
+
 # The Release options of the core as CMake writes them (support/check_release_flags.cmake): no -march=native unless
 # CAM_NATIVE_ARCH asks for it, link-time optimization where the toolchain supports it, in a multi-configuration
 # generator too; the core is configured in a scratch folder, nothing is built

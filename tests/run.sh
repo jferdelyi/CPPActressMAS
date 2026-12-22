@@ -11,8 +11,8 @@
 #             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh-gui by default, the one with the
 #             window packages of the examples), build folder build/linux-<compiler>-<preset>
 #   --quick   the checks that build nothing, in a few seconds, one line PASS, FAIL or NOT RUN each: line endings
-#             and modes, types of tests, ports, the ratchet of tests/metrics.txt, the format of the C++ (clang-format
-#             23.1.4, the version the CI installs) and of the Rust (rustfmt); fails if one fails
+#             and modes, types of tests, ports, pins of the CI, the ratchet of tests/metrics.txt, the format of the
+#             C++ (clang-format 23.1.4, the version the CI installs) and of the Rust (rustfmt); fails if one fails
 # The network tests skip without their broker: CAM_MQTT_HOST and CAM_MQTT_PORT give it. The perf.vs_csharp tests skip
 # without the C# reference of the machine: CAM_BENCH_REFERENCE (tests/bench/README.md).
 #
@@ -64,6 +64,7 @@ if [ "$l_quick" = 1 ]; then
 	cam_check text_files cmake -DCAM_ROOT=. -P tests/support/check_text_files.cmake
 	cam_check test_types cmake -DCAM_ROOT=. -P tests/support/check_test_types.cmake
 	cam_check ports cmake -DCAM_ROOT=. -P tests/support/check_ports.cmake
+	cam_check ci_pins cmake -DCAM_ROOT=. -P tests/support/check_ci_pins.cmake
 	cam_check metrics python3 -I tests/support/check_metrics.py .
 	# The format: every C++ file git tracks or would track, by the first clang-format of the PATH that is of the version
 	# the CI installs (another one formats otherwise); the Rust of the workspace of tools/
