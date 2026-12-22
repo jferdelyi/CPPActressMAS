@@ -42,6 +42,7 @@ namespace cam {
 	 * case. None has no name: it is the absence of a protocol.
 	 * @param p_name The name
 	 * @return The protocol, or none for any other name
+	 * @snippet 09-network/main.cpp network
 	 **/
 	[[nodiscard]] inline std::optional<Protocol> protocol_of(const std::string_view p_name) {
 		constexpr std::array<std::pair<std::string_view, Protocol>, 5> NAMES = {{{"loopback", Protocol::Loopback},
@@ -72,6 +73,7 @@ namespace cam {
 	 * cam::Environment l_environment({.m_network = {.m_protocol = cam::Protocol::Zenoh, .m_namespace = "my-simulation"}});
 	 * m_host:m_port is the meeting point of every protocol: the MQTT broker, the ActressMAS server, and with Zenoh the
 	 * peer that listens there (the first environment that can listen there does, the others connect to it).
+	 * @snippet 09-network/main.cpp network
 	 **/
 	struct NetworkConfig {
 		/**

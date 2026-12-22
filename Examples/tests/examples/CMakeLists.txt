@@ -49,6 +49,16 @@ cam_add_doctest(GameOfLife cam_example_game_of_life game_of_life.cpp)
 target_include_directories(cam_example_game_of_life PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../13-game-of-life)
 cam_fail_on_sanitizer_report(examples.GameOfLife)
 
+# The two processes of the network example, on the machine bus of the test (PeerProcess.hpp of the test support)
+if (TARGET Network)
+	cam_add_doctest(Network cam_example_network network.cpp)
+	target_link_libraries(cam_example_network CPPActressMAS::test_support)
+	target_compile_definitions(cam_example_network PRIVATE CAM_NETWORK_PROGRAM="$<TARGET_FILE:Network>")
+	add_dependencies(cam_example_network Network)
+	set_tests_properties(examples.Network PROPERTIES TIMEOUT 60)
+	cam_fail_on_sanitizer_report(examples.Network)
+endif()
+
 # ---------------------------------------------------------------- corrected behaviour
 # The "fixed" mode of an example corrects the bugs of the C#: on the scenarios of the C# it matches the same oracles
 # (iso/); where a bug is reached, it is checked alone. The patterns stay linear: CTest matches them with backtracking,
@@ -74,16 +84,6 @@ endif()
 
 # ---------------------------------------------------------------- features of the C++ port
 # The examples without a C# original (Examples/Features) run and report what they measure.
-if (TARGET TransportRoundTrip)
-	# Without protocol (the loopback of the process, without configuration), then with the loopback named
-	add_test(NAME examples.TransportRoundTrip COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:TransportRoundTrip> 50)
-	add_test(NAME examples.TransportRoundTrip.loopback COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:TransportRoundTrip> 50 loopback)
-	foreach (l_test examples.TransportRoundTrip examples.TransportRoundTrip.loopback)
-		set_tests_properties(${l_test} PROPERTIES LABELS examples PASS_REGULAR_EXPRESSION "50 round trips in" TIMEOUT 120)
-		cam_apply_tsan_suppressions(${l_test})
-		cam_fail_on_sanitizer_report(${l_test})
-	endforeach()
-endif()
 if (TARGET SharedText)
 	add_test(NAME examples.SharedText COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:SharedText> 10 4)
 	set_tests_properties(examples.SharedText PROPERTIES LABELS examples PASS_REGULAR_EXPRESSION "cam::Text [^\n]* 40960 characters received"

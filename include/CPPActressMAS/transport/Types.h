@@ -123,6 +123,7 @@ namespace cam::transport {
 
 		/**
 		 * Local or network scope.
+		 * @snippet 09-network/main.cpp ping
 		 **/
 		Scope m_scope = Scope::Local;
 

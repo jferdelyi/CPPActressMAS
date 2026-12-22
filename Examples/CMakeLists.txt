@@ -118,6 +118,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Migration CPPActressMAS::CPPActressMAS)
     apply_example_options(Migration)
 
+    # Two processes talk, on the machine bus by default, through Zenoh or MQTT in argument (the network transports)
+    add_executable(Network ${CMAKE_CURRENT_LIST_DIR}/09-network/main.cpp)
+    target_link_libraries(Network CPPActressMAS_transports)
+    apply_example_options(Network)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -136,12 +141,6 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
     apply_compile_options(Skynet)
 
-    # The network example connects its environments from its arguments (Environment::connect): loopback without
-    # argument, a network transport compiled in with a protocol in argument.
-    add_executable(MobilePingPong ${CMAKE_CURRENT_LIST_DIR}/Mobiles/PingPong.cpp)
-    target_link_libraries(MobilePingPong CPPActressMAS_transports)
-    apply_compile_options(MobilePingPong)
-
     add_executable(Reactive ${CMAKE_CURRENT_LIST_DIR}/MAS/Reactive.cpp)
     target_link_libraries(Reactive CPPActressMAS::CPPActressMAS)
     apply_compile_options(Reactive)
@@ -157,10 +156,6 @@ if (BUILD_EXAMPLES)
     add_executable(BDI ${CMAKE_CURRENT_LIST_DIR}/BDI/BDI.cpp)
     target_link_libraries(BDI CPPActressMAS::CPPActressMAS)
     apply_compile_options(BDI)
-
-    add_executable(TransportRoundTrip ${CMAKE_CURRENT_LIST_DIR}/Features/TransportRoundTrip.cpp)
-    target_link_libraries(TransportRoundTrip CPPActressMAS_transports)
-    apply_compile_options(TransportRoundTrip)
 
     add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
     target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)

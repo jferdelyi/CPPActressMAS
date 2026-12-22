@@ -778,6 +778,7 @@ namespace cam {
 		 * an explicit connection replaces it. With Zenoh, the environment listens on the host and port of its network when
 		 * it can, and connects there otherwise. Without protocol this call refuses (InvalidConfiguration).
 		 * @return Success, or an error (nothing configured, transport not enabled, broker unreachable...)
+		 * @snippet 09-network/main.cpp network
 		 **/
 		transport::Result<void> connect();
 

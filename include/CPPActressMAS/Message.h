@@ -217,6 +217,7 @@ namespace cam {
 		 * Get sender.
 		 * @return Sender.
 		 * @snippet 02-messages/main.cpp reply
+		 * @snippet 09-network/main.cpp pong
 		 **/
 		[[nodiscard]] const AgentId& get_sender() const { return m_sender; }
 
