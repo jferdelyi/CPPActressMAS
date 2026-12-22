@@ -46,9 +46,11 @@ A figure goes up only by a decision written in `metrics.txt` with its reason.
 - An expectation is never changed to make a test pass, and a failing test is never removed or disabled: it is
   reported.
 
-Before a milestone, a list of mutations of the hotspots (the files changed most) is applied one at a time, and each
-must make a test fail. A mutation that survives is a missing test, written before the milestone closes; one that no
-test can see, because it changes nothing observable, is written down as such.
+Before a milestone, the mutations of `tests/mutations.toml` (three or more on each of the files changed most) are
+applied one at a time by `tests/tools/mutate.py`, and each must make a test fail (`tests/README.md`). A mutation that
+survives is a missing test, written before the milestone closes; one that no test can see, because it changes nothing
+observable, is retired with its reason in the list. A change of a mutated line updates its mutation in the same
+commit: the gate fails when one no longer applies.
 
 ## Warnings and format
 

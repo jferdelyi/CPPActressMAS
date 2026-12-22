@@ -18,6 +18,7 @@ One folder per type of test, one CTest label per type; every test is named `<typ
 | `structure.metrics` | `structure` | The ratchet of the repository: no code file over its ceiling (1,500 lines for a source, 2,000 for a test, a file above that has its ceiling of today), no new cycle between the modules of a graph (the C++ includes, the Rust paths `crate::`), none that grows; the figures are in `metrics.txt`, and a figure that got better fails too until it comes down there (`support/check_metrics.py`; skipped without Python 3) |
 | `structure.metrics_check` | `structure` | The ratchet itself, on small folders made for each case: a file at its ceiling passes, one line over or under fails, a cycle passes only when admitted whole (`support/check_metrics_test.py`; skipped without Python 3) |
 | `structure.mutations_check` | `structure` | The runner of the mutations itself, on small repositories made for each case: a mutation caught names its test, one that no test sees is missed, one that does not build proves nothing, one that does not apply is said, one that hangs is stopped, each file is put back dated after the command, the repository is never written (`tools/mutate_test.py`; skipped on Windows or without Python 3.11) |
+| `structure.mutations` | `structure` | Each mutation of `mutations.toml` still applies to the code: its file is there, its line is there once, its id is unique; a change of a mutated line updates its mutation in the same commit (`tools/mutate.py --applies`, which copies and builds nothing; skipped without Python 3.11) |
 | `structure.ports` | `structure` | No two files of the tests name the same port of the band 17400 to 17599, where the tests that open sockets take theirs, one range per program, so that ctest can run them at once (`support/check_ports.cmake`) |
 | `structure.linux_image` | `structure` | The default image of `tests/run.sh --linux` has the window packages the examples need when they open windows by default (`CAM_EXAMPLES_GUI`), so that the default configures (`support/check_linux_image.cmake`) |
 | `structure.ci_pins` | `structure` | Every action of the CI is pinned by its commit and every image a job starts by its digest: a tag can be moved by its publisher (`support/check_ci_pins.cmake`) |
@@ -49,13 +50,20 @@ The presets need CMake 3.25 or later.
 | `cmake --workflow --preset iso` | The same for one type, on `debug`: `unit`, `integration`, `network`, `characterization`, `iso`, `examples`, `rust`, `structure` |
 | `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` for `msvc`) |
 | `tests/run.sh [preset] [type...]` | macOS and Linux: configures, builds and runs the types given (all of them by default) |
-| `tests/run.sh --quick` | macOS and Linux, in a few seconds and without a build: the checks of the structure that build nothing (line endings and modes, types of tests, ports, pins of the CI, the ratchet of `metrics.txt`, the format of the C++ by clang-format 23.1.4 and of the Rust by rustfmt), one line `PASS`, `FAIL` or `NOT RUN` each; it fails if one fails. To run before each commit |
+| `tests/run.sh --quick` | macOS and Linux, in a few seconds and without a build: the checks of the structure that build nothing (line endings and modes, types of tests, ports, pins of the CI, the ratchet of `metrics.txt`, the mutations of `mutations.toml` (each still applies), the format of the C++ by clang-format 23.1.4 and of the Rust by rustfmt), one line `PASS`, `FAIL` or `NOT RUN` each; it fails if one fails. To run before each commit |
 | `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>` |
 | `tests\run.ps1 [-Preset msvc\|msvc-asan] [-Configuration Debug] [type...]` | Windows (MSVC, `msvc` preset, or `msvc-asan` under AddressSanitizer: the script puts the ASan runtime of MSVC on the `PATH`). Outside a developer environment of Visual Studio, the script opens that of the latest Visual Studio (`Launch-VsDevShell.ps1`), where the structure tests find MSVC for Ninja |
 
 The build folders are `build/<preset>`; `CAM_BUILD_PREFIX` in the environment puts a prefix before the preset name
 (`tests/run.sh --linux` uses it). The test presets run 8 tests at once, except `asan`, `tsan` and `msvc-asan`, whose timings are fragile:
 they run one test at a time (`-j` overrides both).
+
+The mutations (`mutations.toml`), at each milestone: each one breaks a line of the code on purpose, and the test it
+names must fail on it. `python3 -I tests/tools/mutate.py --work <new folder> . tests/mutations.toml` copies the
+repository into that folder, outside the repository, and runs each mutation there with its test command, which builds
+the `core` preset (one build folder for all): one line `CAUGHT`, `MISSED`, `NO TEST FAILED` (the mutated code did not
+build), `NOT APPLIED` or `TIMEOUT` each, then the share caught; it exits 0 when every one is caught (`--only <ids>` for
+some). A mutation missed gets its test, shown red on it with `--only`.
 
 Coverage of the library (Clang): `cmake --workflow --preset coverage` writes one profile per process into
 `build/coverage/profiles/`, then `tests/tools/coverage.sh` merges them and reports the coverage of `CPPActressMAS/`

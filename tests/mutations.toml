@@ -1,0 +1,290 @@
+# The mutations of CPPActressMAS: each one breaks a line of the code on purpose, and the test it names must fail on it.
+# Run them all at each milestone, on a copy of the repository that the runner makes (tests/tools/mutate.py):
+#   python3 -I tests/tools/mutate.py --work <new folder> . tests/mutations.toml
+# The gate only checks that each one still applies (structure.mutations): a change of a mutated line updates its
+# mutation in the same commit, and a mutation that no test catches gets its test.
+# The five files of the library changed most often have three mutations or more each:
+#   include/CPPActressMAS/Environment.h, include/CPPActressMAS/Agent.h, src/CPPActressMAS/Environment.cpp,
+#   src/CPPActressMAS/detail/Member.cpp, src/CPPActressMAS/transport/Endpoint.cpp
+# Retired: M21 made a search of every agent of a name say it delivered when it found none; no caller reads what that
+# search returns, so nothing could catch it (M34 breaks the search of the first agent of a name instead).
+
+# A message at the expected sequence is taken for a duplicate
+[[mutation]]
+id = "M1"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''if (l_sequence < l_flow.m_next_expected) {'''
+new = '''if (l_sequence <= l_flow.m_next_expected) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# An agent removed while the simulation does not run stays in the collection
+[[mutation]]
+id = "M2"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''
+		return false;
+	}
+	remove_locked(p_id);
+	return true;'''
+new = '''
+		return false;
+	}
+	return true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 120 --output-on-failure'''
+
+# The last value of an enumeration has no name in JSON
+[[mutation]]
+id = "M3"
+file = "src/CPPActressMAS/transport/codec/JsonCodec.cpp"
+old = '''return p_value < N ? p_names[p_value]'''
+new = '''return p_value < N - 1 ? p_names[p_value]'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# A file one line over its ceiling passes the ratchet
+[[mutation]]
+id = "M4"
+file = "tests/support/check_metrics.py"
+old = '''if lines > ceiling:'''
+new = '''if lines > ceiling + 1:'''
+test = '''python3 -I tests/support/check_metrics_test.py'''
+
+# The empty values of a list of endpoints are kept
+[[mutation]]
+id = "M5"
+file = "tools/cam-protocol/src/network.rs"
+old = '''text.split(',').filter(|value| !value.is_empty()).map(String::from)'''
+new = '''text.split(',').map(String::from)'''
+test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# A simulation runs one turn more than asked
+[[mutation]]
+id = "M6"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''if (p_no_turns != 0 && l_turn >= p_no_turns) {'''
+new = '''if (p_no_turns != 0 && l_turn > p_no_turns) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_turns_tests && ctest --preset core -R '^unit[.]turns$' --timeout 120 --output-on-failure'''
+
+# A second move of an agent in transit is not refused
+[[mutation]]
+id = "M7"
+file = "src/CPPActressMAS/EnvironmentMigration.cpp"
+old = '''if (p_agent.is_in_transit()) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''
+
+# A move to the environment of the agent is not refused
+[[mutation]]
+id = "M8"
+file = "src/CPPActressMAS/EnvironmentMigration.cpp"
+old = '''if (p_environment_id == m_member.m_id) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''
+
+# Observables changed after their first publication are never published again
+[[mutation]]
+id = "M9"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''if (m_published ? *m_published == *m_observables : m_observables->empty()) {'''
+new = '''if (m_published ? true : m_observables->empty()) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 120 --output-on-failure'''
+
+# The last worker of a Parallel turn does not wake the simulation thread
+[[mutation]]
+id = "M10"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''if (m_busy.fetch_sub(1, std::memory_order_acq_rel) == 1) {'''
+new = '''if (m_busy.fetch_sub(1, std::memory_order_acq_rel) == 2) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_turns_tests && ctest --preset core -R '^unit[.]turns$' --timeout 120 --output-on-failure'''
+
+# A move asked to the administration without its destination is not refused
+[[mutation]]
+id = "M11"
+file = "src/CPPActressMAS/detail/Admin.cpp"
+old = '''if (l_operation == "move" && l_lacks("to")) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''
+
+# A request to the administration of another version is not refused
+[[mutation]]
+id = "M12"
+file = "src/CPPActressMAS/detail/Admin.cpp"
+old = '''if (p_request[KEY].get<int>() != VERSION) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''
+
+# Two URLs that list the same endpoints in another order do not share their transport
+[[mutation]]
+id = "M13"
+file = "src/CPPActressMAS/transport/Facade.cpp"
+old = '''std::sort(l_points.begin(), l_points.end());'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_meeting_point_tests && ctest --preset core -R '^unit[.]meeting_point$' --timeout 120 --output-on-failure'''
+
+# The count of lost messages misses one
+[[mutation]]
+id = "M14"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''m_statistics.m_lost += l_first - p_flow.m_next_expected;'''
+new = '''m_statistics.m_lost += l_first - p_flow.m_next_expected - 1;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# Only one of the messages that wait after a gap is released when the gap fills
+[[mutation]]
+id = "M15"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''while (!p_flow.m_pending.empty() && p_flow.m_pending.begin()->first == p_flow.m_next_expected) {'''
+new = '''if (!p_flow.m_pending.empty() && p_flow.m_pending.begin()->first == p_flow.m_next_expected) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# parse_one does not refuse a message of one word
+[[mutation]]
+id = "M16"
+file = "src/CPPActressMAS/Message.cpp"
+old = '''if (l_words.size() < 2) {'''
+new = '''if (l_words.size() < 1) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_parse_tests && ctest --preset core -R '^unit[.]message_parse$' --timeout 120 --output-on-failure'''
+
+# A character cut at the end of a text is read past the end
+[[mutation]]
+id = "M17"
+file = "src/CPPActressMAS/Message.cpp"
+old = '''if (i + l_length > p_text.size()) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_parse_tests && ctest --preset core -R '^unit[.]message_parse$' --timeout 120 --output-on-failure'''
+
+# A target one byte longer than its frame is read
+[[mutation]]
+id = "M18"
+file = "tools/cam-protocol/src/machine_bus.rs"
+old = '''if 3 + target_size > size {'''
+new = '''if 3 + target_size > size + 1 {'''
+test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# A frame that misses its last byte is taken whole
+[[mutation]]
+id = "M19"
+file = "tools/cam-protocol/src/machine_bus.rs"
+old = '''if head.len() < 4 + size {'''
+new = '''if head.len() < 3 + size {'''
+test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# A number of four digits loses the mark of its thousands
+[[mutation]]
+id = "M20"
+file = "tools/cam-console/src/model.rs"
+old = '''if index > 0 && (digits.len() - index).is_multiple_of(3) {'''
+new = '''if index > 1 && (digits.len() - index).is_multiple_of(3) {'''
+test = '''cd tools && cargo test --locked --offline -p cam-console --lib'''
+
+# A broadcast reaches its sender when it did not ask to
+[[mutation]]
+id = "M22"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''(p_include_sender || p_id != p_sender_id)'''
+new = '''(p_include_sender || true)'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
+
+# A send to a fragment of a name reaches only the names that start with it
+[[mutation]]
+id = "M23"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''if (l_name.find(p_receiver_name) != std::string::npos) {'''
+new = '''if (l_name.find(p_receiver_name) == 0) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
+
+# add<T>() accepts the name reserved for the administration
+[[mutation]]
+id = "M24"
+file = "include/CPPActressMAS/Environment.h"
+old = '''
+			refuse_reserved_name(l_agent->get_name());
+			l_agent->set_environment(this, &m_agent_host);'''
+new = '''			l_agent->set_environment(this, &m_agent_host);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_adapter_tests && ctest --preset core -R '^unit[.]adapter$' --timeout 120 --output-on-failure'''
+
+# add<T>() does not wake a simulation that waits for agents
+[[mutation]]
+id = "M25"
+file = "include/CPPActressMAS/Environment.h"
+old = '''
+			m_agent_collection.add(l_agent);
+			wake();'''
+new = '''			m_agent_collection.add(l_agent);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_idle_tests && ctest --preset core -R '^unit[.]idle$' --timeout 120 --output-on-failure'''
+
+# register_agent_type does not add a new type to the accepted types
+[[mutation]]
+id = "M26"
+file = "include/CPPActressMAS/Environment.h"
+old = '''p_type_name) == m_accepted_agent_types->end()) {'''
+new = '''p_type_name) != m_accepted_agent_types->end()) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_types_tests && ctest --preset core -R '^unit[.]agent_types$' --timeout 120 --output-on-failure'''
+
+# send_to_many gives the error of its last failing receiver, not of its first
+[[mutation]]
+id = "M27"
+file = "include/CPPActressMAS/Agent.h"
+old = '''!l_sent && l_result'''
+new = '''!l_sent'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
+
+# Only one of the messages that wait for an agent is carried when it moves
+[[mutation]]
+id = "M28"
+file = "include/CPPActressMAS/Agent.h"
+old = '''while (m_messages.dequeue(l_message)) {'''
+new = '''if (m_messages.dequeue(l_message)) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''
+
+# is_dead tells whether the agent is inserted
+[[mutation]]
+id = "M29"
+file = "include/CPPActressMAS/Agent.h"
+old = '''return (m_state.load(std::memory_order_relaxed) & DEAD) != 0; }'''
+new = '''return (m_state.load(std::memory_order_relaxed) & INSERTED) != 0; }'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 120 --output-on-failure'''
+
+# An invalid namespace is accepted
+[[mutation]]
+id = "M30"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''if (!transport::is_valid_namespace(m_network.m_namespace)) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_network_config_tests && ctest --preset core -R '^unit[.]network_config$' --timeout 120 --output-on-failure'''
+
+# A transport of another namespace than the one of the network is accepted
+[[mutation]]
+id = "M31"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''if (p_transport && p_transport->config().m_namespace != m_network.m_namespace) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_connect_tests && ctest --preset core -R '^unit[.]connect$' --timeout 120 --output-on-failure'''
+
+# The loopback joined without configuration counts as a connection
+[[mutation]]
+id = "M32"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''return m_endpoint != nullptr && !m_implicit_loopback;'''
+new = '''return m_endpoint != nullptr;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
+
+# A client that joins is announced to the hooks as a new environment
+[[mutation]]
+id = "M33"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''if (l_known_now && !l_known && l_presence->m_kind == transport::PresenceKind::Environment) {'''
+new = '''if (l_known_now && !l_known) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_client_tests && ctest --preset core -R '^unit[.]client$' --timeout 120 --output-on-failure'''
+
+# A send to the first agent of a name nobody has says it was delivered
+[[mutation]]
+id = "M34"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''
+			return m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content,
+														p_is_fragment, true, p_sender_environment);'''
+new = '''
+			(void) m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content,
+														p_is_fragment, true, p_sender_environment);
+			return true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_adapter_tests && ctest --preset core -R '^unit[.]adapter$' --timeout 120 --output-on-failure'''

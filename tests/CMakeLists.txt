@@ -75,6 +75,18 @@ else()
 		"mutations: skipped")
 endif()
 
+# Each mutation of mutations.toml still applies to the code: its file is there and its line is there once
+# (tools/mutate.py --applies, which copies and builds nothing); without Python 3.11, the check is skipped
+if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)
+	add_test(NAME structure.mutations
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/tools/mutate.py --applies
+			${CMAKE_CURRENT_LIST_DIR}/.. ${CMAKE_CURRENT_LIST_DIR}/mutations.toml)
+	set_tests_properties(structure.mutations PROPERTIES LABELS structure TIMEOUT 60)
+else()
+	add_test(NAME structure.mutations COMMAND ${CMAKE_COMMAND} -E echo "mutations: skipped, no Python 3.11")
+	set_tests_properties(structure.mutations PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "mutations: skipped")
+endif()
+
 # No two files of the tests name the same port of the band where the tests that open sockets take theirs, one range
 # per program (support/check_ports.cmake): ctest runs the programs at once
 add_test(NAME structure.ports
