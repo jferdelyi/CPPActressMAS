@@ -33,9 +33,7 @@ cam_add_approval(Broadcast ON)
 cam_add_approval(Objects OFF)
 cam_add_approval(Observables OFF)
 cam_add_approval(Ask OFF)
-# Of the ports, only Serialization is deterministic: the others draw at random or run in parallel, and their lines
-# change from one run to the next.
-cam_add_approval(Serialization OFF)
+cam_add_approval(SaveRestore OFF)
 if (TARGET Skynet)
 	add_test(NAME examples.Skynet.sum COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Skynet>)
 	set_tests_properties(examples.Skynet.sum PROPERTIES LABELS examples PASS_REGULAR_EXPRESSION "Sum 49995000" TIMEOUT 300)

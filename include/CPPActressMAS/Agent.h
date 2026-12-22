@@ -392,12 +392,14 @@ namespace cam {
 		 * State of the agent carried by a migration, as JSON; the default is an empty object (never null).
 		 * Derived agents return their own fields here.
 		 * @return The state
+		 * @snippet 07-save-restore/main.cpp state
 		 **/
 		[[nodiscard]] virtual json save_state() const { return json::object(); }
 
 		/**
 		 * Restore the state saved by save_state() on arrival in another environment.
 		 * @param p_state The state
+		 * @snippet 07-save-restore/main.cpp state
 		 **/
 		virtual void load_state(const json& p_state) { (void) p_state; }
 

@@ -406,6 +406,7 @@ namespace cam {
 		 * @param p_agent The agent
 		 * @return Id of the agent
 		 * @throw std::invalid_argument for an agent named "cam-admin", the name of the administration service
+		 * @snippet 07-save-restore/main.cpp restore
 		 **/
 		AgentId add(AgentPointer p_agent);
 

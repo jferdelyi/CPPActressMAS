@@ -15,6 +15,7 @@ and which functions of CAM it uses.
 | [`04-objects/`](04-objects/README.md) | `Objects` | A type of your own in a message, as a JSON value |
 | [`05-observables/`](05-observables/README.md) | `Observables` | Seeing the others through their observables, without a message |
 | [`06-ask/`](06-ask/README.md) | `Ask` | The world outside asks an agent and waits for its reply |
+| [`07-save-restore/`](07-save-restore/README.md) | `SaveRestore` | Saving the state of an agent and taking it back |
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
 
 ## The ports of the examples of ActressMAS
@@ -29,7 +30,6 @@ README with the C# example it ports and how far the port goes.
 | [`BDI/`](BDI/README.md) | `BDI` | A BDI patrol that puts out fires on a terrain (beliefs, desires, intentions, plans) |
 | [`MechanismDesign/`](MechanismDesign/README.md) | `MechanismDesign` | Taxes that make telling the truth the best choice (Clarke tax) |
 | [`PrisonerDilemma/`](PrisonerDilemma/README.md) | `PrisonerDilemma` | Ten rounds of the prisoner's dilemma, tit for tat |
-| [`Serialization/`](Serialization/README.md) | `Serialization` | Saving and restoring the state of an agent |
 | [`Benchmarks/`](Benchmarks/README.md) | `PingPong`, `Skynet` | The two original C++ benchmarks |
 | [`Features/`](Features/README.md) | `TransportRoundTrip`, `MqttAdapter`, `RestAdapter`, `AdminProbe`, `SharedText` | Features of the C++ port without a C# original: round trips between environments, adapters to MQTT and HTTP, the administration channel, shared texts |
 | [`Toy/`](Toy/README.md) | `Wanderers`, and the window `cam-toy` (Rust) | A live demo of the tools, without a C# original: wandering agents in four environments, moved from one to another by drag and drop in a window |

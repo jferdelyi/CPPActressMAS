@@ -108,6 +108,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Ask CPPActressMAS::CPPActressMAS)
     apply_example_options(Ask)
 
+    # Saving the state of an agent and taking it back
+    add_executable(SaveRestore ${CMAKE_CURRENT_LIST_DIR}/07-save-restore/main.cpp)
+    target_link_libraries(SaveRestore CPPActressMAS::CPPActressMAS)
+    apply_example_options(SaveRestore)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -125,10 +130,6 @@ if (BUILD_EXAMPLES)
     add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
     target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
     apply_compile_options(Skynet)
-
-    add_executable(Serialization ${CMAKE_CURRENT_LIST_DIR}/Serialization/Serialization.cpp)
-    target_link_libraries(Serialization CPPActressMAS::CPPActressMAS)
-    apply_compile_options(Serialization)
 
     # The network examples connect their environments from a URL (Environment::connect): loopback without
     # argument, a network transport compiled in with a URL in argument.

@@ -1,0 +1,8 @@
+counter: 1
+counter: 2
+counter: 3
+counter: saved {"count":3}
+archive: restored {"count":3}
+counter: 4
+counter: 5
+counter: 6
