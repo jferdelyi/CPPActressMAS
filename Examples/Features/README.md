@@ -4,8 +4,6 @@ Examples without a C# original: what the C++ port adds, measured where it is a m
 
 | File | Executable | What it shows |
 |---|---|---|
-| `MqttAdapter.cpp` | `MqttAdapter` | An MQTT adapter between a site of charging stations on a broker and a supervisor agent: the stations push their power, the supervisor lowers a setpoint (it acts on the bus), an operator asks the state through MQTT 5 request and response. Needs a broker (`MqttAdapter [host port]`, or `CAM_MQTT_HOST` and `CAM_MQTT_PORT`); exits with 77 without one. Built with `CAM_ADAPTER_MQTT` |
-| `RestAdapter.cpp` | `RestAdapter` | A REST adapter between HTTP clients and a site of charging stations watched by a supervisor agent: the stations push their power, the supervisor lowers a setpoint (it sets the value of a path, read by a GET), an operator asks the state, a tool reads the agents through the administration service. Listens on a free port of 127.0.0.1; the clients are played by cpp-httplib. Built with `CAM_ADAPTER_REST` |
 | `SharedText.cpp` | `SharedText` | A long text broadcast to many receivers, copied for each one as a `std::string`, shared by all of them as a `cam::Text`, with the time of each. |
 
 For the measured benchmarks of the library (protocol, series against the C#), see `tests/bench/`.

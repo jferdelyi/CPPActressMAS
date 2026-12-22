@@ -8,7 +8,7 @@
 # one, the project is configured in CAM_WORK with the MQTT transport only and OPENSSL_ROOT_DIR on that folder, from the
 # sources of libmosquitto and cJSON that the build running the test already fetched (nothing is downloaded), with the
 # warnings as errors as tests/run.sh and the CI configure it. The OpenSSL that CMake finds must be the one given, and the
-# example MqttAdapter, which links the transport, its adapter, libmosquitto, cJSON and OpenSSL, must build.
+# example AdapterMqtt, which links the transport, its adapter, libmosquitto, cJSON and OpenSSL, must build.
 cmake_minimum_required(VERSION 3.22)
 if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CC OR NOT CAM_CXX OR NOT CAM_GENERATOR OR NOT CAM_MOSQUITTO_SOURCE
 		OR NOT CAM_CJSON_SOURCE)
@@ -42,7 +42,7 @@ foreach (l_root IN LISTS l_roots)
 			-DCAM_BUILD_TESTS=OFF -DBUILD_EXAMPLES=ON -DBUILD_BENCH=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON
 			-DCAM_TRANSPORT_ZENOH=OFF -DCAM_TRANSPORT_ACTRESSMAS=OFF -DCAM_ADAPTER_REST=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 			"-DOPENSSL_ROOT_DIR=${l_root}"
-			# The windows of the examples off: raylib is not downloaded here, the check builds MqttAdapter alone
+			# The windows of the examples off: raylib is not downloaded here, the check builds AdapterMqtt alone
 			-DCAM_EXAMPLES_GUI=OFF
 			"-DFETCHCONTENT_SOURCE_DIR_LIBMOSQUITTO=${CAM_MOSQUITTO_SOURCE}"
 			"-DFETCHCONTENT_SOURCE_DIR_CJSON=${CAM_CJSON_SOURCE}" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
@@ -63,7 +63,7 @@ foreach (l_root IN LISTS l_roots)
 	endif()
 	file(STRINGS "${l_include}/openssl/opensslv.h" l_version REGEX "^# *define +OPENSSL_FULL_VERSION_STR ")
 	string(REGEX REPLACE "^.*\"([^\"]*)\".*$" "\\1" l_version "${l_version}")
-	execute_process(COMMAND ${CMAKE_COMMAND} --build "${l_folder}" --target MqttAdapter --config Debug --parallel
+	execute_process(COMMAND ${CMAKE_COMMAND} --build "${l_folder}" --target AdapterMqtt --config Debug --parallel
 			RESULT_VARIABLE l_result OUTPUT_FILE "${l_folder}-build.log" ERROR_FILE "${l_folder}-build.log")
 	if (NOT l_result EQUAL 0)
 		file(STRINGS "${l_folder}-build.log" l_errors REGEX "error")

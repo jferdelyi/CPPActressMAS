@@ -578,6 +578,7 @@ namespace cam {
 		 * reaches it)
 		 * @return Its id; or InvalidConfiguration for a null adapter, AlreadyExists when an adapter of that name is
 		 * attached, or the error of its open()
+		 * @snippet 11-adapter/main.cpp attach
 		 **/
 		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter, AdminRole p_role = AdminRole::Read);
 

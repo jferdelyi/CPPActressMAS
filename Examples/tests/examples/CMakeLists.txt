@@ -113,21 +113,21 @@ if (TARGET Wanderers)
 		PASS_REGULAR_EXPRESSION "cannot read the scenario [^$]*no-such-scenario.json[^$]*cam: exit code 2" FAIL_REGULAR_EXPRESSION "ready" TIMEOUT 60)
 endif()
 # Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one; never while network.mqtt stops it
-if (TARGET MqttAdapter)
-	add_test(NAME examples.MqttAdapter COMMAND $<TARGET_FILE:MqttAdapter>)
-	set_tests_properties(examples.MqttAdapter PROPERTIES LABELS "examples;network;mqtt" SKIP_RETURN_CODE 77
+if (TARGET AdapterMqtt)
+	add_test(NAME examples.AdapterMqtt COMMAND $<TARGET_FILE:AdapterMqtt>)
+	set_tests_properties(examples.AdapterMqtt PROPERTIES LABELS "examples;network;mqtt" SKIP_RETURN_CODE 77
 		PASS_REGULAR_EXPRESSION "station 07 setpoint: 32\noperator answer: [^\n]*supervised" TIMEOUT 60
 		RESOURCE_LOCK mqtt-broker)
-	cam_apply_tsan_suppressions(examples.MqttAdapter)
-	cam_fail_on_sanitizer_report(examples.MqttAdapter)
+	cam_apply_tsan_suppressions(examples.AdapterMqtt)
+	cam_fail_on_sanitizer_report(examples.AdapterMqtt)
 endif()
 # The REST adapter on a free port of 127.0.0.1: no service needed
-if (TARGET RestAdapter)
-	add_test(NAME examples.RestAdapter COMMAND $<TARGET_FILE:RestAdapter>)
-	set_tests_properties(examples.RestAdapter PROPERTIES LABELS "examples;rest"
+if (TARGET Adapter)
+	add_test(NAME examples.Adapter COMMAND $<TARGET_FILE:Adapter>)
+	set_tests_properties(examples.Adapter PROPERTIES LABELS "examples;rest"
 		PASS_REGULAR_EXPRESSION "station 07 setpoint: 32\noperator answer: [^\n]*supervised[^\n]*\nagents: supervisor" TIMEOUT 60)
-	cam_apply_tsan_suppressions(examples.RestAdapter)
-	cam_fail_on_sanitizer_report(examples.RestAdapter)
+	cam_apply_tsan_suppressions(examples.Adapter)
+	cam_fail_on_sanitizer_report(examples.Adapter)
 endif()
 
 # Each test of this folder gets its own rendezvous folder of the machine bus (CamTests.cmake)

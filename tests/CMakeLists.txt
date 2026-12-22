@@ -109,7 +109,7 @@ set_tests_properties(structure.install PROPERTIES LABELS structure TIMEOUT 900)
 
 # The MQTT transport builds against each OpenSSL that CAM_TEST_OPENSSL_ROOTS names in the environment, for example
 # OpenSSL 3 and 4 (support/check_openssl.cmake): configured in a scratch folder from the sources of libmosquitto and
-# cJSON this build fetched, the example MqttAdapter built each time with the warnings as errors; without the variable,
+# cJSON this build fetched, the example AdapterMqtt built each time with the warnings as errors; without the variable,
 # the check is skipped
 if (CAM_TRANSPORT_MQTT)
 	include(FetchContent)

@@ -128,6 +128,20 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Admin CPPActressMAS::CPPActressMAS)
     apply_example_options(Admin)
 
+    # One supervisor, joined to the world outside through a REST adapter, or through an MQTT adapter
+    if (CAM_ADAPTER_REST)
+        add_executable(Adapter ${CMAKE_CURRENT_LIST_DIR}/11-adapter/main.cpp
+            ${CMAKE_CURRENT_LIST_DIR}/11-adapter/Supervisor.hpp)
+        target_link_libraries(Adapter CPPActressMAS_rest_adapter)
+        apply_example_options(Adapter)
+    endif()
+    if (CAM_ADAPTER_MQTT)
+        add_executable(AdapterMqtt ${CMAKE_CURRENT_LIST_DIR}/11-adapter/mqtt.cpp
+            ${CMAKE_CURRENT_LIST_DIR}/11-adapter/Supervisor.hpp)
+        target_link_libraries(AdapterMqtt CPPActressMAS_mqtt_adapter)
+        apply_example_options(AdapterMqtt)
+    endif()
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -170,20 +184,6 @@ if (BUILD_EXAMPLES)
     add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
     target_link_libraries(Wanderers CPPActressMAS_transports)
     apply_compile_options(Wanderers)
-
-    # The MQTT adapter, with the client of libmosquitto that plays the stations (the headers and library of the transport)
-    if (CAM_ADAPTER_MQTT)
-        add_executable(MqttAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/MqttAdapter.cpp)
-        target_link_libraries(MqttAdapter CPPActressMAS_mqtt_adapter)
-        apply_compile_options(MqttAdapter)
-    endif()
-
-    # The REST adapter, with the client of cpp-httplib that plays the stations, the operator and the tool
-    if (CAM_ADAPTER_REST)
-        add_executable(RestAdapter ${CMAKE_CURRENT_LIST_DIR}/Features/RestAdapter.cpp)
-        target_link_libraries(RestAdapter CPPActressMAS_rest_adapter)
-        apply_compile_options(RestAdapter)
-    endif()
 endif()
 
 # The tests of the examples (tests/examples) and of the behaviour of the C# (tests/iso), with the harness of the C#

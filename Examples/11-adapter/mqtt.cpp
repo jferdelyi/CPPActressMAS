@@ -15,11 +15,11 @@
  *                                                                        *
  **************************************************************************/
 
-// C++ feature example (no C# original): an MQTT adapter (docs/ADAPTERS.md) between a site of charging stations on an
-// MQTT broker and a supervisor agent. The stations push their power, the supervisor lowers the setpoint of a station
-// that draws too much (the agent acts on the bus), and an operator asks the supervisor for the state of the site through
-// MQTT 5 request and response. The stations and the operator are played by a client of libmosquitto of this program.
-//   MqttAdapter [host port]   the broker; by default CAM_MQTT_HOST and CAM_MQTT_PORT, else 127.0.0.1 1883
+// The supervisor of main.cpp, unchanged, behind an MQTT adapter (docs/ADAPTERS.md) instead of a REST one. The stations
+// push their power on a broker, the supervisor lowers the setpoint of a station that draws too much (it publishes on the
+// bus), and an operator asks the state of the site through MQTT 5 request and response. The stations and the operator
+// are played by a client of libmosquitto, in this program.
+//   AdapterMqtt [host port]   the broker; by default CAM_MQTT_HOST and CAM_MQTT_PORT, else 127.0.0.1 1883
 // Exits with 77 when no broker answers.
 
 #include <chrono>
@@ -36,35 +36,13 @@
 #include <CPPActressMAS/Environment.h>
 #include <adapter/mqtt/MqttAdapter.h>
 
+#include "Supervisor.hpp"
+
 namespace {
 
 	using namespace std::chrono_literals;
 
 	std::string g_site;  // the topics of this run
-
-	// Lowers the setpoint of a station that draws more than 40 kW; answers the state of the site.
-	class Supervisor final : public cam::Agent {
-		private:
-			int m_stations_seen = 0;
-
-		public:
-			explicit Supervisor(const std::string& p_name) : Agent(p_name) {}
-
-			void action(const cam::MessagePointer& p_message) override {
-				const json& l_content = p_message->as_json();
-				const std::string l_topic = l_content["topic"].get<std::string>();
-				if (l_topic.ends_with("/power")) {
-					// site/<run>/stations/<id>/power
-					const std::string l_station = l_topic.substr(0, l_topic.size() - std::string("/power").size());
-					++m_stations_seen;
-					if (l_content["payload"].get<double>() > 40.0) {
-						(void) send_by_name("stations", json{{"topic", l_station + "/setpoint"}, {"payload", 32}});
-					}
-				} else if (l_topic.ends_with("/state")) {
-					(void) send(p_message->get_sender(), json{{"stations", m_stations_seen}, {"state", "supervised"}});
-				}
-			}
-	};
 
 	// The stations and the operator: a client of libmosquitto that publishes and keeps what it receives.
 	class Field {
@@ -166,20 +144,22 @@ int main(int argc, char** argv) {
 	std::random_device l_device;
 	g_site = "site/run-" + std::to_string(l_device() % 1000000);
 
-	// The site: a supervisor, and the adapter between it and the broker
-	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Sequential, .m_stop_if_empty = false});
-	l_site.add<Supervisor>("supervisor");
+	cam::Environment l_site({.m_stop_if_empty = false});
+	l_site.add<site::Supervisor>("supervisor", "stations", "topic");
+
+	//! [mqtt]
+	// The same supervisor: only the adapter changes, and the key of its messages ("topic")
 	const auto l_stations = std::make_shared<cam::MqttAdapter>(
-		"stations", cam::MqttAdapterConfig{
-						.m_host = l_host,
-						.m_port = static_cast<std::uint16_t>(l_port),
-						.m_push = {{g_site + "/stations/+/power", "supervisor"}},  // the stations push their power
-						.m_ask = {{g_site + "/operator/state", "supervisor"}}});  // the operator asks (MQTT 5)
+		"stations", cam::MqttAdapterConfig{.m_host = l_host,
+										   .m_port = static_cast<std::uint16_t>(l_port),
+										   .m_push = {{g_site + "/stations/+/power", "supervisor"}},
+										   .m_ask = {{g_site + "/operator/state", "supervisor"}}});
 	if (const auto l_attached = l_site.attach(l_stations); !l_attached) {
 		std::cout << "SKIP: no broker answers on " << l_host << ":" << l_port << " (" << l_attached.error().m_message
 				  << ")" << std::endl;
 		return 77;
 	}
+	//! [mqtt]
 	std::thread l_simulation(&cam::Environment::start, &l_site);
 
 	Field l_field(l_host, l_port);

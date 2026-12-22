@@ -116,7 +116,7 @@ an order, a publication the broker refused, a message of the bus no agent could 
 question beyond the bound). The questions wait for their turn: one at a time awaits its reply, at most
 `m_max_questions` (1024, 0 for no bound) wait behind it, and one more is not asked and gets no answer.
 
-The example `MqttAdapter` (`Examples/Features`) plays a site of charging stations: `MqttAdapter [host port]`.
+The example `11-adapter` plays a site of charging stations behind an MQTT adapter: `AdapterMqtt [host port]` ([Examples/11-adapter/README.md](../Examples/11-adapter/README.md)).
 
 ## The REST adapter
 
@@ -164,8 +164,8 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
   paths of CPPActressMAS protect their own sockets and do not depend on it.
 
 `statistics()` counts pushed, asked, answered, unanswered, values set, values read, and refused (a message of an agent
-that is not an order, a request no agent could take, a request beyond `m_max_queued`). The example `RestAdapter`
-(`Examples/Features`) plays a site of charging stations, an operator and a tool over HTTP.
+that is not an order, a request no agent could take, a request beyond `m_max_queued`). The example `Adapter`
+(`Examples/11-adapter`) plays a site of charging stations, an operator and a tool over HTTP.
 
 ## Rights
 

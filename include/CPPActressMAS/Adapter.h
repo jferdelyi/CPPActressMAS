@@ -120,6 +120,8 @@ namespace cam {
 	 * with or without agents, or to a cam::Client (docs/ADAPTERS.md). It has the id and the name of an agent, but neither
 	 * turns nor behavior: the external bus pushes and asks through its context, the agents act on the bus by sending to
 	 * it. It is announced as an agent (reachable through the network), does not count as one, and receives no broadcast.
+	 * @snippet 11-adapter/Supervisor.hpp supervisor
+	 * @snippet 11-adapter/mqtt.cpp mqtt
 	 **/
 	class Adapter {
 	public:
