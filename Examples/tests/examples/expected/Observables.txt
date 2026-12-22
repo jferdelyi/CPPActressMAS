@@ -1,0 +1,8 @@
+ship-1 sees the light on
+ship-2 sees the light on
+ship-1 sees the light off
+ship-2 sees the light off
+ship-1 sees the light on
+ship-2 sees the light on
+ship-1: the light is gone
+ship-2: the light is gone

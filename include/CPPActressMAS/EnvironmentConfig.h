@@ -60,6 +60,7 @@ namespace cam {
 
 		/**
 		 * Execution mode of the turns.
+		 * @snippet 05-observables/main.cpp mode
 		 **/
 		EnvironmentMasMode m_mode = EnvironmentMasMode::Parallel;
 

@@ -13,6 +13,7 @@ and which functions of CAM it uses.
 | [`02-messages/`](02-messages/README.md) | `Messages` | Two agents write to each other by name, and answer their sender |
 | [`03-broadcast/`](03-broadcast/README.md) | `Broadcast` | A message to every agent, then to a group by a fragment of their names |
 | [`04-objects/`](04-objects/README.md) | `Objects` | A type of your own in a message, as a JSON value |
+| [`05-observables/`](05-observables/README.md) | `Observables` | Seeing the others through their observables, without a message |
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
 
 ## The ports of the examples of ActressMAS
@@ -22,7 +23,6 @@ README with the C# example it ports and how far the port goes.
 
 | Folder | Examples | Topic |
 |---|---|---|
-| [`Observables/`](Observables/README.md) | `ColorGame`, `NumberGame` | Agents that see the observable properties of the others |
 | [`MAS/`](MAS/README.md) | `Reactive` | Reactive explorers bringing samples back to a base |
 | [`Mobiles/`](Mobiles/README.md) | `Mobile`, `MobilePingPong` | Several environments: agent migration and remote messages |
 | [`BDI/`](BDI/README.md) | `BDI` | A BDI patrol that puts out fires on a terrain (beliefs, desires, intentions, plans) |

@@ -132,6 +132,7 @@ namespace cam {
 		 * Observable properties of this agent, written by the agent itself; the other agents see the copy published
 		 * after each of its turns.
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
+		 * @snippet 05-observables/main.cpp publish
 		 **/
 		std::shared_ptr<Observables> m_observables;
 
@@ -142,6 +143,7 @@ namespace cam {
 		 * @param p_using_observables If true, this agent perceives the observable properties of the other agents (see())
 		 * @snippet 01-hello/main.cpp agent
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
+		 * @snippet 05-observables/main.cpp see
 		 **/
 		explicit Agent(std::string p_name, bool p_using_observables = false);
 
@@ -457,6 +459,7 @@ namespace cam {
 		 * @param p_observed Observed properties
 		 * @return True if the agent is observable
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
+		 * @snippet 05-observables/main.cpp see
 		 **/
 		[[nodiscard]] virtual bool perception_filter(const ObservablesPointer& p_observed) const;
 
@@ -471,6 +474,7 @@ namespace cam {
 		 * Compute see.
 		 * @param p_observable_agents The list of observable agents
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
+		 * @snippet 05-observables/main.cpp see
 		 **/
 		virtual void see(const std::vector<ObservablesPointer>& p_observable_agents);
 

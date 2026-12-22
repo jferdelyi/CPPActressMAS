@@ -98,6 +98,11 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Objects CPPActressMAS::CPPActressMAS)
     apply_example_options(Objects)
 
+    # Seeing the others through their observables, without a message
+    add_executable(Observables ${CMAKE_CURRENT_LIST_DIR}/05-observables/main.cpp)
+    target_link_libraries(Observables CPPActressMAS::CPPActressMAS)
+    apply_example_options(Observables)
+
     # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
     if (CAM_EXAMPLES_GUI)
         add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
@@ -115,14 +120,6 @@ if (BUILD_EXAMPLES)
     add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
     target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
     apply_compile_options(Skynet)
-
-    add_executable(NumberGame ${CMAKE_CURRENT_LIST_DIR}/Observables/NumberGame.cpp)
-    target_link_libraries(NumberGame CPPActressMAS::CPPActressMAS)
-    apply_compile_options(NumberGame)
-
-    add_executable(ColorGame ${CMAKE_CURRENT_LIST_DIR}/Observables/ColorGame.cpp)
-    target_link_libraries(ColorGame CPPActressMAS::CPPActressMAS)
-    apply_compile_options(ColorGame)
 
     add_executable(Serialization ${CMAKE_CURRENT_LIST_DIR}/Serialization/Serialization.cpp)
     target_link_libraries(Serialization CPPActressMAS::CPPActressMAS)
