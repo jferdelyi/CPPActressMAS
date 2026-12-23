@@ -62,7 +62,8 @@ cam_add_window_agents(FirePatrol 16-fire-patrol fire_patrol)
 # The short usages that the reference quotes (Examples/usages), for the functions that no example shows
 set(CAM_USAGES ${CMAKE_CURRENT_LIST_DIR}/../../usages)
 cam_add_doctest(usages cam_example_usages ${CAM_USAGES}/agent.cpp ${CAM_USAGES}/agent_id.cpp
-	${CAM_USAGES}/agent_types.cpp ${CAM_USAGES}/aggregate_exception.cpp ${CAM_USAGES}/message.cpp)
+	${CAM_USAGES}/agent_types.cpp ${CAM_USAGES}/aggregate_exception.cpp ${CAM_USAGES}/environment.cpp
+	${CAM_USAGES}/environment_network.cpp ${CAM_USAGES}/message.cpp)
 set_tests_properties(examples.usages PROPERTIES TIMEOUT 60)
 cam_fail_on_sanitizer_report(examples.usages)
 

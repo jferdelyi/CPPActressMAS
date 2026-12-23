@@ -127,7 +127,8 @@ namespace cam {
 
 		/**
 		 * What its member of the space asks of the environment, relayed: a class derived from the environment cannot
-		 * override it by accident.
+		 * override it by accident. Each function is relayed to the function of the environment of the same name; the
+		 * handlers (on_...) are those that a derived class may override.
 		 **/
 		class Host final : public MemberHost {
 		public:
@@ -137,36 +138,21 @@ namespace cam {
 			 **/
 			explicit Host(Environment& p_environment) : m_environment(p_environment) {}
 
-			/**
-			 * Relayed to Environment::apply_envelope().
-			 **/
 			void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) override {
 				m_environment.apply_envelope(std::move(p_envelope), p_from);
 			}
 
-			/**
-			 * Relayed to Environment::list_present_agents().
-			 **/
 			void list_present_agents(std::vector<std::pair<std::string, std::string>>& p_agents) const override {
 				m_environment.list_present_agents(p_agents);
 			}
 
-			/**
-			 * Relayed to Environment::before_detach().
-			 **/
 			void before_detach() override { m_environment.before_detach(); }
 
-			/**
-			 * Relayed to Environment::adapter_send().
-			 **/
 			transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
 												 const AgentId& p_receiver_id, MessageContent p_content) override {
 				return m_environment.adapter_send(p_adapter_id, p_adapter_name, p_receiver_id, std::move(p_content));
 			}
 
-			/**
-			 * Relayed to Environment::adapter_send_by_name().
-			 **/
 			transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
 														 const std::string& p_receiver_name,
 														 MessageContent p_content) override {
@@ -174,48 +160,30 @@ namespace cam {
 														  std::move(p_content));
 			}
 
-			/**
-			 * Relayed to Environment::adapter_ask().
-			 **/
 			std::future<transport::Result<MessagePointer>> adapter_ask(const AgentId& p_receiver_id,
 																	   MessageContent p_content,
 																	   std::chrono::milliseconds p_timeout) override {
 				return m_environment.adapter_ask(p_receiver_id, std::move(p_content), p_timeout);
 			}
 
-			/**
-			 * Relayed to Environment::adapter_ask_by_name().
-			 **/
 			std::future<transport::Result<MessagePointer>>
 			adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
 								std::chrono::milliseconds p_timeout) override {
 				return m_environment.adapter_ask_by_name(p_role, p_receiver_name, std::move(p_content), p_timeout);
 			}
 
-			/**
-			 * Relayed to the handler of the environment, which a derived class may override.
-			 **/
 			void on_transport_event(transport::TransportEvent p_event) override {
 				m_environment.on_transport_event(p_event);
 			}
 
-			/**
-			 * Relayed to the handler of the environment, which a derived class may override.
-			 **/
 			void on_environment_joined(const transport::EnvironmentInfo& p_environment) override {
 				m_environment.on_environment_joined(p_environment);
 			}
 
-			/**
-			 * Relayed to the handler of the environment, which a derived class may override.
-			 **/
 			void on_environment_left(const transport::EnvironmentInfo& p_environment) override {
 				m_environment.on_environment_left(p_environment);
 			}
 
-			/**
-			 * Relayed to the handler of the environment, which a derived class may override.
-			 **/
 			void on_delivery_failure(const transport::Error& p_error) override {
 				m_environment.on_delivery_failure(p_error);
 			}
@@ -472,6 +440,7 @@ namespace cam {
 		 * environment. An exception thrown by an agent leaves it as it leaves start().
 		 *
 		 * @param p_no_turns The maximum number of turns of the continued simulation
+		 * @snippet usages/environment.cpp continue
 		 **/
 		void continue_simulation(int p_no_turns = 0);
 
@@ -503,6 +472,7 @@ namespace cam {
 		 * @param p_content The content (text, JSON value or bytes), moved into the message of a local receiver
 		 * @param p_options Send options (encoding of a JSON value on the wire; scope and priority are not used by id)
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
+		 * @snippet usages/environment.cpp outside
 		 **/
 		transport::Result<void> send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id,
 											 MessageContent p_content,
@@ -516,6 +486,7 @@ namespace cam {
 		 * @param p_length The number of bytes
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
+		 * @snippet usages/environment.cpp bytes
 		 **/
 		transport::Result<void> send(const AgentId& p_sender_id, const AgentId& p_receiver_id, const uint8_t* p_message,
 									 const size_t& p_length, const transport::SendOptions& p_options = {}) const;
@@ -530,6 +501,7 @@ namespace cam {
 		 * @param p_first_only If true send to the first agent found
 		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet usages/environment.cpp outside
 		 **/
 		transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
 													 MessageContent p_content, bool p_is_fragment, bool p_first_only,
@@ -545,6 +517,7 @@ namespace cam {
 		 * @param p_first_only If true send to the first agent found
 		 * @param p_options Send options (scope)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet usages/environment.cpp bytes
 		 **/
 		transport::Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
 											 const uint8_t* p_message, const size_t& p_length, bool p_is_fragment,
@@ -557,6 +530,7 @@ namespace cam {
 		 * @param p_content The content (text, JSON value or bytes), moved into the message of the last local receiver
 		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet usages/environment.cpp outside
 		 **/
 		transport::Result<void> broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
 												  const transport::SendOptions& p_options = {}) const;
@@ -568,6 +542,7 @@ namespace cam {
 		 * @param p_length The number of bytes
 		 * @param p_options Send options (scope)
 		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet usages/environment.cpp bytes
 		 **/
 		transport::Result<void> broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
 										  const transport::SendOptions& p_options = {}) const;
@@ -619,6 +594,7 @@ namespace cam {
 		 * @return The answer, its content a JSON value (a text for a text request); or UnknownDestination at once when
 		 * the environment is not known, InvalidTarget for this environment itself (its own functions read it), Timeout,
 		 * Cancelled
+		 * @snippet usages/environment_network.cpp admin
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask_environment(const std::string& p_environment_id, json p_request, std::chrono::milliseconds p_timeout,
@@ -643,6 +619,7 @@ namespace cam {
 		 * for it are dropped. Callable from any thread.
 		 * @param p_name The name of the adapter
 		 * @return Success, or NotAttached when no adapter has that name
+		 * @snippet usages/environment_network.cpp detach
 		 **/
 		transport::Result<void> detach(const std::string& p_name);
 
@@ -712,6 +689,7 @@ namespace cam {
 		 * @param p_name The name
 		 * @param p_first_only If true, the first one found only
 		 * @return Their ids
+		 * @snippet usages/environment.cpp find
 		 **/
 		[[nodiscard]] std::vector<AgentId> get_agents_by_name(const std::string& p_name,
 															  bool p_first_only = false) const;
@@ -722,6 +700,7 @@ namespace cam {
 		 * table grows), the agents added and not inserted yet among them; in the Sequential modes, the order of addition,
 		 * the agents added and not inserted yet last.
 		 * @return Their ids
+		 * @snippet usages/environment.cpp find
 		 **/
 		[[nodiscard]] std::vector<AgentId> all_agents() const;
 
@@ -729,6 +708,7 @@ namespace cam {
 		 * Get the first agent of a name.
 		 * @param p_name The name
 		 * @return Its id, or nothing
+		 * @snippet usages/environment.cpp find
 		 **/
 		[[nodiscard]] std::optional<AgentId> get_first_agent_by_name(const std::string& p_name) const;
 
@@ -736,6 +716,7 @@ namespace cam {
 		 * Get the name of an agent.
 		 * @param p_id The agent id
 		 * @return Its name, or nothing
+		 * @snippet usages/environment.cpp find
 		 **/
 		[[nodiscard]] std::optional<std::string> get_agent_name(const AgentId& p_id) const;
 
@@ -745,6 +726,7 @@ namespace cam {
 		 * @param p_fragment_name the fragment name of agent
 		 * @param p_first_only if true the first found
 		 * @return All agents by fragment name
+		 * @snippet usages/environment.cpp find
 		 **/
 		[[nodiscard]] std::vector<AgentId> get_filtered_agents(const std::string& p_fragment_name,
 															   bool p_first_only = false) const;
@@ -756,18 +738,21 @@ namespace cam {
 		 * Any agent may come out, the one that calls included: a caller that wants another kind of agent draws again,
 		 * as the manager of the C# example E04 does.
 		 * @return The id, or nothing when no agent is left (the C# throws)
+		 * @snippet usages/environment.cpp random
 		 **/
 		[[nodiscard]] std::optional<AgentId> random_agent() const;
 
 		/**
 		 * Seed of the random generator of this environment (given, or drawn when absent).
 		 * @return The seed
+		 * @snippet usages/environment.cpp random
 		 **/
 		[[nodiscard]] unsigned int seed() const { return m_agent_collection.m_seed; }
 
 		/**
 		 * Get the id of the environment (UUID), online or offline.
 		 * @return The id
+		 * @snippet usages/environment_network.cpp admin
 		 **/
 		[[nodiscard]] const std::string& get_id() const { return m_member.m_id; }
 
@@ -796,6 +781,7 @@ namespace cam {
 		/**
 		 * Remove a data of the environment, from any thread.
 		 * @param p_key The key
+		 * @snippet usages/environment.cpp data
 		 **/
 		void remove_global_data(const std::string& p_key);
 
@@ -806,6 +792,7 @@ namespace cam {
 		/**
 		 * The network of this environment: protocol, meeting point and namespace.
 		 * @return The network
+		 * @snippet usages/environment_network.cpp network
 		 **/
 		[[nodiscard]] const NetworkConfig& get_network() const { return m_member.m_network; }
 
@@ -816,6 +803,7 @@ namespace cam {
 		 * @param p_network The network
 		 * @return Success, InvalidConfiguration (invalid namespace) or AlreadyConnected (connected explicitly: disconnect
 		 * first)
+		 * @snippet usages/environment_network.cpp network
 		 **/
 		transport::Result<void> set_network(NetworkConfig p_network);
 
@@ -823,6 +811,7 @@ namespace cam {
 		 * Replace the factory that opens the transport of the network (extension point: a transport of your own for a
 		 * protocol). An empty factory restores the default one.
 		 * @param p_factory The factory
+		 * @snippet usages/environment_network.cpp factory
 		 **/
 		void set_transport_factory(TransportFactory p_factory) { m_member.m_transport_factory = std::move(p_factory); }
 		/**
@@ -870,6 +859,7 @@ namespace cam {
 		/**
 		 * True if connected to a transport (not the loopback joined without configuration).
 		 * @return True if connected
+		 * @snippet usages/environment_network.cpp network
 		 **/
 		[[nodiscard]] bool is_connected() const;
 
@@ -911,12 +901,14 @@ namespace cam {
 		 * True if agents of this wire name may arrive here: known by the catalogue and accepted here.
 		 * @param p_type_name The wire name
 		 * @return True if registered
+		 * @snippet usages/environment_network.cpp accepted
 		 **/
 		[[nodiscard]] bool is_agent_type_registered(const std::string& p_type_name) const;
 
 		/**
 		 * A method that may be optionally overridden to perform additional
 		 * processing after the simulation has finished.
+		 * @snippet usages/environment.cpp derived
 		 **/
 		virtual void simulation_finished() {}
 
@@ -953,6 +945,7 @@ namespace cam {
 		 * Get an agent.
 		 * @param p_id Agent ID
 		 * @return Agent pointer
+		 * @snippet usages/environment.cpp derived
 		 **/
 		AgentPointer get(const AgentId& p_id) const;
 
@@ -1021,18 +1014,21 @@ namespace cam {
 		/**
 		 * Handler called when the connection of the transport changes (connected, lost, recovered).
 		 * @param p_event The event
+		 * @snippet usages/environment_network.cpp handlers
 		 **/
 		virtual void on_transport_event([[maybe_unused]] transport::TransportEvent p_event) {}
 
 		/**
 		 * Handler called when another environment appears on the transport.
 		 * @param p_environment The environment
+		 * @snippet usages/environment_network.cpp handlers
 		 **/
 		virtual void on_environment_joined([[maybe_unused]] const transport::EnvironmentInfo& p_environment) {}
 
 		/**
 		 * Handler called when another environment leaves the transport, or when its node dies.
 		 * @param p_environment The environment
+		 * @snippet usages/environment_network.cpp handlers
 		 **/
 		virtual void on_environment_left([[maybe_unused]] const transport::EnvironmentInfo& p_environment) {}
 
@@ -1042,6 +1038,7 @@ namespace cam {
 		 * joined, without configuration or beside a network (its namespace opened with another codec): the environment
 		 * stays alone, or on its network alone.
 		 * @param p_error The error
+		 * @snippet usages/environment_network.cpp handlers
 		 **/
 		virtual void on_delivery_failure([[maybe_unused]] const transport::Error& p_error) {}
 
