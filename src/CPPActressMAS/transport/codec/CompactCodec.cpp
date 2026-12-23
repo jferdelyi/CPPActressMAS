@@ -294,114 +294,129 @@ namespace cam::transport {
 		Result<Envelope> read_envelope(std::span<const std::uint8_t> p_bytes, std::size_t p_max_bytes,
 									   const CompactCodec& p_codec, int p_depth);
 
+		// Each payload below is read as far as it goes: an error stays in the reader, and the envelope is refused
+
+		// The agent that an offer carries; its queued envelopes cannot hold another transfer
+		AgentTransfer read_transfer(Reader& p_reader, const std::size_t p_max_bytes, const CompactCodec& p_codec,
+									const int p_depth) {
+			AgentTransfer l_transfer;
+			l_transfer.m_transfer_id = p_reader.text();
+			l_transfer.m_type_name = p_reader.text();
+			l_transfer.m_agent_id = p_reader.text();
+			l_transfer.m_agent_name = p_reader.text();
+			l_transfer.m_state_encoding = static_cast<ContentEncoding>(p_reader.u8());
+			l_transfer.m_state = p_reader.bytes(p_max_bytes);
+			const std::uint32_t l_count = p_reader.u32();
+			if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
+				p_reader.fail("too many queued envelopes");
+				return l_transfer;
+			}
+			if (p_depth > 0) {
+				p_reader.fail("nested agent transfer");
+				return l_transfer;
+			}
+			for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
+				const auto l_nested = p_reader.bytes(p_max_bytes);
+				if (p_reader.error()) {
+					break;
+				}
+				auto l_decoded = read_envelope(l_nested, p_max_bytes, p_codec, p_depth + 1);
+				if (!l_decoded) {
+					p_reader.fail("invalid queued envelope: " + l_decoded.error().m_message);
+					return l_transfer;
+				}
+				l_transfer.m_queue.push_back(std::move(l_decoded.value()));
+			}
+			l_transfer.m_uses_observables = p_reader.u8() != 0;
+			l_transfer.m_observables = p_reader.bytes(p_max_bytes);
+			return l_transfer;
+		}
+
+		// The answer to a transfer
+		AgentControl read_control(Reader& p_reader, const std::uint8_t p_version_minor) {
+			AgentControl l_control;
+			l_control.m_transfer_id = p_reader.text();
+			l_control.m_agent_id = p_reader.text();
+			l_control.m_accepted = p_reader.u8() != 0;
+			l_control.m_reason = p_reader.text();
+			if (p_version_minor >= 3 && !p_reader.error() && !p_reader.finished()) {
+				l_control.m_hold_ms = p_reader.u32();
+			}
+			if (p_version_minor >= 4 && !p_reader.error() && !p_reader.finished()) {
+				const std::uint32_t l_count = p_reader.u32();
+				if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
+					p_reader.fail("too many delivered positions");
+					return l_control;
+				}
+				for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
+					StreamPosition l_position;
+					l_position.m_environment_id = p_reader.text();
+					l_position.m_epoch = p_reader.u32();
+					l_position.m_sequence = p_reader.u64();
+					l_control.m_delivered.push_back(std::move(l_position));
+				}
+			}
+			return l_control;
+		}
+
+		// An environment and its agents
+		Presence read_presence(Reader& p_reader, const std::uint8_t p_version_minor) {
+			Presence l_presence;
+			l_presence.m_node_id = p_reader.text();
+			l_presence.m_environment_id = p_reader.text();
+			l_presence.m_environment_name = p_reader.text();
+			l_presence.m_namespace = p_reader.text();
+			l_presence.m_online = p_reader.u8() != 0;
+			const bool l_has_turn = p_reader.u8() != 0;
+			const std::uint64_t l_turn = p_reader.u64();
+			if (l_has_turn) {
+				l_presence.m_turn = l_turn;
+			}
+			l_presence.m_timestamp_ms = p_reader.u64();
+			const std::uint32_t l_count = p_reader.u32();
+			if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
+				p_reader.fail("too many agents in presence");
+				return l_presence;
+			}
+			for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
+				std::string l_id = p_reader.text();
+				std::string l_name = p_reader.text();
+				l_presence.m_agents.emplace_back(std::move(l_id), std::move(l_name));
+			}
+			if (p_version_minor >= 2 && !p_reader.error() && !p_reader.finished()) {
+				l_presence.m_kind = static_cast<PresenceKind>(p_reader.u8());  // since 1.2, validated after
+			}
+			return l_presence;
+		}
+
+		// An agent that came, left or moved
+		DirectoryEvent read_event(Reader& p_reader) {
+			DirectoryEvent l_event;
+			l_event.m_event = static_cast<DirectoryEventKind>(p_reader.u8());
+			l_event.m_agent_id = p_reader.text();
+			l_event.m_agent_name = p_reader.text();
+			l_event.m_environment_id = p_reader.text();
+			l_event.m_previous_environment_id = p_reader.text();
+			return l_event;
+		}
+
 		// Reads the payload of an envelope from its tag; a reading error is kept by the reader
 		void read_payload(Reader& p_reader, Envelope& p_envelope, const std::size_t p_max_bytes,
 						  const CompactCodec& p_codec, const int p_depth) {
-			const std::uint8_t l_tag = p_reader.u8();
-			switch (l_tag) {
+			switch (p_reader.u8()) {
 				case PAYLOAD_NONE: p_envelope.m_payload = std::monostate{}; break;
-				case PAYLOAD_TRANSFER: {
-					AgentTransfer l_transfer;
-					l_transfer.m_transfer_id = p_reader.text();
-					l_transfer.m_type_name = p_reader.text();
-					l_transfer.m_agent_id = p_reader.text();
-					l_transfer.m_agent_name = p_reader.text();
-					l_transfer.m_state_encoding = static_cast<ContentEncoding>(p_reader.u8());
-					l_transfer.m_state = p_reader.bytes(p_max_bytes);
-					const std::uint32_t l_count = p_reader.u32();
-					if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
-						p_reader.fail("too many queued envelopes");
-						return;
-					}
-					if (p_depth > 0) {
-						p_reader.fail("nested agent transfer");
-						return;
-					}
-					for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
-						const auto l_nested = p_reader.bytes(p_max_bytes);
-						if (p_reader.error()) {
-							break;
-						}
-						auto l_decoded = read_envelope(l_nested, p_max_bytes, p_codec, p_depth + 1);
-						if (!l_decoded) {
-							p_reader.fail("invalid queued envelope: " + l_decoded.error().m_message);
-							return;
-						}
-						l_transfer.m_queue.push_back(std::move(l_decoded.value()));
-					}
-					l_transfer.m_uses_observables = p_reader.u8() != 0;
-					l_transfer.m_observables = p_reader.bytes(p_max_bytes);
-					p_envelope.m_payload = std::move(l_transfer);
+				case PAYLOAD_TRANSFER:
+					p_envelope.m_payload = read_transfer(p_reader, p_max_bytes, p_codec, p_depth);
 					break;
-				}
-				case PAYLOAD_CONTROL: {
-					AgentControl l_control;
-					l_control.m_transfer_id = p_reader.text();
-					l_control.m_agent_id = p_reader.text();
-					l_control.m_accepted = p_reader.u8() != 0;
-					l_control.m_reason = p_reader.text();
-					if (p_envelope.m_version_minor >= 3 && !p_reader.error() && !p_reader.finished()) {
-						l_control.m_hold_ms = p_reader.u32();
-					}
-					if (p_envelope.m_version_minor >= 4 && !p_reader.error() && !p_reader.finished()) {
-						const std::uint32_t l_count = p_reader.u32();
-						if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
-							p_reader.fail("too many delivered positions");
-							return;
-						}
-						for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
-							StreamPosition l_position;
-							l_position.m_environment_id = p_reader.text();
-							l_position.m_epoch = p_reader.u32();
-							l_position.m_sequence = p_reader.u64();
-							l_control.m_delivered.push_back(std::move(l_position));
-						}
-					}
-					p_envelope.m_payload = std::move(l_control);
+				case PAYLOAD_CONTROL: p_envelope.m_payload = read_control(p_reader, p_envelope.m_version_minor); break;
+				case PAYLOAD_PRESENCE:
+					p_envelope.m_payload = read_presence(p_reader, p_envelope.m_version_minor);
 					break;
-				}
-				case PAYLOAD_PRESENCE: {
-					Presence l_presence;
-					l_presence.m_node_id = p_reader.text();
-					l_presence.m_environment_id = p_reader.text();
-					l_presence.m_environment_name = p_reader.text();
-					l_presence.m_namespace = p_reader.text();
-					l_presence.m_online = p_reader.u8() != 0;
-					const bool l_has_turn = p_reader.u8() != 0;
-					const std::uint64_t l_turn = p_reader.u64();
-					if (l_has_turn) {
-						l_presence.m_turn = l_turn;
-					}
-					l_presence.m_timestamp_ms = p_reader.u64();
-					const std::uint32_t l_count = p_reader.u32();
-					if (l_count > ENVELOPE_MAX_LIST_ITEMS) {
-						p_reader.fail("too many agents in presence");
-						return;
-					}
-					for (std::uint32_t i = 0; i < l_count && !p_reader.error(); i++) {
-						std::string l_id = p_reader.text();
-						std::string l_name = p_reader.text();
-						l_presence.m_agents.emplace_back(std::move(l_id), std::move(l_name));
-					}
-					if (p_envelope.m_version_minor >= 2 && !p_reader.error() && !p_reader.finished()) {
-						l_presence.m_kind = static_cast<PresenceKind>(p_reader.u8());  // since 1.2, validated after
-					}
-					p_envelope.m_payload = std::move(l_presence);
-					break;
-				}
-				case PAYLOAD_DIRECTORY: {
-					DirectoryEvent l_event;
-					l_event.m_event = static_cast<DirectoryEventKind>(p_reader.u8());
-					l_event.m_agent_id = p_reader.text();
-					l_event.m_agent_name = p_reader.text();
-					l_event.m_environment_id = p_reader.text();
-					l_event.m_previous_environment_id = p_reader.text();
-					p_envelope.m_payload = std::move(l_event);
-					break;
-				}
+				case PAYLOAD_DIRECTORY: p_envelope.m_payload = read_event(p_reader); break;
 				default: p_reader.fail("unknown payload tag"); break;
 			}
 		}
+
 
 		// Reads an envelope, header included; p_depth counts the transfers it is queued in
 		Result<Envelope> read_envelope(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes,

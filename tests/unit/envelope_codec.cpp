@@ -1215,6 +1215,26 @@ TEST_SUITE("envelope_codec") {
 		}
 	}
 
+	TEST_CASE("compact: a list longer than the protocol allows is refused by its count, before its items are read") {
+		const cam::transport::CompactCodec l_codec;
+		for (const auto& [l_envelope, l_reason]:
+			 {std::pair{agent_offer_with_queue(), "too many queued envelopes"},
+			  std::pair{agent_commit_with_positions(), "too many delivered positions"},
+			  std::pair{presence_online(), "too many agents in presence"}}) {
+			CAPTURE(l_reason);
+			const auto l_good = encode(l_codec, l_envelope);
+			// Each four bytes in turn hold a huge number: those of the count are refused by name, wherever they are
+			bool l_refused_count = false;
+			for (std::size_t i = cam::transport::ENVELOPE_HEADER_SIZE; i + 4 <= l_good.size(); i++) {
+				auto l_bytes = l_good;
+				std::fill_n(l_bytes.begin() + static_cast<std::ptrdiff_t>(i), 4, std::uint8_t{0x7F});
+				const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
+				l_refused_count = l_refused_count || (!l_result && l_result.error().m_message == l_reason);
+			}
+			CHECK(l_refused_count);
+		}
+	}
+
 	TEST_CASE("json: a payload that has not the form of the protocol is refused with its reason") {
 		const cam::transport::JsonCodec l_codec;
 		const auto l_refusal = [&l_codec](const cam::transport::Envelope& p_envelope, const std::string& p_path,
