@@ -162,8 +162,7 @@ add_library(cam_core_internal INTERFACE)
 target_include_directories(cam_core_internal INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src)
 target_link_libraries(cam_core_internal INTERFACE CPPActressMAS::CPPActressMAS)
 
-# The helpers of the tests (tests/support/): their headers, for the tests of every folder, and for the examples that
-# share the .NET helpers of the harness (DotNet.hpp) until they are rewritten without them; an interface builds nothing
+# The helpers of the tests (tests/support/): their headers, for the tests of every folder; an interface builds nothing
 add_library(cam_test_support INTERFACE)
 add_library(CPPActressMAS::test_support ALIAS cam_test_support)
 target_include_directories(cam_test_support INTERFACE ${CMAKE_CURRENT_LIST_DIR}/tests/support)

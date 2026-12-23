@@ -27,19 +27,14 @@ and which functions of CAM it uses.
 | [`16-fire-patrol/`](16-fire-patrol/README.md) | `FirePatrol` | A BDI agent: its beliefs, its desires, its intention and its plan, shown in a window |
 | [`17-wanderers/`](17-wanderers/README.md) | `Wanderers`, and the window `cam-wanderers` (Rust) | A window joined from outside: another program draws the agents of four environments, and moves them by drag and drop |
 
-## The ports of the examples of ActressMAS
+## The benchmarks
 
-C++ ports of the examples shipped with ActressMAS v3.1 (C#), until each is rewritten above. Each folder has its own
-README with the C# example it ports and how far the port goes.
+[`Benchmarks/`](Benchmarks/README.md) keeps `PingPong` and `Skynet`, the two benchmarks the C++ port was first measured
+with.
 
-| Folder | Examples | Topic |
-|---|---|---|
-| [`MechanismDesign/`](MechanismDesign/README.md) | `MechanismDesign` | Taxes that make telling the truth the best choice (Clarke tax) |
-| [`PrisonerDilemma/`](PrisonerDilemma/README.md) | `PrisonerDilemma` | Ten rounds of the prisoner's dilemma, tit for tat |
-| [`Benchmarks/`](Benchmarks/README.md) | `PingPong`, `Skynet` | The two original C++ benchmarks |
-| [`Features/`](Features/README.md) | `SharedText` | Features of the C++ port without a C# original: shared texts |
+## Tests
 
-Their tests, and the tests that compare the ports of the C# examples with the C# originals, are in
+The tests of the examples, and the tests that compare the ports of the C# examples with the C# originals, are in
 [`tests/`](tests/README.md).
 
 The examples run offline. The two processes of `09-network` meet on the machine bus by default; a Zenoh or MQTT

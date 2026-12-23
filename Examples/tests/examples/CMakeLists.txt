@@ -68,15 +68,6 @@ if (TARGET Network)
 	cam_fail_on_sanitizer_report(examples.Network)
 endif()
 
-# ---------------------------------------------------------------- features of the C++ port
-# The examples without a C# original (Examples/Features) run and report what they measure.
-if (TARGET SharedText)
-	add_test(NAME examples.SharedText COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:SharedText> 10 4)
-	set_tests_properties(examples.SharedText PROPERTIES LABELS examples PASS_REGULAR_EXPRESSION "cam::Text [^\n]* 40960 characters received"
-		FAIL_REGULAR_EXPRESSION "MISSING" TIMEOUT 120)
-	cam_apply_tsan_suppressions(examples.SharedText)
-	cam_fail_on_sanitizer_report(examples.SharedText)
-endif()
 # The host of the wanderers for 40 turns, in a namespace of its own: its four environments run their wanderers in
 # parallel
 if (TARGET Wanderers)

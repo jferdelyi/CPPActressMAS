@@ -4,24 +4,7 @@ project(CPPActressMASExamples)
 
 set(CMAKE_CXX_STANDARD 20)
 
-# The compile options of an example
-function(apply_compile_options target)
-    # Floating point as the C#: no fused multiply-add contraction, in every build type (R4, D82); GCC and Clang only
-    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-        target_compile_options(${target} PRIVATE -ffp-contract=off)
-    endif()
-    # Until the examples are rewritten without them (D98): the .NET helpers of the harness (tests/iso/DotNet.hpp), which
-    # read the process environment with the helpers of the tests
-    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/tests/iso)
-    target_link_libraries(${target} CPPActressMAS::test_support)
-    # The warnings of the project, in every configuration (CAM_WARNING_OPTIONS, root CMakeLists.txt)
-    target_compile_options(${target} PRIVATE ${CAM_WARNING_OPTIONS})
-    # The Release options of the project (root CMakeLists.txt): link-time optimization through CMake, -march=native
-    # with CAM_NATIVE_ARCH only
-    cam_release_options(${target})
-endfunction()
-
-# The compile options of a rewritten example: it sees the core only, without the helpers of the harness
+# The compile options of an example: it sees the core only, without the helpers of the tests
 function(apply_example_options target)
     target_compile_options(${target} PRIVATE ${CAM_WARNING_OPTIONS})
     cam_release_options(${target})
@@ -169,32 +152,20 @@ if (BUILD_EXAMPLES)
         add_window_example(FirePatrol 16-fire-patrol)
     endif()
 
-    # The ports of the examples of ActressMAS, until each is rewritten above
+    # The two original benchmarks
     add_executable(PingPong ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/PingPong.cpp)
     target_link_libraries(PingPong CPPActressMAS::CPPActressMAS)
-    apply_compile_options(PingPong)
+    apply_example_options(PingPong)
 
     add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
     target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
-    apply_compile_options(Skynet)
-
-    add_executable(MechanismDesign ${CMAKE_CURRENT_LIST_DIR}/MechanismDesign/MechanismDesign.cpp)
-    target_link_libraries(MechanismDesign CPPActressMAS::CPPActressMAS)
-    apply_compile_options(MechanismDesign)
-
-    add_executable(PrisonerDilemma ${CMAKE_CURRENT_LIST_DIR}/PrisonerDilemma/PrisonerDilemma.cpp)
-    target_link_libraries(PrisonerDilemma CPPActressMAS::CPPActressMAS)
-    apply_compile_options(PrisonerDilemma)
-
-    add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
-    target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)
-    apply_compile_options(SharedText)
+    apply_example_options(Skynet)
 
     # The host of the wanderers: wandering agents in four environments, drawn and moved by the window beside it
     # (cam-wanderers)
     add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/17-wanderers/main.cpp)
     target_link_libraries(Wanderers CPPActressMAS_transports)
-    apply_compile_options(Wanderers)
+    apply_example_options(Wanderers)
 endif()
 
 # The tests of the examples (tests/examples) and of the behaviour of the C# (tests/iso), with the harness of the C#
