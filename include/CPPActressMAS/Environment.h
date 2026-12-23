@@ -662,6 +662,7 @@ namespace cam {
 		 * EndpointConfig::m_migration_timeout, 20 s by default), no turn running. Environments that stop together never
 		 * wait for each other.
 		 * @snippet 13-game-of-life/main.cpp window
+		 * @snippet 15-explorers/Explorers.hpp planet
 		 **/
 		void stop();
 
@@ -775,6 +776,7 @@ namespace cam {
 		 * Get one data of the environment, without copying the others.
 		 * @param p_key The key
 		 * @return A copy of its value, or nothing when the key is absent
+		 * @snippet 15-explorers/Explorers.hpp explorer
 		 **/
 		[[nodiscard]] std::optional<json> get_global_data(const std::string& p_key) const;
 
@@ -782,6 +784,7 @@ namespace cam {
 		 * Set a data of the environment, from any thread.
 		 * @param p_key The key
 		 * @param p_value The value
+		 * @snippet 15-explorers/Explorers.hpp data
 		 **/
 		void set_global_data(const std::string& p_key, const json& p_value);
 

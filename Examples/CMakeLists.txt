@@ -163,6 +163,8 @@ if (BUILD_EXAMPLES)
         add_window_example(GameOfLife 13-game-of-life)
         # Agents that are born and die while the simulation runs
         add_window_example(PredatorPrey 14-predator-prey)
+        # Reactive agents: rules, and no memory
+        add_window_example(Explorers 15-explorers)
     endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above
@@ -173,10 +175,6 @@ if (BUILD_EXAMPLES)
     add_executable(Skynet ${CMAKE_CURRENT_LIST_DIR}/Benchmarks/Skynet.cpp)
     target_link_libraries(Skynet CPPActressMAS::CPPActressMAS)
     apply_compile_options(Skynet)
-
-    add_executable(Reactive ${CMAKE_CURRENT_LIST_DIR}/MAS/Reactive.cpp)
-    target_link_libraries(Reactive CPPActressMAS::CPPActressMAS)
-    apply_compile_options(Reactive)
 
     add_executable(MechanismDesign ${CMAKE_CURRENT_LIST_DIR}/MechanismDesign/MechanismDesign.cpp)
     target_link_libraries(MechanismDesign CPPActressMAS::CPPActressMAS)

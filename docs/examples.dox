@@ -53,6 +53,12 @@
  * @example 14-predator-prey/PredatorPrey.hpp
  * Agents that are born and die while the simulation runs, in a world that is the environment itself.
  *
+ * @example 15-explorers/main.cpp
+ * The planet in a window: its base, its samples, its explorers.
+ *
+ * @example 15-explorers/Explorers.hpp
+ * Reactive agents: five rules, the first that fits wins, and no memory.
+ *
  * @example window/Window.hpp
  * What the examples with a window share: their colours, and the buttons that drive an environment.
  **/

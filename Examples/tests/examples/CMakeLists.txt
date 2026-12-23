@@ -55,6 +55,7 @@ function(cam_add_window_agents p_example p_folder p_source)
 endfunction()
 cam_add_window_agents(GameOfLife 13-game-of-life game_of_life)
 cam_add_window_agents(PredatorPrey 14-predator-prey predator_prey)
+cam_add_window_agents(Explorers 15-explorers explorers)
 
 # The two processes of the network example, on the machine bus of the test (PeerProcess.hpp of the test support)
 if (TARGET Network)
