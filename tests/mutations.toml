@@ -327,3 +327,27 @@ new = '''
 	} catch (const std::logic_error& p_error) {
 		// A saved state'''
 test = '''cmake --preset core && cmake --build --preset core --target Wanderers && ctest --preset core -R '^examples[.]Wanderers[.]bad_state$' --timeout 120 --output-on-failure'''
+
+# A network URL with a port and no host is read, its host empty
+[[mutation]]
+id = "M39"
+file = "src/CPPActressMAS/transport/Facade.cpp"
+old = '''
+				if (l_url.m_host.empty()) {
+					return invalid_url("mqtt'''
+new = '''
+				if (p_split.m_authority.empty()) {
+					return invalid_url("mqtt'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_connect_tests && ctest --preset core -R '^unit[.]connect$' --timeout 120 --output-on-failure'''
+
+# The same, read by the Rust tools
+[[mutation]]
+id = "M40"
+file = "tools/cam-protocol/src/network.rs"
+old = '''
+    if parts.host.is_empty() {
+        return Err(invalid(format!("mqtt'''
+new = '''
+    if parts.authority.is_empty() {
+        return Err(invalid(format!("mqtt'''
+test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''

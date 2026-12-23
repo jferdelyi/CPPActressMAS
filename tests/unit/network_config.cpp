@@ -165,6 +165,11 @@ TEST_SUITE("network_config") {
 		REQUIRE_FALSE(l_no_container);
 		CHECK(l_no_container.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
 		CHECK(l_recording.m_urls.empty());
+		cam::Environment l_no_host({.m_network = {.m_protocol = Protocol::Mqtt, .m_host = ""}});
+		const auto l_refused = l_no_host.connect();
+		REQUIRE_FALSE(l_refused);
+		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_refused.error().m_message.find("mqtt URL without host") != std::string::npos);
 	}
 
 	TEST_CASE("an invalid namespace is refused when the environment is built, and by set_network") {

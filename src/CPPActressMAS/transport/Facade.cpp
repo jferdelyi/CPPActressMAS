@@ -179,7 +179,7 @@ namespace cam::transport {
 		// actressmas://host:port/<container>: the server of the C# (port 5000 as in its examples) and the name of the
 		// container, the identity of the connection
 		Result<void> place_actressmas(SplitUrl& p_split, const std::string& p_text) {
-			if (p_split.m_authority.empty()) {
+			if (p_split.m_url.m_host.empty()) {
 				return invalid_url("actressmas URL without server: " + p_text);
 			}
 			if (p_split.m_path.empty()) {
@@ -204,14 +204,18 @@ namespace cam::transport {
 				return place_actressmas(p_split, p_text);
 			}
 			if (is_mqtt(l_url.m_scheme)) {
-				if (p_split.m_authority.empty()) {
+				if (l_url.m_host.empty()) {
 					return invalid_url("mqtt URL without host: " + p_text);
 				}
 				l_config.m_tls = l_url.m_scheme == "mqtts";
 				l_config.m_endpoint =
 					(l_config.m_tls ? "ssl://" : "tcp://") + address_of(l_url, l_config.m_tls ? "8883" : "1883");
 			} else if (l_url.m_scheme == "zenoh") {
+				// No address at all names no peer; a port alone is a peer without its host
 				if (!p_split.m_authority.empty()) {
+					if (l_url.m_host.empty()) {
+						return invalid_url("zenoh URL without host: " + p_text);
+					}
 					l_config.m_endpoint = "tcp/" + address_of(l_url, "7447");
 				}
 			} else if (maker_of(l_url.m_scheme)) {

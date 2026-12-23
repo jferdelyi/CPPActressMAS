@@ -283,6 +283,20 @@ TEST_SUITE("connect") {
 		CHECK(l_reason("zenoh://?user=me") == "unknown transport option: user");
 	}
 
+	TEST_CASE("a network URL with a port and no host is refused, a zenoh URL without address is not") {
+		for (const auto& [l_url, l_reason]:
+			 {std::pair{"mqtt://:", "mqtt URL without host: "},
+			  std::pair{"mqtt://:1883/lab", "mqtt URL without host: "},
+			  std::pair{"mqtts://:", "mqtt URL without host: "}, std::pair{"zenoh://:7447", "zenoh URL without host: "},
+			  std::pair{"actressmas://:5000/Container1", "actressmas URL without server: "}}) {
+			CAPTURE(l_url);
+			const auto l_refused = cam::transport::parse_url(l_url);
+			CHECK((l_refused ? "accepted" : l_refused.error().m_message) == l_reason + std::string(l_url));
+		}
+		CHECK(cam::transport::parse_url("zenoh://"));
+		CHECK(cam::transport::parse_url("zenoh:///lab"));
+	}
+
 	TEST_CASE("an environment refuses a transport of another namespace than the one of its network") {
 		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
 			cam::transport::TransportConfig{.m_namespace = "unit-connect-theirs"});

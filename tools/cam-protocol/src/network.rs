@@ -99,18 +99,22 @@ fn split_url(url: &str) -> Result<UrlParts<'_>> {
     Ok(UrlParts { scheme, authority, host, port, path, query })
 }
 
-/// The peers and the options of a zenoh URL before its query: its address, on the port of Zenoh by default.
-fn zenoh_of(parts: &UrlParts) -> ZenohOptions {
+/// The peers and the options of a zenoh URL before its query: its address, on the port of Zenoh by default. No address at
+/// all names no peer; a port alone is a peer without its host.
+fn zenoh_of(url: &str, parts: &UrlParts) -> Result<ZenohOptions> {
     let mut options = ZenohOptions { mode: ZenohMode::Peer, connect: Vec::new(), listen: Vec::new(), multicast_scouting: false };
     if !parts.authority.is_empty() {
+        if parts.host.is_empty() {
+            return Err(invalid(format!("zenoh URL without host: {url}")));
+        }
         options.connect.push(format!("tcp/{}:{}", parts.host, if parts.port.is_empty() { "7447" } else { parts.port }));
     }
-    options
+    Ok(options)
 }
 
 /// The broker of an mqtt URL before its query, on the port of its scheme by default.
 fn mqtt_of(url: &str, parts: &UrlParts) -> Result<MqttSettings> {
-    if parts.authority.is_empty() {
+    if parts.host.is_empty() {
         return Err(invalid(format!("mqtt URL without host: {url}")));
     }
     let tls = parts.scheme == "mqtts";
@@ -176,7 +180,7 @@ impl Network {
                 }
                 Self::default()
             }
-            "zenoh" => Self::Zenoh(zenoh_of(&parts)),
+            "zenoh" => Self::Zenoh(zenoh_of(url, &parts)?),
             "mqtt" | "mqtts" => Self::Mqtt(mqtt_of(url, &parts)?),
             other => return Err(Error::new(ErrorKind::NotSupported, format!("unknown transport scheme: {other}"))),
         };
@@ -316,6 +320,11 @@ mod tests {
         ] {
             assert!(Network::parse(url).is_err(), "{url}");
         }
+        // A port and no host; a zenoh URL without address names no peer, and is read
+        for (url, reason) in [("mqtt://:", "mqtt URL without host: mqtt://:"), ("mqtts://:8883/lab", "mqtt URL without host: mqtts://:8883/lab"), ("zenoh://:7447", "zenoh URL without host: zenoh://:7447")] {
+            assert_eq!(Network::parse(url).err().map(|error| error.message).as_deref(), Some(reason));
+        }
+        assert!(Network::parse("zenoh:///site").is_ok());
         // A codec the C++ knows, but not the tools
         assert_eq!(Network::parse("zenoh://h/site?codec=compact").err().map(|error| error.kind), Some(ErrorKind::UnsupportedCodec));
         assert!(Network::parse("zenoh://h/site?codec=protobuf").is_ok());
