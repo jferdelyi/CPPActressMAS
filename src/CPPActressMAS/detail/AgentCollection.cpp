@@ -222,6 +222,10 @@ bool cam::AgentCollection::contains(const AgentId& p_id) const {
 	return m_agents.contains(p_id);
 }
 
+bool cam::AgentCollection::holds(const AgentId& p_id) const {
+	return contains(p_id) || get_frozen(p_id) || get_pending(p_id);
+}
+
 void cam::AgentCollection::remove(const AgentId& p_id) {
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
 	remove_locked(p_id);

@@ -511,6 +511,13 @@ namespace cam {
 		[[nodiscard]] bool contains(const AgentId& p_id) const;
 
 		/**
+		 * Return true if the agent is here in any state: inserted, kept apart, or added and not inserted yet.
+		 * @param p_id The agent id
+		 * @return True if here
+		 **/
+		[[nodiscard]] bool holds(const AgentId& p_id) const;
+
+		/**
 		 * Remove agent from the collection and from the name index at once, outside any turn; unknown ids are ignored.
 		 * @param p_id The agent id
 		 **/

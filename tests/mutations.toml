@@ -379,3 +379,27 @@ old = '''
 new = '''
 			release();'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_pointer_tests && ctest --preset core -R '^unit[.]message_pointer$' --timeout 120 --output-on-failure'''
+
+# The presence of an environment forgets the agents that wait for its first turn
+[[mutation]]
+id = "M44"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''p_agents.emplace_back(l_agent->get_id().str(), l_agent->get_name());'''
+new = '''(void) l_agent;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_loopback_tests && ctest --preset core -R '^integration[.]loopback$' --timeout 120 --output-on-failure'''
+
+# An agent removed before its first turn stays known to the other environments
+[[mutation]]
+id = "M45"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''announce_removal(*l_taken);'''
+new = '''(void) l_taken;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_loopback_tests && ctest --preset core -R '^integration[.]loopback$' --timeout 120 --output-on-failure'''
+
+# A message from another environment to an agent that waits for its first turn is lost
+[[mutation]]
+id = "M46"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = ''' || get_pending(p_id);'''
+new = ''';'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_loopback_tests && ctest --preset core -R '^integration[.]loopback$' --timeout 120 --output-on-failure'''

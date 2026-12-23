@@ -118,6 +118,7 @@ void cam::Environment::remove(const AgentPointer& p_agent) {
 	// table of the added agents before it was marked inserted, so the table is searched for the others only
 	const bool l_inserted = (p_agent->m_state.load(std::memory_order_relaxed) & Agent::INSERTED) != 0;
 	if (!l_inserted && m_agent_collection.take_pending(l_id)) {
+		announce_removal(*p_agent);
 		return;
 	}
 	// During a simulation the collections change at turn boundaries only: the agent is marked, the boundary erases and
@@ -126,8 +127,12 @@ void cam::Environment::remove(const AgentPointer& p_agent) {
 		retire(*p_agent);
 		return;
 	}
+	announce_removal(*p_agent);
+}
+
+void cam::Environment::announce_removal(const Agent& p_agent) {
 	if (m_member.announces_agents()) {
-		m_member.announce_agent(transport::DirectoryEventKind::AgentRemoved, l_id, p_agent->get_name());
+		m_member.announce_agent(transport::DirectoryEventKind::AgentRemoved, p_agent.get_id(), p_agent.get_name());
 	}
 }
 
@@ -159,6 +164,8 @@ void cam::Environment::remove(const AgentId& p_agent_id) {
 	}
 	if (l_agent) {
 		remove(l_agent);
+	} else if (l_taken) {
+		announce_removal(*l_taken);
 	}
 }
 
@@ -1191,6 +1198,11 @@ void cam::Environment::list_present_agents(std::vector<std::pair<std::string, st
 			p_agents.emplace_back(l_id.str(), l_agent->get_name());
 		}
 	}
+	for (const auto& l_agent: m_agent_collection.pending_agents()) {
+		if (!l_agent->is_dead()) {
+			p_agents.emplace_back(l_agent->get_id().str(), l_agent->get_name());
+		}
+	}
 }
 
 void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) {
@@ -1224,9 +1236,9 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 			// A sender the directory does not know (the reply address of a request from outside): its replies go back
 			// to the environment its message came from
 			m_member.learn_reply_route(*l_sender, l_origin);
-			// An agent waiting for the proof of its start is delivered as one of the agents: the message waits with it
-			if (p_envelope.m_target_kind == TargetKind::Id && !m_agent_collection.contains(*l_target) &&
-				!m_agent_collection.get_frozen(*l_target)) {
+			// An agent waiting for the proof of its start, or for its first turn, is delivered as one of the agents: the
+			// message waits with it
+			if (p_envelope.m_target_kind == TargetKind::Id && !m_agent_collection.holds(*l_target)) {
 				// The reply to a request from outside made here
 				if (m_member.m_ask_count.load() != 0) {
 					if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);

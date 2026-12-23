@@ -236,6 +236,8 @@ namespace {
 
 	// Environment recording its transport hooks.
 	struct TestEnvironment final : cam::Environment {
+		using cam::Environment::remove;  // by pointer too, for the derived environments
+
 		explicit TestEnvironment(std::string p_label) : Environment(1, Mode::Sequential), m_label(std::move(p_label)) {}
 		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
@@ -791,6 +793,51 @@ TEST_SUITE("loopback") {
 		l_a.start();
 		l_b.start();
 		CHECK(g_recorder.contains("r:x"));
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("agents added and not started yet are announced by the presence") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
+		REQUIRE(l_b.connect(l_transport, named("B")));  // never started: its presence lists r all the same
+		REQUIRE(l_a.connect(l_transport, named("A")));  // retained presence: A knows r at once
+		REQUIRE(l_a.send("ext", l_receiver, raw("x"), 1));
+		l_a.start();
+		l_b.start();  // the message arrives before r is inserted: it waits in its mailbox for the next turn
+		l_b.start();
+		CHECK(g_recorder.count_of("r:x") == 1);
+		CHECK(l_b.statistics().m_unknown_destination == 0);
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("an agent removed before it starts leaves the other environments") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		const cam::AgentId l_by_id = l_b.add<Receiver>("by id");
+		const cam::AgentPointer l_agent = std::make_shared<Receiver>("by pointer");
+		const cam::AgentId l_by_pointer = l_b.add(l_agent);
+		// B finds A there: it announces itself once, and has no newcomer to answer with a fresh presence
+		REQUIRE(l_a.connect(l_transport, named("A")));
+		REQUIRE(l_b.connect(l_transport, named("B")));
+		l_a.start();
+		REQUIRE(l_a.send("ext", l_by_id, raw("y"), 1));
+		REQUIRE(l_a.send("ext", l_by_pointer, raw("z"), 1));
+		l_b.remove(l_by_id);
+		l_b.remove(l_agent);
+		l_b.start();  // the removals are published
+		l_a.start();
+		for (const cam::AgentId& l_gone: {l_by_id, l_by_pointer}) {
+			const auto l_refused = l_a.send("ext", l_gone, raw("w"), 1);
+			REQUIRE_FALSE(l_refused);
+			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+		}
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 	}

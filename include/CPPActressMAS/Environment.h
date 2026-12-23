@@ -1087,10 +1087,17 @@ namespace cam {
 		void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from);
 
 		/**
-		 * The living agents announced in a presence of this environment, before its adapters.
+		 * The living agents announced in a presence of this environment, before its adapters: those added and not inserted
+		 * yet too.
 		 * @param p_agents Filled with their ids and names
 		 **/
 		void list_present_agents(std::vector<std::pair<std::string, std::string>>& p_agents) const;
+
+		/**
+		 * Announce to the other environments that an agent left this one, inserted or not: a presence may have named it.
+		 * @param p_agent The agent
+		 **/
+		void announce_removal(const Agent& p_agent);
 
 		/**
 		 * Migrations cannot survive the transport: agents leaving resume here, unless their destination may have

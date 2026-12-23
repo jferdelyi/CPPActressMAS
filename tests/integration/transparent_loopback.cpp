@@ -186,7 +186,7 @@ TEST_SUITE("transparent_loopback") {
 			const cam::AgentId l_receiver = l_a.add<Receiver>("r");
 			l_b.add<Sender>("s", l_receiver);
 			CHECK(l_a.environments().empty());  // before start(), nothing changes
-			// A announces itself before its agents are inserted: B learns r from the presence A answers to it
+			// A is alone when it announces itself: B learns r from the presence A answers to it
 			l_a.start();
 			l_b.start();
 			l_a.start();
