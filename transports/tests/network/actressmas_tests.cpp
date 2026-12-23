@@ -409,6 +409,22 @@ TEST_SUITE("actressmas") {
 		const auto l_nobody = l_transport->publish(l_endpoint, l_all, l_by_name);
 		REQUIRE_FALSE(l_nobody);
 		CHECK(l_nobody.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+
+		// An empty name, once another container is there: "@Other" is not an address
+		auto l_other = open_transport(l_relay, "Other");
+		REQUIRE(l_other);
+		cam::transport::Envelope l_no_name = l_by_name;
+		l_no_name.m_target_name.clear();
+		cam::transport::Result<void> l_refused;
+		CHECK(cam::test::wait_until(
+			[&] {
+				l_refused = l_transport->publish(l_endpoint, l_all, l_no_name);
+				return !l_refused && l_refused.error().m_message.find("@Other") != std::string::npos;
+			},
+			5s));
+		REQUIRE_FALSE(l_refused);
+		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+		REQUIRE(l_other->close(1s));
 		cam::transport::Envelope l_by_id = l_endpoint.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_by_id.m_target_kind = cam::transport::TargetKind::Id;
 		l_by_id.m_target_id = "0123456789abcde";

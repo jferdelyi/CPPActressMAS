@@ -195,7 +195,7 @@ namespace cam {
 			 * @param p_adapter The adapter
 			 * @param p_id Its id
 			 **/
-			AdapterSlot(Member& p_member, std::shared_ptr<Adapter> p_adapter, AgentId p_id);
+			AdapterSlot(Member& p_member, std::shared_ptr<Adapter> p_adapter, const AgentId& p_id);
 
 			[[nodiscard]] const AgentId& id() const override;
 			[[nodiscard]] const std::string& name() const override;

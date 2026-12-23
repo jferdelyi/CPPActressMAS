@@ -865,10 +865,10 @@ cam::Member::enqueue_content(transport::Endpoint& p_endpoint, const transport::A
 //	Adapters
 //###############################################################
 
-cam::Member::AdapterSlot::AdapterSlot(Member& p_member, std::shared_ptr<Adapter> p_adapter, AgentId p_id) :
+cam::Member::AdapterSlot::AdapterSlot(Member& p_member, std::shared_ptr<Adapter> p_adapter, const AgentId& p_id) :
 		m_member(p_member),
 		m_adapter(std::move(p_adapter)),
-		m_id(std::move(p_id)),
+		m_id(p_id),
 		m_name(m_adapter->name()) {}
 
 const cam::AgentId& cam::Member::AdapterSlot::id() const {

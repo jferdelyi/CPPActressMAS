@@ -193,7 +193,7 @@ namespace cam {
 				std::allocator<T>().deallocate(p_pointer, p_count);
 				return;
 			}
-			FreeBlocks<sizeof(T)>::release(p_pointer);
+			FreeBlocks<sizeof(T)>::release(static_cast<void*>(p_pointer));
 		}
 
 		/**

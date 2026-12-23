@@ -29,7 +29,7 @@ namespace {
 			try {
 				std::rethrow_exception(p_exceptions.front());
 			} catch (const std::exception& p_exception) { l_first = p_exception.what(); } catch (...) {
-				// Not a std::exception: the default text stays
+				// ignored: not a std::exception, the default text stays
 			}
 		}
 		return "One or more errors occurred in the agents of a Parallel turn (" + std::to_string(p_exceptions.size()) +

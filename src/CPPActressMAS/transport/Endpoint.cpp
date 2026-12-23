@@ -27,7 +27,10 @@ namespace cam::transport {
 		/**
 		 * Namespace of a detached endpoint (ns() returns a reference to it).
 		 **/
-		const std::string DEFAULT_NAMESPACE = "default";
+		const std::string& default_namespace() {
+			static const std::string s_namespace = "default";
+			return s_namespace;
+		}
 
 		// A random epoch of an endpoint, never 0
 		std::uint32_t random_epoch() {
@@ -64,13 +67,17 @@ namespace cam::transport {
 			m_epoch(random_epoch()) {}
 
 	Endpoint::~Endpoint() {
-		if (m_transport) {
-			(void) detach();
+		try {
+			if (m_transport) {
+				(void) detach();
+			}
+		} catch (...) {
+			// ignored: a destructor does not throw, and the transport is released with the endpoint
 		}
 	}
 
 	const std::string& Endpoint::ns() const {
-		return m_transport ? m_transport->config().m_namespace : DEFAULT_NAMESPACE;
+		return m_transport ? m_transport->config().m_namespace : default_namespace();
 	}
 
 	Address Endpoint::address(const AddressKind p_kind, const std::string& p_target) const {

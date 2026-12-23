@@ -392,7 +392,7 @@ namespace cam {
 		 * after it (any thread).
 		 * @param p_agent Agent to add
 		 **/
-		void add(const AgentPointer& p_agent);
+		void add(AgentPointer p_agent);
 
 		/**
 		 * An agent added and not inserted yet, shared: it stays alive while the caller uses it, even if removed meanwhile.

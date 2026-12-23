@@ -195,7 +195,7 @@ cam::transport::Result<void> cam::Client::send(const AgentId& p_sender_id, const
 }
 
 cam::transport::Result<void> cam::Client::send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-													   const std::string& p_receiver_name, MessageContent p_content,
+													   const std::string& p_receiver_name, MessageContent&& p_content,
 													   const transport::SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	// The first adapter of that name here; with the network scope, the first agent of that name in each environment too

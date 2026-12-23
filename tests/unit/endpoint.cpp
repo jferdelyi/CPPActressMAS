@@ -23,8 +23,10 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
+#include <variant>
 #include <vector>
 
 #include <CPPActressMAS/transport/codec/CompactCodec.h>
@@ -692,5 +694,12 @@ TEST_SUITE("endpoint") {
 		CHECK(l_readers_ready);
 		CHECK(l_reads.load() > 0);
 		CHECK(l_endpoint.locate_agent("agent-1") == PEER);
+	}
+
+	TEST_CASE("the error of a success throws, with or without a value") {
+		const cam::transport::Result<void> l_void;
+		CHECK_THROWS_AS((void) l_void.error(), std::bad_optional_access);
+		const cam::transport::Result<int> l_value(1);
+		CHECK_THROWS_AS((void) l_value.error(), std::bad_variant_access);
 	}
 }

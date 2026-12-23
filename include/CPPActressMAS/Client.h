@@ -263,7 +263,7 @@ namespace cam {
 		 * @return Success, or the error of the send
 		 **/
 		transport::Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-											 const std::string& p_receiver_name, MessageContent p_content,
+											 const std::string& p_receiver_name, MessageContent&& p_content,
 											 const transport::SendOptions& p_options) const;
 
 		/**

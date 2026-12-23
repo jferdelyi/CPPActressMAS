@@ -328,7 +328,8 @@ namespace cam::transport {
 			std::vector<std::string> l_options;
 			for (const auto& [l_key, l_value]: p_url.m_options) {
 				if (l_key != "listen" && l_key != "connect") {
-					l_options.push_back(l_key + "=" + l_value);
+					std::string& l_option = l_options.emplace_back(l_key);
+					l_option.append("=").append(l_value);
 				}
 			}
 			const auto l_has = [&](const std::string& p_key) {
@@ -345,7 +346,7 @@ namespace cam::transport {
 			l_options.erase(std::unique(l_options.begin(), l_options.end()), l_options.end());
 			std::string l_key = p_url.m_scheme + " " + p_url.m_config.m_namespace + " " + meeting_point(p_url);
 			for (const auto& l_option: l_options) {
-				l_key += " " + l_option;
+				l_key.append(" ").append(l_option);
 			}
 			return l_key;
 		}

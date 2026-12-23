@@ -643,7 +643,7 @@ namespace cam::transport {
 		 * The error; the result must have one.
 		 * @return The error
 		 **/
-		[[nodiscard]] const Error& error() const { return *m_error; }
+		[[nodiscard]] const Error& error() const { return m_error.value(); }
 	};
 
 	/**

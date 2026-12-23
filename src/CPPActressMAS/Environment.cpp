@@ -81,9 +81,10 @@ cam::Environment::~Environment() {
 cam::AgentId cam::Environment::add(AgentPointer p_agent) {
 	refuse_reserved_name(p_agent->get_name());
 	p_agent->set_environment(this, &m_agent_host);
-	m_agent_collection.add(p_agent);
+	const AgentId l_id = p_agent->get_id();
+	m_agent_collection.add(std::move(p_agent));
 	wake();
-	return p_agent->get_id();
+	return l_id;
 }
 
 cam::AgentPointer cam::Environment::get(const AgentId& p_id) const {
@@ -1368,11 +1369,13 @@ void cam::Environment::serve_admin() {
 	std::vector<MessageContent> l_answers;
 	l_answers.reserve(l_requests.size());
 	for (const AdminRequest& l_request: l_requests) {
-		json l_answer = admin_answer(l_request.m_content, l_request.m_role);
+		auto l_answer = std::make_shared<const json>(admin_answer(l_request.m_content, l_request.m_role));
 		// A text for a text, a JSON value otherwise
-		l_answers.push_back(std::holds_alternative<std::string>(l_request.m_content)
-								? MessageContent(l_answer.dump())
-								: MessageContent(std::make_shared<const json>(std::move(l_answer))));
+		if (std::holds_alternative<std::string>(l_request.m_content)) {
+			l_answers.emplace_back(l_answer->dump());
+		} else {
+			l_answers.emplace_back(std::move(l_answer));
+		}
 	}
 	static const AgentId s_admin(Admin::NAME);
 	const std::string& l_name = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;

@@ -182,8 +182,12 @@ namespace cam::transport {
 			m_node_id(cam::generate_uuid()) {}
 
 	ZenohTransport::~ZenohTransport() {
-		if (m_open.load()) {
-			(void) close(std::chrono::milliseconds(2000));
+		try {
+			if (m_open.load()) {
+				(void) close(std::chrono::milliseconds(2000));
+			}
+		} catch (...) {
+			// ignored: a destructor does not throw
 		}
 	}
 

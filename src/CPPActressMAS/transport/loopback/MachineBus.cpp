@@ -255,7 +255,11 @@ namespace cam::transport {
 			m_listener(to_handle(INVALID_NATIVE)) {}
 
 	MachineBus::~MachineBus() {
-		close();
+		try {
+			close();
+		} catch (...) {
+			// ignored: a destructor does not throw, and the reader has ended (close)
+		}
 	}
 
 	std::filesystem::path MachineBus::rendezvous_folder(const std::string& p_namespace) {
@@ -364,7 +368,12 @@ namespace cam::transport {
 			return;
 		}
 		// The reader may sleep in poll() for SLEEP_MS: woken, it sees the bus closed at once
-		const native_socket l_waking = wake_reader(m_socket_path);
+		native_socket l_waking = INVALID_NATIVE;
+		try {
+			l_waking = wake_reader(m_socket_path);
+		} catch (...) {
+			// ignored: the reader wakes by itself within SLEEP_MS
+		}
 		if (m_reader.joinable()) {
 			m_reader.join();
 		}

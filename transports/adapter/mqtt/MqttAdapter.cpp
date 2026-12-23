@@ -102,6 +102,7 @@ struct cam::MqttAdapter::Client {
 		int l_mid = -1;
 		if (p_reason == 0 && !l_client.m_filters.empty()) {
 			std::vector<char*> l_filters;
+			l_filters.reserve(l_client.m_filters.size());
 			for (auto& l_filter: l_client.m_filters) {
 				l_filters.push_back(l_filter.data());
 			}

@@ -161,8 +161,8 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	};
 	// The bus asks: a request holds a thread until the reply, its deadline, or the close of the adapter
 	for (const AdapterRoute& l_route: m_config.m_ask) {
-		const httplib::Server::Handler l_ask = [this, &l_server, l_route, l_content](const httplib::Request& p_request,
-																					 httplib::Response& p_response) {
+		const httplib::Server::Handler l_ask = [this, &l_server, l_route = l_route, l_content](
+												   const httplib::Request& p_request, httplib::Response& p_response) {
 			AdapterContext* const l_context = m_context.load();
 			if (!l_context) {
 				set_error(p_response, 503, "the adapter is closing");
@@ -199,8 +199,9 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	}
 	// The bus pushes
 	for (const AdapterRoute& l_route: m_config.m_push) {
-		l_http.Post(literal_pattern(l_route.m_pattern), [this, l_route, l_content](const httplib::Request& p_request,
-																				   httplib::Response& p_response) {
+		l_http.Post(literal_pattern(l_route.m_pattern), [this, l_route = l_route,
+														 l_content](const httplib::Request& p_request,
+																	httplib::Response& p_response) {
 			AdapterContext* const l_context = m_context.load();
 			if (!l_context) {
 				set_error(p_response, 503, "the adapter is closing");
@@ -306,7 +307,7 @@ void cam::RestAdapter::receive(const MessagePointer& p_message) {
 	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json()
 														  : json::parse(p_message->to_string(), nullptr, false);
 	if (!m_server || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("path") ||
-		!l_order["path"].is_string() || !l_order["path"].get<std::string>().starts_with("/")) {
+		!l_order["path"].is_string() || !l_order["path"].get<std::string>().starts_with('/')) {
 		m_refused.fetch_add(1);
 		return;
 	}

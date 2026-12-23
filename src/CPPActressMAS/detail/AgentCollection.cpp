@@ -98,15 +98,15 @@ template<typename F> std::vector<cam::AgentPointer> cam::AgentCollection::pendin
 	return l_agents;
 }
 
-void cam::AgentCollection::add(const AgentPointer& p_agent) {
+void cam::AgentCollection::add(AgentPointer p_agent) {
 	// What its constructor made observable is published before any other agent can see it
 	p_agent->publish_observables();
 	// Counted under the lock, after the push: a search that counts the agent finds it
 	PendingShard& l_shard = pending_shard();
 	const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
-	l_shard.m_agents.push_back(p_agent);
+	l_shard.m_agents.push_back(std::move(p_agent));
 	l_shard.m_size.store(l_shard.m_agents.size(), std::memory_order_release);
-	enter_parallel_order(p_agent);
+	enter_parallel_order(l_shard.m_agents.back());
 }
 
 cam::AgentPointer cam::AgentCollection::get_pending(const AgentId& p_id) const {

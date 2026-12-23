@@ -1,17 +1,24 @@
 # The checks of the C++ of the repository, for clang-tidy 23.1.4 (the version the CI installs, tests/tools/clang-tidy.sh)
 # Likely bugs, needless copies and the static analyzer; the swapped parameters of the same type are too common in the
-# API (two ids, two names) to be read as findings.
+# API (two ids, two names) to be read as findings. A codec reads any byte into an enumeration, which holds it (its type
+# is fixed), and the validation refuses what has no name. The fields of a class follow their meaning, not their size.
 Checks: >-
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   performance-*,
-  clang-analyzer-*
+  clang-analyzer-*,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -clang-analyzer-optin.performance.Padding
 CheckOptions:
   # A shift or a mask by a positive literal (x << 8, x & 63) is right whatever its type: only the signed variables count
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
   # (void) before a call says that its result is dropped on purpose
   bugprone-unused-return-value.AllowCastToVoid: true
+  # An exception dropped on purpose says why in its handler: "ignored: <reason>"
+  bugprone-empty-catch.IgnoreCatchWithKeywords: 'ignored:'
+  # value() throws when nothing is there: the access is checked
+  bugprone-unchecked-optional-access.IgnoreValueCalls: true
 # The headers of the repository, not those of its dependencies
 HeaderFilterRegex: '.*'
 ExcludeHeaderFilterRegex: '.*/(ThirdParty|_deps)/.*'

@@ -79,7 +79,7 @@ namespace cam {
 		/**
 		 * Largest body of a request, in bytes; a larger one is answered 413.
 		 **/
-		std::size_t m_max_body = 1024 * 1024;
+		std::size_t m_max_body = std::size_t{1024} * 1024;
 	};
 
 	/**

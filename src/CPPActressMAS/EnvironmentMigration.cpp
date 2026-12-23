@@ -456,7 +456,7 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 	// An origin that speaks 1.3 learns how long the agent is held here, and that its start will be proved
 	const auto l_hold = m_member.m_endpoint->config().m_accept_hold_timeout;
 	PendingArrival l_arrival;
-	l_arrival.m_agent = l_agent;
+	l_arrival.m_agent = std::move(l_agent);
 	l_arrival.m_origin = l_origin;
 	l_arrival.m_deadline = std::chrono::steady_clock::now() + l_hold;
 	l_arrival.m_confirm = p_envelope.m_version_minor >= 3;

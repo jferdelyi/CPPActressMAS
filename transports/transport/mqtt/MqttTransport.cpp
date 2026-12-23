@@ -234,8 +234,12 @@ namespace cam::transport {
 			m_client_id("cam-" + m_config.m_namespace + "-" + m_node_id) {}
 
 	MqttTransport::~MqttTransport() {
-		if (m_open.load()) {
-			(void) close(std::chrono::milliseconds(2000));
+		try {
+			if (m_open.load()) {
+				(void) close(std::chrono::milliseconds(2000));
+			}
+		} catch (...) {
+			// ignored: a destructor does not throw, and the network loop has ended (close)
 		}
 	}
 
@@ -614,17 +618,21 @@ namespace cam::transport {
 		}
 		m_open.store(false);
 		if (m_client->m_connected.load()) {
-			// Tell the others that the node leaves, and wait for the broker to hold it before disconnecting.
-			if (const auto l_bytes = m_codec->encode(node_presence(false)); l_bytes) {
-				int l_mid = 0;
-				const int l_rc = mosquitto_publish_v5(
-					m_client->m_handle, &l_mid, key_of(AddressKind::NodePresence, m_node_id).c_str(),
-					static_cast<int>(l_bytes.value().size()), l_bytes.value().data(), QOS, true, nullptr);
-				if (l_rc == MOSQ_ERR_SUCCESS) {
-					std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
-					(void) m_client->m_condition.wait_for(l_lock, p_timeout,
-														  [&] { return m_client->m_published.count(l_mid) > 0; });
+			try {
+				// Tell the others that the node leaves, and wait for the broker to hold it before disconnecting.
+				if (const auto l_bytes = m_codec->encode(node_presence(false)); l_bytes) {
+					int l_mid = 0;
+					const int l_rc = mosquitto_publish_v5(
+						m_client->m_handle, &l_mid, key_of(AddressKind::NodePresence, m_node_id).c_str(),
+						static_cast<int>(l_bytes.value().size()), l_bytes.value().data(), QOS, true, nullptr);
+					if (l_rc == MOSQ_ERR_SUCCESS) {
+						std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
+						(void) m_client->m_condition.wait_for(l_lock, p_timeout,
+															  [&] { return m_client->m_published.count(l_mid) > 0; });
+					}
 				}
+			} catch (...) {
+				// ignored: the network loop must end whatever happens here
 			}
 		}
 		shutdown();

@@ -124,10 +124,14 @@ namespace cam::transport {
 			m_epoch(draw_epoch()) {}
 
 	ActressMasTransport::~ActressMasTransport() {
-		if (m_open.load()) {
-			(void) close(std::chrono::milliseconds(2000));
-		} else if (m_reader.joinable()) {
-			shutdown(std::chrono::milliseconds(2000));
+		try {
+			if (m_open.load()) {
+				(void) close(std::chrono::milliseconds(2000));
+			} else if (m_reader.joinable()) {
+				shutdown(std::chrono::milliseconds(2000));
+			}
+		} catch (...) {
+			// ignored: a destructor does not throw
 		}
 	}
 
@@ -566,8 +570,14 @@ namespace cam::transport {
 		l_remote.m_content = l_text.value();
 		l_remote.m_conversation_id = p_envelope.m_conversation_id;
 		for (const auto& l_receiver: l_receivers) {
+			// An agent without a name, or a container the server lists under a name that is not one
+			const auto l_address = split_address(l_receiver);
+			if (!l_address) {
+				return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+								  "not an address name@container: " + l_receiver);
+			}
 			l_remote.m_receiver = l_receiver;
-			const ContainerMessage l_frame{m_options.m_container, split_address(l_receiver)->second,
+			const ContainerMessage l_frame{m_options.m_container, l_address->second,
 										   std::string(ActressMasCodec::SEND_REMOTE_MESSAGE),
 										   ActressMasCodec::encode_remote_message(l_remote)};
 			if (const auto l_result = send_frame(l_frame); !l_result) {
