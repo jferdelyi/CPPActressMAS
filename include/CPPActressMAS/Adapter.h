@@ -66,12 +66,14 @@ namespace cam {
 		/**
 		 * The id of the adapter in its environment, announced as the id of an agent.
 		 * @return The id
+		 * @snippet usages/adapter.cpp context_id
 		 **/
 		[[nodiscard]] virtual const AgentId& id() const = 0;
 
 		/**
 		 * The name of the adapter in its environment.
 		 * @return The name
+		 * @snippet usages/adapter.cpp adapter
 		 **/
 		[[nodiscard]] virtual const std::string& name() const = 0;
 
@@ -80,6 +82,7 @@ namespace cam {
 		 * @param p_receiver_id The receiver
 		 * @param p_content The content (text, JSON value or bytes)
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
+		 * @snippet usages/adapter.cpp context_id
 		 **/
 		virtual transport::Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) = 0;
 
@@ -90,6 +93,7 @@ namespace cam {
 		 * @param p_content The content (text, JSON value or bytes)
 		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name (the environment knows
 		 *         them all; the send of an agent drops such a message instead); or the error of the network
+		 * @snippet usages/adapter.cpp context
 		 **/
 		virtual transport::Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) = 0;
 
@@ -99,6 +103,7 @@ namespace cam {
 		 * @param p_content The content of the request
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error (UnknownDestination, Timeout, Cancelled)
+		 * @snippet usages/adapter.cpp context_id
 		 **/
 		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>>
 		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
@@ -109,6 +114,7 @@ namespace cam {
 		 * @param p_content The content of the request
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error (UnknownDestination, NotConnected, Timeout, Cancelled)
+		 * @snippet usages/adapter.cpp context
 		 **/
 		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>>
 		ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
@@ -133,6 +139,7 @@ namespace cam {
 		/**
 		 * The name of the adapter in its environment, unique among its adapters.
 		 * @return The name
+		 * @snippet usages/adapter.cpp adapter
 		 **/
 		[[nodiscard]] virtual const std::string& name() const = 0;
 
@@ -140,11 +147,13 @@ namespace cam {
 		 * Open the adapter when it is attached: connect to the external bus, keep the context to send and ask.
 		 * @param p_context What the adapter may do in its environment, valid until close()
 		 * @return Success, or the error that keeps it from being attached
+		 * @snippet usages/adapter.cpp adapter
 		 **/
 		virtual transport::Result<void> open(AdapterContext& p_context) = 0;
 
 		/**
 		 * Close the adapter when it is detached or its environment ends: the context is not used any more.
+		 * @snippet usages/adapter.cpp adapter
 		 **/
 		virtual void close() = 0;
 
@@ -153,6 +162,7 @@ namespace cam {
 		 * boundary (or when an idle environment wakes), on the thread of the environment, in the order the messages were
 		 * sent: it must not block (an external bus that writes slowly queues the write).
 		 * @param p_message The message
+		 * @snippet usages/adapter.cpp adapter
 		 **/
 		virtual void receive(const MessagePointer& p_message) = 0;
 	};

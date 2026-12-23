@@ -74,6 +74,7 @@ namespace cam {
 		/**
 		 * The id of the client in the namespace.
 		 * @return The id
+		 * @snippet usages/adapter.cpp client_id
 		 **/
 		[[nodiscard]] const std::string& get_id() const;
 
@@ -91,6 +92,7 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @param p_options Send options
 		 * @return The reply, or UnknownDestination, Timeout, Cancelled
+		 * @snippet usages/adapter.cpp client
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout,
@@ -104,6 +106,7 @@ namespace cam {
 		 * @param p_options Send options (the network scope reaches the environments; the local one, the adapters of
 		 * the client only)
 		 * @return The reply, or UnknownDestination, NotConnected, Timeout, Cancelled
+		 * @snippet usages/adapter.cpp client
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask_by_name(const std::string& p_receiver_name, MessageContent p_content, std::chrono::milliseconds p_timeout,
@@ -128,6 +131,7 @@ namespace cam {
 		 * its name gets UnknownDestination.
 		 * @param p_adapter The adapter
 		 * @return Its id, or InvalidConfiguration, AlreadyExists, or the error of its open()
+		 * @snippet usages/adapter.cpp client_adapter
 		 **/
 		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter);
 
@@ -135,6 +139,7 @@ namespace cam {
 		 * Detach an adapter (Environment::detach).
 		 * @param p_name The name of the adapter
 		 * @return Success, or NotAttached
+		 * @snippet usages/adapter.cpp client_adapter
 		 **/
 		transport::Result<void> detach(const std::string& p_name);
 
