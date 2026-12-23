@@ -3,9 +3,10 @@
 #   python3 -I tests/tools/mutate.py --work <new folder> . tests/mutations.toml
 # The gate only checks that each one still applies (structure.mutations): a change of a mutated line updates its
 # mutation in the same commit, and a mutation that no test catches gets its test.
-# The five files of the library changed most often have three mutations or more each:
+# The files of the library changed most often over the last 100 commits, the first five with the equals of the fifth, have
+# three mutations or more each:
 #   include/CPPActressMAS/Environment.h, include/CPPActressMAS/Agent.h, src/CPPActressMAS/Environment.cpp,
-#   src/CPPActressMAS/detail/Member.cpp, include/CPPActressMAS/transport/Types.h
+#   include/CPPActressMAS/transport/Types.h, include/CPPActressMAS/Message.h, src/CPPActressMAS/detail/Member.cpp
 # src/CPPActressMAS/transport/Endpoint.cpp, which follows them, has three too.
 # Retired: M21 made a search of every agent of a name say it delivered when it found none; no caller reads what that
 # search returns, so nothing could catch it (M34 breaks the search of the first agent of a name instead).
@@ -351,3 +352,30 @@ new = '''
     if parts.authority.is_empty() {
         return Err(invalid(format!("mqtt'''
 test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# A message pointer moved from keeps its message
+[[mutation]]
+id = "M41"
+file = "include/CPPActressMAS/Message.h"
+old = '''m_message(std::exchange(p_other.m_message, nullptr))'''
+new = '''m_message(p_other.m_message)'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_pointer_tests && ctest --preset core -R '^unit[.]message_pointer$' --timeout 120 --output-on-failure'''
+
+# Two message pointers do not exchange their messages, so an assignment shares nothing
+[[mutation]]
+id = "M42"
+file = "include/CPPActressMAS/Message.h"
+old = '''{ std::swap(m_message, p_other.m_message); }'''
+new = '''{ (void) p_other; }'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_pointer_tests && ctest --preset core -R '^unit[.]message_pointer$' --timeout 120 --output-on-failure'''
+
+# A message pointer reset is not null
+[[mutation]]
+id = "M43"
+file = "include/CPPActressMAS/Message.h"
+old = '''
+			release();
+			m_message = nullptr;'''
+new = '''
+			release();'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_pointer_tests && ctest --preset core -R '^unit[.]message_pointer$' --timeout 120 --output-on-failure'''
