@@ -36,9 +36,19 @@ class Check(unittest.TestCase):
             os.chmod(tidy, 0o755)
             environment = {**os.environ, 'CLANG_TIDY': tidy, 'CAM_BUILD_PREFIX': ''}
             if version:
-                # The PATH without any folder that has another clang-tidy
-                folders = [p for p in os.environ['PATH'].split(':') if not os.path.exists(os.path.join(p, 'clang-tidy'))]
-                environment.update(CLANG_TIDY='', PATH=':'.join([os.path.join(root, 'bin'), *folders]))
+                # The PATH without any other clang-tidy: a folder that has one (/usr/bin on some machines, with bash and
+                # python3) is replaced by links to all its other files
+                folders = [os.path.join(root, 'bin')]
+                for index, path in enumerate(os.environ['PATH'].split(':')):
+                    if os.path.exists(os.path.join(path, 'clang-tidy')):
+                        links = os.path.join(root, f'links-{index}')
+                        os.makedirs(links)
+                        for name in os.listdir(path):
+                            if name != 'clang-tidy':
+                                os.symlink(os.path.join(path, name), os.path.join(links, name))
+                        path = links
+                    folders.append(path)
+                environment.update(CLANG_TIDY='', PATH=':'.join(folders))
             run = subprocess.run(['bash', os.path.join(root, 'tests/tools/clang-tidy.sh')], text=True, timeout=60,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  env=environment)
