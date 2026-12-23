@@ -194,6 +194,21 @@ namespace {
 		int m_next = 0;
 	};
 
+	// Broadcasts fifty texts on the network at every turn, without recording them; stops with the keepers.
+	struct Flooder final : cam::Agent {
+		explicit Flooder(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			cam::transport::SendOptions l_options;
+			l_options.m_scope = cam::transport::Scope::Network;
+			for (int i = 0; i < 50; i++) {
+				(void) broadcast("flood", l_options);
+			}
+			if (g_stop_keepers.load()) {
+				stop();
+			}
+		}
+	};
+
 	// Records every online environment it sees, once.
 	struct Watcher final : cam::Agent {
 		explicit Watcher(const std::string& p_name) : Agent(p_name) {}
@@ -809,6 +824,30 @@ TEST_SUITE("zenoh") {
 		CHECK(l_unique.size() == l_texts.size());
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
+	}
+
+	// Its session closes while callbacks run. Under ThreadSanitizer, network.zenoh.closures runs this case alone, by its
+	// name, and fails when a closure is freed without a visible order after its last callback.
+	TEST_CASE("an environment leaves again and again while another one broadcasts without pause") {
+		g_recorder.clear();
+		g_stop_keepers = false;
+		cam::Environment l_env_a(
+			{.m_turns = 0, .m_mode = Mode::Sequential, .m_endpoint = {.m_name = "A"}});  // no pause
+		REQUIRE(connect(l_env_a, zenoh(17486, "cam-test-leave")));
+		l_env_a.add<Flooder>("flooder");
+		std::thread l_thread_a(&cam::Environment::start, &l_env_a);
+		int l_left = 0;
+		for (int i = 0; i < 20; i++) {
+			TestEnvironment l_env_b("B");
+			const bool l_connected = connect(l_env_b, zenoh(17486, "cam-test-leave")).has_value();
+			const bool l_reached =
+				cam::test::wait_until([&l_env_b] { return l_env_b.statistics().m_received > 0; }, 10s);
+			l_left += l_connected && l_reached && l_env_b.disconnect() ? 1 : 0;
+		}
+		g_stop_keepers = true;
+		l_thread_a.join();
+		CHECK(l_left == 20);
+		REQUIRE(l_env_a.disconnect());
 	}
 
 	// Two processes: this program and itself as a peer (Peer.hpp), whose two environments share one Zenoh session.

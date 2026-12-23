@@ -64,6 +64,14 @@ namespace cam::transport {
 #endif
 		}
 
+		/**
+		 * The other way: zenoh-c frees a closure once its last callback is over, which ThreadSanitizer cannot see
+		 * either. zenoh-cpp calls this just before it frees the closure: what the callbacks did, up to the end of
+		 * their CallbackGuard, happens before. Only the address of the counter is used, never its value.
+		 **/
+		auto acquire_from_callbacks(void* p_sync) {
+			return [p_sync] { acquire_from_declarer(p_sync); };
+		}
 
 		// JSON5 array of strings for the endpoints of the configuration.
 		std::string json_array(const std::vector<std::string>& p_values) {
@@ -312,7 +320,7 @@ namespace cam::transport {
 							}
 						} catch (...) {}
 					},
-					::zenoh::closures::none, std::move(l_options));
+					acquire_from_callbacks(&m_callbacks), std::move(l_options));
 				release_to_callbacks(&m_callbacks);
 			} catch (const ::zenoh::ZException&) {
 				// The peer vanished between its token and our question: its token DELETE will follow.
@@ -363,7 +371,7 @@ namespace cam::transport {
 									  to_vector(p_sample.get_payload()));
 						} catch (...) {}
 					},
-					::zenoh::closures::none, remote_only()));
+					acquire_from_callbacks(&m_callbacks), remote_only()));
 			}
 			// Liveliness of the other nodes and environments, history included for the newcomer we are.
 			::zenoh::Session::LivelinessSubscriberOptions l_live_options;
@@ -377,7 +385,7 @@ namespace cam::transport {
 									  p_sample.get_kind() == Z_SAMPLE_KIND_PUT);
 					} catch (...) {}
 				},
-				::zenoh::closures::none, std::move(l_live_options)));
+				acquire_from_callbacks(&m_callbacks), std::move(l_live_options)));
 			m_node->m_node_token.emplace(
 				m_node->m_session.liveliness_declare_token(::zenoh::KeyExpr(live_prefix() + m_node_id)));
 			release_to_callbacks(&m_callbacks);
@@ -467,7 +475,7 @@ namespace cam::transport {
 									  to_vector(p_sample.get_payload()));
 						} catch (...) {}
 					},
-					::zenoh::closures::none, remote_only()));
+					acquire_from_callbacks(&m_callbacks), remote_only()));
 			}
 			// The queryable serves the current presence of this environment to the newcomers.
 			::zenoh::Session::QueryableOptions l_queryable_options;
@@ -491,7 +499,7 @@ namespace cam::transport {
 						}
 					} catch (...) {}
 				},
-				::zenoh::closures::none, std::move(l_queryable_options)));
+				acquire_from_callbacks(&m_callbacks), std::move(l_queryable_options)));
 			l_handles.m_token.emplace(m_node->m_session.liveliness_declare_token(
 				::zenoh::KeyExpr(live_prefix() + m_node_id + "/env/" + l_environment)));
 			release_to_callbacks(&m_callbacks);

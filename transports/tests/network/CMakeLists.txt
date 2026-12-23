@@ -17,6 +17,21 @@ add_test(NAME network.zenoh COMMAND cam_zenoh_tests)
 set_tests_properties(network.zenoh PROPERTIES LABELS "network;zenoh" SKIP_RETURN_CODE 77 TIMEOUT 180)
 cam_apply_tsan_suppressions(network.zenoh)
 
+# Under ThreadSanitizer, the case that closes sessions while callbacks run, without the suppression race:into_context: it
+# covers any report on a closure, the ones about its freeing included, but for a few that made network.zenoh fail now and
+# then. The reports on the allocation are expected here (exitcode=0); one on the freeing fails the test. The lock keeps
+# the two programs off the same ports.
+if (CAM_SANITIZER STREQUAL "tsan")
+	file(READ ${CAM_TSAN_SUPPRESSIONS} l_suppressions)
+	string(REPLACE "\nrace:into_context\n" "\n" l_suppressions "${l_suppressions}")
+	file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/tsan_closures.txt "${l_suppressions}")
+	add_test(NAME network.zenoh.closures COMMAND cam_zenoh_tests "--test-case=*leaves again and again*")
+	set_tests_properties(network.zenoh.closures PROPERTIES LABELS "network;zenoh" SKIP_RETURN_CODE 77 TIMEOUT 120
+		FAIL_REGULAR_EXPRESSION "SUMMARY: ThreadSanitizer: data race [^\n]* in operator delete"
+		ENVIRONMENT "TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_BINARY_DIR}/tsan_closures.txt:exitcode=0")
+	set_property(TEST network.zenoh network.zenoh.closures PROPERTY RESOURCE_LOCK zenoh-ports)
+endif()
+
 # ActressMAS: containers of this process on 127.0.0.1, through the relay of the tests (support/ActressMasRelay.hpp),
 # which follows the rules of the ContainerServer of the C#; opens sockets, needs no service. Built with the transport
 # only.

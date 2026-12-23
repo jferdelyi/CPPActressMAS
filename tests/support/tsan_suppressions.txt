@@ -15,7 +15,8 @@
 called_from_lib:libzenohc.so
 # zenoh-cpp allocates the closure object (into_context) inside the declare call, so the first callback may run before
 # the declaring thread reaches its release. Only the reports whose stack holds that allocation are suppressed: a race
-# on any other data stays visible.
+# on any other data stays visible. The freeing of a closure is marked in ZenohTransport.cpp (acquire_from_callbacks) and
+# checked without this entry by network.zenoh.closures.
 race:into_context
 
 # libmosquitto counts the callbacks under way with the plain int mosq->callback_depth (2.1.4; the plain bool in_callback
