@@ -118,129 +118,179 @@ pub fn lang_of(arguments: &[String]) -> Lang {
 /// Read a command line (without the program name), with the URL of CAM_URL when it is set: `--url` replaces it; the
 /// namespace comes from `-n`, otherwise from the URL, otherwise `default`.
 pub fn parse(arguments: &[String], environment_url: Option<&str>) -> Result<Options, UsageError> {
-    let mut options = Options { command: Command::Help, namespace: "default".into(), network: Network::default(), verbose: false, json: false, timeout: Duration::from_millis(2000), lang: Lang::default(), report: false };
-    let mut words = Vec::new();
-    let mut help = false;
-    let mut version = false;
-    let mut given_namespace = false;
-    let mut given_url = None;
-    let mut state = None;
-    let mut as_json = false;
+    let line = read_line(arguments)?;
+    let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
+    let command = if line.help || (words.is_empty() && !line.version) {
+        Command::Help
+    } else if line.version {
+        Command::Version
+    } else {
+        command_of(&words, &line)?
+    };
+    let mut options = Options { command, ..line.options };
+    if options.report && options.command != Command::Doctor {
+        return Err(UsageError::new("--report ne vaut que pour doctor", "--report only goes with doctor"));
+    }
+    if line.state.is_some() && !matches!(options.command, Command::AgentAdd(..)) {
+        return Err(UsageError::new("--state ne vaut que pour agent add", "--state only goes with agent add"));
+    }
+    if line.as_json && !matches!(options.command, Command::MsgSend(..)) {
+        return Err(UsageError::new("--as-json ne vaut que pour msg send", "--as-json only goes with msg send"));
+    }
+    if let Some(url) = line.url.as_deref().or(environment_url.filter(|url| !url.is_empty())) {
+        join_url(&mut options, url, line.namespace_given, line.url.is_some())?;
+    }
+    Ok(options)
+}
+
+/// A command line once its options are read: the words left, in their order, and what only some commands take.
+struct Line {
+    options: Options,
+    words: Vec<String>,
+    help: bool,
+    version: bool,
+    namespace_given: bool,
+    url: Option<String>,
+    state: Option<String>,
+    as_json: bool,
+}
+
+/// The options of a command line, wherever they are, and its words.
+fn read_line(arguments: &[String]) -> Result<Line, UsageError> {
+    let options = Options { command: Command::Help, namespace: "default".into(), network: Network::default(), verbose: false, json: false, timeout: Duration::from_millis(2000), lang: Lang::default(), report: false };
+    let mut line = Line { options, words: Vec::new(), help: false, version: false, namespace_given: false, url: None, state: None, as_json: false };
     let mut iterator = arguments.iter();
     while let Some(argument) = iterator.next() {
         match argument.as_str() {
             // The end of the options: what follows are words, a content that starts with a dash among them
             "--" => {
-                words.extend(iterator.by_ref().cloned());
+                line.words.extend(iterator.by_ref().cloned());
                 break;
             }
-            "--state" => state = Some(value(&mut iterator, argument)?),
-            "--as-json" => as_json = true,
-            "-n" | "--namespace" => {
-                options.namespace = value(&mut iterator, argument)?;
-                given_namespace = true;
+            "-n" | "--namespace" | "--url" | "--state" | "--timeout" | "--lang" => {
+                let given = iterator.next().cloned().ok_or_else(|| UsageError::new(format!("{argument} attend une valeur"), format!("{argument} needs a value")))?;
+                read_value(&mut line, argument, given)?;
             }
-            "--url" => given_url = Some(value(&mut iterator, argument)?),
-            "-v" | "--verbose" => options.verbose = true,
-            "--json" => options.json = true,
-            "--report" => options.report = true,
-            "-h" | "--help" => help = true,
-            "--version" => version = true,
-            "--timeout" => {
-                let text = value(&mut iterator, argument)?;
-                let milliseconds: u64 = text
-                    .parse()
-                    .ok()
-                    .filter(|milliseconds| *milliseconds > 0)
-                    .ok_or_else(|| UsageError::new(format!("--timeout attend un nombre de millisecondes, pas « {text} »"), format!("--timeout needs a number of milliseconds, not \"{text}\"")))?;
-                options.timeout = Duration::from_millis(milliseconds);
-            }
-            "--lang" => {
-                options.lang = match value(&mut iterator, argument)?.as_str() {
-                    "fr" => Lang::Fr,
-                    "en" => Lang::En,
-                    other => return Err(UsageError::new(format!("--lang attend fr ou en, pas « {other} »"), format!("--lang needs fr or en, not \"{other}\""))),
-                };
-            }
+            "--as-json" => line.as_json = true,
+            "-v" | "--verbose" => line.options.verbose = true,
+            "--json" => line.options.json = true,
+            "--report" => line.options.report = true,
+            "-h" | "--help" => line.help = true,
+            "--version" => line.version = true,
             unknown if unknown.starts_with('-') => {
                 return Err(UsageError::new(format!("option inconnue : {unknown}"), format!("unknown option: {unknown}")));
             }
-            word => words.push(word.to_string()),
+            word => line.words.push(word.to_string()),
         }
     }
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    options.command = match (help, version, words.as_slice()) {
-        (true, _, _) | (false, false, []) => Command::Help,
-        (false, true, _) => Command::Version,
-        (_, _, ["env", "list"]) => Command::EnvList,
-        (_, _, ["env", "info", environment]) => Command::EnvInfo((*environment).to_string()),
-        (_, _, ["env", "pause", environment]) => Command::EnvPause((*environment).to_string()),
-        (_, _, ["env", "resume", environment]) => Command::EnvResume((*environment).to_string()),
-        (_, _, ["env", "step", environment]) => Command::EnvStep((*environment).to_string(), 1),
-        (_, _, ["env", "step", environment, turns]) => Command::EnvStep((*environment).to_string(), turns_of(turns)?),
-        (_, _, ["env", "create", environment, name]) => Command::EnvCreate((*environment).to_string(), (*name).to_string()),
-        (_, _, ["env", "stop", environment]) => Command::EnvStop((*environment).to_string()),
-        (_, _, ["type", "list", environment]) => Command::TypeList((*environment).to_string()),
-        (_, _, ["agent", "list", environment]) => Command::AgentList((*environment).to_string()),
-        (_, _, ["agent", "info", environment, agent]) => Command::AgentInfo((*environment).to_string(), (*agent).to_string()),
-        (_, _, ["agent", "add", environment, agent_type, name]) => Command::AgentAdd((*environment).to_string(), (*agent_type).to_string(), (*name).to_string(), saved_state_of(state.as_deref())?),
-        (_, _, ["agent", "remove", environment, agent]) => Command::AgentRemove((*environment).to_string(), (*agent).to_string()),
-        (_, _, ["agent", "move", environment, agent, destination]) => Command::AgentMove((*environment).to_string(), (*agent).to_string(), (*destination).to_string()),
-        (_, _, ["msg", "send", environment, agent, content]) => Command::MsgSend((*environment).to_string(), (*agent).to_string(), content_of(content, as_json)?),
-        (_, _, ["doctor"]) => Command::Doctor,
-        (_, _, ["env", "info" | "pause" | "resume" | "step" | "stop"] | ["agent", "list"] | ["type", "list"]) => {
-            return Err(UsageError::new("il manque l'environnement : un nom, un id ou le début d'un id", "the environment is missing: a name, an id or the start of an id"));
-        }
-        (_, _, ["env", verb @ ("info" | "pause" | "resume" | "stop"), ..] | ["type", verb @ "list", ..]) => {
-            let noun = words[0];
-            return Err(UsageError::new(format!("{noun} {verb} attend un seul environnement"), format!("{noun} {verb} needs one environment only")));
-        }
-        (_, _, ["env", "step", ..]) => {
-            return Err(UsageError::new("env step attend l'environnement, puis le nombre de tours s'il en faut plus d'un", "env step needs the environment, then the number of turns when more than one"));
-        }
-        (_, _, ["env", "create", ..]) => {
-            return Err(UsageError::new("env create attend l'environnement qui le demande à son programme, puis le nom du nouveau", "env create needs the environment that asks its program, then the name of the new one"));
-        }
-        (_, _, ["agent", "info", ..]) => return Err(UsageError::new("agent info attend l'environnement puis l'agent", "agent info needs the environment then the agent")),
-        (_, _, ["agent", "add", ..]) => return Err(UsageError::new("agent add attend l'environnement, le type puis le nom", "agent add needs the environment, the type then the name")),
-        (_, _, ["agent", "remove", ..]) => return Err(UsageError::new("agent remove attend l'environnement puis l'agent", "agent remove needs the environment then the agent")),
-        (_, _, ["agent", "move", ..]) => {
-            return Err(UsageError::new("agent move attend l'environnement, l'agent puis l'environnement de destination", "agent move needs the environment, the agent then the environment it goes to"));
-        }
-        (_, _, ["msg", "send", ..]) => {
-            return Err(UsageError::new("msg send attend l'environnement, l'agent puis le contenu, entre guillemets s'il a des espaces", "msg send needs the environment, the agent then the content, in quotes when it has spaces"));
-        }
-        (_, _, other) => {
-            let written = other.join(" ");
-            return Err(UsageError::new(format!("commande inconnue : {written} (cam --help les donne)"), format!("unknown command: {written} (cam --help lists them)")));
-        }
-    };
-    if options.report && options.command != Command::Doctor {
-        return Err(UsageError::new("--report ne vaut que pour doctor", "--report only goes with doctor"));
-    }
-    if state.is_some() && !matches!(options.command, Command::AgentAdd(..)) {
-        return Err(UsageError::new("--state ne vaut que pour agent add", "--state only goes with agent add"));
-    }
-    if as_json && !matches!(options.command, Command::MsgSend(..)) {
-        return Err(UsageError::new("--as-json ne vaut que pour msg send", "--as-json only goes with msg send"));
-    }
-    if let Some(url) = given_url.as_deref().or(environment_url.filter(|url| !url.is_empty())) {
-        let parsed = Network::parse(url).map_err(|error| UsageError::new(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
-        options.network = parsed.network;
-        match parsed.namespace {
-            // On the command line, the namespace is given once: by -n or by the URL
-            Some(named) if given_namespace && given_url.is_some() && named != options.namespace => {
-                return Err(UsageError::new(format!("l'espace est donné deux fois : -n {} et l'URL {named}", options.namespace), format!("the namespace is given twice: -n {} and the URL {named}", options.namespace)));
-            }
-            Some(named) if !given_namespace => options.namespace = named,
-            _ => {}
-        }
-    }
-    Ok(options)
+    Ok(line)
 }
 
-fn value(iterator: &mut std::slice::Iter<'_, String>, option: &str) -> Result<String, UsageError> {
-    iterator.next().cloned().ok_or_else(|| UsageError::new(format!("{option} attend une valeur"), format!("{option} needs a value")))
+/// An option that takes a value, and the value given.
+fn read_value(line: &mut Line, option: &str, value: String) -> Result<(), UsageError> {
+    match option {
+        "--url" => line.url = Some(value),
+        "--state" => line.state = Some(value),
+        "--timeout" => line.options.timeout = timeout_of(&value)?,
+        "--lang" => {
+            line.options.lang = match value.as_str() {
+                "fr" => Lang::Fr,
+                "en" => Lang::En,
+                other => return Err(UsageError::new(format!("--lang attend fr ou en, pas « {other} »"), format!("--lang needs fr or en, not \"{other}\""))),
+            };
+        }
+        _ => {
+            line.options.namespace = value;
+            line.namespace_given = true;
+        }
+    }
+    Ok(())
+}
+
+/// How long `--timeout` waits: a number of milliseconds, not 0.
+fn timeout_of(text: &str) -> Result<Duration, UsageError> {
+    let milliseconds: u64 =
+        text.parse().ok().filter(|milliseconds| *milliseconds > 0).ok_or_else(|| UsageError::new(format!("--timeout attend un nombre de millisecondes, pas « {text} »"), format!("--timeout needs a number of milliseconds, not \"{text}\"")))?;
+    Ok(Duration::from_millis(milliseconds))
+}
+
+/// The command that the words name: a noun, then a verb.
+fn command_of(words: &[&str], line: &Line) -> Result<Command, UsageError> {
+    match words {
+        ["env", ..] => env_command(words),
+        ["agent", ..] => agent_command(words, line.state.as_deref()),
+        ["type", "list", environment] => Ok(Command::TypeList((*environment).to_string())),
+        ["type", "list"] => Err(environment_missing()),
+        ["type", "list", ..] => Err(one_environment_only("type", "list")),
+        ["msg", "send", environment, agent, content] => Ok(Command::MsgSend((*environment).to_string(), (*agent).to_string(), content_of(content, line.as_json)?)),
+        ["msg", "send", ..] => Err(UsageError::new("msg send attend l'environnement, l'agent puis le contenu, entre guillemets s'il a des espaces", "msg send needs the environment, the agent then the content, in quotes when it has spaces")),
+        ["doctor"] => Ok(Command::Doctor),
+        _ => Err(unknown_command(words)),
+    }
+}
+
+/// `env`, then its verb.
+fn env_command(words: &[&str]) -> Result<Command, UsageError> {
+    match words {
+        ["env", "list"] => Ok(Command::EnvList),
+        ["env", "info", environment] => Ok(Command::EnvInfo((*environment).to_string())),
+        ["env", "pause", environment] => Ok(Command::EnvPause((*environment).to_string())),
+        ["env", "resume", environment] => Ok(Command::EnvResume((*environment).to_string())),
+        ["env", "stop", environment] => Ok(Command::EnvStop((*environment).to_string())),
+        ["env", "step", environment] => Ok(Command::EnvStep((*environment).to_string(), 1)),
+        ["env", "step", environment, turns] => Ok(Command::EnvStep((*environment).to_string(), turns_of(turns)?)),
+        ["env", "create", environment, name] => Ok(Command::EnvCreate((*environment).to_string(), (*name).to_string())),
+        ["env", "info" | "pause" | "resume" | "step" | "stop"] => Err(environment_missing()),
+        ["env", verb @ ("info" | "pause" | "resume" | "stop"), ..] => Err(one_environment_only("env", verb)),
+        ["env", "step", ..] => Err(UsageError::new("env step attend l'environnement, puis le nombre de tours s'il en faut plus d'un", "env step needs the environment, then the number of turns when more than one")),
+        ["env", "create", ..] => Err(UsageError::new("env create attend l'environnement qui le demande à son programme, puis le nom du nouveau", "env create needs the environment that asks its program, then the name of the new one")),
+        _ => Err(unknown_command(words)),
+    }
+}
+
+/// `agent`, then its verb; `state` is the one of `--state`, for `agent add`.
+fn agent_command(words: &[&str], state: Option<&str>) -> Result<Command, UsageError> {
+    match words {
+        ["agent", "list", environment] => Ok(Command::AgentList((*environment).to_string())),
+        ["agent", "info", environment, agent] => Ok(Command::AgentInfo((*environment).to_string(), (*agent).to_string())),
+        ["agent", "add", environment, agent_type, name] => Ok(Command::AgentAdd((*environment).to_string(), (*agent_type).to_string(), (*name).to_string(), saved_state_of(state)?)),
+        ["agent", "remove", environment, agent] => Ok(Command::AgentRemove((*environment).to_string(), (*agent).to_string())),
+        ["agent", "move", environment, agent, destination] => Ok(Command::AgentMove((*environment).to_string(), (*agent).to_string(), (*destination).to_string())),
+        ["agent", "list"] => Err(environment_missing()),
+        ["agent", "info", ..] => Err(UsageError::new("agent info attend l'environnement puis l'agent", "agent info needs the environment then the agent")),
+        ["agent", "add", ..] => Err(UsageError::new("agent add attend l'environnement, le type puis le nom", "agent add needs the environment, the type then the name")),
+        ["agent", "remove", ..] => Err(UsageError::new("agent remove attend l'environnement puis l'agent", "agent remove needs the environment then the agent")),
+        ["agent", "move", ..] => Err(UsageError::new("agent move attend l'environnement, l'agent puis l'environnement de destination", "agent move needs the environment, the agent then the environment it goes to")),
+        _ => Err(unknown_command(words)),
+    }
+}
+
+fn environment_missing() -> UsageError {
+    UsageError::new("il manque l'environnement : un nom, un id ou le début d'un id", "the environment is missing: a name, an id or the start of an id")
+}
+
+fn one_environment_only(noun: &str, verb: &str) -> UsageError {
+    UsageError::new(format!("{noun} {verb} attend un seul environnement"), format!("{noun} {verb} needs one environment only"))
+}
+
+fn unknown_command(words: &[&str]) -> UsageError {
+    let written = words.join(" ");
+    UsageError::new(format!("commande inconnue : {written} (cam --help les donne)"), format!("unknown command: {written} (cam --help lists them)"))
+}
+
+/// The network of a URL, and its namespace unless `-n` gave one.
+fn join_url(options: &mut Options, url: &str, namespace_given: bool, on_the_line: bool) -> Result<(), UsageError> {
+    let parsed = Network::parse(url).map_err(|error| UsageError::new(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
+    options.network = parsed.network;
+    match parsed.namespace {
+        // On the command line, the namespace is given once: by -n or by the URL
+        Some(named) if namespace_given && on_the_line && named != options.namespace => {
+            return Err(UsageError::new(format!("l'espace est donné deux fois : -n {} et l'URL {named}", options.namespace), format!("the namespace is given twice: -n {} and the URL {named}", options.namespace)));
+        }
+        Some(named) if !namespace_given => options.namespace = named,
+        _ => {}
+    }
+    Ok(())
 }
 
 /// The number of turns of `env step`: a whole number from 1 to the bound of the channel.
@@ -349,6 +399,9 @@ mod tests {
             "env stop",
             "env stop site labo",
             "type list",
+            "type list site labo",
+            "agent list",
+            "agent dance site",
             "agent add site Sensor",
             "agent add site Sensor s --state {bad",
             "agent add site Sensor s --state",
@@ -365,6 +418,9 @@ mod tests {
         }
         assert_eq!(read("env step site 0").unwrap_err().text(Lang::Fr), "env step attend un nombre de tours de 1 à 2147483647, pas « 0 »");
         assert_eq!(read("env pause site labo").unwrap_err().text(Lang::En), "env pause needs one environment only");
+        assert_eq!(read("type list site labo").unwrap_err().text(Lang::En), "type list needs one environment only");
+        assert_eq!(read("agent list").unwrap_err(), read("env info").unwrap_err());
+        assert_eq!(read("agent dance site").unwrap_err().text(Lang::En), "unknown command: agent dance site (cam --help lists them)");
         assert_eq!(read("env stop site labo").unwrap_err().text(Lang::Fr), "env stop attend un seul environnement");
         assert_eq!(read("env create site").unwrap_err().text(Lang::Fr), "env create attend l'environnement qui le demande à son programme, puis le nom du nouveau");
         assert_eq!(read("env create site essai autre").unwrap_err().text(Lang::En), "env create needs the environment that asks its program, then the name of the new one");
