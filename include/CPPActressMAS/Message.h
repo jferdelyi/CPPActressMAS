@@ -77,6 +77,7 @@ namespace cam {
 		/**
 		 * The characters.
 		 * @return The characters
+		 * @snippet usages/message.cpp content
 		 **/
 		[[nodiscard]] const std::string& str() const noexcept { return *m_text; }
 	};
@@ -234,6 +235,7 @@ namespace cam {
 		/**
 		 * Get receiver.
 		 * @return Receiver.
+		 * @snippet usages/message.cpp address
 		 **/
 		[[nodiscard]] const AgentId& get_receiver() const { return m_receiver; }
 
@@ -241,18 +243,21 @@ namespace cam {
 		 * Get the environment of the sender: empty for a local message, the id of the origin environment
 		 * for a message received through the transport.
 		 * @return Environment id or empty
+		 * @snippet usages/message.cpp address
 		 **/
 		[[nodiscard]] const std::string& get_sender_environment() const;
 
 		/**
 		 * Kind of content carried.
 		 * @return The kind
+		 * @snippet usages/message.cpp kind
 		 **/
 		[[nodiscard]] ContentKind kind() const;
 
 		/**
 		 * The content as it was given.
 		 * @return The content
+		 * @snippet usages/message.cpp content
 		 **/
 		[[nodiscard]] const MessageContent& get_content() const { return m_content; }
 
@@ -273,6 +278,7 @@ namespace cam {
 		/**
 		 * Bytes content; empty when the message carries something else (see kind()).
 		 * @return The bytes
+		 * @snippet usages/message.cpp kind
 		 **/
 		[[nodiscard]] const std::vector<std::uint8_t>& as_bytes() const;
 
@@ -280,18 +286,21 @@ namespace cam {
 		 * Get the content as a JSON value: the value itself, a JSON string for text and for bytes, null
 		 * for an empty message.
 		 * @return message JSON
+		 * @snippet usages/message.cpp text
 		 **/
 		[[nodiscard]] json content() const;
 
 		/**
 		 * Format message to string: the text itself, the JSON dump, the bytes as characters.
 		 * @return string message
+		 * @snippet usages/message.cpp text
 		 **/
 		[[nodiscard]] std::string to_string() const;
 
 		/**
 		 * Format message: sender and receiver ids (Agent::format gives their names, as the C#).
 		 * @return string formated message
+		 * @snippet usages/message.cpp text
 		 **/
 		[[nodiscard]] /*virtual*/ std::string format() const;
 
@@ -299,12 +308,14 @@ namespace cam {
 		 * As Parse(out action, out List<string> parameters) of the C#: the content split at every white
 		 * space (Unicode, as String.Split() without argument), empty words kept; the first word is the action.
 		 * @return The action and the other words
+		 * @snippet usages/message.cpp parse
 		 **/
 		[[nodiscard]] std::pair<std::string, std::vector<std::string>> parse() const;
 
 		/**
 		 * As Parse(out action, out string parameters) of the C#: the action and the other words joined by single spaces.
 		 * @return The action and the rest
+		 * @snippet usages/message.cpp parse
 		 **/
 		[[nodiscard]] std::pair<std::string, std::string> parse_rest() const;
 
@@ -312,6 +323,7 @@ namespace cam {
 		 * As Parse1P(out action, out parameter) of the C#: the action and the second word.
 		 * @return The action and the parameter
 		 * @throw std::out_of_range If the content has a single word (IndexOutOfRangeException in C#)
+		 * @snippet usages/message.cpp parse
 		 **/
 		[[nodiscard]] std::pair<std::string, std::string> parse_one() const;
 
@@ -437,11 +449,13 @@ namespace cam {
 		/**
 		 * Exchange the messages of two pointers.
 		 * @param p_other The other pointer
+		 * @snippet usages/message.cpp pointer
 		 **/
 		void swap(MessagePointer& p_other) noexcept { std::swap(m_message, p_other.m_message); }
 
 		/**
 		 * Drop the share of this pointer, which becomes null.
+		 * @snippet usages/message.cpp pointer
 		 **/
 		void reset() noexcept {
 			release();
@@ -451,6 +465,7 @@ namespace cam {
 		/**
 		 * The message.
 		 * @return The message, or null
+		 * @snippet usages/message.cpp get
 		 **/
 		[[nodiscard]] const Message* get() const noexcept { return m_message; }
 

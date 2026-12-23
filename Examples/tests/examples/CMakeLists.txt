@@ -58,6 +58,14 @@ cam_add_window_agents(PredatorPrey 14-predator-prey predator_prey)
 cam_add_window_agents(Explorers 15-explorers explorers)
 cam_add_window_agents(FirePatrol 16-fire-patrol fire_patrol)
 
+# ---------------------------------------------------------------- usages
+# The short usages that the reference quotes (Examples/usages), for the functions that no example shows
+set(CAM_USAGES ${CMAKE_CURRENT_LIST_DIR}/../../usages)
+cam_add_doctest(usages cam_example_usages ${CAM_USAGES}/agent.cpp ${CAM_USAGES}/agent_id.cpp
+	${CAM_USAGES}/agent_types.cpp ${CAM_USAGES}/aggregate_exception.cpp ${CAM_USAGES}/message.cpp)
+set_tests_properties(examples.usages PROPERTIES TIMEOUT 60)
+cam_fail_on_sanitizer_report(examples.usages)
+
 # The two processes of the network example, on the machine bus of the test (PeerProcess.hpp of the test support)
 if (TARGET Network)
 	cam_add_doctest(Network cam_example_network network.cpp)

@@ -96,42 +96,49 @@ namespace cam {
 		 * Identifier from a text received from elsewhere, without exception.
 		 * @param p_id The text
 		 * @return The identifier, or nothing if the text is longer than CAPACITY characters
+		 * @snippet usages/agent_id.cpp parse
 		 **/
 		[[nodiscard]] static std::optional<AgentId> parse(std::string_view p_id) noexcept;
 
 		/**
 		 * New random identifier of CAPACITY base62 characters. Thread-safe.
 		 * @return The identifier
+		 * @snippet usages/agent_id.cpp generate
 		 **/
 		[[nodiscard]] static AgentId generate();
 
 		/**
 		 * The characters.
 		 * @return A view on the characters, valid as long as the identifier
+		 * @snippet usages/agent_id.cpp text
 		 **/
 		[[nodiscard]] std::string_view view() const noexcept { return {m_chars.data(), m_length}; }
 
 		/**
 		 * The characters as a string.
 		 * @return The string
+		 * @snippet usages/agent_id.cpp text
 		 **/
 		[[nodiscard]] std::string str() const { return std::string(view()); }
 
 		/**
 		 * Number of characters.
 		 * @return The number of characters
+		 * @snippet usages/agent_id.cpp text
 		 **/
 		[[nodiscard]] std::size_t size() const noexcept { return m_length; }
 
 		/**
 		 * True for the empty identifier.
 		 * @return True if empty
+		 * @snippet usages/agent_id.cpp text
 		 **/
 		[[nodiscard]] bool empty() const noexcept { return m_length == 0; }
 
 		/**
 		 * Hash of the identifier: its two words mixed by multiplications and shifts.
 		 * @return The hash
+		 * @snippet usages/agent_id.cpp generate
 		 **/
 		[[nodiscard]] std::size_t hash() const noexcept {
 			std::uint64_t l_words[2];
@@ -203,6 +210,7 @@ namespace cam {
 	 * An identifier is a JSON string.
 	 * @param p_json Receives the string
 	 * @param p_id The identifier
+	 * @snippet usages/agent_id.cpp json
 	 **/
 	void to_json(nlohmann::json& p_json, const AgentId& p_id);
 
@@ -211,6 +219,7 @@ namespace cam {
 	 * @param p_json The string, at most AgentId::CAPACITY characters
 	 * @param p_id Receives the identifier
 	 * @throw std::invalid_argument If the string is longer
+	 * @snippet usages/agent_id.cpp json
 	 **/
 	void from_json(const nlohmann::json& p_json, AgentId& p_id);
 

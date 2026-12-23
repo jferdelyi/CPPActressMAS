@@ -59,6 +59,7 @@ namespace cam {
 		 * @param p_factory The factory
 		 * @param p_explicit True for a name given by CAM_AGENT_TYPE or register_agent_type
 		 * @throw std::logic_error If the name or the type is already taken otherwise
+		 * @snippet usages/agent_types.cpp add
 		 **/
 		static void add(std::type_index p_type, const std::string& p_name, Factory p_factory, bool p_explicit);
 
@@ -67,6 +68,7 @@ namespace cam {
 		 * type without a stable name (anonymous namespace, local class, template).
 		 * @param p_type The type
 		 * @param p_factory The factory
+		 * @snippet usages/agent_types.cpp add_automatic
 		 **/
 		static void add_automatic(const std::type_info& p_type, Factory p_factory);
 
@@ -74,6 +76,7 @@ namespace cam {
 		 * Wire name of a type.
 		 * @param p_type The type
 		 * @return The name, or nothing if the type is not in the catalogue
+		 * @snippet usages/agent_types.cpp catalogue
 		 **/
 		[[nodiscard]] static std::optional<std::string> name_of(std::type_index p_type);
 
@@ -81,12 +84,14 @@ namespace cam {
 		 * Factory of a wire name.
 		 * @param p_name The wire name
 		 * @return The factory, empty if the name is not in the catalogue
+		 * @snippet usages/agent_types.cpp add
 		 **/
 		[[nodiscard]] static Factory factory_of(const std::string& p_name);
 
 		/**
 		 * The wire names of the catalogue.
 		 * @return The names, in alphabetical order
+		 * @snippet usages/agent_types.cpp catalogue
 		 **/
 		[[nodiscard]] static std::vector<std::string> names();
 
@@ -94,6 +99,7 @@ namespace cam {
 		 * Put T in the catalogue, under the name of CAM_AGENT_TYPE(T) or under its automatic name, if it can be
 		 * built from a name (a type that cannot is never moved).
 		 * @return True, so that it can initialize a static
+		 * @snippet usages/agent_types.cpp catalogue
 		 **/
 		template<ConceptAgent T> static bool catalogue() {
 			if constexpr (std::is_constructible_v<T, const std::string&>) {

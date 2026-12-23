@@ -44,6 +44,9 @@ namespace cam {
 
 	class Agent;
 
+	/**
+	 * A class of agents: what add<T>() and register_agent_type<T>() take.
+	 **/
 	template<typename T>
 	concept ConceptAgent = std::is_base_of_v<Agent, T>;
 
@@ -153,6 +156,7 @@ namespace cam {
 		/**
 		 * Return id.
 		 * @return Id of the agent
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] const AgentId& get_id() const { return m_id; }
 
@@ -166,6 +170,7 @@ namespace cam {
 		/**
 		 * True if using observables.
 		 * @return True if using observables
+		 * @snippet usages/agent.cpp state
 		 **/
 		[[nodiscard]] bool is_using_observables() const { return m_is_using_observables; }
 
@@ -173,24 +178,28 @@ namespace cam {
 		 * The observables of this agent, as it writes them, for the agent itself; the other agents see the copy
 		 * published after each of its turns, at its addition and at its insertion.
 		 * @return Observables
+		 * @snippet usages/agent.cpp state
 		 **/
 		[[nodiscard]] ObservablesPointer get_observables() const { return m_observables; }
 
 		/**
 		 * True once setup() has run.
 		 * @return True if the setup is done
+		 * @snippet usages/agent.cpp state
 		 **/
 		[[nodiscard]] bool is_setup() const { return m_is_setup; }
 
 		/**
 		 * True if is dead.
 		 * @return True if is dead
+		 * @snippet usages/agent.cpp state
 		 **/
 		[[nodiscard]] bool is_dead() const { return (m_state.load(std::memory_order_relaxed) & DEAD) != 0; }
 
 		/**
 		 * True while a migration of this agent is in progress.
 		 * @return True if in transit
+		 * @snippet usages/agent.cpp state
 		 **/
 		[[nodiscard]] bool is_in_transit() const { return m_in_transit; }
 
@@ -447,6 +456,7 @@ namespace cam {
 		 * @param p_content The content: a text, a JSON value or a shared text
 		 * @param p_options Send options (encoding, priority)
 		 * @return Success, or the first error (UnknownDestination for a receiver that no environment hosts)
+		 * @snippet usages/agent.cpp many
 		 **/
 		template<typename C>
 		transport::Result<void> send_to_many(const std::vector<AgentId>& p_receiver_ids, const C& p_content,
@@ -504,6 +514,7 @@ namespace cam {
 
 		/**
 		 * The number of agents in the environment.
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] size_t agents_count() const;
 
@@ -512,6 +523,7 @@ namespace cam {
 		 * @param p_name The name
 		 * @param p_first_only If true, the first one found only
 		 * @return Their ids
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] std::vector<AgentId> get_agents_by_name(const std::string& p_name,
 															  bool p_first_only = false) const;
@@ -520,6 +532,7 @@ namespace cam {
 		 * Get the first agent of a name.
 		 * @param p_name The name
 		 * @return Its id, or nothing
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] std::optional<AgentId> get_first_agent_by_name(const std::string& p_name) const;
 
@@ -527,6 +540,7 @@ namespace cam {
 		 * Get the name of an agent.
 		 * @param p_id The agent id
 		 * @return Its name, or nothing
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] std::optional<std::string> get_agent_name(const AgentId& p_id) const;
 
@@ -536,6 +550,7 @@ namespace cam {
 		 * is known (a message built by hand, or sent from outside the agents).
 		 * @param p_message The message
 		 * @return The text
+		 * @snippet usages/agent.cpp format
 		 **/
 		[[nodiscard]] std::string format(const MessagePointer& p_message) const;
 
@@ -544,6 +559,7 @@ namespace cam {
 		 * @param p_fragment_name the fragment name of agent
 		 * @param p_first_only if true the first found
 		 * @return All agents by fragment name
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] std::vector<AgentId> get_filtered_agents(const std::string& p_fragment_name,
 															   bool p_first_only = false) const;
@@ -552,6 +568,7 @@ namespace cam {
 		 * Get all the agents of the environment, as AllAgents of the C# gives their names: in their order, the agents
 		 * added and not inserted yet last, the stopped or removed ones excluded; this agent included.
 		 * @return Their ids
+		 * @snippet usages/agent.cpp others
 		 **/
 		[[nodiscard]] std::vector<AgentId> all_agents() const;
 
@@ -607,6 +624,7 @@ namespace cam {
 		/**
 		 * Get environment.
 		 * @return The environment
+		 * @snippet usages/agent.cpp environment
 		 **/
 		Environment* get_environment() const {
 			assert(m_environment);

@@ -49,6 +49,7 @@ namespace cam {
 		/**
 		 * The exceptions of the turn, each one to be rethrown by std::rethrow_exception.
 		 * @return The exceptions, in the order of the agents in the turn
+		 * @snippet usages/aggregate_exception.cpp exceptions
 		 **/
 		[[nodiscard]] const std::vector<std::exception_ptr>& exceptions() const { return m_exceptions; }
 	};
