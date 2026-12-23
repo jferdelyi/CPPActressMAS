@@ -1197,6 +1197,24 @@ TEST_SUITE("envelope_codec") {
 		}
 	}
 
+	TEST_CASE("every codec refuses a queued offer and an invalid queued envelope") {
+		for (const auto& l_name: cam::transport::codec_names()) {
+			CAPTURE(l_name);
+			const auto l_codec = cam::transport::make_codec(l_name);
+			const auto l_refusal = [&l_codec](const cam::transport::Envelope& p_queued) {
+				cam::transport::Envelope l_offer = agent_offer_with_queue();
+				std::get<cam::transport::AgentTransfer>(l_offer.m_payload).m_queue = {p_queued};
+				const auto l_result = l_codec->decode(encode(*l_codec, l_offer), MAX_BYTES);
+				return l_result ? std::string("accepted") : l_result.error().m_message;
+			};
+			CHECK(l_refusal(message_by_id()) == "accepted");
+			CHECK(l_refusal(agent_offer_with_queue()) == "invalid queued envelope: nested agent transfer");
+			cam::transport::Envelope l_invalid = message_by_id();
+			l_invalid.m_sender_agent = "a/b";
+			CHECK(l_refusal(l_invalid) == "invalid queued envelope: invalid sender agent");
+		}
+	}
+
 	TEST_CASE("json: a payload that has not the form of the protocol is refused with its reason") {
 		const cam::transport::JsonCodec l_codec;
 		const auto l_refusal = [&l_codec](const cam::transport::Envelope& p_envelope, const std::string& p_path,

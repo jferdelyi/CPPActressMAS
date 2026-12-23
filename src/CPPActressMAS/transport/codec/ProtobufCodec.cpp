@@ -583,6 +583,84 @@ namespace cam::transport {
 			return l_event;
 		}
 
+		// A field of what an envelope is and of the stream that carries it; false for another field
+		bool read_heading(Reader& p_reader, const std::uint64_t p_field, const std::uint64_t p_wire,
+						  Envelope& p_envelope) {
+			switch (p_field) {
+				case field::VERSION_MAJOR: p_envelope.m_version_major = enum_byte(p_reader.uint(p_wire)); break;
+				case field::VERSION_MINOR: p_envelope.m_version_minor = enum_byte(p_reader.uint(p_wire)); break;
+				case field::KIND:
+					p_envelope.m_kind = static_cast<EnvelopeKind>(enum_byte(p_reader.uint(p_wire)));
+					break;
+				case field::SENDER_ENVIRONMENT: p_envelope.m_sender_environment = p_reader.text(p_wire); break;
+				case field::ORIGIN_ENVIRONMENT: p_envelope.m_origin_environment = p_reader.text(p_wire); break;
+				case field::EPOCH: p_envelope.m_epoch = static_cast<std::uint32_t>(p_reader.uint(p_wire)); break;
+				case field::STREAM_KIND:
+					p_envelope.m_stream_kind = static_cast<StreamKind>(enum_byte(p_reader.uint(p_wire)));
+					break;
+				case field::STREAM_TARGET: p_envelope.m_stream_target = p_reader.text(p_wire); break;
+				case field::SEQUENCE: p_envelope.m_sequence = p_reader.uint(p_wire); break;
+				case field::CONVERSATION_ID: p_envelope.m_conversation_id = p_reader.text(p_wire); break;
+				case field::PRIORITY: p_envelope.m_priority = static_cast<std::uint32_t>(p_reader.uint(p_wire)); break;
+				default: return false;
+			}
+			return true;
+		}
+
+		// A field of the agents an envelope goes from and to; false for another field
+		bool read_ends(Reader& p_reader, const std::uint64_t p_field, const std::uint64_t p_wire,
+					   Envelope& p_envelope) {
+			switch (p_field) {
+				case field::SENDER_AGENT: p_envelope.m_sender_agent = p_reader.text(p_wire); break;
+				case field::SENDER_NAME: p_envelope.m_sender_name = p_reader.text(p_wire); break;
+				case field::TARGET_KIND:
+					p_envelope.m_target_kind = static_cast<TargetKind>(enum_byte(p_reader.uint(p_wire)));
+					break;
+				case field::TARGET_ID: p_envelope.m_target_id = p_reader.text(p_wire); break;
+				case field::TARGET_NAME: p_envelope.m_target_name = p_reader.text(p_wire); break;
+				case field::FIRST_ONLY: p_envelope.m_first_only = p_reader.uint(p_wire) != 0; break;
+				case field::SCOPE: p_envelope.m_scope = static_cast<Scope>(enum_byte(p_reader.uint(p_wire))); break;
+				default: return false;
+			}
+			return true;
+		}
+
+		// A payload: the bytes of its message, given to the function that reads them
+		template<typename Read>
+		Result<void> read_payload(Reader& p_reader, const std::uint64_t p_wire, Envelope& p_envelope,
+								  const Read& p_read) {
+			const auto l_nested = p_reader.message(p_wire);
+			if (p_reader.error()) {
+				return {};
+			}
+			auto l_payload = p_read(l_nested);
+			if (!l_payload) {
+				return l_payload.error();
+			}
+			p_envelope.m_payload = std::move(l_payload.value());
+			return {};
+		}
+
+		// A field of what an envelope carries, or a field unknown here, skipped
+		Result<void> read_carried(Reader& p_reader, const std::uint64_t p_field, const std::uint64_t p_wire,
+								  Envelope& p_envelope, const std::size_t p_max_bytes, const int p_depth) {
+			switch (p_field) {
+				case field::CONTENT_ENCODING:
+					p_envelope.m_content_encoding = static_cast<ContentEncoding>(enum_byte(p_reader.uint(p_wire)));
+					break;
+				case field::CONTENT: p_envelope.m_content = p_reader.bytes(p_wire, p_max_bytes); break;
+				case field::TRANSFER:
+					return read_payload(p_reader, p_wire, p_envelope, [&](const std::span<const std::uint8_t> p_bytes) {
+						return read_transfer(p_bytes, p_max_bytes, p_depth);
+					});
+				case field::CONTROL: return read_payload(p_reader, p_wire, p_envelope, read_control);
+				case field::PRESENCE: return read_payload(p_reader, p_wire, p_envelope, read_presence);
+				case field::DIRECTORY: return read_payload(p_reader, p_wire, p_envelope, read_directory);
+				default: p_reader.skip(p_wire); break;
+			}
+			return {};
+		}
+
 		// One Envelope message (no header). Fields come in any order, the last occurrence wins, unknown
 		// fields are skipped; the payload is the last oneof member seen.
 		Result<Envelope> read_envelope(const std::span<const std::uint8_t> p_bytes, const std::size_t p_max_bytes,
@@ -592,86 +670,13 @@ namespace cam::transport {
 			Reader l_reader(p_bytes);
 			std::uint64_t l_field = 0, l_wire = 0;
 			while (l_reader.next(l_field, l_wire)) {
-				switch (l_field) {
-					case field::VERSION_MAJOR: l_envelope.m_version_major = enum_byte(l_reader.uint(l_wire)); break;
-					case field::VERSION_MINOR: l_envelope.m_version_minor = enum_byte(l_reader.uint(l_wire)); break;
-					case field::KIND:
-						l_envelope.m_kind = static_cast<EnvelopeKind>(enum_byte(l_reader.uint(l_wire)));
-						break;
-					case field::SENDER_ENVIRONMENT: l_envelope.m_sender_environment = l_reader.text(l_wire); break;
-					case field::ORIGIN_ENVIRONMENT: l_envelope.m_origin_environment = l_reader.text(l_wire); break;
-					case field::EPOCH: l_envelope.m_epoch = static_cast<std::uint32_t>(l_reader.uint(l_wire)); break;
-					case field::STREAM_KIND:
-						l_envelope.m_stream_kind = static_cast<StreamKind>(enum_byte(l_reader.uint(l_wire)));
-						break;
-					case field::STREAM_TARGET: l_envelope.m_stream_target = l_reader.text(l_wire); break;
-					case field::SEQUENCE: l_envelope.m_sequence = l_reader.uint(l_wire); break;
-					case field::CONVERSATION_ID: l_envelope.m_conversation_id = l_reader.text(l_wire); break;
-					case field::SENDER_AGENT: l_envelope.m_sender_agent = l_reader.text(l_wire); break;
-					case field::SENDER_NAME: l_envelope.m_sender_name = l_reader.text(l_wire); break;
-					case field::TARGET_KIND:
-						l_envelope.m_target_kind = static_cast<TargetKind>(enum_byte(l_reader.uint(l_wire)));
-						break;
-					case field::TARGET_ID: l_envelope.m_target_id = l_reader.text(l_wire); break;
-					case field::TARGET_NAME: l_envelope.m_target_name = l_reader.text(l_wire); break;
-					case field::FIRST_ONLY: l_envelope.m_first_only = l_reader.uint(l_wire) != 0; break;
-					case field::SCOPE: l_envelope.m_scope = static_cast<Scope>(enum_byte(l_reader.uint(l_wire))); break;
-					case field::CONTENT_ENCODING:
-						l_envelope.m_content_encoding = static_cast<ContentEncoding>(enum_byte(l_reader.uint(l_wire)));
-						break;
-					case field::CONTENT: l_envelope.m_content = l_reader.bytes(l_wire, p_max_bytes); break;
-					case field::PRIORITY:
-						l_envelope.m_priority = static_cast<std::uint32_t>(l_reader.uint(l_wire));
-						break;
-					case field::TRANSFER: {
-						const auto l_nested = l_reader.message(l_wire);
-						if (l_reader.error()) {
-							break;
-						}
-						auto l_transfer = read_transfer(l_nested, p_max_bytes, p_depth);
-						if (!l_transfer) {
-							return l_transfer.error();
-						}
-						l_envelope.m_payload = std::move(l_transfer.value());
-						break;
-					}
-					case field::CONTROL: {
-						const auto l_nested = l_reader.message(l_wire);
-						if (l_reader.error()) {
-							break;
-						}
-						auto l_control = read_control(l_nested);
-						if (!l_control) {
-							return l_control.error();
-						}
-						l_envelope.m_payload = std::move(l_control.value());
-						break;
-					}
-					case field::PRESENCE: {
-						const auto l_nested = l_reader.message(l_wire);
-						if (l_reader.error()) {
-							break;
-						}
-						auto l_presence = read_presence(l_nested);
-						if (!l_presence) {
-							return l_presence.error();
-						}
-						l_envelope.m_payload = std::move(l_presence.value());
-						break;
-					}
-					case field::DIRECTORY: {
-						const auto l_nested = l_reader.message(l_wire);
-						if (l_reader.error()) {
-							break;
-						}
-						auto l_event = read_directory(l_nested);
-						if (!l_event) {
-							return l_event.error();
-						}
-						l_envelope.m_payload = std::move(l_event.value());
-						break;
-					}
-					default: l_reader.skip(l_wire); break;
+				if (read_heading(l_reader, l_field, l_wire, l_envelope) ||
+					read_ends(l_reader, l_field, l_wire, l_envelope)) {
+					continue;
+				}
+				if (const auto l_carried = read_carried(l_reader, l_field, l_wire, l_envelope, p_max_bytes, p_depth);
+					!l_carried) {
+					return l_carried.error();
 				}
 			}
 			if (l_reader.error()) {
