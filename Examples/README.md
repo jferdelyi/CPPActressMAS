@@ -22,6 +22,7 @@ and which functions of CAM it uses.
 | [`11-adapter/`](11-adapter/README.md) | `Adapter`, `AdapterMqtt` | One agent joined to the world outside, through REST or MQTT, without knowing which |
 | [`12-contract-net/`](12-contract-net/README.md) | `ContractNet` | An interaction protocol: a call for proposals, the cheapest one accepted |
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
+| [`14-predator-prey/`](14-predator-prey/README.md) | `PredatorPrey` | Agents are born and die while the simulation runs; a window draws them and both populations over time |
 
 ## The ports of the examples of ActressMAS
 

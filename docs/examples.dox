@@ -47,6 +47,12 @@
  * @example 13-game-of-life/GameOfLife.hpp
  * The cells of the game of life: one agent per cell, which sees its neighbours through their observables.
  *
+ * @example 14-predator-prey/main.cpp
+ * The prey and the predators in a window, with both populations over time.
+ *
+ * @example 14-predator-prey/PredatorPrey.hpp
+ * Agents that are born and die while the simulation runs, in a world that is the environment itself.
+ *
  * @example window/Window.hpp
  * What the examples with a window share: their colours, and the buttons that drive an environment.
  **/

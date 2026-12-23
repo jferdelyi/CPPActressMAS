@@ -47,9 +47,14 @@ endif()
 # ---------------------------------------------------------------- agents of the examples with a window
 # Tested without their window, so with no display; built even without the programs (BUILD_EXAMPLES): they need only
 # the core.
-cam_add_doctest(GameOfLife cam_example_game_of_life game_of_life.cpp)
-target_include_directories(cam_example_game_of_life PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../13-game-of-life)
-cam_fail_on_sanitizer_report(examples.GameOfLife)
+function(cam_add_window_agents p_example p_folder p_source)
+	cam_add_doctest(${p_example} cam_example_${p_source} ${p_source}.cpp)
+	target_include_directories(cam_example_${p_source} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../${p_folder})
+	set_tests_properties(examples.${p_example} PROPERTIES TIMEOUT 60)
+	cam_fail_on_sanitizer_report(examples.${p_example})
+endfunction()
+cam_add_window_agents(GameOfLife 13-game-of-life game_of_life)
+cam_add_window_agents(PredatorPrey 14-predator-prey predator_prey)
 
 # The two processes of the network example, on the machine bus of the test (PeerProcess.hpp of the test support)
 if (TARGET Network)

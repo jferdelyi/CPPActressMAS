@@ -161,6 +161,8 @@ if (BUILD_EXAMPLES)
 
         # The game of life, one agent per cell
         add_window_example(GameOfLife 13-game-of-life)
+        # Agents that are born and die while the simulation runs
+        add_window_example(PredatorPrey 14-predator-prey)
     endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above

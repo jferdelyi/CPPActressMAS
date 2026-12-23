@@ -439,6 +439,7 @@ namespace cam {
 		 * @return Id of the agent, a copy that stays valid after the agent is gone
 		 * @throw std::invalid_argument for an agent named "cam-admin", the name of the administration service
 		 * @snippet 01-hello/main.cpp environment
+		 * @snippet 14-predator-prey/PredatorPrey.hpp birth
 		 **/
 		template<ConceptAgent T> AgentId add(auto&&... p_args) {
 			static const bool s_catalogued = AgentTypes::catalogue<T>();  // once per type: its wire name for migration
@@ -483,6 +484,7 @@ namespace cam {
 		 * as is an agent that left and waits for the proof of its start: if its destination releases it, it comes back.
 		 *
 		 * @param p_agent_id The id of the agent to be removed
+		 * @snippet 14-predator-prey/PredatorPrey.hpp eat
 		 **/
 		void remove(const AgentId& p_agent_id);
 
@@ -909,6 +911,7 @@ namespace cam {
 		 * A method that may be optionally overridden to perform additional
 		 * processing after a turn of the simulation has finished.
 		 * @param p_turn The turn that has just finished
+		 * @snippet 14-predator-prey/PredatorPrey.hpp count
 		 **/
 		virtual void turn_finished([[maybe_unused]] int p_turn) {}
 
