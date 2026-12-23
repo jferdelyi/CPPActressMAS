@@ -36,6 +36,7 @@ namespace cam::transport {
 	 * event), and an agent that moved leaves the presence it came from.
 	 * @param p_presences The presence envelopes, by environment id
 	 * @param p_envelope The directory event, as published
+	 * @snippet usages/transport.cpp fold
 	 **/
 	void fold_directory(std::map<std::string, Envelope>& p_presences, const Envelope& p_envelope);
 
@@ -62,12 +63,14 @@ namespace cam::transport {
 		 * environment (an offline one removes it), a directory event updates the agents of the entries.
 		 * @param p_address The key it travels on
 		 * @param p_envelope The envelope, decoded
+		 * @snippet usages/transport.cpp receive
 		 **/
 		void remember(const Address& p_address, const Envelope& p_envelope);
 
 		/**
 		 * Forget an environment.
 		 * @param p_environment_id The environment
+		 * @snippet usages/transport.cpp attach
 		 **/
 		void forget(const std::string& p_environment_id);
 
@@ -75,12 +78,14 @@ namespace cam::transport {
 		 * The current presence of an environment.
 		 * @param p_environment_id The environment
 		 * @return A copy of the envelope, or nothing
+		 * @snippet usages/transport.cpp receive
 		 **/
 		[[nodiscard]] std::optional<Envelope> find(const std::string& p_environment_id) const;
 
 		/**
 		 * Deliver every remembered presence but its own to an endpoint.
 		 * @param p_endpoint The endpoint
+		 * @snippet usages/transport.cpp attach
 		 **/
 		void replay(Endpoint& p_endpoint) const;
 	};

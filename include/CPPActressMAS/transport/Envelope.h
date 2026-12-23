@@ -378,6 +378,7 @@ namespace cam::transport {
 		/**
 		 * The environment whose agent emitted the message: the origin when forwarded, the sender otherwise.
 		 * @return The environment id
+		 * @snippet usages/transport_types.cpp sender
 		 **/
 		[[nodiscard]] const std::string& effective_sender_environment() const {
 			return m_origin_environment.empty() ? m_sender_environment : m_origin_environment;
@@ -388,6 +389,7 @@ namespace cam::transport {
 	 * Address kind matching a stream kind.
 	 * @param p_kind The stream kind
 	 * @return The address kind
+	 * @snippet usages/transport_types.cpp stream
 	 **/
 	inline AddressKind to_address_kind(const StreamKind p_kind) {
 		switch (p_kind) {
@@ -404,6 +406,7 @@ namespace cam::transport {
 	 * Stream kind matching an address kind (NodePresence maps to Presence).
 	 * @param p_kind The address kind
 	 * @return The stream kind
+	 * @snippet usages/transport_types.cpp stream
 	 **/
 	inline StreamKind to_stream_kind(const AddressKind p_kind) {
 		switch (p_kind) {

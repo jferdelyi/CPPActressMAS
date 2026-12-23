@@ -50,6 +50,7 @@ namespace cam::transport {
 		/**
 		 * Open the transport (bounded by the configured connection timeout, never a busy wait).
 		 * @return Success or an error
+		 * @snippet usages/transport.cpp open
 		 **/
 		virtual Result<void> open() = 0;
 
@@ -57,6 +58,7 @@ namespace cam::transport {
 		 * Close the transport, bounded in time.
 		 * @param p_timeout Maximum time
 		 * @return Success or an error
+		 * @snippet usages/transport.cpp open
 		 **/
 		virtual Result<void> close(std::chrono::milliseconds p_timeout) = 0;
 
@@ -64,6 +66,7 @@ namespace cam::transport {
 		 * Attach an endpoint: subscribe its keys, deliver the known presences to it.
 		 * @param p_endpoint The endpoint
 		 * @return Success or an error
+		 * @snippet usages/transport.cpp attach
 		 **/
 		virtual Result<void> attach(Endpoint& p_endpoint) = 0;
 
@@ -71,6 +74,7 @@ namespace cam::transport {
 		 * Detach an endpoint.
 		 * @param p_endpoint The endpoint
 		 * @return Success or an error
+		 * @snippet usages/transport.cpp attach
 		 **/
 		virtual Result<void> detach(Endpoint& p_endpoint) = 0;
 
@@ -82,6 +86,7 @@ namespace cam::transport {
 		 * @param p_address The destination
 		 * @param p_envelope The envelope
 		 * @return Success or an error
+		 * @snippet usages/transport.cpp publish
 		 **/
 		virtual Result<void> publish(const Endpoint& p_sender, const Address& p_address,
 									 const Envelope& p_envelope) = 0;
@@ -89,30 +94,35 @@ namespace cam::transport {
 		/**
 		 * What this transport can do.
 		 * @return The capabilities
+		 * @snippet usages/transport.cpp describe
 		 **/
 		[[nodiscard]] virtual Capabilities capabilities() const = 0;
 
 		/**
 		 * Configuration of this instance.
 		 * @return The configuration
+		 * @snippet usages/transport.cpp describe
 		 **/
 		[[nodiscard]] virtual const TransportConfig& config() const = 0;
 
 		/**
 		 * Identifier of this node (drawn at construction).
 		 * @return The node id
+		 * @snippet usages/transport.cpp describe
 		 **/
 		[[nodiscard]] virtual const std::string& node_id() const = 0;
 
 		/**
 		 * Codec of this instance.
 		 * @return The codec
+		 * @snippet usages/transport.cpp describe
 		 **/
 		[[nodiscard]] virtual std::shared_ptr<const EnvelopeCodec> codec() const = 0;
 
 		/**
 		 * Short name of the transport (configuration and logs).
 		 * @return The name
+		 * @snippet usages/transport.cpp describe
 		 **/
 		[[nodiscard]] virtual const char* name() const = 0;
 	};
@@ -147,6 +157,7 @@ namespace cam::transport {
 		 * Register an endpoint.
 		 * @param p_endpoint The endpoint
 		 * @return False if it was already registered
+		 * @snippet usages/transport.cpp attach
 		 **/
 		bool add(Endpoint& p_endpoint);
 
@@ -154,6 +165,7 @@ namespace cam::transport {
 		 * Unregister an endpoint, once the deliveries in flight are done.
 		 * @param p_endpoint The endpoint
 		 * @return False if it was not registered
+		 * @snippet usages/transport.cpp attach
 		 **/
 		bool remove(Endpoint& p_endpoint);
 
@@ -161,6 +173,7 @@ namespace cam::transport {
 		 * True if an environment is attached here.
 		 * @param p_environment_id The environment id
 		 * @return True if local
+		 * @snippet usages/transport.cpp receive
 		 **/
 		[[nodiscard]] bool is_local(const std::string& p_environment_id) const;
 
@@ -169,6 +182,7 @@ namespace cam::transport {
 		 * @param p_environment_id The environment id
 		 * @param p_action Callable taking Endpoint&
 		 * @return False if the environment is not attached here
+		 * @snippet usages/transport.cpp receive
 		 **/
 		template<typename Action> bool with(const std::string& p_environment_id, Action&& p_action) const {
 			const std::shared_lock<std::shared_mutex> l_lock(m_mutex);
@@ -183,6 +197,7 @@ namespace cam::transport {
 		 * Run an action on every registered endpoint but one, under the shared lock.
 		 * @param p_except Endpoint to leave out (may be null)
 		 * @param p_action Callable taking Endpoint&
+		 * @snippet usages/transport.cpp receive
 		 **/
 		template<typename Action> void for_each(const Endpoint* p_except, Action&& p_action) const {
 			const std::shared_lock<std::shared_mutex> l_lock(m_mutex);
@@ -222,6 +237,7 @@ namespace cam::transport {
 		 * @param p_address The destination
 		 * @param p_envelope The envelope
 		 * @return What happened
+		 * @snippet usages/transport.cpp publish
 		 **/
 		LocalDelivery deliver_locally(const Endpoint* p_sender, const Address& p_address,
 									  const Envelope& p_envelope) const;

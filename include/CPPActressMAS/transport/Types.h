@@ -68,6 +68,7 @@ namespace cam::transport {
 		/**
 		 * Key of this address in the fixed-level scheme.
 		 * @return The key, for example `cam/v1/default/env/<uuid>/in`
+		 * @snippet usages/transport_types.cpp address
 		 **/
 		[[nodiscard]] std::string to_key() const;
 
@@ -75,6 +76,7 @@ namespace cam::transport {
 		 * Parse a key of the fixed-level scheme.
 		 * @param p_key The key
 		 * @return The address, or nothing if the key does not follow the scheme
+		 * @snippet usages/transport_types.cpp address
 		 **/
 		static std::optional<Address> parse(std::string_view p_key);
 
@@ -88,6 +90,7 @@ namespace cam::transport {
 	 * True if the text is an acceptable namespace: [a-z0-9-], 1 to 32 characters.
 	 * @param p_namespace The text
 	 * @return True if valid
+	 * @snippet usages/transport_types.cpp valid
 	 **/
 	[[nodiscard]] bool is_valid_namespace(std::string_view p_namespace);
 
@@ -96,6 +99,7 @@ namespace cam::transport {
 	 * without slash, whitespace, '+', '#' or '*'.
 	 * @param p_identifier The text
 	 * @return True if valid
+	 * @snippet usages/transport_types.cpp valid
 	 **/
 	[[nodiscard]] bool is_valid_identifier(std::string_view p_identifier);
 
@@ -103,6 +107,7 @@ namespace cam::transport {
 	 * True if the text is a canonical UUID (8-4-4-4-12 hexadecimal digits).
 	 * @param p_text The text
 	 * @return True if canonical
+	 * @snippet usages/transport_types.cpp valid
 	 **/
 	[[nodiscard]] bool is_canonical_uuid(std::string_view p_text);
 
@@ -468,6 +473,7 @@ namespace cam::transport {
 	 * Name of a transport event.
 	 * @param p_event The event
 	 * @return Its name
+	 * @snippet usages/environment_network.cpp handlers
 	 **/
 	[[nodiscard]] const char* to_string(TransportEvent p_event);
 
@@ -548,6 +554,7 @@ namespace cam::transport {
 	 * Name of an error code.
 	 * @param p_code The code
 	 * @return Its name
+	 * @snippet usages/transport_types.cpp result
 	 **/
 	[[nodiscard]] const char* to_string(ErrorCode p_code);
 
@@ -577,6 +584,7 @@ namespace cam::transport {
 		/**
 		 * True if the operation succeeded.
 		 * @return True if there is a value
+		 * @snippet usages/transport_types.cpp result
 		 **/
 		[[nodiscard]] bool has_value() const { return std::holds_alternative<T>(m_value); }
 
@@ -589,6 +597,7 @@ namespace cam::transport {
 		/**
 		 * The value; the result must have one.
 		 * @return The value
+		 * @snippet usages/transport_types.cpp result
 		 **/
 		[[nodiscard]] T& value() { return std::get<T>(m_value); }
 
@@ -601,6 +610,7 @@ namespace cam::transport {
 		/**
 		 * The error; the result must have one.
 		 * @return The error
+		 * @snippet usages/transport_types.cpp result
 		 **/
 		[[nodiscard]] const Error& error() const { return std::get<Error>(m_value); }
 	};
@@ -630,6 +640,7 @@ namespace cam::transport {
 		/**
 		 * True if the operation succeeded.
 		 * @return True if there is no error
+		 * @snippet usages/transport_types.cpp errors
 		 **/
 		[[nodiscard]] bool has_value() const { return !m_error.has_value(); }
 
@@ -642,6 +653,7 @@ namespace cam::transport {
 		/**
 		 * The error; the result must have one.
 		 * @return The error
+		 * @snippet usages/transport_types.cpp errors
 		 **/
 		[[nodiscard]] const Error& error() const { return m_error.value(); }
 	};
@@ -653,6 +665,7 @@ namespace cam::transport {
 	 * @param p_message The message
 	 * @param p_native The native code, if any
 	 * @return The error
+	 * @snippet usages/transport_types.cpp result
 	 **/
 	inline Error make_error(const ErrorCategory p_category, const ErrorCode p_code, std::string p_message,
 							const int p_native = 0) {
@@ -663,6 +676,7 @@ namespace cam::transport {
 	 * Build the error of an envelope that cannot be encoded or decoded (Validation, InvalidEnvelope).
 	 * @param p_message The message
 	 * @return The error
+	 * @snippet usages/transport_types.cpp errors
 	 **/
 	inline Error invalid_envelope(std::string p_message) {
 		return make_error(ErrorCategory::Validation, ErrorCode::InvalidEnvelope, std::move(p_message));
@@ -673,6 +687,7 @@ namespace cam::transport {
 	 * @param p_message The message
 	 * @param p_native The native code, if any
 	 * @return The error
+	 * @snippet usages/transport_types.cpp errors
 	 **/
 	inline Error transport_failure(std::string p_message, const int p_native = 0) {
 		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, std::move(p_message), p_native);

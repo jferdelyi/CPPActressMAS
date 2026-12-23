@@ -88,17 +88,20 @@ namespace cam::transport {
 
 		/**
 		 * Start the thread (idempotent).
+		 * @snippet usages/transport.cpp open
 		 **/
 		void start();
 
 		/**
 		 * Stop the thread after the current job, drop the pending ones, join.
+		 * @snippet usages/transport.cpp open
 		 **/
 		void stop();
 
 		/**
 		 * Queue a job.
 		 * @param p_job The job
+		 * @snippet usages/transport.cpp open
 		 **/
 		void post(std::function<void()> p_job);
 	};

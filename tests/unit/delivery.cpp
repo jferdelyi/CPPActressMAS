@@ -342,6 +342,23 @@ namespace {
 		bool m_done = false;
 	};
 
+	// Broadcasts once, at its first action, without any option; records what it reads.
+	struct PlainCrier final : cam::Agent {
+		explicit PlainCrier(const std::string& p_name) : Agent(p_name) {}
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record(get_name() + ":read:" + p_message->as_text());
+		}
+		void default_action() override {
+			if (!m_done) {
+				m_done = true;
+				broadcast(std::string("hear"));
+			}
+		}
+
+	private:
+		bool m_done = false;
+	};
+
 	// Sends one text to several agents at its first action, and records the result.
 	struct Distributor final : cam::Agent {
 		Distributor(const std::string& p_name, std::vector<cam::AgentId> p_receivers) :
@@ -888,6 +905,16 @@ TEST_SUITE("delivery") {
 			CHECK(g_recorder.count_of("hearer:read:hear") == 1);
 			CHECK(g_recorder.count_of("crier:read:hear") == (l_include ? 1 : 0));
 		}
+	}
+
+	TEST_CASE("a broadcast without any option does not come back to its sender") {
+		g_recorder.clear();
+		cam::Environment l_env(3, Mode::Sequential);
+		l_env.add<PlainCrier>("crier");
+		l_env.add<Hearer>("hearer");
+		l_env.start();
+		CHECK(g_recorder.count_of("hearer:read:hear") == 1);
+		CHECK(g_recorder.count_of("crier:read:hear") == 0);
 	}
 
 	TEST_CASE("send_to_many serves each receiver once, and an unknown one does not stop the others") {

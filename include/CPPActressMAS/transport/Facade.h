@@ -46,6 +46,7 @@ namespace cam::transport {
 	/**
 	 * Schemes of the transports registered in this process.
 	 * @return The schemes, "loopback" first ("loopback", "mqtt", "mqtts", "zenoh", "actressmas"...)
+	 * @snippet usages/transport.cpp register
 	 **/
 	[[nodiscard]] std::vector<std::string> schemes();
 
@@ -84,6 +85,7 @@ namespace cam::transport {
 	 * @param p_url The URL
 	 * @param p_config Defaults to complete (namespace when the URL has none, timeouts...)
 	 * @return The parsed URL, or an error (unknown scheme, unknown option, invalid namespace)
+	 * @snippet usages/transport_types.cpp url
 	 **/
 	[[nodiscard]] Result<ParsedUrl> parse_url(const std::string& p_url, TransportConfig p_config = {});
 
@@ -99,6 +101,7 @@ namespace cam::transport {
 	 * (loopback, mqtt, mqtts, zenoh, actressmas) takes host:port as its endpoint and its path as its namespace.
 	 * @param p_scheme The scheme, as written before "://"
 	 * @param p_make What makes its transport
+	 * @snippet usages/transport.cpp register
 	 **/
 	void register_scheme(const std::string& p_scheme, TransportMaker p_make);
 
@@ -113,6 +116,7 @@ namespace cam::transport {
 	 * @param p_config Defaults completed by the URL
 	 * @return The open transport, or an error (unknown scheme: NotSupported; same key, another configuration:
 	 * InvalidConfiguration)
+	 * @snippet usages/transport_types.cpp shared
 	 **/
 	[[nodiscard]] Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config = {});
 
@@ -122,6 +126,7 @@ namespace cam::transport {
 	 * @param p_url The URL
 	 * @param p_config Defaults completed by the URL
 	 * @return The open transport, or an error (unknown scheme: NotSupported)
+	 * @snippet usages/transport_types.cpp shared
 	 **/
 	[[nodiscard]] Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url,
 																   TransportConfig p_config = {});

@@ -5,7 +5,8 @@
 # mutation in the same commit, and a mutation that no test catches gets its test.
 # The five files of the library changed most often have three mutations or more each:
 #   include/CPPActressMAS/Environment.h, include/CPPActressMAS/Agent.h, src/CPPActressMAS/Environment.cpp,
-#   src/CPPActressMAS/detail/Member.cpp, src/CPPActressMAS/transport/Endpoint.cpp
+#   src/CPPActressMAS/detail/Member.cpp, include/CPPActressMAS/transport/Types.h
+# src/CPPActressMAS/transport/Endpoint.cpp, which follows them, has three too.
 # Retired: M21 made a search of every agent of a name say it delivered when it found none; no caller reads what that
 # search returns, so nothing could catch it (M34 breaks the search of the first agent of a name instead).
 
@@ -288,3 +289,27 @@ new = '''
 														p_is_fragment, true, p_sender_environment);
 			return true;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_adapter_tests && ctest --preset core -R '^unit[.]adapter$' --timeout 120 --output-on-failure'''
+
+# A broadcast comes back to the agent that sends it
+[[mutation]]
+id = "M35"
+file = "include/CPPActressMAS/transport/Types.h"
+old = '''bool m_include_sender = false;'''
+new = '''bool m_include_sender = true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
+
+# The error of a transport loses the code of the system
+[[mutation]]
+id = "M36"
+file = "include/CPPActressMAS/transport/Types.h"
+old = '''return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, std::move(p_message), p_native);'''
+new = '''return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, std::move(p_message));'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_shared_helpers_tests && ctest --preset core -R '^unit[.]shared_helpers$' --timeout 120 --output-on-failure'''
+
+# An operation without a value always says it succeeded
+[[mutation]]
+id = "M37"
+file = "include/CPPActressMAS/transport/Types.h"
+old = '''return !m_error.has_value();'''
+new = '''return true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''

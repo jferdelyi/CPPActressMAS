@@ -405,6 +405,7 @@ namespace cam::transport {
 		 * @param p_address The key it arrived on
 		 * @param p_envelope The envelope
 		 * @return False on overflow
+		 * @snippet usages/transport.cpp receive
 		 **/
 		bool deliver(const Address& p_address, Envelope&& p_envelope);
 
@@ -420,6 +421,7 @@ namespace cam::transport {
 		/**
 		 * Deposit a connection event (transport threads).
 		 * @param p_event The event
+		 * @snippet usages/transport.cpp attach
 		 **/
 		void push_event(TransportEvent p_event);
 
