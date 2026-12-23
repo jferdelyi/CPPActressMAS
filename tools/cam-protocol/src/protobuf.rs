@@ -404,6 +404,62 @@ fn wire<T>(value: u64, convert: fn(u64) -> Option<T>, what: &str) -> Result<T> {
     convert(u64::from(enum_byte(value))).ok_or_else(|| Error::invalid(format!("unknown {what}")))
 }
 
+/// A field of what an envelope is; false for another field.
+fn read_heading(envelope: &mut Envelope, reader: &mut Reader, number: u64, wire_type: u64) -> Result<bool> {
+    match number {
+        field::VERSION_MAJOR => envelope.version_major = enum_byte(reader.uint(wire_type)?),
+        field::VERSION_MINOR => envelope.version_minor = enum_byte(reader.uint(wire_type)?),
+        field::KIND => envelope.kind = wire(reader.uint(wire_type)?, EnvelopeKind::from_wire, "envelope kind")?,
+        field::EPOCH => envelope.epoch = reader.uint(wire_type)? as u32,
+        field::CONVERSATION_ID => envelope.conversation_id = reader.text(wire_type)?,
+        field::PRIORITY => envelope.priority = reader.uint(wire_type)? as u32,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// A field of the stream that carries an envelope; false for another field.
+fn read_stream(envelope: &mut Envelope, reader: &mut Reader, number: u64, wire_type: u64) -> Result<bool> {
+    match number {
+        field::SENDER_ENVIRONMENT => envelope.sender_environment = reader.text(wire_type)?,
+        field::ORIGIN_ENVIRONMENT => envelope.origin_environment = reader.text(wire_type)?,
+        field::STREAM_KIND => envelope.stream_kind = wire(reader.uint(wire_type)?, StreamKind::from_wire, "stream kind")?,
+        field::STREAM_TARGET => envelope.stream_target = reader.text(wire_type)?,
+        field::SEQUENCE => envelope.sequence = reader.uint(wire_type)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// A field of the agents an envelope goes from and to; false for another field.
+fn read_ends(envelope: &mut Envelope, reader: &mut Reader, number: u64, wire_type: u64) -> Result<bool> {
+    match number {
+        field::SENDER_AGENT => envelope.sender_agent = reader.text(wire_type)?,
+        field::SENDER_NAME => envelope.sender_name = reader.text(wire_type)?,
+        field::TARGET_KIND => envelope.target_kind = wire(reader.uint(wire_type)?, TargetKind::from_wire, "target kind")?,
+        field::TARGET_ID => envelope.target_id = reader.text(wire_type)?,
+        field::TARGET_NAME => envelope.target_name = reader.text(wire_type)?,
+        field::FIRST_ONLY => envelope.first_only = reader.uint(wire_type)? != 0,
+        field::SCOPE => envelope.scope = wire(reader.uint(wire_type)?, Scope::from_wire, "scope")?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// A field of what an envelope carries; false for another field.
+fn read_carried(envelope: &mut Envelope, reader: &mut Reader, number: u64, wire_type: u64, max_bytes: usize, depth: u32) -> Result<bool> {
+    match number {
+        field::CONTENT_ENCODING => envelope.content_encoding = wire(reader.uint(wire_type)?, ContentEncoding::from_wire, "content encoding")?,
+        field::CONTENT => envelope.content = reader.bytes(wire_type, max_bytes)?,
+        field::TRANSFER => envelope.payload = Payload::Transfer(read_transfer(reader.message(wire_type)?, max_bytes, depth)?),
+        field::CONTROL => envelope.payload = Payload::Control(read_control(reader.message(wire_type)?)?),
+        field::PRESENCE => envelope.payload = Payload::Presence(read_presence(reader.message(wire_type)?)?),
+        field::DIRECTORY => envelope.payload = Payload::Directory(read_directory(reader.message(wire_type)?)?),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 /// One Envelope message (no header). Fields come in any order, the last occurrence wins, unknown fields are skipped;
 /// the payload is the last oneof member seen.
 fn read_envelope(bytes: &[u8], max_bytes: usize, depth: u32) -> Result<Envelope> {
@@ -411,32 +467,12 @@ fn read_envelope(bytes: &[u8], max_bytes: usize, depth: u32) -> Result<Envelope>
     let mut envelope = Envelope { version_major: 0, ..Envelope::default() };
     let mut reader = Reader::new(bytes);
     while let Some((number, wire_type)) = reader.next()? {
-        match number {
-            field::VERSION_MAJOR => envelope.version_major = enum_byte(reader.uint(wire_type)?),
-            field::VERSION_MINOR => envelope.version_minor = enum_byte(reader.uint(wire_type)?),
-            field::KIND => envelope.kind = wire(reader.uint(wire_type)?, EnvelopeKind::from_wire, "envelope kind")?,
-            field::SENDER_ENVIRONMENT => envelope.sender_environment = reader.text(wire_type)?,
-            field::ORIGIN_ENVIRONMENT => envelope.origin_environment = reader.text(wire_type)?,
-            field::EPOCH => envelope.epoch = reader.uint(wire_type)? as u32,
-            field::STREAM_KIND => envelope.stream_kind = wire(reader.uint(wire_type)?, StreamKind::from_wire, "stream kind")?,
-            field::STREAM_TARGET => envelope.stream_target = reader.text(wire_type)?,
-            field::SEQUENCE => envelope.sequence = reader.uint(wire_type)?,
-            field::CONVERSATION_ID => envelope.conversation_id = reader.text(wire_type)?,
-            field::SENDER_AGENT => envelope.sender_agent = reader.text(wire_type)?,
-            field::SENDER_NAME => envelope.sender_name = reader.text(wire_type)?,
-            field::TARGET_KIND => envelope.target_kind = wire(reader.uint(wire_type)?, TargetKind::from_wire, "target kind")?,
-            field::TARGET_ID => envelope.target_id = reader.text(wire_type)?,
-            field::TARGET_NAME => envelope.target_name = reader.text(wire_type)?,
-            field::FIRST_ONLY => envelope.first_only = reader.uint(wire_type)? != 0,
-            field::SCOPE => envelope.scope = wire(reader.uint(wire_type)?, Scope::from_wire, "scope")?,
-            field::CONTENT_ENCODING => envelope.content_encoding = wire(reader.uint(wire_type)?, ContentEncoding::from_wire, "content encoding")?,
-            field::CONTENT => envelope.content = reader.bytes(wire_type, max_bytes)?,
-            field::PRIORITY => envelope.priority = reader.uint(wire_type)? as u32,
-            field::TRANSFER => envelope.payload = Payload::Transfer(read_transfer(reader.message(wire_type)?, max_bytes, depth)?),
-            field::CONTROL => envelope.payload = Payload::Control(read_control(reader.message(wire_type)?)?),
-            field::PRESENCE => envelope.payload = Payload::Presence(read_presence(reader.message(wire_type)?)?),
-            field::DIRECTORY => envelope.payload = Payload::Directory(read_directory(reader.message(wire_type)?)?),
-            _ => reader.skip(wire_type)?,
+        let known = read_heading(&mut envelope, &mut reader, number, wire_type)?
+            || read_stream(&mut envelope, &mut reader, number, wire_type)?
+            || read_ends(&mut envelope, &mut reader, number, wire_type)?
+            || read_carried(&mut envelope, &mut reader, number, wire_type, max_bytes, depth)?;
+        if !known {
+            reader.skip(wire_type)?;
         }
     }
     validate(&envelope, max_bytes)?;
@@ -579,6 +615,17 @@ mod tests {
     fn bytes_without_the_magic_are_not_an_envelope() {
         assert_eq!(decode(&[0, CODEC_ID, CODEC_VERSION, 0], MAX_ENVELOPE_BYTES).unwrap_err().message, "bad envelope magic");
         assert_eq!(decode(&[MAGIC, CODEC_ID], MAX_ENVELOPE_BYTES).unwrap_err().message, "envelope shorter than its header");
+    }
+
+    #[test]
+    fn a_field_unknown_here_is_skipped_and_the_ones_after_it_are_read() {
+        let envelope = Envelope { kind: EnvelopeKind::Query, sender_environment: "env-a".into(), stream_target: "env-b".into(), sequence: 7, ..Envelope::default() };
+        let good = encode(&envelope);
+        // Field 1000, a text of three bytes, before the fields of the envelope
+        let mut bytes = good[..HEADER_SIZE].to_vec();
+        bytes.extend_from_slice(&[0xc2, 0x3e, 0x03, b'n', b'e', b'w']);
+        bytes.extend_from_slice(&good[HEADER_SIZE..]);
+        assert_eq!(decode(&bytes, MAX_ENVELOPE_BYTES).unwrap(), envelope);
     }
 
     #[test]
