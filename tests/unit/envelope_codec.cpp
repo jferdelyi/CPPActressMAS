@@ -1160,6 +1160,43 @@ TEST_SUITE("envelope_codec") {
 		}
 	}
 
+	TEST_CASE("validation: each payload is refused with its reason") {
+		const auto l_refusal = [](const cam::transport::Envelope& p_envelope, const std::size_t p_max_bytes) {
+			const auto l_result = validate_envelope(p_envelope, p_max_bytes);
+			return l_result ? std::string("accepted") : l_result.error().m_message;
+		};
+		SUBCASE("an offer") {
+			cam::transport::Envelope l_offer = agent_offer_with_queue();
+			CHECK(l_refusal(l_offer, MAX_BYTES) == "accepted");
+			CHECK(l_refusal(l_offer, 1) == "agent state larger than the configured maximum");
+			std::get<cam::transport::AgentTransfer>(l_offer.m_payload).m_type_name.clear();
+			CHECK(l_refusal(l_offer, MAX_BYTES) == "invalid agent transfer");
+			l_offer.m_payload = std::monostate{};
+			CHECK(l_refusal(l_offer, MAX_BYTES) == "agent offer without transfer payload");
+		}
+		SUBCASE("a control with more positions than a list holds") {
+			cam::transport::Envelope l_commit = agent_commit_with_positions();
+			auto& l_delivered = std::get<cam::transport::AgentControl>(l_commit.m_payload).m_delivered;
+			const auto l_position = l_delivered.front();
+			l_delivered.assign(cam::transport::ENVELOPE_MAX_LIST_ITEMS + 1, l_position);
+			CHECK(l_refusal(l_commit, MAX_BYTES) == "too many delivered positions");
+		}
+		SUBCASE("a presence") {
+			cam::transport::Envelope l_presence = presence_client();
+			std::get<cam::transport::Presence>(l_presence.m_payload).m_agents = {{"a/b", "bus"}};
+			CHECK(l_refusal(l_presence, MAX_BYTES) == "invalid agent id in presence");
+			l_presence.m_payload = std::monostate{};
+			CHECK(l_refusal(l_presence, MAX_BYTES) == "presence without presence payload");
+		}
+		SUBCASE("a directory event") {
+			cam::transport::Envelope l_event = directory_added();
+			std::get<cam::transport::DirectoryEvent>(l_event.m_payload).m_agent_id = "a/b";
+			CHECK(l_refusal(l_event, MAX_BYTES) == "invalid directory event");
+			l_event.m_payload = std::monostate{};
+			CHECK(l_refusal(l_event, MAX_BYTES) == "directory event without payload");
+		}
+	}
+
 	TEST_CASE("identifiers and keys") {
 		CHECK(cam::transport::is_valid_namespace("default"));
 		CHECK(cam::transport::is_valid_namespace("lab-1"));
