@@ -72,6 +72,11 @@ namespace {
 		explicit Stranger(const std::string& p_name) : Agent(p_name) {}
 	};
 
+	// Cannot be built.
+	struct Unbuildable final : cam::Agent {
+		explicit Unbuildable(const std::string& p_name) : Agent(p_name) { throw std::runtime_error("no sensor"); }
+	};
+
 	// Keeps the state it is given, and saves it.
 	struct Keeper final : cam::Agent {
 		explicit Keeper(const std::string& p_name) : Agent(p_name) {}
@@ -277,6 +282,33 @@ TEST_CASE(
 	CHECK(l_refused.value("op", "") == "agents");
 	CHECK(l_refused.value("error", "") == "\"observables\" is true or false");
 	CHECK_FALSE(l_refused.contains("agents"));
+}
+
+TEST_CASE("an environment names its mode, and refuses to move an agent while it is on no network") {
+	for (const auto& [l_mode, l_name]:
+		 {std::pair{Mode::Sequential, "sequential"}, std::pair{Mode::SequentialRandom, "sequential_random"}}) {
+		CAPTURE(l_name);
+		cam::Environment l_observed({.m_mode = l_mode, .m_stop_if_empty = false, .m_admin = true});
+		l_observed.register_agent_type<Keeper>("AdminKeeper");
+		const cam::AgentId l_keeper = l_observed.add<Keeper>("keeper");
+		const auto l_actor = std::make_shared<cam::test::MemoryAdapter>("actor");
+		REQUIRE(l_observed.attach(l_actor, cam::AdminRole::Act));
+		const Started l_observed_started(l_observed);
+		const auto l_ask = [&l_actor](const json& p_request) {
+			cam::AdapterContext* const l_context = l_actor->context();
+			REQUIRE(l_context);
+			auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const json>(p_request), 5s);
+			REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
+			const auto l_result = l_reply.get();
+			REQUIRE(l_result);
+			return l_result.value()->as_json();
+		};
+		CHECK(l_ask(request("environment"))["mode"] == l_name);
+		json l_move = request("move");
+		l_move["id"] = l_keeper.str();
+		l_move["to"] = cam::generate_uuid();
+		CHECK(l_ask(l_move)["error"] == "not connected");
+	}
 }
 
 TEST_CASE("an agent whose saved state cannot be read is told, with the rest of its answer") {
@@ -549,6 +581,7 @@ TEST_CASE(
 	l_config.m_accepted_agent_types = std::vector<std::string>{};
 	cam::Environment l_observed(l_config);
 	l_observed.register_agent_type<Keeper>("AdminKeeper");
+	l_observed.register_agent_type<Unbuildable>("AdminUnbuildable");
 	cam::Environment l_elsewhere(config("admin-add-refused-elsewhere"));
 	l_elsewhere.register_agent_type<Thermometer>(
 		"AdminThermometer");  // in the catalogue of the process, not accepted by the observed
@@ -563,6 +596,8 @@ TEST_CASE(
 	};
 	CHECK(ask(l_tool, l_id, l_add({{"type", "Nobody"}, {"name", "x"}}))["error"] == "unknown agent type");
 	CHECK(ask(l_tool, l_id, l_add({{"type", "AdminThermometer"}, {"name", "x"}}))["error"] == "unknown agent type");
+	CHECK(ask(l_tool, l_id, l_add({{"type", "AdminUnbuildable"}, {"name", "x"}}))["error"] ==
+		  "the agent could not be built: no sensor");
 	CHECK(ask(l_tool, l_id, l_add({{"name", "x"}}))["error"] == "no agent \"type\"");
 	CHECK(ask(l_tool, l_id, l_add({{"type", "AdminKeeper"}}))["error"] == "no agent \"name\"");
 	CHECK(ask(l_tool, l_id, l_add({{"type", "AdminKeeper"}, {"name", 4}}))["error"] == "no agent \"name\"");

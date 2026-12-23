@@ -510,20 +510,113 @@ json cam::Environment::admin_answer(const MessageContent& p_content, const Admin
 	return l_answer;
 }
 
+namespace {
+
+	const char* mode_name(const cam::EnvironmentMasMode p_mode) {
+		switch (p_mode) {
+			case cam::EnvironmentMasMode::Parallel: return "parallel";
+			case cam::EnvironmentMasMode::Sequential: return "sequential";
+			case cam::EnvironmentMasMode::SequentialRandom: return "sequential_random";
+		}
+		return "";
+	}
+
+	// The name of an environment on its network, or the one it will take
+	const std::string& own_name(const cam::transport::Endpoint* p_endpoint,
+								const cam::transport::EndpointConfig& p_config) {
+		return p_endpoint ? p_endpoint->name() : p_config.m_name;
+	}
+
+	// The agents alive, in the order of addition in every mode, those added and not inserted yet last: the
+	// administration channel has no counterpart in the C#, whose dictionary order only all_agents() follows
+	std::vector<cam::AgentPointer> agents_alive(const tsl::ordered_map<cam::AgentId, cam::AgentPointer>& p_agents,
+												const std::vector<cam::AgentPointer>& p_pending) {
+		std::vector<cam::AgentPointer> l_agents;
+		for (const auto& [l_id, l_agent]: p_agents) {
+			if (!l_agent->is_dead()) {
+				l_agents.push_back(l_agent);
+			}
+		}
+		for (const auto& l_agent: p_pending) {
+			if (!l_agent->is_dead()) {
+				l_agents.push_back(l_agent);
+			}
+		}
+		return l_agents;
+	}
+
+	// The answer to "create": an environment of the program, made by its factory; a name already online would make two
+	// of that name
+	json create_answer(const cam::Environment::EnvironmentFactory& p_factory, const std::string& p_own_name,
+					   const cam::Environment& p_environment, const json& p_request) {
+		const std::string l_name = p_request["name"].get<std::string>();
+		if (!p_factory) {
+			return cam::Admin::error("create", "this program creates no environment");
+		}
+		if (l_name == p_own_name || std::ranges::any_of(p_environment.environments(), [&l_name](const auto& p_info) {
+				return p_info.m_online && p_info.m_name == l_name;
+			})) {
+			return cam::Admin::error("create", "an environment of this name is online");
+		}
+		try {
+			p_factory(l_name);
+		} catch (const std::exception& p_exception) {
+			return cam::Admin::error("create",
+									 std::string("the environment could not be created: ") + p_exception.what());
+		}
+		return cam::Admin::done("create", p_request);
+	}
+
+	// The answer to "add": an agent of a type of the catalogue accepted here, built from its name as an agent arriving
+	// by migration, then its state
+	json add_answer(cam::Environment& p_environment, const json& p_request) {
+		const std::string l_type = p_request["type"].get<std::string>();
+		if (!p_environment.is_agent_type_registered(l_type)) {
+			return cam::Admin::error("add", "unknown agent type");
+		}
+		cam::AgentPointer l_agent;
+		try {
+			l_agent = cam::AgentTypes::factory_of(l_type)(p_request["name"].get<std::string>());
+		} catch (const std::exception& p_exception) {
+			return cam::Admin::error("add", std::string("the agent could not be built: ") + p_exception.what());
+		}
+		if (p_request.contains("saved_state")) {
+			try {
+				l_agent->load_state(p_request["saved_state"]);
+			} catch (const std::exception& p_exception) {
+				return cam::Admin::error("add", std::string("load_state failed: ") + p_exception.what());
+			}
+		}
+		try {
+			p_environment.add(l_agent);
+		} catch (const std::invalid_argument& p_exception) { return cam::Admin::error("add", p_exception.what()); }
+		return cam::Admin::added(*l_agent);
+	}
+
+	// Why the move of an agent did not start
+	json move_refused(const cam::transport::Error& p_error) {
+		switch (p_error.m_code) {
+			case ErrorCode::NotConnected: return cam::Admin::error("move", "not connected");
+			case ErrorCode::InTransit: return cam::Admin::error("move", "in transit");
+			case ErrorCode::InvalidTarget: return cam::Admin::error("move", "already in this environment");
+			case ErrorCode::UnknownDestination: return cam::Admin::error("move", "unknown destination");
+			case ErrorCode::UnknownAgentType: return cam::Admin::error("move", "unknown agent type");
+			default: return cam::Admin::error("move", p_error.m_message);
+		}
+	}
+
+} // namespace
+
 json cam::Environment::admin_operation(const std::string& p_operation, const json& p_request, const AdminRole p_role) {
 	if (p_operation == "environment") {
 		AdminEnvironment l_facts;
 		l_facts.m_id = m_member.m_id;
-		l_facts.m_name = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
+		l_facts.m_name = own_name(m_member.m_endpoint.get(), m_member.m_endpoint_config);
 		l_facts.m_namespace = m_member.m_network.m_namespace;
 		l_facts.m_node = m_member.m_endpoint && m_member.m_endpoint->transport()
 							 ? m_member.m_endpoint->transport()->node_id()
 							 : std::string();
-		switch (m_agent_collection.m_environment_mas_mode) {
-			case EnvironmentMasMode::Parallel: l_facts.m_mode = "parallel"; break;
-			case EnvironmentMasMode::Sequential: l_facts.m_mode = "sequential"; break;
-			case EnvironmentMasMode::SequentialRandom: l_facts.m_mode = "sequential_random"; break;
-		}
+		l_facts.m_mode = mode_name(m_agent_collection.m_environment_mas_mode);
 		l_facts.m_boundaries = m_boundary;
 		l_facts.m_agents = agents_count();
 		l_facts.m_statistics = statistics();
@@ -532,20 +625,8 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		return Admin::environment(l_facts);
 	}
 	if (p_operation == "agents") {
-		// In the order of addition in every mode, the agents added and not inserted yet last: the administration channel
-		// has no counterpart in the C#, whose dictionary order only all_agents() follows
-		std::vector<AgentPointer> l_agents;
-		for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
-			if (!l_agent->is_dead()) {
-				l_agents.push_back(l_agent);
-			}
-		}
-		for (const auto& l_agent: m_agent_collection.pending_agents()) {
-			if (!l_agent->is_dead()) {
-				l_agents.push_back(l_agent);
-			}
-		}
-		return Admin::agents(l_agents, p_request.value("observables", false));
+		return Admin::agents(agents_alive(m_agent_collection.m_agents, m_agent_collection.pending_agents()),
+							 p_request.value("observables", false));
 	}
 	if (p_operation == "agent") {
 		const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
@@ -575,49 +656,11 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		return Admin::done(p_operation, p_request);
 	}
 	if (p_operation == "create") {
-		// An environment of the program, made by its factory; a name already online would make two of that name
-		const std::string l_name = p_request["name"].get<std::string>();
-		if (!m_environment_factory) {
-			return Admin::error(p_operation, "this program creates no environment");
-		}
-		const std::string& l_own =
-			m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
-		if (l_name == l_own || std::ranges::any_of(environments(), [&l_name](const auto& p_info) {
-				return p_info.m_online && p_info.m_name == l_name;
-			})) {
-			return Admin::error(p_operation, "an environment of this name is online");
-		}
-		try {
-			m_environment_factory(l_name);
-		} catch (const std::exception& p_exception) {
-			return Admin::error(p_operation,
-								std::string("the environment could not be created: ") + p_exception.what());
-		}
-		return Admin::done(p_operation, p_request);
+		return create_answer(m_environment_factory, own_name(m_member.m_endpoint.get(), m_member.m_endpoint_config),
+							 *this, p_request);
 	}
 	if (p_operation == "add") {
-		// A type of the catalogue accepted here, built from its name as an agent arriving by migration, then its state
-		const std::string l_type = p_request["type"].get<std::string>();
-		if (!is_agent_type_registered(l_type)) {
-			return Admin::error(p_operation, "unknown agent type");
-		}
-		AgentPointer l_agent;
-		try {
-			l_agent = AgentTypes::factory_of(l_type)(p_request["name"].get<std::string>());
-		} catch (const std::exception& p_exception) {
-			return Admin::error(p_operation, std::string("the agent could not be built: ") + p_exception.what());
-		}
-		if (p_request.contains("saved_state")) {
-			try {
-				l_agent->load_state(p_request["saved_state"]);
-			} catch (const std::exception& p_exception) {
-				return Admin::error(p_operation, std::string("load_state failed: ") + p_exception.what());
-			}
-		}
-		try {
-			add(l_agent);
-		} catch (const std::invalid_argument& p_exception) { return Admin::error(p_operation, p_exception.what()); }
-		return Admin::added(*l_agent);
+		return add_answer(*this, p_request);
 	}
 	// "remove" and "move": an agent named by "id"; unknown, or already removed, it is not there
 	const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
@@ -631,14 +674,7 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 	}
 	// "move": the migration of the agent, started now, even while the simulation holds
 	if (const auto l_started = l_agent->move(p_request["to"].get<std::string>()); !l_started) {
-		switch (l_started.error().m_code) {
-			case ErrorCode::NotConnected: return Admin::error(p_operation, "not connected");
-			case ErrorCode::InTransit: return Admin::error(p_operation, "in transit");
-			case ErrorCode::InvalidTarget: return Admin::error(p_operation, "already in this environment");
-			case ErrorCode::UnknownDestination: return Admin::error(p_operation, "unknown destination");
-			case ErrorCode::UnknownAgentType: return Admin::error(p_operation, "unknown agent type");
-			default: return Admin::error(p_operation, l_started.error().m_message);
-		}
+		return move_refused(l_started.error());
 	}
 	process_move_requests();
 	return Admin::done(p_operation, p_request);
