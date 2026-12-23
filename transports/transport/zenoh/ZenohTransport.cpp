@@ -280,7 +280,7 @@ namespace cam::transport {
 		l_presence.m_online = false;
 		l_presence.m_timestamp_ms = now_ms();
 		l_envelope.m_payload = std::move(l_presence);
-		m_presence.forget(l_presence.m_environment_id);
+		m_presence.forget(l_envelope.m_sender_environment);
 		deliver_presence(l_envelope.m_sender_environment, std::move(l_envelope));
 	}
 

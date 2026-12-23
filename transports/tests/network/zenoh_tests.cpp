@@ -1052,6 +1052,13 @@ TEST_SUITE("zenoh") {
 		}
 		CHECK(l_peer.finish() != 0);
 		CHECK(l_peer.count("bye") == 0);
+		// Another environment takes the session of the parent: it is not told of the dead ones
+		TestEnvironment l_late("late");
+		REQUIRE(connect_beside(l_late, zenoh(17473, "cam-test-peer-kill")));
+		l_late.add<Beacon>("beacon");
+		CHECK(run_until({&l_late}, [] { return g_recorder.contains("beacon:ready"); }, 10s));
+		CHECK_FALSE(recorded_prefix("late:joined:peer-"));
+		REQUIRE(l_late.disconnect());
 		REQUIRE(l_parent.disconnect());
 		std::error_code l_ignored;
 		std::filesystem::remove_all(cam::test::peer::isolated_folder(std::stol(*l_pid)),
