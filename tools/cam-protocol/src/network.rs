@@ -75,90 +75,121 @@ fn split_list(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(',').filter(|value| !value.is_empty()).map(String::from)
 }
 
+/// The parts of a URL, `<scheme>://<host>:<port>/<path>?<query>`: empty when they are not there, but the scheme.
+struct UrlParts<'a> {
+    scheme: &'a str,
+    authority: &'a str,
+    host: &'a str,
+    port: &'a str,
+    path: &'a str,
+    query: &'a str,
+}
+
+fn split_url(url: &str) -> Result<UrlParts<'_>> {
+    let Some((scheme, rest)) = url.split_once("://").filter(|(scheme, _)| !scheme.is_empty()) else {
+        return Err(invalid(format!("transport URL without scheme: {url}")));
+    };
+    let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    // The colons of an IPv6 address between brackets are not the one of a port
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) if !authority.contains(']') => (host, port),
+        _ => (authority, ""),
+    };
+    Ok(UrlParts { scheme, authority, host, port, path, query })
+}
+
+/// The peers and the options of a zenoh URL before its query: its address, on the port of Zenoh by default.
+fn zenoh_of(parts: &UrlParts) -> ZenohOptions {
+    let mut options = ZenohOptions { mode: ZenohMode::Peer, connect: Vec::new(), listen: Vec::new(), multicast_scouting: false };
+    if !parts.authority.is_empty() {
+        options.connect.push(format!("tcp/{}:{}", parts.host, if parts.port.is_empty() { "7447" } else { parts.port }));
+    }
+    options
+}
+
+/// The broker of an mqtt URL before its query, on the port of its scheme by default.
+fn mqtt_of(url: &str, parts: &UrlParts) -> Result<MqttSettings> {
+    if parts.authority.is_empty() {
+        return Err(invalid(format!("mqtt URL without host: {url}")));
+    }
+    let tls = parts.scheme == "mqtts";
+    let port = if parts.port.is_empty() { if tls { 8883 } else { 1883 } } else { parts.port.parse().map_err(|_| invalid(format!("invalid port: {}", parts.port)))? };
+    Ok(MqttSettings { host: parts.host.to_string(), port, tls, username: String::new(), password: String::new(), ca_file: String::new(), certificate_file: String::new(), key_file: String::new() })
+}
+
+fn check_codec(value: &str) -> Result<()> {
+    match value {
+        "protobuf" => Ok(()),
+        "compact" | "json" => Err(Error::new(ErrorKind::UnsupportedCodec, format!("the codec {value} is not read by the tools: protobuf only"))),
+        _ => Err(Error::new(ErrorKind::UnsupportedCodec, format!("unknown envelope codec: {value}"))),
+    }
+}
+
+/// An option of the query of a zenoh URL.
+fn set_zenoh(options: &mut ZenohOptions, key: &str, value: &str) -> Result<()> {
+    match (key, value) {
+        ("mode", "peer") => options.mode = ZenohMode::Peer,
+        ("mode", "client") => options.mode = ZenohMode::Client,
+        ("mode", _) => return Err(invalid(format!("unknown zenoh mode: {value}"))),
+        ("scouting", "multicast") => options.multicast_scouting = true,
+        ("scouting", _) => return Err(invalid(format!("unknown zenoh scouting: {value}"))),
+        ("listen", _) => options.listen.extend(split_list(value)),
+        ("connect", _) => options.connect.extend(split_list(value)),
+        _ => return Err(unknown_option(key)),
+    }
+    Ok(())
+}
+
+/// An option of the query of an mqtt URL.
+fn set_mqtt(settings: &mut MqttSettings, key: &str, value: &str) -> Result<()> {
+    match (key, value) {
+        ("user", _) => settings.username = value.to_string(),
+        ("password", _) => settings.password = value.to_string(),
+        ("ca", _) => settings.ca_file = value.to_string(),
+        ("cert", _) => settings.certificate_file = value.to_string(),
+        ("key", _) => settings.key_file = value.to_string(),
+        // The C++ lets a program skip the check of the broker; the tools always check it
+        ("verify", "0" | "false") => return Err(Error::new(ErrorKind::NotSupported, "verify=0 is not supported by the tools: the broker is always checked")),
+        ("verify", _) | ("mqtt", "5") => {}
+        ("mqtt", "3.1.1") => return Err(Error::new(ErrorKind::NotSupported, "mqtt=3.1.1 is not supported by the tools: MQTT 5 only")),
+        ("mqtt", _) => return Err(invalid(format!("unknown MQTT version: {value}"))),
+        _ => return Err(unknown_option(key)),
+    }
+    Ok(())
+}
+
+fn unknown_option(key: &str) -> Error {
+    invalid(format!("unknown transport option: {key}"))
+}
+
 impl Network {
     /// The network and the namespace a URL names, refused as `Environment::connect` refuses it: a scheme it does not
     /// know, an option of another transport, an invalid namespace. Of the codecs, the tools read protobuf only.
     pub fn parse(url: &str) -> Result<NetworkUrl> {
-        let Some((scheme, rest)) = url.split_once("://").filter(|(scheme, _)| !scheme.is_empty()) else {
-            return Err(invalid(format!("transport URL without scheme: {url}")));
-        };
-        let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-        let (host, port) = match authority.rsplit_once(':') {
-            Some((host, port)) if !authority.contains(']') => (host, port),
-            _ => (authority, ""),
-        };
+        let parts = split_url(url)?;
         let mut namespace = None;
-        let mut network = match scheme {
+        let mut network = match parts.scheme {
             "loopback" => {
-                if !authority.is_empty() {
-                    namespace = Some(authority.to_string());
+                if !parts.authority.is_empty() {
+                    namespace = Some(parts.authority.to_string());
                 }
                 Self::default()
             }
-            "zenoh" => {
-                let mut options = ZenohOptions { mode: ZenohMode::Peer, connect: Vec::new(), listen: Vec::new(), multicast_scouting: false };
-                if !authority.is_empty() {
-                    options.connect.push(format!("tcp/{host}:{}", if port.is_empty() { "7447" } else { port }));
-                }
-                if !path.is_empty() {
-                    namespace = Some(path.to_string());
-                }
-                Self::Zenoh(options)
-            }
-            "mqtt" | "mqtts" => {
-                if authority.is_empty() {
-                    return Err(invalid(format!("mqtt URL without host: {url}")));
-                }
-                let tls = scheme == "mqtts";
-                let port = if port.is_empty() { if tls { 8883 } else { 1883 } } else { port.parse().map_err(|_| invalid(format!("invalid port: {port}")))? };
-                if !path.is_empty() {
-                    namespace = Some(path.to_string());
-                }
-                Self::Mqtt(MqttSettings { host: host.to_string(), port, tls, username: String::new(), password: String::new(), ca_file: String::new(), certificate_file: String::new(), key_file: String::new() })
-            }
+            "zenoh" => Self::Zenoh(zenoh_of(&parts)),
+            "mqtt" | "mqtts" => Self::Mqtt(mqtt_of(url, &parts)?),
             other => return Err(Error::new(ErrorKind::NotSupported, format!("unknown transport scheme: {other}"))),
         };
-        for (key, value) in parse_query(query) {
+        if parts.scheme != "loopback" && !parts.path.is_empty() {
+            namespace = Some(parts.path.to_string());
+        }
+        for (key, value) in parse_query(parts.query) {
             match (&mut network, key) {
                 (_, "ns" | "namespace") => namespace = Some(value.to_string()),
-                (_, "codec") => match value {
-                    "protobuf" => {}
-                    "compact" | "json" => return Err(Error::new(ErrorKind::UnsupportedCodec, format!("the codec {value} is not read by the tools: protobuf only"))),
-                    _ => return Err(Error::new(ErrorKind::UnsupportedCodec, format!("unknown envelope codec: {value}"))),
-                },
-                (Self::Zenoh(options), "mode") => {
-                    options.mode = match value {
-                        "peer" => ZenohMode::Peer,
-                        "client" => ZenohMode::Client,
-                        _ => return Err(invalid(format!("unknown zenoh mode: {value}"))),
-                    };
-                }
-                (Self::Zenoh(options), "scouting") => {
-                    if value != "multicast" {
-                        return Err(invalid(format!("unknown zenoh scouting: {value}")));
-                    }
-                    options.multicast_scouting = true;
-                }
-                (Self::Zenoh(options), "listen") => options.listen.extend(split_list(value)),
-                (Self::Zenoh(options), "connect") => options.connect.extend(split_list(value)),
-                (Self::Mqtt(settings), "user") => settings.username = value.to_string(),
-                (Self::Mqtt(settings), "password") => settings.password = value.to_string(),
-                (Self::Mqtt(settings), "ca") => settings.ca_file = value.to_string(),
-                (Self::Mqtt(settings), "cert") => settings.certificate_file = value.to_string(),
-                (Self::Mqtt(settings), "key") => settings.key_file = value.to_string(),
-                (Self::Mqtt(_), "verify") => {
-                    // The C++ lets a program skip the check of the broker; the tools always check it
-                    if value == "0" || value == "false" {
-                        return Err(Error::new(ErrorKind::NotSupported, "verify=0 is not supported by the tools: the broker is always checked"));
-                    }
-                }
-                (Self::Mqtt(_), "mqtt") => match value {
-                    "5" => {}
-                    "3.1.1" => return Err(Error::new(ErrorKind::NotSupported, "mqtt=3.1.1 is not supported by the tools: MQTT 5 only")),
-                    _ => return Err(invalid(format!("unknown MQTT version: {value}"))),
-                },
-                _ => return Err(invalid(format!("unknown transport option: {key}"))),
+                (_, "codec") => check_codec(value)?,
+                (Self::Zenoh(options), _) => set_zenoh(options, key, value)?,
+                (Self::Mqtt(settings), _) => set_mqtt(settings, key, value)?,
+                _ => return Err(unknown_option(key)),
             }
         }
         if let Some(namespace) = &namespace
@@ -238,6 +269,8 @@ mod tests {
         let (options, namespace) = zenoh("zenoh://?listen=tcp/127.0.0.1:7447,tcp/0.0.0.0:7450&connect=tcp/10.0.0.3:7447&scouting=multicast");
         assert_eq!(options.listen, ["tcp/127.0.0.1:7447", "tcp/0.0.0.0:7450"]);
         assert_eq!((options.connect, options.multicast_scouting, namespace.as_str()), (vec!["tcp/10.0.0.3:7447".to_string()], true, ""));
+        assert_eq!(zenoh("zenoh://h?mode=client&mode=peer").0.mode, ZenohMode::Peer);
+        assert_eq!(Network::parse("zenoh://h?scouting=multicast").unwrap().network.describe().as_deref(), Some("Zenoh · tcp/h:7447, multicast"));
     }
 
     #[test]
@@ -253,6 +286,8 @@ mod tests {
         assert_eq!((settings.host.as_str(), settings.port, settings.tls, namespace.as_deref()), ("broker.local", 1883, false, Some("tournesol")));
         let NetworkUrl { network: Network::Mqtt(settings), .. } = Network::parse("mqtts://10.0.0.4?ca=/etc/ca.pem&user=jfe&password=secret&mqtt=5").unwrap() else { panic!("not mqtt") };
         assert_eq!((settings.port, settings.tls, settings.ca_file.as_str(), settings.username.as_str(), settings.password.as_str()), (8883, true, "/etc/ca.pem", "jfe", "secret"));
+        let NetworkUrl { network: Network::Mqtt(settings), .. } = Network::parse("mqtts://10.0.0.4?cert=/etc/me.pem&key=/etc/me.key").unwrap() else { panic!("not mqtt") };
+        assert_eq!((settings.certificate_file.as_str(), settings.key_file.as_str()), ("/etc/me.pem", "/etc/me.key"));
         assert_eq!(Network::parse("mqtt://10.0.0.4:1884").unwrap().network.describe().as_deref(), Some("MQTT · 10.0.0.4:1884"));
     }
 
@@ -277,6 +312,7 @@ mod tests {
             "mqtt://127.0.0.1:1/unit?listen=tcp/127.0.0.1:1",
             "loopback://unit-connect-bad?codec=morse",
             "carrier-pigeon://x",
+            "zenoh://h/site?user=me",
         ] {
             assert!(Network::parse(url).is_err(), "{url}");
         }
