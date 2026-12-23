@@ -8,7 +8,7 @@ add_executable(cam_admin_host admin_host.cpp)
 target_link_libraries(cam_admin_host CPPActressMAS_transports)
 # The host of the wanderers: the example Wanderers, built here too, so that the tests of the wanderers need no
 # BUILD_EXAMPLES
-add_executable(cam_wanderers_host ${CMAKE_SOURCE_DIR}/Examples/17-wanderers/Wanderers.cpp)
+add_executable(cam_wanderers_host ${CMAKE_SOURCE_DIR}/Examples/17-wanderers/main.cpp)
 target_link_libraries(cam_wanderers_host CPPActressMAS_transports)
 
 find_program(CAM_CARGO cargo)

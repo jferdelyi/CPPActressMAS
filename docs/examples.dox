@@ -65,6 +65,15 @@
  * @example 16-fire-patrol/FirePatrol.hpp
  * A BDI agent: beliefs, desires, an intention and its plan.
  *
+ * @example 17-wanderers/main.cpp
+ * The host of the wanderers: its command line, its zones, then "ready"; the window beside it is another program.
+ *
+ * @example 17-wanderers/Wanderer.hpp
+ * An agent that walks, answers the window, and crosses to the zone beside with its state.
+ *
+ * @example 17-wanderers/Zones.hpp
+ * Environments that open, are created and stopped from outside, and know the zones beside them.
+ *
  * @example window/Window.hpp
  * What the examples with a window share: their colours, and the buttons that drive an environment.
  **/

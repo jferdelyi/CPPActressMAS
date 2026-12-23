@@ -700,6 +700,7 @@ namespace cam {
 
 		/**
 		 * The number of agents in the environment, the stopped or removed ones excluded.
+		 * @snippet 17-wanderers/Zones.hpp statistics
 		 **/
 		[[nodiscard]] size_t agents_count() const;
 
@@ -826,6 +827,7 @@ namespace cam {
 		 * ("create", docs/ADMIN.md); without one, the channel refuses. Given before start(): the factory runs on the
 		 * simulation thread, at a turn boundary, and delays the next turn while it works.
 		 * @param p_factory The factory
+		 * @snippet 17-wanderers/Zones.hpp types
 		 **/
 		void set_environment_factory(EnvironmentFactory p_factory) { m_environment_factory = std::move(p_factory); }
 
@@ -836,6 +838,7 @@ namespace cam {
 		 * it can, and connects there otherwise. Without protocol this call refuses (InvalidConfiguration).
 		 * @return Success, or an error (nothing configured, transport not enabled, broker unreachable...)
 		 * @snippet 09-network/main.cpp network
+		 * @snippet 17-wanderers/Zones.hpp connect
 		 **/
 		transport::Result<void> connect();
 
@@ -857,6 +860,7 @@ namespace cam {
 		 * departure and detach. Called by the simulation thread, outside a turn. The loopback joined without
 		 * configuration is left too, and not joined again.
 		 * @return Success, or NotConnected
+		 * @snippet 17-wanderers/Zones.hpp disconnect
 		 **/
 		transport::Result<void> disconnect();
 
@@ -878,6 +882,7 @@ namespace cam {
 		 * Counters of the transport side of this environment: its transport and, beside a network, the loopback of
 		 * the process, which reaches the environments of this process.
 		 * @return The statistics, zero offline and on the loopback joined without configuration
+		 * @snippet 17-wanderers/Zones.hpp statistics
 		 **/
 		[[nodiscard]] transport::Statistics statistics() const;
 
@@ -887,6 +892,7 @@ namespace cam {
 		 * load_state() restores it. Without it, add<T>() already names T automatically and CAM_AGENT_TYPE(T) gives a
 		 * stable name to a program that only receives T.
 		 * @param p_type_name The wire name of the type (the same on every environment)
+		 * @snippet 17-wanderers/Zones.hpp types
 		 **/
 		template<ConceptAgent T> void register_agent_type(const std::string& p_type_name) {
 			AgentTypes::add(

@@ -192,7 +192,7 @@ if (BUILD_EXAMPLES)
 
     # The host of the wanderers: wandering agents in four environments, drawn and moved by the window beside it
     # (cam-wanderers)
-    add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/17-wanderers/Wanderers.cpp)
+    add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/17-wanderers/main.cpp)
     target_link_libraries(Wanderers CPPActressMAS_transports)
     apply_compile_options(Wanderers)
 endif()

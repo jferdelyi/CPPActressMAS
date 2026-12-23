@@ -1,50 +1,33 @@
 # 17 · wanderers: a window joined from outside
 
-A live demo of the tools, without a C# original: wandering agents in four environments, drawn in a window and moved
-from one environment to another by drag and drop, or crossing by themselves once their walls are open. The window runs
-no agent: the behaviour of an agent is C++ code, so
-the agents live in a host program, and the window is a client of the namespace, as the console is. It reads and acts
-through the administration channel ([`docs/ADMIN.md`](../../docs/ADMIN.md)).
+Two programs. The first runs wandering agents in four environments, and draws nothing. The second is a window that joins
+it from outside, draws the agents where they are, and moves them from one environment to another by drag and drop. The
+window runs no agent and knows nothing of the code of the first: it reads and acts through the administration channel
+([`docs/ADMIN.md`](../../docs/ADMIN.md)), as the console does.
 
-| Part | What it is |
-|---|---|
-| `Wanderers.cpp` | `Wanderers`, the host, in C++: four environments of one program, `zone-1` to `zone-4`, three wanderers each, in a grid of 2 × 2 (`zone-1` and `zone-2` on top); or, from a scenario file, its environments and their wanderers. A wanderer walks in its square (x and y from 0 to 1), a step per turn, turning a little at random and bouncing on the sides. It publishes its position as the observables `x` and `y`, and its walls as `walls`; its state (x, y, heading, walls) travels with it, so a wanderer moved goes on from the same place in its new environment. It takes three messages: `{"place": {"x": 0.8, "y": 0.25}}` puts it there (what the window sends where it was dropped); `{"hold": {"x": 0.4, "y": 0.6}}` puts it there and keeps it still until half a second after the last one; `{"walls": "open"}` or `"closed"`: walls open, a wanderer that reaches a side giving onto another zone moves there by itself and comes in on the facing side, with the same heading; the outer sides stay walls. Each zone knows its neighbours (the data `neighbours` of its environment), in the grid the window draws: the zones in the order of their names, row by row, as many columns as rows or one more. `Wanderer` is a registered type: a tool adds more. The host gives each zone a factory (`set_environment_factory`): a tool creates a zone (the action create, `docs/ADMIN.md`), empty, with the same settings; a zone stopped (the action stop) ends with its agents and leaves; the neighbours follow |
-| [`cam-wanderers/`](cam-wanderers) | `cam-wanderers`, the window, in Rust, a member of the Cargo workspace of [`tools/`](../../tools/README.md): the environments as zones in a grid, each agent as a dot at its position; a dot dragged to another zone moves the agent there; a wanderer lands at the point where it was dropped, in another zone or in its own; a wanderer under the pointer is held where the pointer found it; the box "Open the walls" opens or closes the walls of every wanderer; "Add a zone" and "Stop the zone…" create and stop a zone; "Save" writes what runs to a scenario file, "Load…" puts it back |
+- **A wanderer** (`Wanderer.hpp`) walks in its square, a step per turn, and bounces on the sides. It publishes its
+  position and its walls as observables; its state travels with it, so a moved wanderer goes on from the same place.
+- **The zones** (`Zones.hpp`) are the environments, `zone-1` to `zone-4`, each on its thread. Each knows the zones beside
+  it: a wanderer whose walls are open goes through a side and moves there by itself.
+- **The window** ([`cam-wanderers/`](cam-wanderers), in Rust, a member of the Cargo workspace of
+  [`tools/`](../../tools/README.md)) draws the zones as squares and the wanderers as dots.
 
-```text
-Wanderers (C++): zone-1 to zone-4, three wanderers each
-   a step per turn, 50 ms between two turns; x and y published as observables
-        |  the administration channel, on the loopback of the machine
-cam-wanderers (Rust): reads the agents and their observables about sixteen times a second, draws each reading as it comes
-   a drop on another zone is the action move, then the point of the drop sent to the wanderer; in its own zone, the
-   point only; "Add a wanderer" is the action add; "Add a zone" is the action create, asked of the first zone that
-   acts; "Stop the zone…" is the action stop
-   at each reading, {"hold": ...} to the wanderer under the pointer; the box, {"walls": ...} to every wanderer
-   "Save": pause the zones that run, read the state of each agent (the action agent), write the file, resume them;
-   "Load…": create the zones of the file missing here, pause, remove the agents of the zones of the file, add those
-   of the file with their states, resume
-```
-
-## Build
-
-From the root of the repository:
-``` bash
-cmake -S . -B build/debug -DBUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/debug --target Wanderers                         # build/debug/Examples/Wanderers
-cargo build --release --manifest-path tools/Cargo.toml -p cam-wanderers     # tools/target/release/cam-wanderers; Rust 1.100 or later
-```
-
-## Try it
+## Run it
 
 Two terminals, from the root of the repository. The host first; it says `ready`, then runs until its standard input
 closes:
 ``` bash
+cmake --preset debug
+cmake --build --preset debug --target Wanderers
 build/debug/Examples/Wanderers
 ```
-Then the window, on the namespace `wanderers` of the host (in English; `--lang fr` for French):
+Then the window, on the namespace `wanderers` of the host (in English; `--lang fr` for French); it needs Rust 1.100 or
+later:
 ``` bash
 cargo run --release --manifest-path tools/Cargo.toml -p cam-wanderers
 ```
+
+## What you see
 
 1. Four squares, `zone-1` to `zone-4`, and twelve dots that walk.
 2. Leave the pointer on `wanderer-2` in `zone-1`: it stops, in the window and in `Wanderers`. Take the pointer away:
@@ -156,6 +139,30 @@ Over a network a client only reads unless the environment opens the actions to i
 why. A wanderer under the pointer is held, and the box opens the walls, still: those are messages, not actions of the
 channel.
 
+## What it uses
+
+| Function | Header | Role here |
+|---|---|---|
+| `Environment::connect()`, `disconnect()` | `CPPActressMAS/Environment.h` | A zone joins the namespace before "ready", and leaves it once stopped |
+| `Environment::register_agent_type()` | `CPPActressMAS/Environment.h` | The type a tool may add, and that a moved agent is rebuilt from |
+| `Environment::set_environment_factory()` | `CPPActressMAS/Environment.h` | "Add a zone": the window asks, the host creates it |
+| `Agent::move()` | `CPPActressMAS/Agent.h` | A wanderer goes through an open side |
+| `Agent::save_state()`, `load_state()` | `CPPActressMAS/Agent.h` | What travels with it, and what a scenario file keeps |
+| `Environment::set_global_data()`, `get_global_data(key)` | `CPPActressMAS/Environment.h` | The zones beside a zone (`neighbours`), in the grid of the window: by name, row by row |
+| `Environment::statistics()`, `agents_count()` | `CPPActressMAS/Environment.h` | The counters printed at the end |
+
+What the window does, and what the host receives:
+
+| In the window | Through the channel |
+|---|---|
+| A dot dropped on another zone | the action move, then the message `{"place": {"x": 0.8, "y": 0.25}}` |
+| A dot dropped in its own zone | the message alone |
+| The pointer on a dot | `{"hold": {"x": 0.42, "y": 0.6}}` at each reading: still until half a second after the last one |
+| "Open the walls" | `{"walls": "open"}` or `"closed"` to every wanderer |
+| "Add a wanderer", "Add a zone", "Stop the zone…" | the actions add, create, stop |
+| "Save" | pauses the zones that run, reads the state of each agent, writes the file, resumes them |
+| "Load…" | creates the zones missing here, pauses, replaces the agents by those of the file, resumes |
+
 ## Command lines
 
 - `Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]`: the namespace `wanderers` on the loopback of the
@@ -198,7 +205,9 @@ WCAG 2.2, level AA, as the console:
 
 | File | Role |
 |---|---|
-| `Wanderers.cpp` | The host: the type `Wanderer`, the four zones or those of a scenario file, the neighbours in the grid of the window, the command line, the counters at the end |
+| `main.cpp` | The host: its command line, the zones opened with their wanderers, "ready", then the end |
+| `Zones.hpp` | The zones: the four by default or those of a scenario file, each on its thread, created and stopped from outside, the neighbours in the grid of the window, the counters at the end |
+| `Wanderer.hpp` | The agent: its walk, the messages of the window, the crossing to the zone beside, its state |
 | `three-zones.json` | A scenario of three zones of two wanderers each, their walls open |
 | `cam-wanderers/Cargo.toml` | The crate, a member of the workspace of `tools/` (its lock, its lints, its build folder); no dependency that the console does not already have |
 | `cam-wanderers/src/main.rs` | The command line, then the window (eframe, OpenGL) |
