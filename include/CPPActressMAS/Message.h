@@ -43,12 +43,12 @@ namespace cam {
 	 * JSON text, the others for the binary encodings of a JSON value. A local message is never encoded.
 	 * The values are those of the wire (ContentEncoding of envelope.proto): their order never changes.
 	 **/
-	enum class ContentEncoding { Raw, BjData, Bson, Cbor, MessagePack, Ubjson, Text, Json };
+	enum class ContentEncoding : std::uint8_t { Raw, BjData, Bson, Cbor, MessagePack, Ubjson, Text, Json };
 
 	/**
 	 * What a message carries.
 	 **/
-	enum class ContentKind { None, Text, Json, Bytes };
+	enum class ContentKind : std::uint8_t { None, Text, Json, Bytes };
 
 	/**
 	 * Immutable text shared between messages, like a C# string: sending it to many agents, or many times, copies a

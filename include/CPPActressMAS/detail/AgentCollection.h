@@ -43,9 +43,9 @@
  **/
 namespace cam {
 
-	enum class EnvironmentMasMode;
+	enum class EnvironmentMasMode : std::uint8_t;
 
-	enum class RandomEngine;
+	enum class RandomEngine : std::uint8_t;
 
 	/**
 	 * A collection of agents.

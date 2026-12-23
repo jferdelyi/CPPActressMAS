@@ -17,12 +17,14 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace cam {
 
 	/**
 	 * What a request of the administration channel (cam-admin) may do, given by where it comes from (docs/ADMIN.md).
 	 **/
-	enum class AdminRole {
+	enum class AdminRole : std::uint8_t {
 		/**
 		 * Nothing: every request is refused.
 		 **/

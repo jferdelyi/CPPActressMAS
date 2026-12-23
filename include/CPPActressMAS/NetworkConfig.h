@@ -35,7 +35,7 @@ namespace cam {
 	 * Mqtts makes SIGPIPE ignored for the process when its action is still the default, a handler of the application
 	 * stays (transport::TransportConfig::m_tls).
 	 **/
-	enum class Protocol { None, Loopback, Zenoh, Mqtt, Mqtts, ActressMas };
+	enum class Protocol : std::uint8_t { None, Loopback, Zenoh, Mqtt, Mqtts, ActressMas };
 
 	/**
 	 * Read a protocol from its name, as a command line writes it: loopback, zenoh, mqtt, mqtts or actressmas, in lower
@@ -61,12 +61,12 @@ namespace cam {
 	/**
 	 * Encoding of the envelopes on the wire, the same for every environment of a namespace.
 	 **/
-	enum class Codec { Protobuf, Compact, Json };
+	enum class Codec : std::uint8_t { Protobuf, Compact, Json };
 
 	/**
 	 * Version of the MQTT protocol spoken to the broker.
 	 **/
-	enum class MqttVersion { V5, V3_1_1 };
+	enum class MqttVersion : std::uint8_t { V5, V3_1_1 };
 
 	/**
 	 * Network of an environment, written with designated initializers:

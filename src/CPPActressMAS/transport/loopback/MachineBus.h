@@ -148,7 +148,7 @@ namespace cam::transport {
 		/**
 		 * What a read on a link gave.
 		 **/
-		enum class Read {
+		enum class Read : std::uint8_t {
 			Data,     ///< bytes came and their complete frames were handed over
 			Nothing,  ///< nothing waiting (a read that does not wait)
 			Closed    ///< the link is closed or broken
