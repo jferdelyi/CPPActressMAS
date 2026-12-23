@@ -331,64 +331,83 @@ pub fn validate(envelope: &Envelope, max_content_bytes: usize) -> Result<()> {
         return Err(Error::too_large("content larger than the configured maximum"));
     }
     match envelope.kind {
-        EnvelopeKind::Message => {
-            if !is_valid_identifier(&envelope.sender_agent) {
-                return Err(Error::invalid("invalid sender agent"));
-            }
-            match envelope.target_kind {
-                TargetKind::Id if !is_valid_identifier(&envelope.target_id) => return Err(Error::invalid("invalid target id")),
-                TargetKind::Name | TargetKind::Fragment if envelope.target_name.is_empty() || envelope.target_name.len() > MAX_STRING_BYTES => {
-                    return Err(Error::invalid("invalid target name"));
-                }
-                TargetKind::Environment if !is_valid_identifier(&envelope.target_id) => return Err(Error::invalid("invalid target environment")),
-                _ => {}
-            }
-            if envelope.payload != Payload::None {
-                return Err(Error::invalid("a message carries no typed payload"));
-            }
+        EnvelopeKind::Message => validate_message(envelope),
+        EnvelopeKind::AgentOffer => validate_offer(envelope, max_content_bytes),
+        EnvelopeKind::AgentAccept | EnvelopeKind::AgentReject | EnvelopeKind::AgentCommit | EnvelopeKind::AgentAbort | EnvelopeKind::AgentCommitted => validate_control(envelope),
+        EnvelopeKind::Presence => validate_presence(envelope),
+        EnvelopeKind::Directory => validate_directory(envelope),
+        EnvelopeKind::Query | EnvelopeKind::Reply => Ok(()),
+    }
+}
+
+/// A message: who sends it, to whom, and nothing typed.
+fn validate_message(envelope: &Envelope) -> Result<()> {
+    if !is_valid_identifier(&envelope.sender_agent) {
+        return Err(Error::invalid("invalid sender agent"));
+    }
+    match envelope.target_kind {
+        TargetKind::Id if !is_valid_identifier(&envelope.target_id) => return Err(Error::invalid("invalid target id")),
+        TargetKind::Name | TargetKind::Fragment if envelope.target_name.is_empty() || envelope.target_name.len() > MAX_STRING_BYTES => {
+            return Err(Error::invalid("invalid target name"));
         }
-        EnvelopeKind::AgentOffer => {
-            let Payload::Transfer(transfer) = &envelope.payload else {
-                return Err(Error::invalid("agent offer without transfer payload"));
-            };
-            if !is_valid_identifier(&transfer.transfer_id) || !is_valid_identifier(&transfer.agent_id) || transfer.type_name.is_empty() || transfer.type_name.len() > MAX_STRING_BYTES {
-                return Err(Error::invalid("invalid agent transfer"));
-            }
-            if transfer.state.len() > max_content_bytes || transfer.observables.len() > max_content_bytes {
-                return Err(Error::too_large("agent state larger than the configured maximum"));
-            }
-        }
-        EnvelopeKind::AgentAccept | EnvelopeKind::AgentReject | EnvelopeKind::AgentCommit | EnvelopeKind::AgentAbort | EnvelopeKind::AgentCommitted => {
-            let Payload::Control(control) = &envelope.payload else {
-                return Err(Error::invalid("agent control without control payload"));
-            };
-            if !is_valid_identifier(&control.transfer_id) || !is_valid_identifier(&control.agent_id) {
-                return Err(Error::invalid("invalid agent control"));
-            }
-            if control.delivered.iter().any(|position| !is_valid_identifier(&position.environment_id)) {
-                return Err(Error::invalid("invalid delivered position in agent control"));
-            }
-        }
-        EnvelopeKind::Presence => {
-            let Payload::Presence(presence) = &envelope.payload else {
-                return Err(Error::invalid("presence without presence payload"));
-            };
-            if !is_valid_identifier(&presence.node_id) || !is_valid_identifier(&presence.environment_id) || !is_valid_namespace(&presence.namespace) {
-                return Err(Error::invalid("invalid presence"));
-            }
-            if presence.agents.iter().any(|agent| !is_valid_identifier(&agent.id)) {
-                return Err(Error::invalid("invalid agent id in presence"));
-            }
-        }
-        EnvelopeKind::Directory => {
-            let Payload::Directory(event) = &envelope.payload else {
-                return Err(Error::invalid("directory event without payload"));
-            };
-            if !is_valid_identifier(&event.agent_id) || !is_valid_identifier(&event.environment_id) {
-                return Err(Error::invalid("invalid directory event"));
-            }
-        }
-        EnvelopeKind::Query | EnvelopeKind::Reply => {}
+        TargetKind::Environment if !is_valid_identifier(&envelope.target_id) => return Err(Error::invalid("invalid target environment")),
+        _ => {}
+    }
+    if envelope.payload != Payload::None {
+        return Err(Error::invalid("a message carries no typed payload"));
+    }
+    Ok(())
+}
+
+/// The agent that an offer carries.
+fn validate_offer(envelope: &Envelope, max_content_bytes: usize) -> Result<()> {
+    let Payload::Transfer(transfer) = &envelope.payload else {
+        return Err(Error::invalid("agent offer without transfer payload"));
+    };
+    if !is_valid_identifier(&transfer.transfer_id) || !is_valid_identifier(&transfer.agent_id) || transfer.type_name.is_empty() || transfer.type_name.len() > MAX_STRING_BYTES {
+        return Err(Error::invalid("invalid agent transfer"));
+    }
+    if transfer.state.len() > max_content_bytes || transfer.observables.len() > max_content_bytes {
+        return Err(Error::too_large("agent state larger than the configured maximum"));
+    }
+    Ok(())
+}
+
+/// A step of the migration of an agent.
+fn validate_control(envelope: &Envelope) -> Result<()> {
+    let Payload::Control(control) = &envelope.payload else {
+        return Err(Error::invalid("agent control without control payload"));
+    };
+    if !is_valid_identifier(&control.transfer_id) || !is_valid_identifier(&control.agent_id) {
+        return Err(Error::invalid("invalid agent control"));
+    }
+    if control.delivered.iter().any(|position| !is_valid_identifier(&position.environment_id)) {
+        return Err(Error::invalid("invalid delivered position in agent control"));
+    }
+    Ok(())
+}
+
+/// An environment and its agents.
+fn validate_presence(envelope: &Envelope) -> Result<()> {
+    let Payload::Presence(presence) = &envelope.payload else {
+        return Err(Error::invalid("presence without presence payload"));
+    };
+    if !is_valid_identifier(&presence.node_id) || !is_valid_identifier(&presence.environment_id) || !is_valid_namespace(&presence.namespace) {
+        return Err(Error::invalid("invalid presence"));
+    }
+    if presence.agents.iter().any(|agent| !is_valid_identifier(&agent.id)) {
+        return Err(Error::invalid("invalid agent id in presence"));
+    }
+    Ok(())
+}
+
+/// An agent that came, left or moved.
+fn validate_directory(envelope: &Envelope) -> Result<()> {
+    let Payload::Directory(event) = &envelope.payload else {
+        return Err(Error::invalid("directory event without payload"));
+    };
+    if !is_valid_identifier(&event.agent_id) || !is_valid_identifier(&event.environment_id) {
+        return Err(Error::invalid("invalid directory event"));
     }
     Ok(())
 }
@@ -421,5 +440,44 @@ mod tests {
         assert_eq!(validate(&envelope, MAX_ENVELOPE_BYTES).unwrap_err().message, "invalid target environment");
         envelope.target_id = "env-b".into();
         assert!(validate(&envelope, MAX_ENVELOPE_BYTES).is_ok());
+    }
+
+    /// Why an envelope of this kind and this payload is refused, on a stream of its environment.
+    fn refusal(kind: EnvelopeKind, payload: Payload) -> String {
+        let envelope = Envelope { kind, payload, sender_environment: "env-a".into(), stream_target: "env-b".into(), sender_agent: "a".into(), target_id: "b".into(), ..Envelope::default() };
+        validate(&envelope, 3).err().map(|error| error.message).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_stream_and_the_size_of_an_envelope_are_checked() {
+        let good = Envelope { kind: EnvelopeKind::Query, sender_environment: "env-a".into(), stream_target: "env-b".into(), ..Envelope::default() };
+        assert!(validate(&good, 3).is_ok());
+        assert_eq!(validate(&Envelope { origin_environment: "a/b".into(), ..good.clone() }, 3).unwrap_err().message, "invalid origin environment");
+        assert_eq!(validate(&Envelope { stream_kind: StreamKind::All, ..good.clone() }, 3).unwrap_err().message, "stream target must be empty on the all stream");
+        assert_eq!(validate(&Envelope { content: vec![0; 4], ..good }, 3).unwrap_err().message, "content larger than the configured maximum");
+    }
+
+    #[test]
+    fn each_payload_is_refused_with_its_reason() {
+        let transfer = AgentTransfer { transfer_id: "t".into(), agent_id: "a".into(), type_name: "Sensor".into(), ..AgentTransfer::default() };
+        let presence = Presence { node_id: "n".into(), environment_id: "env-a".into(), namespace: "site".into(), ..Presence::default() };
+        let control = AgentControl { transfer_id: "t".into(), agent_id: "a".into(), ..AgentControl::default() };
+        let event = DirectoryEvent { agent_id: "a".into(), environment_id: "env-a".into(), ..DirectoryEvent::default() };
+        assert_eq!(refusal(EnvelopeKind::Message, Payload::Control(control.clone())), "a message carries no typed payload");
+        assert_eq!(refusal(EnvelopeKind::AgentOffer, Payload::Transfer(transfer.clone())), "");
+        assert_eq!(refusal(EnvelopeKind::AgentOffer, Payload::Transfer(AgentTransfer { type_name: String::new(), ..transfer.clone() })), "invalid agent transfer");
+        assert_eq!(refusal(EnvelopeKind::AgentOffer, Payload::Transfer(AgentTransfer { state: vec![0; 4], ..transfer })), "agent state larger than the configured maximum");
+        assert_eq!(refusal(EnvelopeKind::AgentCommit, Payload::Control(control.clone())), "");
+        assert_eq!(refusal(EnvelopeKind::AgentCommit, Payload::Control(AgentControl { agent_id: "a/b".into(), ..control })), "invalid agent control");
+        assert_eq!(refusal(EnvelopeKind::Presence, Payload::Presence(presence.clone())), "");
+        assert_eq!(refusal(EnvelopeKind::Presence, Payload::Presence(Presence { namespace: "Site 1".into(), ..presence.clone() })), "invalid presence");
+        let stranger = AgentEntry { id: "a/b".into(), ..AgentEntry::default() };
+        assert_eq!(refusal(EnvelopeKind::Presence, Payload::Presence(Presence { agents: vec![stranger], ..presence })), "invalid agent id in presence");
+        assert_eq!(refusal(EnvelopeKind::Directory, Payload::Directory(event.clone())), "");
+        assert_eq!(refusal(EnvelopeKind::Directory, Payload::Directory(DirectoryEvent { agent_id: "a/b".into(), ..event })), "invalid directory event");
+        assert_eq!(refusal(EnvelopeKind::AgentOffer, Payload::None), "agent offer without transfer payload");
+        assert_eq!(refusal(EnvelopeKind::AgentCommit, Payload::None), "agent control without control payload");
+        assert_eq!(refusal(EnvelopeKind::Presence, Payload::None), "presence without presence payload");
+        assert_eq!(refusal(EnvelopeKind::Directory, Payload::None), "directory event without payload");
     }
 }
