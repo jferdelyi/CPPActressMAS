@@ -3,6 +3,7 @@
 # Without the MQTT and Zenoh transports, but in one Linux job that builds the MQTT transport and its adapter, and runs
 # their tests and the Rust tools over MQTT against a Mosquitto broker in a container, and in one Linux job that builds
 # the Zenoh transport from the release archives of Eclipse, pinned by their SHA-256, and runs its tests, under TSan too.
+# One job checks the reference of the public headers with Doxygen, pinned the same way.
 name: tests
 
 on:
@@ -55,6 +56,26 @@ jobs:
           && cmake --build --preset debug
       - name: clang-tidy
         run: tests/tools/clang-tidy.sh build/debug
+
+  # The reference of the public headers (tests/support/check_docs.py): a warning of Doxygen, an entry without a comment
+  # or a function without a usage fails the job, and so does another Doxygen
+  docs:
+    name: Reference, Doxygen 1.18.0
+    runs-on: ubuntu-24.04
+    env:
+      DOXYGEN_VERSION: 1.18.0
+      DOXYGEN_SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # From its release on GitHub, pinned by its SHA-256
+      - name: Doxygen
+        run: |
+          l_url=https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}
+          curl -fsSL -o "$RUNNER_TEMP/doxygen.tar.gz" "$l_url/doxygen-$DOXYGEN_VERSION.linux.bin.tar.gz"
+          echo "$DOXYGEN_SHA256  $RUNNER_TEMP/doxygen.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/doxygen.tar.gz" -C "$RUNNER_TEMP"
+      - name: Check the reference
+        run: python3 -I tests/support/check_docs.py . "$RUNNER_TEMP/doxygen-$DOXYGEN_VERSION/bin/doxygen"
 
   # Everything macOS asks of one runner: the macOS arm64 runners are scarce, and each job that waits for one may be
   # given none (the job is then cancelled, the run fails)

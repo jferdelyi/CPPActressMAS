@@ -55,11 +55,24 @@ if (Python3_Interpreter_FOUND)
 	add_test(NAME structure.metrics_check
 		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_metrics_test.py)
 	set_tests_properties(structure.metrics_check PROPERTIES LABELS structure TIMEOUT 60)
+	# The reference (support/check_docs.py): Doxygen without a warning, a comment on every entry, a usage for every
+	# function a program calls; exit code 77, skipped, without the Doxygen it asks for
+	add_test(NAME structure.docs
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_docs.py ${CMAKE_CURRENT_LIST_DIR}/..)
+	set_tests_properties(structure.docs PROPERTIES LABELS structure TIMEOUT 300 SKIP_RETURN_CODE 77)
+	# The check itself, on small XML files with one fault each (support/check_docs_test.py)
+	add_test(NAME structure.docs_check
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_docs_test.py)
+	set_tests_properties(structure.docs_check PROPERTIES LABELS structure TIMEOUT 60)
 else()
 	add_test(NAME structure.metrics COMMAND ${CMAKE_COMMAND} -E echo "metrics: skipped, no Python 3")
 	set_tests_properties(structure.metrics PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
 	add_test(NAME structure.metrics_check COMMAND ${CMAKE_COMMAND} -E echo "metrics: skipped, no Python 3")
 	set_tests_properties(structure.metrics_check PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
+	foreach (l_name docs docs_check)
+		add_test(NAME structure.${l_name} COMMAND ${CMAKE_COMMAND} -E echo "docs: skipped, no Python 3")
+		set_tests_properties(structure.${l_name} PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "docs: skipped")
+	endforeach()
 endif()
 
 # The check of clang-tidy itself, with a false clang-tidy (tools/clang_tidy_test.py): a finding, a header not found or a
