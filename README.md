@@ -145,7 +145,7 @@ if (const auto l_result = l_reply.get(); l_result) {
 	std::cout << cam::transport::to_string(l_result.error().m_code) << std::endl;   // unknown destination, timeout...
 }
 ```
-The example `AskReply` (`Examples/Features`) is a complete service.
+The example [`06-ask`](Examples/06-ask/README.md) is a complete one.
 **An environment with no agent** ends its simulation, as in ActressMAS. With `m_stop_if_empty = false`, it runs no turn and sleeps until something arrives (an agent added from another thread or arriving by migration, a message, a request or its reply), then runs its turns again; `stop()` ends it. A service keeps running that way without an agent to keep it alive; a tool that only asks agents elsewhere is a client (below).
 
 **A client** (`cam::Client`, [`Client.h`](include/CPPActressMAS/Client.h)) is a program that talks to agents without hosting any: a tool, a console, a gateway that only relays. Built from a `NetworkConfig`, it joins the namespace at once and leaves it when destroyed; it offers `ask`, `ask_by_name`, `ask_environment` and `environments()`. It is a member of the space, not an environment: no list of environments shows it, no hook is called for it, and neither an administration request nor an agent on the move reaches it. A program that hosts agents needs none: it plugs what it wants on its environment, an HTTP server or a field protocol, through `ask` when the outside asks and `send` when the outside pushes.
@@ -204,7 +204,7 @@ if (l_transport->open()) {
 //	return cam::transport::open(p_url, std::move(p_config));   // loopback, zenoh...
 // });
 ```
-- **In the library**: a library of its own over the core, `CPPActressMAS_<name>` in `transports/transport/<name>/`, which links `CPPActressMAS::CPPActressMAS` and defines `CAM_TRANSPORT_<NAME>=1` for its users; an option `CAM_TRANSPORT_<NAME>` in the root `CMakeLists.txt` and its `add_subdirectory` in `transports/CMakeLists.txt`; an `enable()` that registers its scheme (`cam::transport::register_scheme`, [`Facade.h`](include/CPPActressMAS/transport/Facade.h)), called by `cam::transports::enable_all()` (`transports/transport/all/`); for an environment to reach it through its network rather than a URL, its value of `cam::Protocol` and its name in `cam::protocol_of` (`NetworkConfig.h`), and its URL in `Member::connect_network()` (`src/CPPActressMAS/detail/Member.cpp`); a network test with its CTest label that exits with code 77 when its server is missing. The transports of [`transports/`](transports/README.md) (`mqtt/`, `zenoh/`, `actressmas/`) are complete examples.
+- **In the library**: a library of its own over the core, `CPPActressMAS_<name>` in `transports/transport/<name>/`, which links `CPPActressMAS::CPPActressMAS` and defines `CAM_TRANSPORT_<NAME>=1` for its users; an option `CAM_TRANSPORT_<NAME>` in the root `CMakeLists.txt` and its `add_subdirectory` in `transports/CMakeLists.txt`; an `enable()` that registers its scheme (`cam::transport::register_scheme`, [`Facade.h`](include/CPPActressMAS/transport/Facade.h)), called by `cam::transports::enable_all()` (`transports/transport/all/`); for an environment to reach it through its network rather than a URL, its value of `cam::Protocol` and its name in `cam::protocol_of` (`NetworkConfig.h`), and its URL in `Member::connect_network()` (`src/CPPActressMAS/detail/Member.cpp`); a network test with its CTest label that exits with code 77 when its server is missing. The transports of [`transports/`](transports/README.md) (`mqtt/`, `zenoh/`, `actressmas/`) are complete examples; a whole transport in 150 lines, over a network made of memory, is in [`Examples/usages/transport.cpp`](Examples/usages/transport.cpp).
 
 ## Tests
 
@@ -218,9 +218,18 @@ tests/run.sh asan unit iso             # types under a sanitizer preset
 
 ## Examples
 
-`Examples/` holds C++ versions of the examples of ActressMAS v3.1, built with `-DBUILD_EXAMPLES=ON` ([Examples/README.md](Examples/README.md)): first steps, observables, reactive agents, mobile agents, BDI, the game of life, mechanism design, the prisoner's dilemma, serialization, benchmarks. They run offline; `09-network` also goes through a network when one is given.
+`Examples/` holds 17 short programs, built with `-DBUILD_EXAMPLES=ON` and numbered in the order they are read; each shows one idea and has its README ([Examples/README.md](Examples/README.md)):
+- **the basics**, `01-hello` to `07-save-restore`: an agent, its messages, its observables, a request from outside, its saved state;
+- **several programs**, `08-migration` to `11-adapter`: an agent that moves, two processes on a network, the administration channel, an external bus;
+- **whole models**, `12-contract-net` to `16-fire-patrol`: a protocol between agents, the game of life, predators and prey, reactive explorers, a BDI agent, four of them in a window;
+- **a window joined from outside**, `17-wanderers`: the agents of four environments drawn by another program, `cam-wanderers`, in Rust, and moved by drag and drop ([Examples/17-wanderers/README.md](Examples/17-wanderers/README.md)).
 
-`Examples/17-wanderers` is a live demo of the tools, without a C# original: wandering agents in four environments of a C++ host, drawn in a window (`cam-wanderers`, in Rust) and moved from one environment to another by drag and drop, or from the keyboard, or crossing by themselves once their walls are open ([Examples/17-wanderers/README.md](Examples/17-wanderers/README.md)).
+They run offline; `09-network` also goes through a network when one is given.
+
+**The reference** says what each function of the public headers does and shows a usage of it, taken from an example or from [`Examples/usages/`](Examples/usages/README.md): every usage is compiled and tested. Its first page goes from what you want to do to the functions that do it. It needs Doxygen (1.18.0 is the version the CI checks it with):
+``` bash
+cmake --preset debug && cmake --build --preset debug --target cam_docs   # then open build/debug/docs/html/index.html
+```
 
 Every example project of ActressMAS v3.1 that runs agents (33 of them; the two servers of its remote example have no environment) is also ported line by line, its bugs included, in `Examples/tests/iso/ports/`: the `iso` tests run the ports and compare their output with the output of the C# originals ([Examples/tests/iso/README.md](Examples/tests/iso/README.md)).
 

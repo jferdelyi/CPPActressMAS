@@ -27,6 +27,11 @@ and which functions of CAM it uses.
 | [`16-fire-patrol/`](16-fire-patrol/README.md) | `FirePatrol` | A BDI agent: its beliefs, its desires, its intention and its plan, shown in a window |
 | [`17-wanderers/`](17-wanderers/README.md) | `Wanderers`, and the window `cam-wanderers` (Rust) | A window joined from outside: another program draws the agents of four environments, and moves them by drag and drop |
 
+## The usages
+
+[`usages/`](usages/README.md) holds short usages of the functions that no example shows; the reference quotes them, and
+the examples (`cmake --build --preset debug --target cam_docs`).
+
 ## The benchmarks
 
 [`Benchmarks/`](Benchmarks/README.md) keeps `PingPong` and `Skynet`, the two benchmarks the C++ port was first measured
@@ -38,5 +43,4 @@ The tests of the examples, and the tests that compare the ports of the C# exampl
 [`tests/`](tests/README.md).
 
 The examples run offline. The two processes of `09-network` meet on the machine bus by default; a Zenoh or MQTT
-network can be given after the role (see its README). The inventory of the C# examples and of what remains to port is
-kept outside the code, in the porting notes.
+network can be given after the role (see its README).
