@@ -314,6 +314,159 @@ namespace cam::transport {
 
 		Result<Envelope> envelope_from_json(const json& p_json, std::size_t p_max_bytes, int p_depth);
 
+		// The content: a text, or bytes in base64
+		Result<std::vector<std::uint8_t>> content_from_json(Reader& p_reader, const json& p_json,
+															const std::size_t p_max_bytes) {
+			const auto l_it = p_json.find("content_text");
+			if (l_it == p_json.end()) {
+				return p_reader.bytes(p_json, "content");
+			}
+			if (!l_it->is_string()) {
+				p_reader.fail("content_text is not a string");
+				return std::vector<std::uint8_t>();
+			}
+			const auto& l_text = l_it->get_ref<const std::string&>();
+			if (l_text.size() > p_max_bytes) {
+				return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+								  "content larger than the configured maximum");
+			}
+			return std::vector<std::uint8_t>(l_text.begin(), l_text.end());
+		}
+
+		// The agent that an offer carries; its queued envelopes cannot hold another transfer
+		Result<AgentTransfer> transfer_from_json(Reader& p_reader, const json& p_object, const std::size_t p_max_bytes,
+												 const int p_depth) {
+			if (p_depth > 0) {
+				return invalid_envelope("nested agent transfer");
+			}
+			AgentTransfer l_transfer;
+			l_transfer.m_transfer_id = p_reader.text(p_object, "transfer_id");
+			l_transfer.m_type_name = p_reader.text(p_object, "type_name");
+			l_transfer.m_agent_id = p_reader.text(p_object, "agent_id");
+			l_transfer.m_agent_name = p_reader.text(p_object, "agent_name");
+			l_transfer.m_state_encoding =
+				static_cast<ContentEncoding>(p_reader.enumeration(p_object, "state_encoding", ENCODINGS));
+			l_transfer.m_state = p_reader.bytes(p_object, "state");
+			if (const auto l_queue = p_object.find("queue"); l_queue != p_object.end() && !l_queue->is_null()) {
+				if (!l_queue->is_array()) {
+					return invalid_envelope("queue is not an array");
+				}
+				if (l_queue->size() > ENVELOPE_MAX_LIST_ITEMS) {
+					return invalid_envelope("too many queued envelopes");
+				}
+				for (const auto& l_queued: *l_queue) {
+					auto l_decoded = envelope_from_json(l_queued, p_max_bytes, p_depth + 1);
+					if (!l_decoded) {
+						return invalid_envelope("invalid queued envelope: " + l_decoded.error().m_message);
+					}
+					l_transfer.m_queue.push_back(std::move(l_decoded.value()));
+				}
+			}
+			l_transfer.m_uses_observables = p_reader.boolean(p_object, "uses_observables");
+			l_transfer.m_observables = p_reader.bytes(p_object, "observables");
+			return l_transfer;
+		}
+
+		// The answer to a transfer
+		Result<AgentControl> control_from_json(Reader& p_reader, const json& p_object) {
+			AgentControl l_control;
+			l_control.m_transfer_id = p_reader.text(p_object, "transfer_id");
+			l_control.m_agent_id = p_reader.text(p_object, "agent_id");
+			l_control.m_accepted = p_reader.boolean(p_object, "accepted");
+			l_control.m_reason = p_reader.text(p_object, "reason");
+			// Since 1.3, 0 when absent
+			l_control.m_hold_ms = static_cast<std::uint32_t>(p_reader.uint(p_object, "hold_ms"));
+			// Since 1.4, empty when absent
+			const auto l_delivered = p_object.find("delivered");
+			if (l_delivered != p_object.end() && !l_delivered->is_null()) {
+				if (!l_delivered->is_array()) {
+					return invalid_envelope("delivered is not an array");
+				}
+				if (l_delivered->size() > ENVELOPE_MAX_LIST_ITEMS) {
+					return invalid_envelope("too many delivered positions");
+				}
+				for (const auto& l_position: *l_delivered) {
+					if (!l_position.is_object()) {
+						return invalid_envelope("delivered position is not an object");
+					}
+					l_control.m_delivered.push_back({p_reader.text(l_position, "environment_id"),
+													 static_cast<std::uint32_t>(p_reader.uint(l_position, "epoch")),
+													 p_reader.uint(l_position, "sequence")});
+				}
+			}
+			return l_control;
+		}
+
+		// An environment and its agents
+		Result<Presence> presence_from_json(Reader& p_reader, const json& p_object) {
+			Presence l_presence;
+			l_presence.m_node_id = p_reader.text(p_object, "node_id");
+			l_presence.m_environment_id = p_reader.text(p_object, "environment_id");
+			l_presence.m_environment_name = p_reader.text(p_object, "environment_name");
+			l_presence.m_namespace = p_reader.text(p_object, "namespace");
+			l_presence.m_online = p_reader.boolean(p_object, "online");
+			if (p_object.contains("turn") && !p_object.at("turn").is_null()) {
+				l_presence.m_turn = p_reader.uint(p_object, "turn");
+			}
+			l_presence.m_timestamp_ms = p_reader.uint(p_object, "timestamp_ms");
+			if (p_object.contains("kind") && !p_object.at("kind").is_null()) {
+				l_presence.m_kind = static_cast<PresenceKind>(p_reader.enumeration(p_object, "kind", PRESENCE_KINDS));
+			}
+			if (const auto l_agents = p_object.find("agents"); l_agents != p_object.end() && !l_agents->is_null()) {
+				if (!l_agents->is_array()) {
+					return invalid_envelope("agents is not an array");
+				}
+				if (l_agents->size() > ENVELOPE_MAX_LIST_ITEMS) {
+					return invalid_envelope("too many agents in presence");
+				}
+				for (const auto& l_agent: *l_agents) {
+					if (!l_agent.is_object()) {
+						return invalid_envelope("agent entry is not an object");
+					}
+					l_presence.m_agents.emplace_back(p_reader.text(l_agent, "id"), p_reader.text(l_agent, "name"));
+				}
+			}
+			return l_presence;
+		}
+
+		// An agent that came, left or moved
+		DirectoryEvent event_from_json(Reader& p_reader, const json& p_object) {
+			DirectoryEvent l_event;
+			l_event.m_event = static_cast<DirectoryEventKind>(p_reader.enumeration(p_object, "event", EVENTS));
+			l_event.m_agent_id = p_reader.text(p_object, "agent_id");
+			l_event.m_agent_name = p_reader.text(p_object, "agent_name");
+			l_event.m_environment_id = p_reader.text(p_object, "environment_id");
+			l_event.m_previous_environment_id = p_reader.text(p_object, "previous_environment_id");
+			return l_event;
+		}
+
+		// The payload of an envelope, the first one there
+		Result<void> payload_from_json(Reader& p_reader, const json& p_json, Envelope& p_envelope,
+									   const std::size_t p_max_bytes, const int p_depth) {
+			if (const json* l_transfer_object = p_reader.object(p_json, "transfer")) {
+				auto l_transfer = transfer_from_json(p_reader, *l_transfer_object, p_max_bytes, p_depth);
+				if (!l_transfer) {
+					return l_transfer.error();
+				}
+				p_envelope.m_payload = std::move(l_transfer.value());
+			} else if (const json* l_control_object = p_reader.object(p_json, "control")) {
+				auto l_control = control_from_json(p_reader, *l_control_object);
+				if (!l_control) {
+					return l_control.error();
+				}
+				p_envelope.m_payload = std::move(l_control.value());
+			} else if (const json* l_presence_object = p_reader.object(p_json, "presence")) {
+				auto l_presence = presence_from_json(p_reader, *l_presence_object);
+				if (!l_presence) {
+					return l_presence.error();
+				}
+				p_envelope.m_payload = std::move(l_presence.value());
+			} else if (const json* l_event_object = p_reader.object(p_json, "directory")) {
+				p_envelope.m_payload = event_from_json(p_reader, *l_event_object);
+			}
+			return {};
+		}
+
 		// Reads an envelope from JSON; p_depth counts the transfers it is queued in
 		Result<Envelope> envelope_from_json(const json& p_json, const std::size_t p_max_bytes, const int p_depth) {
 			if (!p_json.is_object()) {
@@ -341,118 +494,14 @@ namespace cam::transport {
 			l_envelope.m_content_encoding =
 				static_cast<ContentEncoding>(l_reader.enumeration(p_json, "content_encoding", ENCODINGS));
 			l_envelope.m_priority = static_cast<std::uint32_t>(l_reader.uint(p_json, "priority"));
-			if (p_json.contains("content_text")) {
-				const auto l_it = p_json.find("content_text");
-				if (!l_it->is_string()) {
-					l_reader.fail("content_text is not a string");
-				} else {
-					const auto& l_text = l_it->get_ref<const std::string&>();
-					if (l_text.size() > p_max_bytes) {
-						return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
-										  "content larger than the configured maximum");
-					}
-					l_envelope.m_content.assign(l_text.begin(), l_text.end());
-				}
-			} else {
-				l_envelope.m_content = l_reader.bytes(p_json, "content");
+			auto l_content = content_from_json(l_reader, p_json, p_max_bytes);
+			if (!l_content) {
+				return l_content.error();
 			}
-			if (const json* l_object = l_reader.object(p_json, "transfer")) {
-				if (p_depth > 0) {
-					return invalid_envelope("nested agent transfer");
-				}
-				AgentTransfer l_transfer;
-				l_transfer.m_transfer_id = l_reader.text(*l_object, "transfer_id");
-				l_transfer.m_type_name = l_reader.text(*l_object, "type_name");
-				l_transfer.m_agent_id = l_reader.text(*l_object, "agent_id");
-				l_transfer.m_agent_name = l_reader.text(*l_object, "agent_name");
-				l_transfer.m_state_encoding =
-					static_cast<ContentEncoding>(l_reader.enumeration(*l_object, "state_encoding", ENCODINGS));
-				l_transfer.m_state = l_reader.bytes(*l_object, "state");
-				if (const auto l_queue = l_object->find("queue"); l_queue != l_object->end() && !l_queue->is_null()) {
-					if (!l_queue->is_array()) {
-						return invalid_envelope("queue is not an array");
-					}
-					if (l_queue->size() > ENVELOPE_MAX_LIST_ITEMS) {
-						return invalid_envelope("too many queued envelopes");
-					}
-					for (const auto& l_queued: *l_queue) {
-						auto l_decoded = envelope_from_json(l_queued, p_max_bytes, p_depth + 1);
-						if (!l_decoded) {
-							return invalid_envelope("invalid queued envelope: " + l_decoded.error().m_message);
-						}
-						l_transfer.m_queue.push_back(std::move(l_decoded.value()));
-					}
-				}
-				l_transfer.m_uses_observables = l_reader.boolean(*l_object, "uses_observables");
-				l_transfer.m_observables = l_reader.bytes(*l_object, "observables");
-				l_envelope.m_payload = std::move(l_transfer);
-			} else if (const json* l_control_object = l_reader.object(p_json, "control")) {
-				AgentControl l_control;
-				l_control.m_transfer_id = l_reader.text(*l_control_object, "transfer_id");
-				l_control.m_agent_id = l_reader.text(*l_control_object, "agent_id");
-				l_control.m_accepted = l_reader.boolean(*l_control_object, "accepted");
-				l_control.m_reason = l_reader.text(*l_control_object, "reason");
-				// Since 1.3, 0 when absent
-				l_control.m_hold_ms = static_cast<std::uint32_t>(l_reader.uint(*l_control_object, "hold_ms"));
-				// Since 1.4, empty when absent
-				const auto l_delivered = l_control_object->find("delivered");
-				if (l_delivered != l_control_object->end() && !l_delivered->is_null()) {
-					if (!l_delivered->is_array()) {
-						return invalid_envelope("delivered is not an array");
-					}
-					if (l_delivered->size() > ENVELOPE_MAX_LIST_ITEMS) {
-						return invalid_envelope("too many delivered positions");
-					}
-					for (const auto& l_position: *l_delivered) {
-						if (!l_position.is_object()) {
-							return invalid_envelope("delivered position is not an object");
-						}
-						l_control.m_delivered.push_back({l_reader.text(l_position, "environment_id"),
-														 static_cast<std::uint32_t>(l_reader.uint(l_position, "epoch")),
-														 l_reader.uint(l_position, "sequence")});
-					}
-				}
-				l_envelope.m_payload = std::move(l_control);
-			} else if (const json* l_presence_object = l_reader.object(p_json, "presence")) {
-				Presence l_presence;
-				l_presence.m_node_id = l_reader.text(*l_presence_object, "node_id");
-				l_presence.m_environment_id = l_reader.text(*l_presence_object, "environment_id");
-				l_presence.m_environment_name = l_reader.text(*l_presence_object, "environment_name");
-				l_presence.m_namespace = l_reader.text(*l_presence_object, "namespace");
-				l_presence.m_online = l_reader.boolean(*l_presence_object, "online");
-				if (l_presence_object->contains("turn") && !l_presence_object->at("turn").is_null()) {
-					l_presence.m_turn = l_reader.uint(*l_presence_object, "turn");
-				}
-				l_presence.m_timestamp_ms = l_reader.uint(*l_presence_object, "timestamp_ms");
-				if (l_presence_object->contains("kind") && !l_presence_object->at("kind").is_null()) {
-					l_presence.m_kind =
-						static_cast<PresenceKind>(l_reader.enumeration(*l_presence_object, "kind", PRESENCE_KINDS));
-				}
-				if (const auto l_agents = l_presence_object->find("agents");
-					l_agents != l_presence_object->end() && !l_agents->is_null()) {
-					if (!l_agents->is_array()) {
-						return invalid_envelope("agents is not an array");
-					}
-					if (l_agents->size() > ENVELOPE_MAX_LIST_ITEMS) {
-						return invalid_envelope("too many agents in presence");
-					}
-					for (const auto& l_agent: *l_agents) {
-						if (!l_agent.is_object()) {
-							return invalid_envelope("agent entry is not an object");
-						}
-						l_presence.m_agents.emplace_back(l_reader.text(l_agent, "id"), l_reader.text(l_agent, "name"));
-					}
-				}
-				l_envelope.m_payload = std::move(l_presence);
-			} else if (const json* l_event_object = l_reader.object(p_json, "directory")) {
-				DirectoryEvent l_event;
-				l_event.m_event =
-					static_cast<DirectoryEventKind>(l_reader.enumeration(*l_event_object, "event", EVENTS));
-				l_event.m_agent_id = l_reader.text(*l_event_object, "agent_id");
-				l_event.m_agent_name = l_reader.text(*l_event_object, "agent_name");
-				l_event.m_environment_id = l_reader.text(*l_event_object, "environment_id");
-				l_event.m_previous_environment_id = l_reader.text(*l_event_object, "previous_environment_id");
-				l_envelope.m_payload = std::move(l_event);
+			l_envelope.m_content = std::move(l_content.value());
+			if (const auto l_payload = payload_from_json(l_reader, p_json, l_envelope, p_max_bytes, p_depth);
+				!l_payload) {
+				return l_payload.error();
 			}
 			if (l_reader.error()) {
 				return *l_reader.error();

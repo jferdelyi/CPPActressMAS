@@ -1197,6 +1197,37 @@ TEST_SUITE("envelope_codec") {
 		}
 	}
 
+	TEST_CASE("json: a payload that has not the form of the protocol is refused with its reason") {
+		const cam::transport::JsonCodec l_codec;
+		const auto l_refusal = [&l_codec](const cam::transport::Envelope& p_envelope, const std::string& p_path,
+										  const json& p_value) {
+			auto l_bytes = encode(l_codec, p_envelope);
+			const auto l_body = l_bytes.begin() + cam::transport::ENVELOPE_HEADER_SIZE;
+			json l_json = json::parse(l_body, l_bytes.end());
+			l_json[json::json_pointer(p_path)] = p_value;
+			const std::string l_text = l_json.dump();
+			l_bytes.erase(l_body, l_bytes.end());
+			l_bytes.insert(l_bytes.end(), l_text.begin(), l_text.end());
+			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
+			return l_result ? std::string("accepted") : l_result.error().m_message;
+		};
+		const json l_long = std::vector<int>(cam::transport::ENVELOPE_MAX_LIST_ITEMS + 1, 0);
+		const auto l_offer = agent_offer_with_queue();
+		const auto l_commit = agent_commit_with_positions();
+		const auto l_presence = presence_online();
+		CHECK(l_refusal(l_offer, "", 5) == "envelope is not a JSON object");
+		CHECK(l_refusal(text_message(), "/content_text", 5) == "content_text is not a string");
+		CHECK(l_refusal(l_offer, "/transfer/queue", 5) == "queue is not an array");
+		CHECK(l_refusal(l_offer, "/transfer/queue", l_long) == "too many queued envelopes");
+		CHECK(l_refusal(l_offer, "/transfer/queue/0", 5) == "invalid queued envelope: envelope is not a JSON object");
+		CHECK(l_refusal(l_commit, "/control/delivered", 5) == "delivered is not an array");
+		CHECK(l_refusal(l_commit, "/control/delivered", l_long) == "too many delivered positions");
+		CHECK(l_refusal(l_commit, "/control/delivered/0", 5) == "delivered position is not an object");
+		CHECK(l_refusal(l_presence, "/presence/agents", 5) == "agents is not an array");
+		CHECK(l_refusal(l_presence, "/presence/agents", l_long) == "too many agents in presence");
+		CHECK(l_refusal(l_presence, "/presence/agents/0", 5) == "agent entry is not an object");
+	}
+
 	TEST_CASE("identifiers and keys") {
 		CHECK(cam::transport::is_valid_namespace("default"));
 		CHECK(cam::transport::is_valid_namespace("lab-1"));
