@@ -313,3 +313,17 @@ file = "include/CPPActressMAS/transport/Types.h"
 old = '''return !m_error.has_value();'''
 new = '''return true;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# A saved state with a field of the wrong type stops the wanderers without a reason
+[[mutation]]
+id = "M38"
+file = "Examples/17-wanderers/main.cpp"
+old = '''
+		return refuse(p_error.what());
+	} catch (const json::exception& p_error) {
+		// A saved state'''
+new = '''
+		return refuse(p_error.what());
+	} catch (const std::logic_error& p_error) {
+		// A saved state'''
+test = '''cmake --preset core && cmake --build --preset core --target Wanderers && ctest --preset core -R '^examples[.]Wanderers[.]bad_state$' --timeout 120 --output-on-failure'''

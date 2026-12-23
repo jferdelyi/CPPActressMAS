@@ -116,7 +116,12 @@ int main(int argc, char** argv) {
 		for (const ZonePlan& l_plan: l_plans) {
 			open(l_zones, l_plan);
 		}
-	} catch (const std::invalid_argument& p_error) { return refuse(p_error.what()); }
+	} catch (const std::invalid_argument& p_error) {
+		return refuse(p_error.what());
+	} catch (const json::exception& p_error) {
+		// A saved state is read when its wanderer takes it: only a scenario file gives one
+		return refuse(*l_options->m_scenario + " is not a scenario: " + p_error.what());
+	}
 	if (!l_zones.start()) {
 		return 1;
 	}

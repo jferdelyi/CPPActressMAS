@@ -98,6 +98,11 @@ if (TARGET Wanderers)
 		COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --scenario ${CMAKE_CURRENT_BINARY_DIR}/no-such-scenario.json wanderers-bad-scenario)
 	set_tests_properties(examples.Wanderers.bad_scenario PROPERTIES LABELS examples
 		PASS_REGULAR_EXPRESSION "cannot read the scenario [^$]*no-such-scenario.json[^$]*cam: exit code 2" FAIL_REGULAR_EXPRESSION "ready" TIMEOUT 60)
+	# A wanderer whose saved state has a field of the wrong type: the same, not a crash
+	add_test(NAME examples.Wanderers.bad_state
+		COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Wanderers> --scenario ${CMAKE_CURRENT_LIST_DIR}/bad_state.json wanderers-bad-state)
+	set_tests_properties(examples.Wanderers.bad_state PROPERTIES LABELS examples
+		PASS_REGULAR_EXPRESSION "bad_state.json is not a scenario: [^$]*must be number[^$]*cam: exit code 2" FAIL_REGULAR_EXPRESSION "ready" TIMEOUT 60)
 endif()
 # Needs a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), as network.mqtt: skipped without one; never while network.mqtt stops it
 if (TARGET AdapterMqtt)
