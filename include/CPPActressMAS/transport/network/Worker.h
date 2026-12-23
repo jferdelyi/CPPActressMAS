@@ -76,9 +76,14 @@ namespace cam::transport {
 		 **/
 		~Worker();
 
-		// Delete copy constructor
+		/**
+		 * Not copied.
+		 **/
 		Worker(const Worker&) = delete;
 
+		/**
+		 * Not copied.
+		 **/
 		Worker& operator=(const Worker&) = delete;
 
 		/**

@@ -70,6 +70,7 @@ namespace cam::transport {
 
 	/**
 	 * Interface of an envelope codec.
+	 * @machinery
 	 **/
 	class EnvelopeCodec {
 	public:
@@ -135,6 +136,7 @@ namespace cam::transport {
 	 * @param p_envelope The envelope
 	 * @param p_max_content_bytes Maximum accepted content size
 	 * @return Success, or a validation error
+	 * @machinery
 	 **/
 	[[nodiscard]] Result<void> validate_envelope(const Envelope& p_envelope, std::size_t p_max_content_bytes);
 
@@ -142,12 +144,14 @@ namespace cam::transport {
 	 * The codec of a configuration name: "protobuf" (default), "compact" or "json".
 	 * @param p_name The name
 	 * @return The codec, or null for an unknown name
+	 * @machinery
 	 **/
 	[[nodiscard]] std::shared_ptr<const EnvelopeCodec> make_codec(std::string_view p_name);
 
 	/**
 	 * Names accepted by make_codec, default first.
 	 * @return The names
+	 * @machinery
 	 **/
 	[[nodiscard]] std::vector<std::string> codec_names();
 

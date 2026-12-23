@@ -56,7 +56,14 @@ namespace cam {
 		 **/
 		explicit Client(NetworkConfig p_network = {}, transport::EndpointConfig p_endpoint = {});
 
+		/**
+		 * Not copied.
+		 **/
 		Client(const Client&) = delete;
+
+		/**
+		 * Not copied.
+		 **/
 		Client& operator=(const Client&) = delete;
 
 		/**

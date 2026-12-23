@@ -37,6 +37,9 @@
 
 #include <nlohmann/json.hpp>
 
+/**
+ * The JSON values of the messages, of the observables and of the saved states.
+ **/
 using json = nlohmann::json;
 
 #include <CPPActressMAS/Adapter.h>
@@ -925,9 +928,14 @@ namespace cam {
 		 **/
 		virtual void turn_finished([[maybe_unused]] int p_turn) {}
 
-		// Delete copy constructor
+		/**
+		 * Not copied.
+		 **/
 		Environment(const Environment&) = delete;
 
+		/**
+		 * Not copied.
+		 **/
 		Environment& operator=(const Environment&) = delete;
 
 	protected:
@@ -951,18 +959,21 @@ namespace cam {
 		/**
 		 * Run one turn.
 		 * @param p_turn The current turn
+		 * @machinery
 		 **/
 		void run_turn(int p_turn);
 
 		/**
 		 * Run the turns of start() or continue_simulation(), numbered from 0, with a turn boundary before each one.
 		 * @param p_no_turns The maximum number of turns, 0 for no limit
+		 * @machinery
 		 **/
 		void run_turns(int p_no_turns);
 
 		/**
 		 * While no turn may run (held()): apply what arrives and send what is queued, sleeping in between, until a turn
 		 * may run or a stop is asked. No turn runs (simulation thread).
+		 * @machinery
 		 **/
 		void idle();
 
@@ -971,23 +982,27 @@ namespace cam {
 		 * pause with no turn asked by step(). An agent kept apart until the proof of its start keeps an environment
 		 * that ends when empty going, as an agent in its offer does.
 		 * @return True if the simulation holds
+		 * @machinery
 		 **/
 		[[nodiscard]] bool held() const;
 
 		/**
 		 * True when the simulation ends as an empty one: m_stop_if_empty, no agent left, none kept apart.
 		 * @return True if it ends
+		 * @machinery
 		 **/
 		[[nodiscard]] bool ended_empty() const;
 
 		/**
 		 * Takes the right to run one turn: always without a pause; with one, a turn asked by step(), then counted.
 		 * @return True if a turn may run
+		 * @machinery
 		 **/
 		bool take_turn();
 
 		/**
 		 * Wake the environment if it idles (any thread).
+		 * @machinery
 		 **/
 		void wake() const;
 
@@ -995,6 +1010,7 @@ namespace cam {
 		 * The nearest deadline the idle environment wakes for: a request from outside, a migration under way, envelopes
 		 * held behind a missing sequence.
 		 * @return The deadline, or nothing
+		 * @machinery
 		 **/
 		[[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
 

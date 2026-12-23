@@ -34,6 +34,7 @@ namespace cam {
 	 * Generate a random UUID of version 4 (RFC 9562): 36 lowercase hexadecimal digits and dashes. Used for
 	 * environments, nodes and transfers. Thread-safe: one generator per thread, seeded once.
 	 * @return The UUID
+	 * @machinery
 	 **/
 	[[nodiscard]] std::string generate_uuid();
 
@@ -41,6 +42,7 @@ namespace cam {
 	 * Generate the identifier of an agent: AGENT_ID_LENGTH base62 characters, about 89 random bits.
 	 * Thread-safe: one generator per thread, seeded once.
 	 * @return The identifier
+	 * @machinery
 	 **/
 	[[nodiscard]] std::string generate_agent_id();
 

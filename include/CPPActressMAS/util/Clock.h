@@ -28,6 +28,7 @@ namespace cam {
 	/**
 	 * Milliseconds since the Unix epoch, from the system clock: the time stamps of the envelopes and of the presence.
 	 * @return The milliseconds
+	 * @machinery
 	 **/
 	[[nodiscard]] inline std::uint64_t now_ms() {
 		return static_cast<std::uint64_t>(

@@ -220,5 +220,10 @@ namespace cam {
  * Hash of the agent identifiers, for the standard containers.
  **/
 template<> struct std::hash<cam::AgentId> {
+	/**
+	 * Hash of an identifier (AgentId::hash).
+	 * @param p_id The identifier
+	 * @return The hash
+	 **/
 	std::size_t operator()(const cam::AgentId& p_id) const noexcept { return p_id.hash(); }
 };

@@ -218,16 +218,44 @@ namespace cam {
 		transport::Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr,
 									 const size_t& p_length = 0, const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a JSON value by ID, as the bytes overload does.
+		 * @param p_receiver_id The id of the receiver
+		 * @param p_message The value
+		 * @param p_options Send options
+		 * @return Success, or UnknownDestination
+		 **/
 		transport::Result<void> send(const AgentId& p_receiver_id, const json& p_message,
 									 const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a text by ID, as the bytes overload does.
+		 * @param p_receiver_id The id of the receiver
+		 * @param p_text The text
+		 * @param p_options Send options
+		 * @return Success, or UnknownDestination
+		 **/
 		transport::Result<void> send(const AgentId& p_receiver_id, std::string p_text,
 									 const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a text by ID, as the bytes overload does.
+		 * @param p_receiver_id The id of the receiver
+		 * @param p_text The text
+		 * @param p_options Send options
+		 * @return Success, or UnknownDestination
+		 **/
 		transport::Result<void> send(const AgentId& p_receiver_id, const char* p_text,
 									 const transport::SendOptions& p_options = {}) const;
 
-		// A shared text. The overloads for Text are templates: a braced JSON list never takes them.
+		/**
+		 * Send a shared text by ID, as the bytes overload does. The overloads for Text are templates: a braced JSON list
+		 * never takes them.
+		 * @param p_receiver_id The id of the receiver
+		 * @param p_text The text, shared by every message that carries it
+		 * @param p_options Send options
+		 * @return Success, or UnknownDestination
+		 **/
 		template<std::same_as<Text> T>
 		transport::Result<void> send(const AgentId& p_receiver_id, const T& p_text,
 									 const transport::SendOptions& p_options = {}) const {
@@ -248,14 +276,38 @@ namespace cam {
 											 const size_t& p_length = 0, bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a JSON value by name, as the bytes overload does.
+		 * @param p_receiver_name The name of the receiver
+		 * @param p_message The value
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		transport::Result<void> send_by_name(const std::string& p_receiver_name, const json& p_message,
 											 bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a text by name, as the bytes overload does.
+		 * @param p_receiver_name The name of the receiver
+		 * @param p_text The text
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		transport::Result<void> send_by_name(const std::string& p_receiver_name, std::string p_text,
 											 bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a shared text by name, as the bytes overload does.
+		 * @param p_receiver_name The name of the receiver
+		 * @param p_text The text, shared by every message that carries it
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		template<std::same_as<Text> T>
 		transport::Result<void> send_by_name(const std::string& p_receiver_name, const T& p_text,
 											 const bool p_first_only = true,
@@ -263,6 +315,14 @@ namespace cam {
 			return send_text_by_name(p_receiver_name, p_text, false, p_first_only, p_options);
 		}
 
+		/**
+		 * Send a text by name, as the bytes overload does.
+		 * @param p_receiver_name The name of the receiver
+		 * @param p_text The text
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		transport::Result<void> send_by_name(const std::string& p_receiver_name, const char* p_text,
 											 bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
@@ -282,18 +342,50 @@ namespace cam {
 													  bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a JSON value by fragment name, as the bytes overload does.
+		 * @param p_fragment_name The fragment of the receivers
+		 * @param p_message The value
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const json& p_message,
 													  bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a text by fragment name, as the bytes overload does.
+		 * @param p_fragment_name The fragment of the receivers
+		 * @param p_text The text
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
 													  bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a text by fragment name, as the bytes overload does.
+		 * @param p_fragment_name The fragment of the receivers
+		 * @param p_text The text
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
 													  bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a shared text by fragment name, as the bytes overload does.
+		 * @param p_fragment_name The fragment of the receivers
+		 * @param p_text The text, shared by every message that carries it
+		 * @param p_first_only If true, only the first agent found (per environment)
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		template<std::same_as<Text> T>
 		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const T& p_text,
 													  const bool p_first_only = true,
@@ -337,6 +429,12 @@ namespace cam {
 		 **/
 		transport::Result<void> broadcast(const char* p_text, const transport::SendOptions& p_options = {}) const;
 
+		/**
+		 * Send a shared text to all agents, as the bytes overload does.
+		 * @param p_text The text, shared by every message that carries it
+		 * @param p_options Send options
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 **/
 		template<std::same_as<Text> T>
 		transport::Result<void> broadcast(const T& p_text, const transport::SendOptions& p_options = {}) const {
 			return broadcast_text(p_text, p_options);
@@ -495,9 +593,14 @@ namespace cam {
 		 **/
 		virtual void default_action();
 
-		// Delete copy constructor
+		/**
+		 * Not copied.
+		 **/
 		Agent(const Agent&) = delete;
 
+		/**
+		 * Not copied.
+		 **/
 		Agent& operator=(const Agent&) = delete;
 
 	protected:
@@ -603,11 +706,6 @@ namespace cam {
 		[[nodiscard]] ObservablesPointer published_observables() const;
 
 		/**
-		 * Set environment.
-		 * @param p_environment The environment
-		 * @param p_host What the agent asks of it
-		 **/
-		/**
 		 * What the agent asks of its environment, once it is in one.
 		 * @return The host
 		 **/
@@ -616,6 +714,11 @@ namespace cam {
 			return m_host;
 		}
 
+		/**
+		 * Set environment.
+		 * @param p_environment The environment
+		 * @param p_host What the agent asks of it
+		 **/
 		void set_environment(Environment* p_environment, AgentHost* p_host) {
 			m_environment = p_environment;
 			m_host = p_host;
@@ -651,6 +754,8 @@ namespace cam {
 		}
 	};
 
-	// Agent pointer
+	/**
+	 * An agent, shared by its environment and whoever keeps it.
+	 **/
 	using AgentPointer = std::shared_ptr<Agent>;
 } // namespace cam

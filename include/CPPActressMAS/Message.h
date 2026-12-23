@@ -88,16 +88,16 @@ namespace cam {
 	using MessageContent =
 		std::variant<std::monostate, std::string, std::shared_ptr<const json>, std::vector<std::uint8_t>, Text>;
 
+	class Environment;
+	class Member;
+	class MessagePointer;
+
 	/**
 	 * A message that the agents use to communicate. In an agent-based system, the
 	 * communication between the agents is exclusively performed by exchanging
 	 * messages. The content stays typed as long as the message is local; the
 	 * transport encodes it once when it crosses the network.
 	 **/
-	class Environment;
-	class Member;
-	class MessagePointer;
-
 	class Message final {
 		friend Environment;
 		friend MessagePointer;
@@ -315,9 +315,14 @@ namespace cam {
 		 **/
 		[[nodiscard]] std::pair<std::string, std::string> parse_one() const;
 
-		// Delete copy constructor
+		/**
+		 * Not copied.
+		 **/
 		Message(const Message&) = delete;
 
+		/**
+		 * Not copied.
+		 **/
 		Message& operator=(const Message&) = delete;
 
 		/**

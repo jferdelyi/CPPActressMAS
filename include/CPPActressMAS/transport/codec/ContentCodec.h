@@ -36,6 +36,7 @@ namespace cam::transport {
 	 * @param p_content The content
 	 * @param p_options The send options
 	 * @return The encoding, or a validation error (a JSON value cannot travel Raw)
+	 * @machinery
 	 **/
 	[[nodiscard]] Result<ContentEncoding> wire_encoding(const MessageContent& p_content, const SendOptions& p_options);
 
@@ -44,6 +45,7 @@ namespace cam::transport {
 	 * @param p_content The content
 	 * @param p_encoding The encoding (see wire_encoding)
 	 * @return The bytes, or a validation error
+	 * @machinery
 	 **/
 	[[nodiscard]] Result<std::vector<std::uint8_t>> encode_content(const MessageContent& p_content,
 																   ContentEncoding p_encoding);
@@ -53,6 +55,7 @@ namespace cam::transport {
 	 * @param p_bytes The bytes of the envelope
 	 * @param p_encoding The encoding announced by the envelope
 	 * @return The content, or a validation error when the bytes do not match the encoding
+	 * @machinery
 	 **/
 	[[nodiscard]] Result<MessageContent> decode_content(std::span<const std::uint8_t> p_bytes,
 														ContentEncoding p_encoding);

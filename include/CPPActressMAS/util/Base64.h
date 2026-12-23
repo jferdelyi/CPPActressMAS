@@ -34,6 +34,7 @@ namespace cam {
 	 * ActressMAS ContainerServer (Convert.ToBase64String) write it.
 	 * @param p_bytes The bytes
 	 * @return The text
+	 * @machinery
 	 **/
 	[[nodiscard]] std::string to_base64(std::span<const std::uint8_t> p_bytes);
 
@@ -41,6 +42,7 @@ namespace cam {
 	 * Decode base64 (RFC 4648, standard alphabet, padding required, no whitespace).
 	 * @param p_text The text
 	 * @return The bytes, or nothing if the text is not valid base64
+	 * @machinery
 	 **/
 	[[nodiscard]] std::optional<std::vector<std::uint8_t>> from_base64(std::string_view p_text);
 

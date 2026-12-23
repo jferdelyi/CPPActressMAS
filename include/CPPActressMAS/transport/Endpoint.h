@@ -64,6 +64,7 @@ namespace cam::transport {
 	 * at the turn boundary by the simulation thread; bounded outbox filled by agents and flushed at the
 	 * end of the turn; sequences per stream; deduplication and bounded reordering per (sender, epoch,
 	 * stream); directory of remote agents; presence table; counters. No network header here.
+	 * @machinery
 	 **/
 	class Endpoint final {
 	private:
@@ -282,9 +283,14 @@ namespace cam::transport {
 		 **/
 		~Endpoint();
 
-		// Delete copy constructor
+		/**
+		 * Not copied.
+		 **/
 		Endpoint(const Endpoint&) = delete;
 
+		/**
+		 * Not copied.
+		 **/
 		Endpoint& operator=(const Endpoint&) = delete;
 
 		// ---------------------------------------------------------------- identity and configuration

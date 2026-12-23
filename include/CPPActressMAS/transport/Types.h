@@ -34,15 +34,15 @@
 namespace cam::transport {
 
 	/**
-	 * Kind of destination of a publication (key scheme: cam/v1/<namespace>/...).
+	 * Kind of destination of a publication (key scheme: `cam/v1/<namespace>/...`).
 	 **/
 	enum class AddressKind : std::uint8_t {
-		EnvIn,        ///< cam/v1/<ns>/env/<uuid>/in : unicast, name or fragment aimed at one environment, replies
-		EnvAgent,     ///< cam/v1/<ns>/env/<uuid>/agent : incoming migration
-		EnvQuery,     ///< cam/v1/<ns>/env/<uuid>/query : requests (transports with request/reply)
-		EnvPresence,  ///< cam/v1/<ns>/env/<uuid>/presence : presence of an environment and directory events
-		AllIn,        ///< cam/v1/<ns>/all/in : explicit network scope (broadcast, name, fragment)
-		NodePresence  ///< cam/v1/<ns>/node/<uuid>/presence : presence of a node (one transport instance)
+		EnvIn,        ///< `cam/v1/<ns>/env/<uuid>/in`: unicast, name or fragment aimed at one environment, replies
+		EnvAgent,     ///< `cam/v1/<ns>/env/<uuid>/agent`: incoming migration
+		EnvQuery,     ///< `cam/v1/<ns>/env/<uuid>/query`: requests (transports with request/reply)
+		EnvPresence,  ///< `cam/v1/<ns>/env/<uuid>/presence`: presence of an environment and directory events
+		AllIn,        ///< `cam/v1/<ns>/all/in`: explicit network scope (broadcast, name, fragment)
+		NodePresence  ///< `cam/v1/<ns>/node/<uuid>/presence`: presence of a node (one transport instance)
 	};
 
 	/**
@@ -67,7 +67,7 @@ namespace cam::transport {
 
 		/**
 		 * Key of this address in the fixed-level scheme.
-		 * @return The key, for example "cam/v1/default/env/<uuid>/in"
+		 * @return The key, for example `cam/v1/default/env/<uuid>/in`
 		 **/
 		[[nodiscard]] std::string to_key() const;
 

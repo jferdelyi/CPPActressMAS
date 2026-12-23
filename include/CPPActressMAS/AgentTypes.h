@@ -112,7 +112,16 @@ namespace cam {
 
 } // namespace cam
 
+/**
+ * The two arguments of CAM_AGENT_TYPE_CONCAT, once expanded.
+ * @machinery
+ **/
 #define CAM_AGENT_TYPE_CONCAT_(p_left, p_right) p_left##p_right
+
+/**
+ * One name from two, for the static of CAM_AGENT_TYPE.
+ * @machinery
+ **/
 #define CAM_AGENT_TYPE_CONCAT(p_left, p_right) CAM_AGENT_TYPE_CONCAT_(p_left, p_right)
 
 /**

@@ -90,6 +90,7 @@ namespace cam::transport {
 	 * writes for a ContainerMessage and a Message are read and written, and the library must be the ActressMAS
 	 * assembly of version 3.1.0.0, as BinaryFormatter itself requires. No dependency. This is not an EnvelopeCodec:
 	 * a frame names containers, which an envelope does not know; the ActressMAS transport maps one to the other.
+	 * @machinery
 	 **/
 	class ActressMasCodec final {
 	public:

@@ -29,6 +29,7 @@ namespace cam::transport {
 	 * directly (varints, tags, length-delimited fields), without libprotobuf. Any proto3 implementation
 	 * fed with envelope.proto speaks it; unknown fields are skipped, defaults are omitted. The default
 	 * codec of the transports.
+	 * @machinery
 	 **/
 	class ProtobufCodec final : public EnvelopeCodec {
 	public:
