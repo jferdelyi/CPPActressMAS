@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the tests of CPPActressMAS by hand, on macOS or Linux: configures and builds a CMake preset, then runs the tests
-# of the types given, or all of them.
+# of the types given, or all of them. All of them on the debug preset is the whole gate: clippy on tools/ and clang-tidy
+# on the library and the transports (tests/tools/clang-tidy.sh) follow, one line PASS, FAIL or NOT RUN each.
 #
 # Usage: tests/run.sh [--linux [--compiler gcc|clang]] [preset] [type...]
 #        tests/run.sh --quick
@@ -35,33 +36,39 @@ while [ $# -gt 0 ]; do
 		--linux) l_linux=1 ;;
 		--compiler) l_compiler="${2:?--compiler needs gcc or clang}"; shift ;;
 		--quick) l_quick=1 ;;
-		-h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "unknown option: $1" >&2; exit 2 ;;
 		*) l_arguments+=("$1") ;;
 	esac
 	shift
 done
 
+# cam_check <name> <command...>: runs a check and says PASS, FAIL with its errors, or NOT RUN when its tool is not there
+# (the command itself, or what the exit code 77 says is missing)
+l_failed=0
+cam_check() {
+	local l_name="$1"
+	shift
+	if ! command -v "$1" > /dev/null; then
+		echo "NOT RUN  $l_name ($1 not found)"
+		return
+	fi
+	local l_output l_code=0
+	l_output="$("$@" 2>&1)" || l_code=$?
+	if [ "$l_code" = 0 ]; then
+		echo "PASS     $l_name"
+	elif [ "$l_code" = 77 ]; then
+		echo "NOT RUN  $l_name ($(printf '%s\n' "$l_output" | tail -n 1))"
+	else
+		echo "FAIL     $l_name"
+		printf '%s\n' "$l_output" | grep -E 'FAIL|Error|error|wrong|Diff in|NOT APPLIED' | sed 's/^/         /' | head -20 || true
+		l_failed=1
+	fi
+}
+
 # The quick gate: each check of the structure that builds nothing, run where it is, without a CMake build folder
 if [ "$l_quick" = 1 ]; then
 	cd "$s_root"
-	l_failed=0
-	cam_check() {
-		local l_name="$1"
-		shift
-		if ! command -v "$1" > /dev/null; then
-			echo "NOT RUN  $l_name ($1 not found)"
-			return
-		fi
-		local l_output
-		if l_output="$("$@" 2>&1)"; then
-			echo "PASS     $l_name"
-		else
-			echo "FAIL     $l_name"
-			printf '%s\n' "$l_output" | grep -E 'FAIL|Error|error|wrong|Diff in|NOT APPLIED' | sed 's/^/         /' | head -20
-			l_failed=1
-		fi
-	}
 	cam_check text_files cmake -DCAM_ROOT=. -P tests/support/check_text_files.cmake
 	cam_check test_types cmake -DCAM_ROOT=. -P tests/support/check_test_types.cmake
 	cam_check ports cmake -DCAM_ROOT=. -P tests/support/check_ports.cmake
@@ -137,7 +144,17 @@ export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-$(getconf _NPRO
 cmake --preset "$l_preset" -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 cmake --build --preset "$l_preset"
 if [ ${#l_selected[@]} -eq 0 ]; then
-	ctest --preset "$l_preset"
+	ctest --preset "$l_preset" || l_failed=1
+	# The whole gate: the linters too, as in the CI, on the build that has just been made
+	if [ "$l_preset" = debug ]; then
+		if cargo clippy --version > /dev/null 2>&1; then
+			cam_check clippy cargo clippy --locked --manifest-path tools/Cargo.toml --all-targets
+		else
+			echo "NOT RUN  clippy (cargo clippy not found)"
+		fi
+		cam_check clang_tidy env CAM_TIDY_JOBS="${CAM_TIDY_JOBS:-$CMAKE_BUILD_PARALLEL_LEVEL}" tests/tools/clang-tidy.sh
+	fi
+	exit "$l_failed"
 else
 	l_labels="$(IFS='|'; echo "${l_selected[*]}")"
 	ctest --preset "$l_preset" -L "^($l_labels)\$"

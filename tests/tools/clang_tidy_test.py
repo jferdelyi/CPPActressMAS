@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 # clang_tidy_test.py - the check of clang-tidy (clang-tidy.sh) with a false clang-tidy, on a small repository made for
 # each case: nothing found passes; a finding, a header not found and a clang-tidy that stops fail, and each finding is
-# listed once. macOS and Linux only, as the script; no clang-tidy needed.
+# listed once; no clang-tidy 23 is not a pass. macOS and Linux only, as the script; no clang-tidy needed.
 # Usage: python3 -I clang_tidy_test.py
 import json, os, shutil, subprocess, tempfile, unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'clang-tidy.sh')
 
 class Check(unittest.TestCase):
-    def run_with(self, outputs):
-        """The exit code and the output of the script when clang-tidy gives, for each file, this text and this code."""
+    def run_with(self, outputs, version=None):
+        """The exit code and the output of the script when clang-tidy gives, for each file, this text and this code; with
+        a version, the script finds the false clang-tidy in the PATH, and the ones of Homebrew are hidden from it."""
         with tempfile.TemporaryDirectory() as folder:
             root = os.path.realpath(folder)
             for path in ('src', 'tests/tools', 'build/debug'):
                 os.makedirs(os.path.join(root, path))
-            shutil.copy(SCRIPT, os.path.join(root, 'tests/tools'))
+            with open(SCRIPT, encoding='utf-8') as f:
+                script = f.read().replace('/opt/homebrew/', root + '/').replace('/usr/local/opt/', root + '/')
+            with open(os.path.join(root, 'tests/tools/clang-tidy.sh'), 'w', encoding='utf-8') as f:
+                f.write(script)
             for name, (text, code) in outputs.items():
                 with open(os.path.join(root, 'src', name), 'w', encoding='utf-8') as f:
                     f.write('')
@@ -24,14 +28,20 @@ class Check(unittest.TestCase):
                     f.write(str(code))
             with open(os.path.join(root, 'build/debug/compile_commands.json'), 'w', encoding='utf-8') as f:
                 json.dump([{'file': os.path.join(root, 'src', name)} for name in outputs], f)
-            tidy = os.path.join(root, 'false-clang-tidy')
+            os.makedirs(os.path.join(root, 'bin'))
+            tidy = os.path.join(root, 'bin/clang-tidy')
             with open(tidy, 'w', encoding='utf-8') as f:
-                f.write('#!/usr/bin/env bash\n[ "$1" = --version ] && { echo "false clang-tidy"; exit 0; }\n'
+                f.write('#!/usr/bin/env bash\n[ "$1" = --version ] && { echo "version ' + (version or 'none') + '"; exit 0; }\n'
                         f'name="$(basename "${{!#}}")"\ncat "{root}/$name.out"\nexit "$(cat "{root}/$name.code")"\n')
             os.chmod(tidy, 0o755)
+            environment = {**os.environ, 'CLANG_TIDY': tidy, 'CAM_BUILD_PREFIX': ''}
+            if version:
+                # The PATH without any folder that has another clang-tidy
+                folders = [p for p in os.environ['PATH'].split(':') if not os.path.exists(os.path.join(p, 'clang-tidy'))]
+                environment.update(CLANG_TIDY='', PATH=':'.join([os.path.join(root, 'bin'), *folders]))
             run = subprocess.run(['bash', os.path.join(root, 'tests/tools/clang-tidy.sh')], text=True, timeout=60,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 env={**os.environ, 'CLANG_TIDY': tidy, 'CAM_BUILD_PREFIX': ''})
+                                 env=environment)
             return run.returncode, run.stdout
 
     def test_nothing_found_passes(self):
@@ -70,6 +80,16 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn('Stack dump:', output)
         self.assertNotIn('no finding', output)
+
+    def test_a_clang_tidy_23_of_the_path_is_found(self):
+        code, output = self.run_with({'a.cpp': ('', 0)}, version='23.1.4')
+        self.assertEqual(code, 0, output)
+        self.assertIn('no finding', output)
+
+    def test_without_a_clang_tidy_23_it_is_not_a_pass(self):
+        code, output = self.run_with({'a.cpp': ('', 0)}, version='14.0.6')
+        self.assertEqual(code, 77, output)
+        self.assertIn('clang-tidy 23 not found', output)
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,20 +5,41 @@
 #
 # Usage: tests/tools/clang-tidy.sh [build folder]
 #   build folder  build/$CAM_BUILD_PREFIX debug by default: a configured build, its compile_commands.json is read
-# clang-tidy from the PATH (CLANG_TIDY overrides it); CAM_TIDY_JOBS files at once (4 by default). The full output
-# goes to clang-tidy.log in the build folder.
+# The first clang-tidy 23 of the PATH, else the one of Homebrew (CLANG_TIDY overrides both): another one has other checks;
+# without any, says so and exits 77. CAM_TIDY_JOBS files at once (4 by default). The full output goes to clang-tidy.log
+# in the build folder.
 set -euo pipefail
 
 readonly s_root="$(cd "$(dirname "$0")/../.." && pwd)"
 l_build="${s_root}/build/${CAM_BUILD_PREFIX:-}debug"
 while [ $# -gt 0 ]; do
 	case "$1" in
-		-h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) l_build="$(cd "$1" && pwd)" ;;
 	esac
 	shift
 done
-readonly l_tidy="${CLANG_TIDY:-clang-tidy}"
+l_tidy="${CLANG_TIDY:-}"
+if [ -z "${l_tidy}" ]; then
+	while IFS= read -r l_candidate; do
+		if [ -x "${l_candidate}" ] && "${l_candidate}" --version | grep -q 'version 23\.'; then
+			l_tidy="${l_candidate}"
+			break
+		fi
+	done < <(
+		type -ap clang-tidy
+		printf '%s/bin/clang-tidy\n' /opt/homebrew/opt/llvm@23 /opt/homebrew/opt/llvm /usr/local/opt/llvm@23 /usr/local/opt/llvm
+	)
+fi
+if [ -z "${l_tidy}" ]; then
+	echo "clang-tidy 23 not found"
+	exit 77
+fi
+# On a Mac, only the compiler of Apple knows the headers of the system without being told
+l_headers=()
+if [ "$(uname)" = Darwin ]; then
+	l_headers=(--extra-arg=-isysroot"$(xcrun --show-sdk-path)" --extra-arg=-isystem/usr/local/include)
+fi
 readonly l_database="${l_build}/compile_commands.json"
 if [ ! -f "${l_database}" ]; then
 	echo "no ${l_database}: configure the build first (cmake --preset debug)" >&2
@@ -46,7 +67,7 @@ fi
 readonly l_log="${l_build}/clang-tidy.log"
 l_status=0
 printf '%s\0' "${l_files[@]}" \
-	| xargs -0 -n 1 -P "${CAM_TIDY_JOBS:-4}" "${l_tidy}" -p "${l_build}" --quiet > "${l_log}" 2>&1 || l_status=$?
+	| xargs -0 -n 1 -P "${CAM_TIDY_JOBS:-4}" "${l_tidy}" ${l_headers[@]+"${l_headers[@]}"} -p "${l_build}" --quiet > "${l_log}" 2>&1 || l_status=$?
 
 # A finding is reported once by each file that includes its header: each is counted once
 l_findings="$(grep -E '^/.*: (warning|error): .*\[[A-Za-z0-9.,_-]+\]$' "${l_log}" | sort -u || true)"
