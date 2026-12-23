@@ -7,7 +7,8 @@ thread; the window draws the board and drives the environment.
   around it through their observables, without any message: its perception filter keeps them, `see` counts the living
   ones. It looks in one turn and changes in the next, so that no cell changes while the others look.
 - **The window** (`main.cpp`): raylib draws the board, raygui the buttons. **Play** and **Pause** run or hold the turns
-  of the environment, **Step** runs one generation (two turns).
+  of the environment, **Step** runs one generation (two turns). The buttons and the colours are those of every example
+  with a window ([`window/Window.hpp`](../window/Window.hpp)).
 
 ## Run it
 

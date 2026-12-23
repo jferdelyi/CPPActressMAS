@@ -147,13 +147,20 @@ if (BUILD_EXAMPLES)
     target_link_libraries(ContractNet CPPActressMAS::CPPActressMAS)
     apply_example_options(ContractNet)
 
-    # A window in the program: the agents of the game of life, and the window that draws them (CAM_EXAMPLES_GUI)
+    # The examples with a window (CAM_EXAMPLES_GUI): their agents in a header, the window that draws them in main.cpp, and
+    # what the windows share in window/Window.hpp
     if (CAM_EXAMPLES_GUI)
-        add_executable(GameOfLife ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/main.cpp
-            ${CMAKE_CURRENT_LIST_DIR}/13-game-of-life/GameOfLife.hpp)
-        target_link_libraries(GameOfLife CPPActressMAS::CPPActressMAS raylib)
-        target_include_directories(GameOfLife SYSTEM PRIVATE ${CAM_RAYGUI_DIR}/src)
-        apply_example_options(GameOfLife)
+        function(add_window_example p_name p_folder)
+            add_executable(${p_name} ${CMAKE_CURRENT_LIST_DIR}/${p_folder}/main.cpp
+                ${CMAKE_CURRENT_LIST_DIR}/${p_folder}/${p_name}.hpp ${CMAKE_CURRENT_LIST_DIR}/window/Window.hpp)
+            target_link_libraries(${p_name} CPPActressMAS::CPPActressMAS raylib)
+            target_include_directories(${p_name} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/window)
+            target_include_directories(${p_name} SYSTEM PRIVATE ${CAM_RAYGUI_DIR}/src)
+            apply_example_options(${p_name})
+        endfunction()
+
+        # The game of life, one agent per cell
+        add_window_example(GameOfLife 13-game-of-life)
     endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above

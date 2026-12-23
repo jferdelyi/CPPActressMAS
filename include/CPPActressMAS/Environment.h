@@ -668,13 +668,13 @@ namespace cam {
 		 * environment still takes in messages, agents added or removed, the administration channel and its adapters;
 		 * stop() ends it, and an empty one ends or waits as EnvironmentConfig::m_stop_if_empty says. A pause asked while
 		 * no simulation runs holds the next one at its first boundary; it stays until resume(). Not in the C#.
-		 * @snippet 13-game-of-life/main.cpp window
+		 * @snippet window/Window.hpp controls
 		 **/
 		void pause();
 
 		/**
 		 * Runs the turns of a paused simulation again, from any thread; the turns still asked by step() are dropped.
-		 * @snippet 13-game-of-life/main.cpp window
+		 * @snippet window/Window.hpp controls
 		 **/
 		void resume();
 
@@ -683,14 +683,14 @@ namespace cam {
 		 * turns asked add to those not run yet; on a running one, it holds after that many more turns.
 		 * @param p_turns The number of turns, at least one
 		 * @throw std::invalid_argument for fewer than one turn
-		 * @snippet 13-game-of-life/main.cpp window
+		 * @snippet window/Window.hpp controls
 		 **/
 		void step(int p_turns = 1);
 
 		/**
 		 * True from pause() or step() until resume(), whether the simulation holds already or still runs the turns asked.
 		 * @return True if paused
-		 * @snippet 13-game-of-life/main.cpp window
+		 * @snippet window/Window.hpp controls
 		 **/
 		[[nodiscard]] bool is_paused() const;
 

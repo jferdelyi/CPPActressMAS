@@ -2,9 +2,51 @@
  * @example 01-hello/main.cpp
  * One agent in an environment: its setup, its turns, its stop.
  *
+ * @example 02-messages/main.cpp
+ * Two agents write to each other by name, and answer their sender.
+ *
+ * @example 03-broadcast/main.cpp
+ * A message to every agent, then to a group by a fragment of their names.
+ *
+ * @example 04-objects/main.cpp
+ * A type of your own in a message, as a JSON value.
+ *
+ * @example 05-observables/main.cpp
+ * Seeing the others through their observables, without a message.
+ *
+ * @example 06-ask/main.cpp
+ * The world outside asks an agent and waits for its reply.
+ *
+ * @example 07-save-restore/main.cpp
+ * Saving the state of an agent and taking it back.
+ *
+ * @example 08-migration/main.cpp
+ * An agent moves to another environment of the process, with its state.
+ *
+ * @example 09-network/main.cpp
+ * Two processes talk, on the machine bus or through Zenoh or MQTT.
+ *
+ * @example 10-admin/main.cpp
+ * A running system read from outside, through its administration channel.
+ *
+ * @example 11-adapter/main.cpp
+ * One agent joined to the world outside through REST.
+ *
+ * @example 11-adapter/mqtt.cpp
+ * The same agent, joined through MQTT.
+ *
+ * @example 11-adapter/Supervisor.hpp
+ * The agent of both adapters, which does not know which one it is joined through.
+ *
+ * @example 12-contract-net/main.cpp
+ * An interaction protocol: a call for proposals, the cheapest one accepted.
+ *
  * @example 13-game-of-life/main.cpp
  * A window in the program: the environment on its own thread, driven by Play, Pause and Step.
  *
  * @example 13-game-of-life/GameOfLife.hpp
  * The cells of the game of life: one agent per cell, which sees its neighbours through their observables.
+ *
+ * @example window/Window.hpp
+ * What the examples with a window share: their colours, and the buttons that drive an environment.
  **/
