@@ -87,6 +87,7 @@ namespace cam::transport {
 		// Makes a socket nonblocking; false when it fails
 		bool set_nonblocking_native(const native_socket p_socket) {
 			const int l_flags = ::fcntl(p_socket, F_GETFL, 0);
+			// NOLINTNEXTLINE(bugprone-signed-bitwise): the flags of fcntl are an int
 			return l_flags >= 0 && ::fcntl(p_socket, F_SETFL, l_flags | O_NONBLOCK) == 0;
 		}
 #endif
@@ -136,9 +137,11 @@ namespace cam::transport {
 				return "owned by another user";
 			}
 			if (p_parent) {
+				// NOLINTNEXTLINE(bugprone-signed-bitwise): the modes of a file are signed constants
 				const bool l_others_write = (l_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0;
 				return l_others_write && (l_stat.st_mode & S_ISVTX) == 0 ? "other users may write in it" : "";
 			}
+			// NOLINTNEXTLINE(bugprone-signed-bitwise): the modes of a file are signed constants
 			return (l_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0 ? "open to other users" : "";
 		}
 #endif
@@ -604,6 +607,7 @@ namespace cam::transport {
 					poll_entry l_listener{};
 					l_listener.fd = to_native(m_listener);
 					l_listener.events = READABLE;
+					// NOLINTNEXTLINE(bugprone-signed-bitwise): the events of poll are a short
 					if (poll_native(&l_listener, 1, 0) > 0 && (l_listener.revents & READABLE)) {
 						accept_link();
 					}
@@ -632,6 +636,7 @@ namespace cam::transport {
 			if (!m_open) {
 				break;  // woken by close(): its connection is not a process, never accepted
 			}
+			// NOLINTNEXTLINE(bugprone-signed-bitwise): the events of poll are a short
 			if (l_entries[0].revents & READABLE) {
 				accept_link();
 			}

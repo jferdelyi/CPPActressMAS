@@ -93,7 +93,7 @@ namespace cam::transport {
 			// A 32-bit integer, low byte first.
 			void write_int32(const std::int32_t p_value) {
 				const auto l_value = static_cast<std::uint32_t>(p_value);
-				for (int i = 0; i < 4; i++) {
+				for (unsigned i = 0; i < 4; i++) {
 					m_out.push_back(static_cast<std::uint8_t>(l_value >> (8 * i)));
 				}
 			}
@@ -202,12 +202,12 @@ namespace cam::transport {
 			}
 
 			// An integer of p_size bytes, low byte first.
-			std::uint64_t read_little_endian(const int p_size) {
-				if (!need(static_cast<std::size_t>(p_size))) {
+			std::uint64_t read_little_endian(const std::size_t p_size) {
+				if (!need(p_size)) {
 					return 0;
 				}
 				std::uint64_t l_value = 0;
-				for (int i = 0; i < p_size; i++) {
+				for (std::size_t i = 0; i < p_size; i++) {
 					l_value |= static_cast<std::uint64_t>(m_in[m_position++]) << (8 * i);
 				}
 				return l_value;
@@ -221,7 +221,7 @@ namespace cam::transport {
 			// A string after its length in UTF-8 bytes, 7 bits per byte, low bits first (2.1.1.6).
 			std::string read_length_prefixed() {
 				std::uint32_t l_length = 0;
-				for (int i = 0; i < 5; i++) {
+				for (unsigned i = 0; i < 5; i++) {
 					const std::uint8_t l_byte = read_byte();
 					if (m_error) {
 						return {};
@@ -422,7 +422,7 @@ namespace cam::transport {
 		l_frame.reserve(l_size);
 		l_frame.push_back(FRAME_BYTE_1);
 		l_frame.push_back(FRAME_BYTE_2);
-		for (int i = 3; i >= 0; i--) {
+		for (unsigned i = 4; i-- > 0;) {
 			l_frame.push_back(static_cast<std::uint8_t>(static_cast<std::uint32_t>(l_size) >> (8 * i)));
 		}
 		// The message and client GUIDs are only traced by the C# side: zeros

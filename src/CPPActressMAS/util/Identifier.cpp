@@ -46,7 +46,7 @@ std::string cam::generate_uuid() {
 	const std::uint64_t l_low = (l_generator() & ~(3ULL << 62)) | (2ULL << 62);
 	std::string l_uuid;
 	l_uuid.reserve(36);
-	for (int i = 0; i < 32; i++) {
+	for (unsigned i = 0; i < 32; i++) {
 		if (i == 8 || i == 12 || i == 16 || i == 20) {
 			l_uuid.push_back('-');
 		}

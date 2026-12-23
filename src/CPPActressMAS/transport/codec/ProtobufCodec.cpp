@@ -161,7 +161,7 @@ namespace cam::transport {
 			// An unsigned integer of at most 10 bytes; 0 after a failure.
 			std::uint64_t varint() {
 				std::uint64_t l_value = 0;
-				for (int l_shift = 0; l_shift < 64; l_shift += 7) {
+				for (unsigned l_shift = 0; l_shift < 64; l_shift += 7) {
 					if (m_position >= m_in.size()) {
 						fail("truncated varint");
 						return 0;

@@ -60,6 +60,7 @@ namespace cam::transport {
 		void ignore_sigpipe_if_default() {
 #if !defined(_WIN32)
 			struct sigaction l_current{};
+			// NOLINTNEXTLINE(bugprone-signed-bitwise): the flags of sigaction are an int
 			if (sigaction(SIGPIPE, nullptr, &l_current) != 0 || (l_current.sa_flags & SA_SIGINFO) != 0 ||
 				l_current.sa_handler != SIG_DFL) {
 				return;

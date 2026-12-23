@@ -78,6 +78,7 @@ namespace cam::transport {
 			ioctlsocket(p_socket, FIONBIO, &l_non_blocking);
 #else
 			const int l_flags = fcntl(p_socket, F_GETFL, 0);
+			// NOLINTNEXTLINE(bugprone-signed-bitwise): the flags of fcntl are an int
 			fcntl(p_socket, F_SETFL, p_blocking ? (l_flags & ~O_NONBLOCK) : (l_flags | O_NONBLOCK));
 #endif
 		}

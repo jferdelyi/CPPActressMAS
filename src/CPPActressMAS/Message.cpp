@@ -44,9 +44,9 @@ namespace {
 			if (i + l_length > p_text.size()) {
 				l_length = 1;
 			}
-			char32_t l_code = l_length == 1 ? l_lead : static_cast<char32_t>(l_lead & (0xFF >> (l_length + 1)));
+			char32_t l_code = l_length == 1 ? l_lead : l_lead & (0xFFu >> (l_length + 1));
 			for (std::size_t k = 1; k < l_length; k++) {
-				l_code = (l_code << 6) | (static_cast<unsigned char>(p_text[i + k]) & 0x3F);
+				l_code = (l_code << 6) | (static_cast<unsigned char>(p_text[i + k]) & 0x3Fu);
 			}
 			if (is_white_space(l_code)) {
 				l_words.emplace_back();

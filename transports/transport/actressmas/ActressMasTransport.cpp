@@ -68,8 +68,8 @@ namespace cam::transport {
 				l_bytes[i] = static_cast<std::uint8_t>(l_hashes[0] >> (56 - 8 * i));
 				l_bytes[8 + i] = static_cast<std::uint8_t>(l_hashes[1] >> (56 - 8 * i));
 			}
-			l_bytes[6] = static_cast<std::uint8_t>((l_bytes[6] & 0x0F) | 0x80);
-			l_bytes[8] = static_cast<std::uint8_t>((l_bytes[8] & 0x3F) | 0x80);
+			l_bytes[6] = static_cast<std::uint8_t>((l_bytes[6] & 0x0Fu) | 0x80u);
+			l_bytes[8] = static_cast<std::uint8_t>((l_bytes[8] & 0x3Fu) | 0x80u);
 			static constexpr std::string_view s_digits = "0123456789abcdef";
 			std::string l_uuid;
 			l_uuid.reserve(36);

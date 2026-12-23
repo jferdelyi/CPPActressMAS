@@ -7,6 +7,11 @@ Checks: >-
   -bugprone-easily-swappable-parameters,
   performance-*,
   clang-analyzer-*
+CheckOptions:
+  # A shift or a mask by a positive literal (x << 8, x & 63) is right whatever its type: only the signed variables count
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
+  # (void) before a call says that its result is dropped on purpose
+  bugprone-unused-return-value.AllowCastToVoid: true
 # The headers of the repository, not those of its dependencies
 HeaderFilterRegex: '.*'
 ExcludeHeaderFilterRegex: '.*/(ThirdParty|_deps)/.*'

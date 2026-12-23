@@ -47,14 +47,14 @@ namespace cam::transport {
 
 			// Four bytes, low first.
 			void u32(const std::uint32_t p_value) {
-				for (int i = 0; i < 4; i++) {
+				for (unsigned i = 0; i < 4; i++) {
 					m_out.push_back(static_cast<std::uint8_t>(p_value >> (8 * i)));
 				}
 			}
 
 			// Eight bytes, low first.
 			void u64(const std::uint64_t p_value) {
-				for (int i = 0; i < 8; i++) {
+				for (unsigned i = 0; i < 8; i++) {
 					m_out.push_back(static_cast<std::uint8_t>(p_value >> (8 * i)));
 				}
 			}
@@ -128,7 +128,7 @@ namespace cam::transport {
 					return 0;
 				}
 				std::uint32_t l_value = 0;
-				for (int i = 0; i < 4; i++) {
+				for (unsigned i = 0; i < 4; i++) {
 					l_value |= static_cast<std::uint32_t>(m_in[m_position++]) << (8 * i);
 				}
 				return l_value;
@@ -140,7 +140,7 @@ namespace cam::transport {
 					return 0;
 				}
 				std::uint64_t l_value = 0;
-				for (int i = 0; i < 8; i++) {
+				for (unsigned i = 0; i < 8; i++) {
 					l_value |= static_cast<std::uint64_t>(m_in[m_position++]) << (8 * i);
 				}
 				return l_value;
