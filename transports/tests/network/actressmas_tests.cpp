@@ -33,6 +33,11 @@
 #include <thread>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <transport/actressmas/ActressMasTransport.h>
@@ -439,6 +444,36 @@ TEST_SUITE("actressmas") {
 		CHECK(l_transport->malformed() == 2);
 		REQUIRE(l_transport->close(1s));
 	}
+
+#if !defined(_WIN32)
+	TEST_CASE("a process with more than a thousand open files connects") {
+		cam::test::ActressMasRelay l_relay;
+		REQUIRE(l_relay.start());
+		rlimit l_before{};
+		REQUIRE(getrlimit(RLIMIT_NOFILE, &l_before) == 0);
+		constexpr int FILES = 1100;  // past the 1024 descriptors a fd_set holds
+		rlimit l_raised = l_before;
+		l_raised.rlim_cur = std::max<rlim_t>(l_before.rlim_cur, FILES + 200);
+		if (setrlimit(RLIMIT_NOFILE, &l_raised) != 0) {
+			MESSAGE("skipped: the system allows no more open files");
+			return;
+		}
+		std::vector<int> l_files;
+		while (l_files.empty() || l_files.back() < FILES) {
+			const int l_file = dup(STDERR_FILENO);
+			REQUIRE(l_file >= 0);
+			l_files.push_back(l_file);
+		}
+		auto l_transport = open_transport(l_relay, "Solo");
+		for (const int l_file: l_files) {
+			::close(l_file);
+		}
+		REQUIRE(l_transport);
+		CHECK(l_transport->is_connected());
+		REQUIRE(l_transport->close(1s));
+		CHECK(setrlimit(RLIMIT_NOFILE, &l_before) == 0);
+	}
+#endif
 
 	TEST_CASE("close keeps to its deadline") {
 		cam::test::ActressMasRelay l_relay;

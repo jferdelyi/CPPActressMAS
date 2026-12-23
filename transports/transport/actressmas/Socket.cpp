@@ -17,7 +17,9 @@
 
 #include "Socket.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <limits>
 
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -27,7 +29,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#include <sys/select.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -83,6 +85,25 @@ namespace cam::transport {
 #endif
 		}
 
+		// Waits until a socket that connects has its answer: 1 when it has, 0 at the end of the delay, below 0 on an error
+		int wait_connected(const NativeSocket p_socket, const std::chrono::milliseconds p_timeout) {
+#if defined(_WIN32)
+			fd_set l_write_set;
+			FD_ZERO(&l_write_set);
+			FD_SET(p_socket, &l_write_set);
+			timeval l_timeout{};
+			l_timeout.tv_sec = static_cast<long>(p_timeout.count() / 1000);
+			l_timeout.tv_usec = static_cast<long>((p_timeout.count() % 1000) * 1000);
+			return select(0, nullptr, &l_write_set, nullptr, &l_timeout);  // the first argument is ignored there
+#else
+			// Not select: here a fd_set holds the descriptors below 1024 only, and a larger one writes past its end
+			pollfd l_polled{p_socket, POLLOUT, 0};
+			const auto l_delay =
+				std::clamp<std::chrono::milliseconds::rep>(p_timeout.count(), 0, std::numeric_limits<int>::max());
+			return ::poll(&l_polled, 1, static_cast<int>(l_delay));
+#endif
+		}
+
 		// True if a call failed only because a signal interrupted it
 		bool interrupted() {
 #if defined(_WIN32)
@@ -122,17 +143,11 @@ namespace cam::transport {
 			if (l_socket == NO_SOCKET) {
 				continue;
 			}
-			// A non-blocking connection bounded by select, then the socket blocks again
+			// A non-blocking connection bounded by the timeout, then the socket blocks again
 			set_blocking(l_socket, false);
 			bool l_connected = ::connect(l_socket, l_address->ai_addr, static_cast<int>(l_address->ai_addrlen)) == 0;
 			if (!l_connected) {
-				fd_set l_write_set;
-				FD_ZERO(&l_write_set);
-				FD_SET(l_socket, &l_write_set);
-				timeval l_timeout{};
-				l_timeout.tv_sec = static_cast<long>(p_timeout.count() / 1000);
-				l_timeout.tv_usec = static_cast<long>((p_timeout.count() % 1000) * 1000);
-				const int l_ready = select(static_cast<int>(l_socket) + 1, nullptr, &l_write_set, nullptr, &l_timeout);
+				const int l_ready = wait_connected(l_socket, p_timeout);
 				if (l_ready == 1) {
 					int l_error = 0;
 #if defined(_WIN32)
