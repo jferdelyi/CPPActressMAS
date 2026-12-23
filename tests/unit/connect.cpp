@@ -250,6 +250,39 @@ TEST_SUITE("connect") {
 		CHECK(l_codec.error().m_code == cam::transport::ErrorCode::UnsupportedCodec);
 	}
 
+	TEST_CASE("a URL gives its address, its options and its port by default to its transport") {
+		const auto l_mqtt = cam::transport::parse_url(
+			"mqtts://broker/lab?user=me&password=secret&ca=ca.pem&cert=me.pem&key=me.key&verify=0&mqtt=3.1.1&codec=json");
+		REQUIRE(l_mqtt);
+		const auto& l_config = l_mqtt.value().m_config;
+		CHECK(l_config.m_endpoint == "ssl://broker:8883");
+		CHECK(l_config.m_tls);
+		CHECK(l_config.m_namespace == "lab");
+		CHECK(l_config.m_codec == "json");
+		CHECK(l_config.m_username == "me");
+		CHECK(l_config.m_password == "secret");
+		CHECK(l_config.m_ca_file == "ca.pem");
+		CHECK(l_config.m_certificate_file == "me.pem");
+		CHECK(l_config.m_key_file == "me.key");
+		CHECK_FALSE(l_config.m_verify_peer);
+		using Options = std::vector<std::pair<std::string, std::string>>;
+		CHECK(l_mqtt.value().m_options == Options{{"mqtt", "3.1.1"}});
+		CHECK(cam::transport::parse_url("mqtt://broker?verify=1").value().m_config.m_verify_peer);
+		CHECK(cam::transport::parse_url("mqtt://broker").value().m_config.m_endpoint == "tcp://broker:1883");
+		CHECK(cam::transport::parse_url("zenoh://peer").value().m_config.m_endpoint == "tcp/peer:7447");
+		const auto l_server = cam::transport::parse_url("actressmas://server/Container1");
+		REQUIRE(l_server);
+		CHECK(l_server.value().m_config.m_endpoint == "server:5000");
+		CHECK(l_server.value().m_options == Options{{"container", "Container1"}});
+		const auto l_reason = [](const std::string& p_url) {
+			const auto l_refused = cam::transport::parse_url(p_url);
+			return l_refused ? std::string("accepted") : l_refused.error().m_message;
+		};
+		CHECK(l_reason("actressmas://") == "actressmas URL without server: actressmas://");
+		CHECK(l_reason("actressmas://server") == "actressmas URL without container name: actressmas://server");
+		CHECK(l_reason("zenoh://?user=me") == "unknown transport option: user");
+	}
+
 	TEST_CASE("an environment refuses a transport of another namespace than the one of its network") {
 		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
 			cam::transport::TransportConfig{.m_namespace = "unit-connect-theirs"});

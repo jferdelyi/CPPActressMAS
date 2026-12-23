@@ -133,6 +133,162 @@ namespace cam::transport {
 			return "no transport is registered for the scheme " + p_scheme;
 		}
 
+		// A URL cut in its parts, <scheme>://<host>:<port>/<path>?<query>: empty when they are not there, but the scheme
+		struct SplitUrl {
+			ParsedUrl m_url;
+			std::string m_authority;
+			std::string m_path;
+			std::string m_query;
+		};
+
+		Result<SplitUrl> split_url(const std::string& p_url) {
+			const std::size_t l_separator = p_url.find("://");
+			if (l_separator == std::string::npos || l_separator == 0) {
+				return invalid_url("transport URL without scheme: " + p_url);
+			}
+			SplitUrl l_split;
+			l_split.m_url.m_scheme = p_url.substr(0, l_separator);
+			std::string l_rest = p_url.substr(l_separator + 3);
+			if (const std::size_t l_question = l_rest.find('?'); l_question != std::string::npos) {
+				l_split.m_query = l_rest.substr(l_question + 1);
+				l_rest.resize(l_question);
+			}
+			if (const std::size_t l_slash = l_rest.find('/'); l_slash != std::string::npos) {
+				l_split.m_path = l_rest.substr(l_slash + 1);
+				l_rest.resize(l_slash);
+			}
+			l_split.m_url.m_host = l_rest;
+			// The colons of an IPv6 address between brackets are not the one of a port
+			if (const std::size_t l_colon = l_rest.rfind(':');
+				l_colon != std::string::npos && l_rest.find(']') == std::string::npos) {
+				l_split.m_url.m_host = l_rest.substr(0, l_colon);
+				l_split.m_url.m_port = l_rest.substr(l_colon + 1);
+			}
+			l_split.m_authority = std::move(l_rest);
+			return l_split;
+		}
+
+		// host:port of a URL, on the port of its scheme when it names none
+		std::string address_of(ParsedUrl& p_url, const char* p_default_port) {
+			if (p_url.m_port.empty()) {
+				p_url.m_port = p_default_port;
+			}
+			return p_url.m_host + ":" + p_url.m_port;
+		}
+
+		// actressmas://host:port/<container>: the server of the C# (port 5000 as in its examples) and the name of the
+		// container, the identity of the connection
+		Result<void> place_actressmas(SplitUrl& p_split, const std::string& p_text) {
+			if (p_split.m_authority.empty()) {
+				return invalid_url("actressmas URL without server: " + p_text);
+			}
+			if (p_split.m_path.empty()) {
+				return invalid_url("actressmas URL without container name: " + p_text);
+			}
+			p_split.m_url.m_config.m_endpoint = address_of(p_split.m_url, "5000");
+			p_split.m_url.m_options.emplace_back("container", p_split.m_path);
+			return {};
+		}
+
+		// The endpoint and the namespace of a URL, as its scheme reads its address and its path
+		Result<void> place(SplitUrl& p_split, const std::string& p_text) {
+			ParsedUrl& l_url = p_split.m_url;
+			TransportConfig& l_config = l_url.m_config;
+			if (l_url.m_scheme == "loopback") {
+				if (!p_split.m_authority.empty()) {
+					l_config.m_namespace = p_split.m_authority;
+				}
+				return {};
+			}
+			if (l_url.m_scheme == "actressmas") {
+				return place_actressmas(p_split, p_text);
+			}
+			if (is_mqtt(l_url.m_scheme)) {
+				if (p_split.m_authority.empty()) {
+					return invalid_url("mqtt URL without host: " + p_text);
+				}
+				l_config.m_tls = l_url.m_scheme == "mqtts";
+				l_config.m_endpoint =
+					(l_config.m_tls ? "ssl://" : "tcp://") + address_of(l_url, l_config.m_tls ? "8883" : "1883");
+			} else if (l_url.m_scheme == "zenoh") {
+				if (!p_split.m_authority.empty()) {
+					l_config.m_endpoint = "tcp/" + address_of(l_url, "7447");
+				}
+			} else if (maker_of(l_url.m_scheme)) {
+				// A scheme its library registered: host:port is its endpoint
+				l_config.m_endpoint = p_split.m_authority;
+			} else {
+				return make_error(ErrorCategory::State, ErrorCode::NotSupported,
+								  "unknown transport scheme: " + l_url.m_scheme);
+			}
+			if (!p_split.m_path.empty()) {
+				l_config.m_namespace = p_split.m_path;
+			}
+			return {};
+		}
+
+		Error unknown_option(const std::string& p_key) {
+			return invalid_url("unknown transport option: " + p_key);
+		}
+
+		// An option of the query of an mqtt URL
+		Result<void> set_mqtt_option(ParsedUrl& p_url, const std::string& p_key, const std::string& p_value) {
+			TransportConfig& l_config = p_url.m_config;
+			if (p_key == "user") {
+				l_config.m_username = p_value;
+			} else if (p_key == "password") {
+				l_config.m_password = p_value;
+			} else if (p_key == "ca") {
+				l_config.m_ca_file = p_value;
+			} else if (p_key == "cert") {
+				l_config.m_certificate_file = p_value;
+			} else if (p_key == "key") {
+				l_config.m_key_file = p_value;
+			} else if (p_key == "verify") {
+				l_config.m_verify_peer = p_value != "0" && p_value != "false";
+			} else if (p_key == "mqtt") {
+				if (p_value != "5" && p_value != "3.1.1") {
+					return invalid_url("unknown MQTT version: " + p_value);
+				}
+				p_url.m_options.emplace_back(p_key, p_value);
+			} else {
+				return unknown_option(p_key);
+			}
+			return {};
+		}
+
+		// An option of the query of a zenoh URL, read by its transport
+		Result<void> set_zenoh_option(ParsedUrl& p_url, const std::string& p_key, const std::string& p_value) {
+			if (p_key != "mode" && p_key != "listen" && p_key != "connect" && p_key != "scouting") {
+				return unknown_option(p_key);
+			}
+			if (p_key == "mode" && p_value != "peer" && p_value != "client") {
+				return invalid_url("unknown zenoh mode: " + p_value);
+			}
+			if (p_key == "scouting" && p_value != "multicast") {
+				return invalid_url("unknown zenoh scouting: " + p_value);
+			}
+			p_url.m_options.emplace_back(p_key, p_value);
+			return {};
+		}
+
+		// An option of the query: of every URL, or of its scheme
+		Result<void> set_option(ParsedUrl& p_url, const std::string& p_key, const std::string& p_value) {
+			if (p_key == "ns" || p_key == "namespace") {
+				p_url.m_config.m_namespace = p_value;
+				return {};
+			}
+			if (p_key == "codec") {
+				p_url.m_config.m_codec = p_value;
+				return {};
+			}
+			if (is_mqtt(p_url.m_scheme)) {
+				return set_mqtt_option(p_url, p_key, p_value);
+			}
+			return p_url.m_scheme == "zenoh" ? set_zenoh_option(p_url, p_key, p_value)
+											 : Result<void>(unknown_option(p_key));
+		}
+
 	} // namespace
 
 	std::vector<std::string> schemes() {
@@ -148,129 +304,30 @@ namespace cam::transport {
 	}
 
 	Result<ParsedUrl> parse_url(const std::string& p_url, TransportConfig p_config) {
-		const std::size_t l_separator = p_url.find("://");
-		if (l_separator == std::string::npos || l_separator == 0) {
-			return invalid_url("transport URL without scheme: " + p_url);
+		auto l_split = split_url(p_url);
+		if (!l_split) {
+			return l_split.error();
 		}
-		ParsedUrl l_parsed;
-		l_parsed.m_scheme = p_url.substr(0, l_separator);
-		std::string l_rest = p_url.substr(l_separator + 3);
-		std::string l_query;
-		if (const std::size_t l_question = l_rest.find('?'); l_question != std::string::npos) {
-			l_query = l_rest.substr(l_question + 1);
-			l_rest = l_rest.substr(0, l_question);
+		ParsedUrl& l_parsed = l_split.value().m_url;
+		TransportConfig& l_config = l_parsed.m_config = std::move(p_config);
+		if (const auto l_placed = place(l_split.value(), p_url); !l_placed) {
+			return l_placed.error();
 		}
-		std::string l_path;
-		if (const std::size_t l_slash = l_rest.find('/'); l_slash != std::string::npos) {
-			l_path = l_rest.substr(l_slash + 1);
-			l_rest = l_rest.substr(0, l_slash);
-		}
-		const std::string l_authority = l_rest;
-		if (!l_authority.empty()) {
-			l_parsed.m_host = l_authority;
-			if (const std::size_t l_colon = l_authority.rfind(':');
-				l_colon != std::string::npos && l_authority.find(']') == std::string::npos) {
-				l_parsed.m_host = l_authority.substr(0, l_colon);
-				l_parsed.m_port = l_authority.substr(l_colon + 1);
+		for (const auto& [l_key, l_value]: parse_query(l_split.value().m_query)) {
+			if (const auto l_set = set_option(l_parsed, l_key, l_value); !l_set) {
+				return l_set.error();
 			}
 		}
-
-		if (l_parsed.m_scheme == "loopback") {
-			if (!l_authority.empty()) {
-				p_config.m_namespace = l_authority;
-			}
-		} else if (is_mqtt(l_parsed.m_scheme)) {
-			if (l_authority.empty()) {
-				return invalid_url("mqtt URL without host: " + p_url);
-			}
-			if (l_parsed.m_port.empty()) {
-				l_parsed.m_port = l_parsed.m_scheme == "mqtts" ? "8883" : "1883";
-			}
-			p_config.m_tls = l_parsed.m_scheme == "mqtts";
-			p_config.m_endpoint = (p_config.m_tls ? "ssl://" : "tcp://") + l_parsed.m_host + ":" + l_parsed.m_port;
-			if (!l_path.empty()) {
-				p_config.m_namespace = l_path;
-			}
-		} else if (l_parsed.m_scheme == "zenoh") {
-			if (!l_authority.empty()) {
-				if (l_parsed.m_port.empty()) {
-					l_parsed.m_port = "7447";
-				}
-				p_config.m_endpoint = "tcp/" + l_parsed.m_host + ":" + l_parsed.m_port;
-			}
-			if (!l_path.empty()) {
-				p_config.m_namespace = l_path;
-			}
-		} else if (l_parsed.m_scheme == "actressmas") {
-			// actressmas://host:port/<container>: the server of the C# (port 5000 as in its examples) and the name of
-			// the container, the identity of the connection
-			if (l_authority.empty()) {
-				return invalid_url("actressmas URL without server: " + p_url);
-			}
-			if (l_path.empty()) {
-				return invalid_url("actressmas URL without container name: " + p_url);
-			}
-			if (l_parsed.m_port.empty()) {
-				l_parsed.m_port = "5000";
-			}
-			p_config.m_endpoint = l_parsed.m_host + ":" + l_parsed.m_port;
-			l_parsed.m_options.emplace_back("container", l_path);
-		} else if (maker_of(l_parsed.m_scheme)) {
-			// A scheme its library registered: host:port is its endpoint, its path its namespace
-			p_config.m_endpoint = l_authority;
-			if (!l_path.empty()) {
-				p_config.m_namespace = l_path;
-			}
-		} else {
-			return make_error(ErrorCategory::State, ErrorCode::NotSupported,
-							  "unknown transport scheme: " + l_parsed.m_scheme);
+		if (!is_valid_namespace(l_config.m_namespace)) {
+			return invalid_url("invalid namespace: " + l_config.m_namespace);
 		}
-
-		for (const auto& [l_key, l_value]: parse_query(l_query)) {
-			if (l_key == "ns" || l_key == "namespace") {
-				p_config.m_namespace = l_value;
-			} else if (l_key == "codec") {
-				p_config.m_codec = l_value;
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "user") {
-				p_config.m_username = l_value;
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "password") {
-				p_config.m_password = l_value;
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "ca") {
-				p_config.m_ca_file = l_value;
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "cert") {
-				p_config.m_certificate_file = l_value;
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "key") {
-				p_config.m_key_file = l_value;
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "verify") {
-				p_config.m_verify_peer = l_value != "0" && l_value != "false";
-			} else if (is_mqtt(l_parsed.m_scheme) && l_key == "mqtt") {
-				if (l_value != "5" && l_value != "3.1.1") {
-					return invalid_url("unknown MQTT version: " + l_value);
-				}
-				l_parsed.m_options.emplace_back(l_key, l_value);
-			} else if (l_parsed.m_scheme == "zenoh" &&
-					   (l_key == "mode" || l_key == "listen" || l_key == "connect" || l_key == "scouting")) {
-				if (l_key == "mode" && l_value != "peer" && l_value != "client") {
-					return invalid_url("unknown zenoh mode: " + l_value);
-				}
-				if (l_key == "scouting" && l_value != "multicast") {
-					return invalid_url("unknown zenoh scouting: " + l_value);
-				}
-				l_parsed.m_options.emplace_back(l_key, l_value);
-			} else {
-				return invalid_url("unknown transport option: " + l_key);
-			}
-		}
-		if (!is_valid_namespace(p_config.m_namespace)) {
-			return invalid_url("invalid namespace: " + p_config.m_namespace);
-		}
-		if (!make_codec(p_config.m_codec)) {
+		if (!make_codec(l_config.m_codec)) {
 			return make_error(ErrorCategory::State, ErrorCode::UnsupportedCodec,
-							  "unknown envelope codec: " + p_config.m_codec);
+							  "unknown envelope codec: " + l_config.m_codec);
 		}
-		l_parsed.m_config = std::move(p_config);
-		return l_parsed;
+		return std::move(l_parsed);
 	}
+
 
 	namespace {
 
