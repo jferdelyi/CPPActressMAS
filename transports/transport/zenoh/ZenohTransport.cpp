@@ -78,7 +78,7 @@ namespace cam::transport {
 			std::string l_result = "[";
 			for (std::size_t i = 0; i < p_values.size(); i++) {
 				if (i > 0) {
-					l_result += ",";
+					l_result += ',';
 				}
 				l_result += "\"" + p_values[i] + "\"";
 			}
@@ -100,6 +100,21 @@ namespace cam::transport {
 
 		::zenoh::Session::SubscriberOptions remote_only() {
 			::zenoh::Session::SubscriberOptions l_options;
+			l_options.allowed_origin = Z_LOCALITY_REMOTE;
+			return l_options;
+		}
+
+		// The liveliness of what is already there, then its changes.
+		::zenoh::Session::LivelinessSubscriberOptions with_history() {
+			::zenoh::Session::LivelinessSubscriberOptions l_options;
+			l_options.history = true;
+			return l_options;
+		}
+
+		// Every answer to a question of another node.
+		::zenoh::Session::QueryableOptions complete_to_remote() {
+			::zenoh::Session::QueryableOptions l_options;
+			l_options.complete = true;
 			l_options.allowed_origin = Z_LOCALITY_REMOTE;
 			return l_options;
 		}
@@ -306,7 +321,7 @@ namespace cam::transport {
 
 	void ZenohTransport::request_presence(const std::string& p_environment_id) {
 		// Asked from a liveliness callback: the query itself runs on the worker.
-		m_worker.post([this, p_environment_id] {
+		m_worker.post([this, l_environment = std::string(p_environment_id)] {
 			if (!m_open.load() || !m_node) {
 				return;
 			}
@@ -315,19 +330,21 @@ namespace cam::transport {
 				l_options.timeout_ms = 2000;
 				l_options.target = Z_QUERY_TARGET_BEST_MATCHING;
 				m_node->m_session.get(
-					::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, p_environment_id)), "what=presence",
-					[this, p_environment_id](const ::zenoh::Reply& p_reply) {
+					::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, l_environment)), "what=presence",
+					[this, l_environment = std::string(l_environment)](const ::zenoh::Reply& p_reply) {
 						CallbackGuard l_guard(m_callbacks);
 						try {
 							if (p_reply.is_ok()) {
-								on_presence_reply(p_environment_id, to_vector(p_reply.get_ok().get_payload()));
+								on_presence_reply(l_environment, to_vector(p_reply.get_ok().get_payload()));
 							}
-						} catch (...) {}
+						} catch (...) {
+							// ignored: no exception crosses the C code that calls this
+						}
 					},
 					acquire_from_callbacks(&m_callbacks), std::move(l_options));
 				release_to_callbacks(&m_callbacks);
 			} catch (const ::zenoh::ZException&) {
-				// The peer vanished between its token and our question: its token DELETE will follow.
+				// ignored: the peer vanished between its token and our question: its token DELETE will follow.
 			}
 		});
 	}
@@ -373,13 +390,13 @@ namespace cam::transport {
 						try {
 							on_sample(std::string(p_sample.get_keyexpr().as_string_view()),
 									  to_vector(p_sample.get_payload()));
-						} catch (...) {}
+						} catch (...) {
+							// ignored: no exception crosses the C code that calls this
+						}
 					},
 					acquire_from_callbacks(&m_callbacks), remote_only()));
 			}
 			// Liveliness of the other nodes and environments, history included for the newcomer we are.
-			::zenoh::Session::LivelinessSubscriberOptions l_live_options;
-			l_live_options.history = true;
 			m_node->m_liveliness.emplace(m_node->m_session.liveliness_declare_subscriber(
 				::zenoh::KeyExpr(live_prefix() + "**"),
 				[this](const ::zenoh::Sample& p_sample) {
@@ -387,9 +404,11 @@ namespace cam::transport {
 					try {
 						on_liveliness(std::string(p_sample.get_keyexpr().as_string_view()),
 									  p_sample.get_kind() == Z_SAMPLE_KIND_PUT);
-					} catch (...) {}
+					} catch (...) {
+						// ignored: no exception crosses the C code that calls this
+					}
 				},
-				acquire_from_callbacks(&m_callbacks), std::move(l_live_options)));
+				acquire_from_callbacks(&m_callbacks), with_history()));
 			m_node->m_node_token.emplace(
 				m_node->m_session.liveliness_declare_token(::zenoh::KeyExpr(live_prefix() + m_node_id)));
 			release_to_callbacks(&m_callbacks);
@@ -477,17 +496,16 @@ namespace cam::transport {
 						try {
 							on_sample(std::string(p_sample.get_keyexpr().as_string_view()),
 									  to_vector(p_sample.get_payload()));
-						} catch (...) {}
+						} catch (...) {
+							// ignored: no exception crosses the C code that calls this
+						}
 					},
 					acquire_from_callbacks(&m_callbacks), remote_only()));
 			}
 			// The queryable serves the current presence of this environment to the newcomers.
-			::zenoh::Session::QueryableOptions l_queryable_options;
-			l_queryable_options.complete = true;
-			l_queryable_options.allowed_origin = Z_LOCALITY_REMOTE;
 			l_handles.m_queryable.emplace(m_node->m_session.declare_queryable(
 				::zenoh::KeyExpr(key_of(AddressKind::EnvQuery, l_environment)),
-				[this, l_environment](const ::zenoh::Query& p_query) {
+				[this, l_environment = std::string(l_environment)](const ::zenoh::Query& p_query) {
 					CallbackGuard l_guard(m_callbacks);
 					try {
 						if (p_query.get_parameters().find("what=presence") == std::string_view::npos) {
@@ -501,9 +519,11 @@ namespace cam::transport {
 						if (auto l_encoded = m_codec->encode(*l_entry); l_encoded) {
 							p_query.reply(p_query.get_keyexpr(), ::zenoh::Bytes(std::move(l_encoded.value())));
 						}
-					} catch (...) {}
+					} catch (...) {
+						// ignored: no exception crosses the C code that calls this
+					}
 				},
-				acquire_from_callbacks(&m_callbacks), std::move(l_queryable_options)));
+				acquire_from_callbacks(&m_callbacks), complete_to_remote()));
 			l_handles.m_token.emplace(m_node->m_session.liveliness_declare_token(
 				::zenoh::KeyExpr(live_prefix() + m_node_id + "/env/" + l_environment)));
 			release_to_callbacks(&m_callbacks);
