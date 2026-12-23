@@ -18,7 +18,7 @@ Before a commit:
 
 ```sh
 tests/run.sh --quick      # builds nothing: line endings and modes, test types, ports, the ratchet, the format
-tests/run.sh              # the debug preset: build, then every test
+tests/run.sh              # the debug preset: build, every test, then clippy and clang-tidy
 ```
 
 The concurrent code also passes under ThreadSanitizer (`tests/run.sh tsan`), the rest under AddressSanitizer and
@@ -50,7 +50,23 @@ Before a milestone, the mutations of `tests/mutations.toml` (three or more on ea
 applied one at a time by `tests/tools/mutate.py`, and each must make a test fail (`tests/README.md`). A mutation that
 survives is a missing test, written before the milestone closes; one that no test can see, because it changes nothing
 observable, is retired with its reason in the list. A change of a mutated line updates its mutation in the same
-commit: the gate fails when one no longer applies.
+commit: the gate fails when one no longer applies. A fix of a behaviour also adds the mutation that brings the bug
+back; a fix of form does not. When no mutation can, the message of the commit says why.
+
+## What the gate does not check
+
+Green means that these checks passed, not that everything works. Known to be outside them:
+
+- The MQTT tests are skipped without a broker, the Zenoh tests without Zenoh, and some structure tests without
+  Python 3.11 or Doxygen 1.18.0: read the skipped tests before calling a run complete.
+- clang-tidy reads the library and the transports, not the tests nor the examples; the CI runs it without Zenoh.
+- The gate checks that each mutation still applies, not that a test catches it: that is run at each milestone.
+- The speed is measured by hand; no figure of speed fails the CI.
+- The iOS and Android libraries are built, never run.
+- ThreadSanitizer does not see inside the libraries it did not build, zenoh-c first.
+
+A known defect is a characterization test marked with its expected failures (`tests/characterization/`); a green run
+with such a test still has the defect.
 
 ## Warnings and format
 
@@ -59,9 +75,10 @@ commit: the gate fails when one no longer applies.
 - The C++ follows `.clang-format` (clang-format 23.1.4, the version of the CI); the Rust follows `rustfmt.toml`
   (`cargo fmt`). `tests/run.sh --quick` checks both. A formatting change goes in a commit of its own, listed in
   `.git-blame-ignore-revs`.
-- The checks of `.clang-tidy` (clang-tidy 23.1.4) run on the library and the transports in the CI, which fails on a
-  finding; `tests/tools/clang-tidy.sh` runs them on a configured build. A `NOLINTNEXTLINE` names its check and its
-  reason; an exception dropped on purpose says why in its handler (`// ignored: …`).
+- The checks of `.clang-tidy` run on the library and the transports in the CI (clang-tidy 23.1.4) and at the end of
+  `tests/run.sh` (any clang-tidy 23), and fail on a finding; `tests/tools/clang-tidy.sh` runs them on a configured
+  build. A `NOLINTNEXTLINE` names its check and its reason; an exception dropped on purpose says why in its handler
+  (`// ignored: …`).
 
 ## Code
 
