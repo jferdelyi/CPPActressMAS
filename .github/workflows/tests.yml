@@ -275,10 +275,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --manifest-path tools/Cargo.toml --all-targets
       # The hosts only: no example with a window, so no X11 headers to install
-      - name: Configure and build the C++ hosts (admin, toy)
+      - name: Configure and build the C++ hosts (admin, wanderers)
         run: >-
           cmake --preset ${{ matrix.preset }} -DCAM_EXAMPLES_GUI=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-          && cmake --build --preset ${{ matrix.preset }} --target cam_admin_host cam_toy_host
+          && cmake --build --preset ${{ matrix.preset }} --target cam_admin_host cam_wanderers_host
       - name: Test the tools against the C++ hosts
         run: ctest --preset ${{ matrix.preset }}-rust --output-on-failure
 

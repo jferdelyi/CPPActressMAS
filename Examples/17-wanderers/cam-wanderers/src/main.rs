@@ -15,10 +15,10 @@
  *                                                                        *
  **************************************************************************/
 
-//! `cam-toy`: the window of the toy, which draws the agents of a running system in their environments and moves them by
-//! drag and drop. `cam-toy [-n <namespace>] [--url <url>] [--lang fr|en]`; the namespace toy of the example Wanderers
-//! by default. Its command line reads as the one of the console: a line badly written says what is wrong, in both
-//! languages, and ends with the code 2.
+//! `cam-wanderers`: the window of the wanderers, which draws the agents of a running system in their environments and
+//! moves them by drag and drop. `cam-wanderers [-n <namespace>] [--url <url>] [--lang fr|en]`; the namespace wanderers
+//! of the example Wanderers by default. Its command line reads as the one of the console: a line badly written says
+//! what is wrong, in both languages, and ends with the code 2.
 
 #![forbid(unsafe_code)]
 
@@ -65,13 +65,13 @@ fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
         }
     }
     if let Some(url) = url {
-        // The URL names the network; the namespace comes from -n, otherwise from the URL, otherwise toy
+        // The URL names the network; the namespace comes from -n, otherwise from the URL, otherwise wanderers
         let parsed = Network::parse(&url).map_err(|error| UsageError(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
         namespace = Some(match (parsed.namespace, namespace) {
             (Some(named), Some(given)) if named != given => {
                 return Err(UsageError(format!("l'espace est donné deux fois : -n {given} et l'URL {named}"), format!("the namespace is given twice: -n {given} and the URL {named}")));
             }
-            (None, given) => format!("{url}{}ns={}", if url.contains('?') { '&' } else { '?' }, given.unwrap_or_else(|| "toy".into())),
+            (None, given) => format!("{url}{}ns={}", if url.contains('?') { '&' } else { '?' }, given.unwrap_or_else(|| "wanderers".into())),
             _ => url,
         });
     }
@@ -80,40 +80,40 @@ fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
     } else if version {
         Asked::Version
     } else {
-        Asked::Window { namespace: namespace.unwrap_or_else(|| "toy".into()), lang }
+        Asked::Window { namespace: namespace.unwrap_or_else(|| "wanderers".into()), lang }
     })
 }
 
-const HELP_FR: &str = "cam-toy : le jouet de CPPActressMAS, une fenêtre qui dessine les agents d'un système en marche dans leurs
+const HELP_FR: &str = "cam-wanderers : la fenêtre des errants de CPPActressMAS, qui dessine les agents d'un système en marche dans leurs
 environnements et les déplace par glisser-déposer
 
-Utilisation : cam-toy [options]
+Utilisation : cam-wanderers [options]
 
 Options :
-  -n, --namespace <espace>     l'espace lu (défaut : toy, celui de l'exemple Wanderers)
+  -n, --namespace <espace>     l'espace lu (défaut : wanderers, celui de l'exemple Wanderers)
       --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts:// ;
                                sans URL, la boucle locale de la machine
       --lang fr|en             la langue de la fenêtre (défaut : en)
   -h, --help                   cette aide
-      --version                la version de cam-toy et du protocole
+      --version                la version de cam-wanderers et du protocole
 
 Un agent glissé vers une autre zone s'y déplace ; au clavier, le panneau de droite fait de même. Une action demande le
 rôle action : depuis la machine, par défaut ; depuis un réseau, refusée tant que l'environnement ne l'ouvre pas.
 Sans URL, sur cette machine (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
 Codes de sortie : 0 fenêtre fermée, 1 échec, 2 commande mal écrite.";
 
-const HELP_EN: &str = "cam-toy: the toy of CPPActressMAS, a window that draws the agents of a running system in their environments
+const HELP_EN: &str = "cam-wanderers: the window of the wanderers of CPPActressMAS, which draws the agents of a running system in their environments
 and moves them by drag and drop
 
-Usage: cam-toy [options]
+Usage: cam-wanderers [options]
 
 Options:
-  -n, --namespace <namespace>  the namespace read (default: toy, the one of the example Wanderers)
+  -n, --namespace <namespace>  the namespace read (default: wanderers, the one of the example Wanderers)
       --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://;
                                without a URL, the loopback of the machine
       --lang fr|en             the language of the window (default: en)
   -h, --help                   this help
-      --version                the version of cam-toy and of the protocol
+      --version                the version of cam-wanderers and of the protocol
 
 An agent dragged to another zone moves there; from the keyboard, the panel on the right does the same. An action needs
 the role act: from the machine, by default; over a network, refused until the environment opens it.
@@ -126,8 +126,8 @@ fn main() -> ExitCode {
         Err(UsageError(french, english)) => {
             // The language asked, even on a line that cannot be read otherwise
             let lang = if arguments.windows(2).any(|pair| pair[0] == "--lang" && pair[1] == "fr") { Lang::Fr } else { Lang::default() };
-            eprintln!("{} {}", lang.pick("cam-toy :", "cam-toy:"), lang.pick(&french, &english));
-            eprintln!("{}", lang.pick("cam-toy --help donne les options.", "cam-toy --help lists the options."));
+            eprintln!("{} {}", lang.pick("cam-wanderers :", "cam-wanderers:"), lang.pick(&french, &english));
+            eprintln!("{}", lang.pick("cam-wanderers --help donne les options.", "cam-wanderers --help lists the options."));
             ExitCode::from(2)
         }
         Ok(Asked::Help(lang)) => {
@@ -135,7 +135,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Asked::Version) => {
-            println!("cam-toy {} (cam-admin 1, envelope protobuf {}.{})", env!("CARGO_PKG_VERSION"), cam_protocol::envelope::VERSION_MAJOR, cam_protocol::envelope::VERSION_MINOR);
+            println!("cam-wanderers {} (cam-admin 1, envelope protobuf {}.{})", env!("CARGO_PKG_VERSION"), cam_protocol::envelope::VERSION_MAJOR, cam_protocol::envelope::VERSION_MINOR);
             ExitCode::SUCCESS
         }
         Ok(Asked::Window { namespace, lang }) => window(namespace, lang),
@@ -143,17 +143,17 @@ fn main() -> ExitCode {
 }
 
 fn window(namespace: String, lang: Lang) -> ExitCode {
-    use cam_toy::app::ToyApp;
+    use cam_wanderers::app::WanderersApp;
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title(lang.pick("CAM Jouet", "CAM Toy")).with_app_id("cam-toy").with_inner_size([1440.0, 900.0]).with_min_inner_size([960.0, 540.0]),
+        viewport: eframe::egui::ViewportBuilder::default().with_title(lang.pick("CAM Errants", "CAM Wanderers")).with_app_id("cam-wanderers").with_inner_size([1440.0, 900.0]).with_min_inner_size([960.0, 540.0]),
         ..eframe::NativeOptions::default()
     };
     let settings = Settings { lang, theme: ThemeChoice::System, namespace };
-    let shown = eframe::run_native("cam-toy", options, Box::new(move |cc| Ok(Box::new(ToyApp::from_settings(cc, settings)))));
+    let shown = eframe::run_native("cam-wanderers", options, Box::new(move |cc| Ok(Box::new(WanderersApp::from_settings(cc, settings)))));
     match shown {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{} {error}", lang.pick("cam-toy :", "cam-toy:"));
+            eprintln!("{} {error}", lang.pick("cam-wanderers :", "cam-wanderers:"));
             ExitCode::FAILURE
         }
     }
@@ -168,19 +168,19 @@ mod tests {
     }
 
     #[test]
-    fn the_namespace_toy_and_english_unless_given() {
-        assert_eq!(read(""), Ok(Asked::Window { namespace: "toy".into(), lang: Lang::En }));
+    fn the_namespace_wanderers_and_english_unless_given() {
+        assert_eq!(read(""), Ok(Asked::Window { namespace: "wanderers".into(), lang: Lang::En }));
         assert_eq!(read("-n demo --lang en"), Ok(Asked::Window { namespace: "demo".into(), lang: Lang::En }));
-        assert_eq!(read("--lang fr"), Ok(Asked::Window { namespace: "toy".into(), lang: Lang::Fr }));
+        assert_eq!(read("--lang fr"), Ok(Asked::Window { namespace: "wanderers".into(), lang: Lang::Fr }));
         assert_eq!(read("--lang en -h"), Ok(Asked::Help(Lang::En)));
         assert_eq!(read("--version"), Ok(Asked::Version));
     }
 
     #[test]
-    fn a_url_names_the_network_read_with_the_namespace_of_n_its_own_or_toy() {
+    fn a_url_names_the_network_read_with_the_namespace_of_n_its_own_or_wanderers() {
         assert_eq!(read("--url zenoh://10.0.0.2:7447/demo"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447/demo".into(), lang: Lang::En }));
         assert_eq!(read("--url zenoh://10.0.0.2:7447 -n demo"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=demo".into(), lang: Lang::En }));
-        assert_eq!(read("--url zenoh://10.0.0.2:7447"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=toy".into(), lang: Lang::En }));
+        assert_eq!(read("--url zenoh://10.0.0.2:7447"), Ok(Asked::Window { namespace: "zenoh://10.0.0.2:7447?ns=wanderers".into(), lang: Lang::En }));
         assert_eq!(read("--url zenoh://h/demo -n lyon"), Err(UsageError("l'espace est donné deux fois : -n lyon et l'URL demo".into(), "the namespace is given twice: -n lyon and the URL demo".into())));
     }
 

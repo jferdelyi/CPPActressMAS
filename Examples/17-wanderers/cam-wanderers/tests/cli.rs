@@ -15,14 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-//! The command line of `cam-toy` as a user runs it: a line badly written is said in English, or in French with
+//! The command line of `cam-wanderers` as a user runs it: a line badly written is said in English, or in French with
 //! `--lang fr`, and ends with the code 2; the help is in English unless French is asked. No window opens.
 
 use std::process::Command;
 
 /// What the program writes, on its output then on its errors, and its exit code.
 fn run(arguments: &[&str]) -> (String, String, i32) {
-    let output = Command::new(env!("CARGO_BIN_EXE_cam-toy")).args(arguments).output().expect("cam-toy runs");
+    let output = Command::new(env!("CARGO_BIN_EXE_cam-wanderers")).args(arguments).output().expect("cam-wanderers runs");
     (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned(), output.status.code().unwrap_or(-1))
 }
 
@@ -30,19 +30,19 @@ fn run(arguments: &[&str]) -> (String, String, i32) {
 fn a_line_badly_written_is_said_in_english_unless_french_is_asked() {
     let (_, said, code) = run(&["--bogus"]);
     assert_eq!(code, 2, "{said}");
-    assert!(said.starts_with("cam-toy: unknown option: --bogus"), "{said}");
+    assert!(said.starts_with("cam-wanderers: unknown option: --bogus"), "{said}");
     let (_, said, code) = run(&["--lang", "fr", "--bogus"]);
     assert_eq!(code, 2, "{said}");
-    assert!(said.starts_with("cam-toy : option inconnue : --bogus"), "{said}");
+    assert!(said.starts_with("cam-wanderers : option inconnue : --bogus"), "{said}");
 }
 
 #[test]
 fn the_help_is_in_english_unless_french_is_asked() {
     let (help, _, code) = run(&["--help"]);
     assert_eq!(code, 0, "{help}");
-    assert!(help.starts_with("cam-toy: "), "{help}");
-    assert!(help.contains("Usage: cam-toy [options]"), "{help}");
+    assert!(help.starts_with("cam-wanderers: "), "{help}");
+    assert!(help.contains("Usage: cam-wanderers [options]"), "{help}");
     let (help, _, code) = run(&["--lang", "fr", "--help"]);
     assert_eq!(code, 0, "{help}");
-    assert!(help.contains("Utilisation : cam-toy [options]"), "{help}");
+    assert!(help.contains("Utilisation : cam-wanderers [options]"), "{help}");
 }

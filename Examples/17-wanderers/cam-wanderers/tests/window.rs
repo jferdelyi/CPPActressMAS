@@ -15,14 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-//! The window of the toy driven without a screen, its accessibility tree read: each zone and each agent by its name, a
-//! drag that asks a move, a wanderer drawn where it was dropped and sent its place, in another zone or in its own, the
-//! same move from the keyboard, a drop refused and why, the map frozen, the outcome announced, a wanderer added, an
-//! agent removed once confirmed; a wanderer under the pointer or carried held at each reading where the pointer found
-//! it; the box of the walls, what it shows and the messages it sends, drawn square; a scenario saved (the zones paused,
-//! the states read, the file written, the zones let run again) and loaded once confirmed; no control without a name,
-//! nothing out of the window sideways, no French word in English; the window woken by a reading.
-//! The captures are drawn by the example `toy-captures`.
+//! The window of the wanderers driven without a screen, its accessibility tree read: each zone and each agent by its
+//! name, a drag that asks a move, a wanderer drawn where it was dropped and sent its place, in another zone or in its
+//! own, the same move from the keyboard, a drop refused and why, the map frozen, the outcome announced, a wanderer
+//! added, an agent removed once confirmed; a wanderer under the pointer or carried held at each reading where the
+//! pointer found it; the box of the walls, what it shows and the messages it sends, drawn square; a scenario saved (the
+//! zones paused, the states read, the file written, the zones let run again) and loaded once confirmed; no control
+//! without a name, nothing out of the window sideways, no French word in English; the window woken by a reading.
+//! The captures are drawn by the example `wanderers-captures`.
 
 #[path = "fixtures/zones.rs"]
 mod fixture;
@@ -34,9 +34,9 @@ use cam_console::model::Lang;
 use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
 use cam_protocol::admin::MessageContent;
 use cam_protocol::network::Network;
-use cam_toy::app::{Source, ToyApp};
-use cam_toy::scenario::{SavedAgent, SavedEnvironment, Scenario};
-use cam_toy::scene::{HEADER, INSET, ToyReading, UNPLACED};
+use cam_wanderers::app::{Source, WanderersApp};
+use cam_wanderers::scenario::{SavedAgent, SavedEnvironment, Scenario};
+use cam_wanderers::scene::{HEADER, INSET, UNPLACED, WanderersReading};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Vec2, vec2};
 use egui::accesskit::{Live, Role, Toggled};
 use egui_kittest::Harness;
@@ -49,14 +49,14 @@ use std::path::{Path, PathBuf};
 const COMFORTABLE: Vec2 = vec2(1440.0, 900.0);
 const SMALLEST: Vec2 = vec2(960.0, 540.0);
 
-fn harness_of(lang: Lang, size: Vec2, reading: ToyReading) -> Harness<'static, ToyApp> {
-    let settings = Settings { lang, theme: ThemeChoice::Light, namespace: "toy".into() };
-    let mut harness = Harness::builder().with_size(size).build_eframe(move |cc| ToyApp::new(cc, settings, Source::Given(Vec::new()), vec![reading]));
+fn harness_of(lang: Lang, size: Vec2, reading: WanderersReading) -> Harness<'static, WanderersApp> {
+    let settings = Settings { lang, theme: ThemeChoice::Light, namespace: "wanderers".into() };
+    let mut harness = Harness::builder().with_size(size).build_eframe(move |cc| WanderersApp::new(cc, settings, Source::Given(Vec::new()), vec![reading]));
     harness.run_steps(4);
     harness
 }
 
-fn harness(lang: Lang) -> Harness<'static, ToyApp> {
+fn harness(lang: Lang) -> Harness<'static, WanderersApp> {
     harness_of(lang, COMFORTABLE, zones("act"))
 }
 
@@ -70,7 +70,7 @@ struct Element {
     target: bool,
 }
 
-fn elements(harness: &Harness<'_, ToyApp>) -> Vec<Element> {
+fn elements(harness: &Harness<'_, WanderersApp>) -> Vec<Element> {
     let scale = harness.ctx.pixels_per_point();
     harness
         .root()
@@ -93,17 +93,17 @@ fn elements(harness: &Harness<'_, ToyApp>) -> Vec<Element> {
 }
 
 /// Where an element named so is, on the screen.
-fn centre(harness: &Harness<'_, ToyApp>, name: &str) -> Pos2 {
+fn centre(harness: &Harness<'_, WanderersApp>, name: &str) -> Pos2 {
     elements(harness).into_iter().find(|element| element.name == name).unwrap_or_else(|| panic!("no « {name} »")).rect.center()
 }
 
 /// True when the window says this text, in a name or a value.
-fn says(harness: &Harness<'_, ToyApp>, text: &str) -> bool {
+fn says(harness: &Harness<'_, WanderersApp>, text: &str) -> bool {
     elements(harness).iter().any(|element| element.name.contains(text) || element.value.contains(text))
 }
 
 /// Drag with the pointer from a place to another, a frame for each step, as a hand does.
-fn drag(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
+fn drag(harness: &mut Harness<'_, WanderersApp>, from: Pos2, to: Pos2) {
     harness.hover_at(from);
     harness.run_steps(1);
     harness.drag_at(from);
@@ -117,7 +117,7 @@ fn drag(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
 }
 
 /// The actions sent to the reader.
-fn acts(harness: &Harness<'_, ToyApp>) -> Vec<Act> {
+fn acts(harness: &Harness<'_, WanderersApp>) -> Vec<Act> {
     harness
         .state()
         .commands()
@@ -135,20 +135,20 @@ fn wanderer_2_to_zone_4() -> Act {
     Act { environment: zone_id(1), action: Action::Move { agent: agent_id(2), to: zone_id(4) }, names }
 }
 
-fn click(harness: &mut Harness<'_, ToyApp>, name: &str) {
+fn click(harness: &mut Harness<'_, WanderersApp>, name: &str) {
     harness.get_by_label(name).click();
     harness.run_steps(3);
 }
 
 /// A point of the field of a zone, x and y from 0 to 1, from where the zone is on the screen.
-fn point_in(harness: &Harness<'_, ToyApp>, zone: &str, (x, y): (f32, f32)) -> Pos2 {
+fn point_in(harness: &Harness<'_, WanderersApp>, zone: &str, (x, y): (f32, f32)) -> Pos2 {
     let rect = elements(harness).into_iter().find(|element| element.name == zone).unwrap_or_else(|| panic!("no « {zone} »")).rect;
     let field = Rect::from_min_max(rect.min + vec2(INSET, HEADER), rect.max - vec2(INSET, UNPLACED));
     field.min + vec2(x * field.width(), y * field.height())
 }
 
 /// The places sent to the wanderers: the zone, the wanderer, x and y.
-fn places(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, (f64, f64))> {
+fn places(harness: &Harness<'_, WanderersApp>) -> Vec<(String, String, (f64, f64))> {
     acts(harness)
         .into_iter()
         .filter_map(|act| match act.action {
@@ -159,7 +159,7 @@ fn places(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, (f64, f64))> {
 }
 
 /// The pointer away from the map, in the corner of the panel: no dot is held under it.
-fn pointer_away(harness: &mut Harness<'_, ToyApp>) {
+fn pointer_away(harness: &mut Harness<'_, WanderersApp>) {
     harness.hover_at(Pos2::new(1400.0, 860.0));
     harness.run_steps(2);
 }
@@ -179,7 +179,7 @@ fn the_map_shows_each_zone_and_each_agent_by_its_name() {
         }
     }
     harness.get_by_role_and_label(Role::Button, "Figer l'affichage");
-    assert!(says(&harness, "« toy » · 4 environnements · 12 agents"));
+    assert!(says(&harness, "« wanderers » · 4 environnements · 12 agents"));
     // The agents are drawn where they are: wanderer-1 above and left of wanderer-3, zone-1 left of zone-2
     let (first, third) = (centre(&harness, "wanderer-1, zone-1"), centre(&harness, "wanderer-3, zone-1"));
     assert!(first.x < third.x && first.y < third.y, "{first:?} {third:?}");
@@ -622,10 +622,10 @@ fn the_map_does_not_move_when_the_banner_comes() {
 
 #[test]
 fn the_window_is_drawn_again_when_a_reading_comes_without_any_input() {
-    let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-toy-woken-{}", std::process::id()));
+    let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-wanderers-woken-{}", std::process::id()));
     let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: std::time::Duration::from_millis(200), ..ReaderConfig::default() };
     let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "nobody".into() };
-    let mut harness = Harness::builder().with_size(COMFORTABLE).build_eframe(move |cc| ToyApp::with_reader(cc, settings, config));
+    let mut harness = Harness::builder().with_size(COMFORTABLE).build_eframe(move |cc| WanderersApp::with_reader(cc, settings, config));
     // Drawn until nothing more is asked of it
     let quiet = (0..50).any(|_| {
         harness.step();
@@ -643,7 +643,7 @@ fn the_window_is_drawn_again_when_a_reading_comes_without_any_input() {
 }
 
 /// The holds sent to the wanderers: the zone, the wanderer, the place where it stands.
-fn holds(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, (f64, f64))> {
+fn holds(harness: &Harness<'_, WanderersApp>) -> Vec<(String, String, (f64, f64))> {
     acts(harness)
         .into_iter()
         .filter_map(|act| match act.action {
@@ -654,7 +654,7 @@ fn holds(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, (f64, f64))> {
 }
 
 /// A reading where wanderer-2 walked on, far from where the fixture puts it.
-fn wanderer_2_walked() -> ToyReading {
+fn wanderer_2_walked() -> WanderersReading {
     let mut walked = zones("act");
     walked.positions.insert((zone_id(1), agent_id(2)), (0.9, 0.9));
     walked
@@ -770,7 +770,7 @@ fn a_wanderer_dragged_is_held_where_it_was_caught_then_where_it_was_dropped() {
 }
 
 /// The box that lifts the walls: whether it is ticked, as a screen reader hears it.
-fn walls_box(harness: &Harness<'_, ToyApp>) -> (Option<Toggled>, bool) {
+fn walls_box(harness: &Harness<'_, WanderersApp>) -> (Option<Toggled>, bool) {
     let node = harness.get_by_label("Lever les murs");
     let node = node.accesskit_node();
     (node.toggled(), node.is_disabled())
@@ -805,7 +805,7 @@ fn the_box_says_what_the_wanderers_say_of_their_walls() {
 }
 
 /// The walls asked of the wanderers: the zone, the wanderer, open or not.
-fn walls_asked(harness: &Harness<'_, ToyApp>) -> Vec<(String, String, bool)> {
+fn walls_asked(harness: &Harness<'_, WanderersApp>) -> Vec<(String, String, bool)> {
     acts(harness)
         .into_iter()
         .filter_map(|act| match act.action {
@@ -857,7 +857,7 @@ fn the_box_opens_the_walls_of_every_wanderer_alive_where_the_network_only_reads_
 }
 
 /// The corners of the box drawn in the check box named so: the radius of each square shape within its bounds.
-fn box_corners(harness: &Harness<'_, ToyApp>, label: &str) -> Vec<u8> {
+fn box_corners(harness: &Harness<'_, WanderersApp>, label: &str) -> Vec<u8> {
     let scale = harness.ctx.pixels_per_point();
     let bounds = harness.get_by_label(label).accesskit_node().bounding_box().unwrap();
     let within = Rect::from_min_max(Pos2::new(bounds.x0 as f32 / scale, bounds.y0 as f32 / scale), Pos2::new(bounds.x1 as f32 / scale, bounds.y1 as f32 / scale));
@@ -881,13 +881,13 @@ fn the_box_of_the_walls_is_drawn_square_not_round_as_a_radio_button() {
 
 /// A folder of its own for the files of a test.
 fn folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("cam-toy-window-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cam-wanderers-window-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }
 
 /// The file of the scenario written in its field, over what it held.
-fn file_named(harness: &mut Harness<'_, ToyApp>, label: &str, path: &Path) {
+fn file_named(harness: &mut Harness<'_, WanderersApp>, label: &str, path: &Path) {
     harness.get_by_role_and_label(Role::TextInput, label).focus();
     harness.run_steps(1);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -908,7 +908,7 @@ fn made(act: &Act) -> Outcome {
 }
 
 /// The outcomes of the actions sent from the one of this rank on, each made.
-fn all_made(harness: &mut Harness<'_, ToyApp>, from: usize) {
+fn all_made(harness: &mut Harness<'_, WanderersApp>, from: usize) {
     for act in acts(harness)[from..].to_vec() {
         harness.state_mut().take_outcome(made(&act));
     }
@@ -916,7 +916,7 @@ fn all_made(harness: &mut Harness<'_, ToyApp>, from: usize) {
 }
 
 /// The ids and the actions of the actions sent from the one of this rank on.
-fn aimed(harness: &Harness<'_, ToyApp>, from: usize) -> Vec<(String, Action)> {
+fn aimed(harness: &Harness<'_, WanderersApp>, from: usize) -> Vec<(String, Action)> {
     acts(harness)[from..].iter().map(|act| (act.environment.clone(), act.action.clone())).collect()
 }
 
@@ -949,7 +949,7 @@ fn saving_pauses_the_zones_reads_the_states_writes_the_file_then_lets_them_run_a
     assert!(harness.state().states_asked());
     assert!(!path.exists());
     let reading = zones("act");
-    harness.state_mut().take_reading(ToyReading { saved_states: Some(states(&reading)), ..reading });
+    harness.state_mut().take_reading(WanderersReading { saved_states: Some(states(&reading)), ..reading });
     harness.run_steps(2);
     assert_eq!(Scenario::read(&path).unwrap().agents(), 12);
     assert_eq!(aimed(&harness, 4), every_zone(&Action::Resume));
@@ -973,7 +973,7 @@ fn where_the_network_only_reads_saving_reads_without_a_pause_and_loading_says_wh
     assert!(acts(&harness).is_empty());
     assert!(harness.state().states_asked());
     let reading = zones("read");
-    harness.state_mut().take_reading(ToyReading { saved_states: Some(states(&reading)), ..reading });
+    harness.state_mut().take_reading(WanderersReading { saved_states: Some(states(&reading)), ..reading });
     harness.run_steps(2);
     assert!(acts(&harness).is_empty());
     assert!(says(&harness, &format!("Scenario saved: 12 agents in 4 zones, {}. Read without a pause: an agent going from one zone to another may be missing.", path.display())));

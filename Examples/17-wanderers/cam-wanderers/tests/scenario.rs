@@ -27,8 +27,8 @@ mod saved;
 
 use cam_console::model::{AgentState, Lang};
 use cam_console::reader::{Act, Action, Names, Outcome};
-use cam_toy::scenario::{Flaw, JOB_READINGS, Job, LoadPlan, SavedAgent, SavedEnvironment, Scenario, ScenarioError, Step};
-use cam_toy::scene::ToyReading;
+use cam_wanderers::scenario::{Flaw, JOB_READINGS, Job, LoadPlan, SavedAgent, SavedEnvironment, Scenario, ScenarioError, Step};
+use cam_wanderers::scene::WanderersReading;
 use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use saved::states;
 use serde_json::{Value, json};
@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 
 /// A folder of its own for the files of a test.
 fn folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("cam-toy-scenario-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cam-wanderers-scenario-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }
@@ -105,8 +105,8 @@ fn a_file_that_is_not_a_scenario_says_why() {
 
     let version = Scenario::of_text(r#"{"cam-scenario": 2, "environments": []}"#, path).unwrap_err();
     assert_eq!(version, ScenarioError::Version(path.into(), 2));
-    assert_eq!(version.said(Lang::Fr), "/somewhere/scenario.json est un scénario de version 2 ; ce jouet lit la version 1.");
-    assert_eq!(version.said(Lang::En), "/somewhere/scenario.json is a scenario of version 2; this toy reads version 1.");
+    assert_eq!(version.said(Lang::Fr), "/somewhere/scenario.json est un scénario de version 2 ; cette fenêtre lit la version 1.");
+    assert_eq!(version.said(Lang::En), "/somewhere/scenario.json is a scenario of version 2; this window reads version 1.");
     let not = ScenarioError::NotAScenario(path.into(), Flaw::AgentType("a".into()));
     assert_eq!(not.said(Lang::Fr), "/somewhere/scenario.json n'est pas un scénario : l'agent « a » sans type.");
     assert_eq!(not.said(Lang::En), "/somewhere/scenario.json is not a scenario: the agent \"a\" without a type.");
@@ -198,7 +198,7 @@ fn refused(act: &Act, error: &str) -> Outcome {
 }
 
 /// A job begun, then the first reading after it, where it decides what to pause.
-fn begun((mut job, step): (Job, Step), reading: &ToyReading) -> (Job, Step) {
+fn begun((mut job, step): (Job, Step), reading: &WanderersReading) -> (Job, Step) {
     assert_eq!(step, Step::Waits);
     let step = job.on_reading(reading);
     (job, step)
@@ -243,7 +243,7 @@ fn saving_pauses_the_running_zones_reads_the_states_once_nothing_moves_then_lets
     // Nothing asked while the pauses have no outcome
     assert_eq!(job.on_reading(&reading), Step::Waits);
     // Another action of the window is not one of the job
-    let other = Act { environment: zone_id(1), action: Action::Send { agent: agent_id(1), content: cam_toy::scene::walls_message(true) }, names: Names::default() };
+    let other = Act { environment: zone_id(1), action: Action::Send { agent: agent_id(1), content: cam_wanderers::scene::walls_message(true) }, names: Names::default() };
     assert_eq!(job.on_outcome(&made(&other)), None);
     assert_eq!(outcomes(&mut job, pauses.iter().map(made).collect()), Step::Waits);
     // A reading that may have been read before the pauses is let go; then an agent on its way holds it back
@@ -254,7 +254,7 @@ fn saving_pauses_the_running_zones_reads_the_states_once_nothing_moves_then_lets
     assert_eq!(job.on_reading(&reading), Step::AskStates);
     // Asked again until a reading brings them
     assert_eq!(job.on_reading(&reading), Step::AskStates);
-    let with_states = ToyReading { saved_states: Some(states(&reading)), ..reading.clone() };
+    let with_states = WanderersReading { saved_states: Some(states(&reading)), ..reading.clone() };
     let Step::Writes(scenario, to) = job.on_reading(&with_states) else { panic!("no scenario to write") };
     assert_eq!((scenario.agents(), to), (12, path.clone()));
     let resumes = sent(job.written(Ok(path)));
@@ -263,7 +263,7 @@ fn saving_pauses_the_running_zones_reads_the_states_once_nothing_moves_then_lets
 }
 
 #[test]
-fn where_the_toy_only_reads_saving_asks_the_states_at_once_writes_each_agent_once_and_says_it_read_without_a_pause() {
+fn where_the_window_only_reads_saving_asks_the_states_at_once_writes_each_agent_once_and_says_it_read_without_a_pause() {
     let mut reading = zones("read");
     let (mut job, step) = begun(Job::save(PathBuf::from("/somewhere/scenario.json"), &reading.reading, Lang::En), &reading);
     assert_eq!(step, Step::AskStates);
@@ -275,7 +275,7 @@ fn where_the_toy_only_reads_saving_asks_the_states_at_once_writes_each_agent_onc
     on_its_way.state = AgentState::Transit;
     reading.reading.environments[0].agents.as_mut().unwrap().push(on_its_way);
     wanderer(&mut reading, 9).type_name = None;
-    let Step::Writes(scenario, path) = job.on_reading(&ToyReading { saved_states: Some(saved), ..reading }) else { panic!("no scenario to write") };
+    let Step::Writes(scenario, path) = job.on_reading(&WanderersReading { saved_states: Some(saved), ..reading }) else { panic!("no scenario to write") };
     assert_eq!(scenario.agents(), 11);
     assert_eq!(
         job.written(Ok(path)),
@@ -314,7 +314,7 @@ fn a_saving_given_up_or_not_written_lets_the_zones_it_paused_run_again_and_says_
     outcomes(&mut job, sent(step).iter().map(made).collect());
     job.on_reading(&reading);
     assert_eq!(job.on_reading(&reading), Step::AskStates);
-    assert!(matches!(job.on_reading(&ToyReading { saved_states: Some(states(&reading)), ..reading.clone() }), Step::Writes(..)));
+    assert!(matches!(job.on_reading(&WanderersReading { saved_states: Some(states(&reading)), ..reading.clone() }), Step::Writes(..)));
     let error = ScenarioError::Unwritable(PathBuf::from("/nowhere/scenario.json"), ErrorKind::PermissionDenied, "denied".into());
     let resumes = sent(job.written(Err(error)));
     assert_eq!(outcomes(&mut job, resumes.iter().map(made).collect()), Step::Ends("The file /nowhere/scenario.json cannot be written: access denied.".into(), false));
@@ -391,8 +391,8 @@ fn an_agent_seen_before_and_listed_nowhere_holds_the_job_back_until_it_arrives()
     assert_eq!(job.on_reading(&between), Step::Waits);
     assert_eq!(job.on_reading(&arrived), Step::AskStates);
     // The states of a reading where it is nowhere are asked again
-    assert_eq!(job.on_reading(&ToyReading { saved_states: Some(states(&between)), ..between.clone() }), Step::AskStates);
-    let Step::Writes(scenario, _) = job.on_reading(&ToyReading { saved_states: Some(states(&arrived)), ..arrived.clone() }) else { panic!("no scenario to write") };
+    assert_eq!(job.on_reading(&WanderersReading { saved_states: Some(states(&between)), ..between.clone() }), Step::AskStates);
+    let Step::Writes(scenario, _) = job.on_reading(&WanderersReading { saved_states: Some(states(&arrived)), ..arrived.clone() }) else { panic!("no scenario to write") };
     assert_eq!(scenario.agents(), 12);
 
     // A loading holds back the same way: no removal sent while one is listed nowhere
@@ -417,7 +417,7 @@ fn a_job_decides_what_to_pause_on_the_first_reading_after_it_began_not_on_an_old
     assert_eq!(aimed(&pauses), (1..=4).map(|zone| (zone_id(zone), Action::Pause)).collect::<Vec<_>>());
     // No zone read: given up, nothing written
     let (mut job, _) = Job::save(PathBuf::from("scenario.json"), &before.reading, Lang::En);
-    assert_eq!(job.on_reading(&ToyReading::default()), Step::Ends("Saving given up: no zone answered.".into(), false));
+    assert_eq!(job.on_reading(&WanderersReading::default()), Step::Ends("Saving given up: no zone answered.".into(), false));
 }
 
 #[cfg(unix)]

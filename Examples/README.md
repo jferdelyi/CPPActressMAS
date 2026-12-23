@@ -25,6 +25,7 @@ and which functions of CAM it uses.
 | [`14-predator-prey/`](14-predator-prey/README.md) | `PredatorPrey` | Agents are born and die while the simulation runs; a window draws them and both populations over time |
 | [`15-explorers/`](15-explorers/README.md) | `Explorers` | Reactive agents: explorers without memory bring samples back to their base, by five rules |
 | [`16-fire-patrol/`](16-fire-patrol/README.md) | `FirePatrol` | A BDI agent: its beliefs, its desires, its intention and its plan, shown in a window |
+| [`17-wanderers/`](17-wanderers/README.md) | `Wanderers`, and the window `cam-wanderers` (Rust) | A live demo of the tools, without a C# original: wandering agents in four environments, moved from one to another by drag and drop in a window |
 
 ## The ports of the examples of ActressMAS
 
@@ -37,7 +38,6 @@ README with the C# example it ports and how far the port goes.
 | [`PrisonerDilemma/`](PrisonerDilemma/README.md) | `PrisonerDilemma` | Ten rounds of the prisoner's dilemma, tit for tat |
 | [`Benchmarks/`](Benchmarks/README.md) | `PingPong`, `Skynet` | The two original C++ benchmarks |
 | [`Features/`](Features/README.md) | `SharedText` | Features of the C++ port without a C# original: shared texts |
-| [`Toy/`](Toy/README.md) | `Wanderers`, and the window `cam-toy` (Rust) | A live demo of the tools, without a C# original: wandering agents in four environments, moved from one to another by drag and drop in a window |
 
 Their tests, and the tests that compare the ports of the C# examples with the C# originals, are in
 [`tests/`](tests/README.md).

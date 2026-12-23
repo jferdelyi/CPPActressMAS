@@ -15,10 +15,10 @@
  *                                                                        *
  **************************************************************************/
 
-//! The toy without a window: what it reads (every agent with its observables, several times a second) and the map drawn
-//! from it: the environments as zones in a grid, their agents as dots at the x and y they publish, what a drop does, a
-//! move or why not, and the landing of a wanderer where it was dropped. The point under the pointer is egui's (the
-//! topmost wins), the dots being widgets.
+//! The map without its window: what it reads (every agent with its observables, several times a second) and the map
+//! drawn from it: the environments as zones in a grid, their agents as dots at the x and y they publish, what a drop
+//! does, a move or why not, and the landing of a wanderer where it was dropped. The point under the pointer is egui's
+//! (the topmost wins), the dots being widgets.
 
 use cam_console::model::{AgentRow, AgentState, Dashboard, EnvironmentCard, EnvironmentReading, Lang, Reading};
 use cam_console::reader::{Act, Action, Names, NamespaceSurvey, ReaderConfig, Selection, Survey};
@@ -42,10 +42,10 @@ pub type Positions = HashMap<(String, String), (f64, f64)>;
 /// The walls of each agent that tells them, true when they are open, by the ids of its environment and its own.
 pub type Walls = HashMap<(String, String), bool>;
 
-/// One reading of the toy: that of the console (the environments, their answers, their agents and the types they
+/// One reading of the window: that of the console (the environments, their answers, their agents and the types they
 /// accept), the place of the agents, and their walls.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct ToyReading {
+pub struct WanderersReading {
     /// The environments as the console reads them.
     pub reading: Reading,
     /// The place of the agents that publish one.
@@ -61,12 +61,12 @@ pub struct ToyReading {
 /// and lets run again.
 const KEPT_FOR_MS: u64 = 1000;
 
-/// What the toy reads: every agent of every environment with its observables, in one request to each, all of them
+/// What the window reads: every agent of every environment with its observables, in one request to each, all of them
 /// asked before any answer is awaited, with the answer `environment` of each; the answers `types` once a second; and,
 /// when the window asks
 /// for them, the states the agents save, one request `agent` to each, all of them asked before any answer is awaited.
 #[derive(Debug, Default)]
-pub struct ToySurvey {
+pub struct WanderersSurvey {
     /// The types of each environment, by its id.
     kept: HashMap<String, Option<Vec<String>>>,
     /// When they were read.
@@ -77,7 +77,7 @@ pub struct ToySurvey {
     states_wanted: Arc<AtomicBool>,
 }
 
-impl ToySurvey {
+impl WanderersSurvey {
     /// The survey of a window, woken at each reading: it draws each one as it comes.
     pub fn waking(window: eframe::egui::Context) -> Self {
         Self { window: Some(window), ..Self::default() }
@@ -101,14 +101,14 @@ fn states_of(client: &mut AdminClient, config: &ReaderConfig, answers: &[(String
     client.ask_all(&requests, config.timeout).into_iter().zip(agents).filter_map(|(answer, key)| Some((key, answer.ok()?.get("saved_state")?.clone()))).collect()
 }
 
-impl Survey for ToySurvey {
-    type Reading = ToyReading;
+impl Survey for WanderersSurvey {
+    type Reading = WanderersReading;
 
     fn client_name(&self) -> &str {
-        "cam-toy"
+        "cam-wanderers"
     }
 
-    fn read(&mut self, client: &mut AdminClient, config: &ReaderConfig, _selection: &Selection, at_ms: u64) -> ToyReading {
+    fn read(&mut self, client: &mut AdminClient, config: &ReaderConfig, _selection: &Selection, at_ms: u64) -> WanderersReading {
         client.discover(std::time::Duration::from_millis(10), std::time::Duration::from_millis(500));
         let infos = client.environments();
         let again = self.kept_at.is_none_or(|kept_at| at_ms.saturating_sub(kept_at) >= KEPT_FOR_MS) || infos.iter().any(|info| !self.kept.contains_key(&info.id));
@@ -140,11 +140,11 @@ impl Survey for ToySurvey {
             environments.push(EnvironmentReading { agents: answer.as_ref().map(AgentRow::of_answer), info, environment, types });
         }
         let reading = Reading { at_ms, namespace: config.namespace.clone(), network: config.network.describe(), processes: client.linked_nodes().len(), environments, agent: None, error: None };
-        ToyReading { reading, positions, walls, saved_states }
+        WanderersReading { reading, positions, walls, saved_states }
     }
 
-    fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> ToyReading {
-        ToyReading { reading: NamespaceSurvey.failed(config, error, at_ms), ..ToyReading::default() }
+    fn failed(&mut self, config: &ReaderConfig, error: Error, at_ms: u64) -> WanderersReading {
+        WanderersReading { reading: NamespaceSurvey.failed(config, error, at_ms), ..WanderersReading::default() }
     }
 
     fn handed(&mut self) {
@@ -210,7 +210,7 @@ pub fn walls_message(open: bool) -> MessageContent {
 }
 
 /// True when a reading shows the agent alive in that environment: there, not on its way.
-pub fn alive_in(reading: &ToyReading, environment: &str, agent: &str) -> bool {
+pub fn alive_in(reading: &WanderersReading, environment: &str, agent: &str) -> bool {
     row_in(&reading.reading, environment, agent).is_some_and(|(_, row)| row.state == AgentState::Alive)
 }
 
@@ -512,7 +512,7 @@ pub enum Landed {
 impl Landing {
     /// What a reading does: the message of its place once the wanderer is alive in the zone, the end once it is shown
     /// where it was dropped or after [`LANDING_READINGS`] readings.
-    pub fn on_reading(&mut self, reading: &ToyReading) -> Landed {
+    pub fn on_reading(&mut self, reading: &WanderersReading) -> Landed {
         self.left = self.left.saturating_sub(1);
         if self.done {
             return Landed::Done;

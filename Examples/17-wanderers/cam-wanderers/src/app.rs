@@ -15,16 +15,16 @@
  *                                                                        *
  **************************************************************************/
 
-//! The window of the toy: the environments of a namespace as zones, their agents as dots at the place they publish,
-//! moving at each reading. A wanderer under the pointer, or carried, stands still where it is drawn (held again at each
-//! reading). An agent dragged to another zone moves there (the action move of the administration channel), and a
-//! wanderer lands at the point where it is dropped (its place sent to it once it came); the panel on the right opens or
-//! closes the walls of the wanderers, saves the namespace to a scenario file and loads one back, moves an agent from
-//! the keyboard (it keeps its place), lists the agents of a zone in buttons, adds a wanderer and removes an agent. The
-//! actions, their outcomes and their words are those of the console.
+//! The window of the wanderers: the environments of a namespace as zones, their agents as dots at the place they
+//! publish, moving at each reading. A wanderer under the pointer, or carried, stands still where it is drawn (held
+//! again at each reading). An agent dragged to another zone moves there (the action move of the administration
+//! channel), and a wanderer lands at the point where it is dropped (its place sent to it once it came); the panel on
+//! the right opens or closes the walls of the wanderers, saves the namespace to a scenario file and loads one back,
+//! moves an agent from the keyboard (it keeps its place), lists the agents of a zone in buttons, adds a wanderer and
+//! removes an agent. The actions, their outcomes and their words are those of the console.
 
 use crate::scenario::{Job, LoadPlan, Scenario, Step};
-use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, LANDING_READINGS, Landed, Landing, Positions, Scene, ToyReading, ToySurvey, Walls, Zone, hold_message, row_in, tag_above, walls_message, walls_of};
+use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, LANDING_READINGS, Landed, Landing, Positions, Scene, Walls, WanderersReading, WanderersSurvey, Zone, hold_message, row_in, tag_above, walls_message, walls_of};
 use cam_console::app::{Settings, action_button, check_box, field_error, give_focus, icon, quoted, text_field};
 use cam_console::icons::{self, Icon};
 use cam_console::model::{AgentState, Dashboard, Lang, Reading, check_add, counted, number, said};
@@ -40,14 +40,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-/// The type of the agents the toy adds: the wanderer of the example Wanderers.
+/// The type of the agents the window adds: the wanderer of the example Wanderers.
 pub const WANDERER: &str = "Wanderer";
 
 /// The time between the starts of two readings. Against Wanderers a reading awaits the turns of the environments, about
 /// 60 ms, so the next starts at once: about sixteen readings a second, each drawn as it comes.
 pub const PERIOD: Duration = Duration::from_millis(50);
 
-/// The file of the scenario proposed, in the folder where the toy runs.
+/// The file of the scenario proposed, in the folder where the window runs.
 pub const SCENARIO_FILE: &str = "scenario.json";
 
 /// The icon of the button that saves a scenario: an export, the arrow that goes out.
@@ -64,8 +64,8 @@ const CONTROL_WIDTH: f32 = PANEL_WIDTH - 48.0;
 
 /// Where the readings come from: the reader thread, or readings given by a test (the commands are then kept).
 pub enum Source {
-    /// The reader thread, with the survey of the toy.
-    Reader(Reader<ToySurvey>),
+    /// The reader thread, with the survey of the window.
+    Reader(Reader<WanderersSurvey>),
     /// Readings given; the commands the window sends are recorded.
     Given(Vec<Command>),
 }
@@ -78,8 +78,8 @@ struct Banner {
     succeeded: bool,
 }
 
-/// The toy.
-pub struct ToyApp {
+/// The window.
+pub struct WanderersApp {
     settings: Settings,
     source: Source,
     dashboard: Dashboard,
@@ -129,9 +129,9 @@ pub struct ToyApp {
     loading: Option<(LoadPlan, bool)>,
 }
 
-impl ToyApp {
-    /// The toy with its settings and its source of readings; the readings given are taken at once.
-    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, source: Source, readings: Vec<ToyReading>) -> Self {
+impl WanderersApp {
+    /// The window with its settings and its source of readings; the readings given are taken at once.
+    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, source: Source, readings: Vec<WanderersReading>) -> Self {
         style::install(&cc.egui_ctx);
         cc.egui_ctx.set_theme(settings.theme.preference());
         let mut app = Self {
@@ -170,15 +170,15 @@ impl ToyApp {
         app
     }
 
-    /// The toy reading what its settings name, a namespace of the machine or a URL, a reading every [`PERIOD`].
+    /// The window reading what its settings name, a namespace of the machine or a URL, a reading every [`PERIOD`].
     pub fn from_settings(cc: &eframe::CreationContext<'_>, settings: Settings) -> Self {
         let config = ReaderConfig { period: PERIOD, timeout: Duration::from_secs(1), ..ReaderConfig::of_text(&settings.namespace) };
         Self::with_reader(cc, settings, config)
     }
 
-    /// The toy with a reader of its own (a rendezvous folder of a test).
+    /// The window with a reader of its own (a rendezvous folder of a test).
     pub fn with_reader(cc: &eframe::CreationContext<'_>, settings: Settings, config: ReaderConfig) -> Self {
-        let survey = ToySurvey::waking(cc.egui_ctx.clone());
+        let survey = WanderersSurvey::waking(cc.egui_ctx.clone());
         let states_wanted = survey.states_wanted();
         let mut app = Self::new(cc, settings, Source::Reader(Reader::spawn_with(config, survey)), Vec::new());
         app.states_wanted = states_wanted;
@@ -201,7 +201,7 @@ impl ToyApp {
     /// Take a reading (the reader gives it, or a test): the wanderers dropped get their place once they came, frozen or
     /// not; the walls asked are shown until it says them; a saving or a loading goes on; the map moves, and the
     /// wanderer under the pointer is held where it is drawn, unless the map is frozen.
-    pub fn take_reading(&mut self, reading: ToyReading) {
+    pub fn take_reading(&mut self, reading: WanderersReading) {
         let frozen = self.frozen;
         let mut places = Vec::new();
         // An ended landing stays drawn while the map is frozen: the map shows the reading it froze on
@@ -237,7 +237,7 @@ impl ToyApp {
 
     /// The wanderer under the pointer, or carried, alive in its zone: held where it is drawn, until half a second after
     /// the last reading that holds it.
-    fn hold(&mut self, reading: &ToyReading) {
+    fn hold(&mut self, reading: &WanderersReading) {
         let Some(((environment, agent), place)) = self.held.clone() else {
             return;
         };
@@ -281,7 +281,7 @@ impl ToyApp {
             self.follow(step);
             return;
         }
-        // A message of the toy (the place of a wanderer dropped, a hold, the walls): said when it could not be sent
+        // A message of the window (the place of a wanderer dropped, a hold, the walls): said when it could not be sent
         if let Action::Send { agent, .. } = &outcome.act.action {
             if !outcome.succeeded() {
                 self.landings.retain(|landing| &landing.agent != agent);
@@ -455,7 +455,7 @@ impl ToyApp {
             }
         };
         ui.horizontal_centered(|ui| {
-            ui.heading(lang.pick("Jouet", "Toy"));
+            ui.heading(lang.pick("Errants", "Wanderers"));
             ui.add_space(16.0);
             ui.label(RichText::new(state).color(color));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -523,9 +523,12 @@ impl ToyApp {
             let empty = match self.dashboard.reading().and_then(|reading| reading.error.as_ref()) {
                 Some(error) => said(error, &namespace, lang),
                 None if self.dashboard.reading().is_none() => String::new(),
-                None => {
-                    lang.pick(&format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/Toy/README.md)."), &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/Toy/README.md).")).to_string()
-                }
+                None => lang
+                    .pick(
+                        &format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/17-wanderers/README.md)."),
+                        &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/17-wanderers/README.md)."),
+                    )
+                    .to_string(),
             };
             ui.scope_builder(UiBuilder::new().max_rect(area.shrink(40.0)).layout(Layout::top_down(Align::Center)), |ui| ui.add(egui::Label::new(RichText::new(empty).color(colors.text_muted)).wrap()));
             self.scene = scene;
@@ -537,7 +540,7 @@ impl ToyApp {
         let mut landing = None;
         for zone in &scene.zones {
             // The zone: a button that chooses it, the place where an agent is dropped
-            let response = ui.interact(zone.rect, Id::new(("cam-toy.zone", zone.card.id.as_str())), Sense::click());
+            let response = ui.interact(zone.rect, Id::new(("cam-wanderers.zone", zone.card.id.as_str())), Sense::click());
             let mut said = vec![zone.card.name.clone(), counted(zone.card.agents, lang, ("agent", "agents"), ("agent", "agents"))];
             if zone.card.paused {
                 said.push(lang.pick("en pause", "paused").to_string());
@@ -697,7 +700,7 @@ impl ToyApp {
             self.zone_name = self.scene.free_zone_name("zone");
         }
         let label = ui.label(lang.pick("Nom de la zone", "Name of the zone"));
-        let field = ui.add(text_field(ui, &mut self.zone_name, CONTROL_WIDTH).id_salt("cam-toy.zone-name")).labelled_by(label.id);
+        let field = ui.add(text_field(ui, &mut self.zone_name, CONTROL_WIDTH).id_salt("cam-wanderers.zone-name")).labelled_by(label.id);
         if field.changed() {
             self.zone_name_written = true;
             self.zone_name_error = None;
@@ -779,7 +782,7 @@ impl ToyApp {
     fn scenario_part(&mut self, ui: &mut Ui, colors: &Colors) {
         let lang = self.lang();
         let label = ui.label(lang.pick("Fichier du scénario", "Scenario file"));
-        let field = ui.add(text_field(ui, &mut self.file, CONTROL_WIDTH).id_salt("cam-toy.scenario-file")).labelled_by(label.id);
+        let field = ui.add(text_field(ui, &mut self.file, CONTROL_WIDTH).id_salt("cam-wanderers.scenario-file")).labelled_by(label.id);
         if field.changed() {
             self.file_error = None;
         }
@@ -818,7 +821,7 @@ impl ToyApp {
         let place = |value: Option<f64>| value.map_or_else(|| "·".to_string(), |value| number(value, 2, lang));
         let facts =
             [("Type", dot.type_name.clone().unwrap_or_else(|| "·".into())), ("Zone", zone.card.name.clone()), (lang.pick("État", "State"), dot.state.word(lang)), ("x", place(dot.position.map(|(x, _)| x))), ("y", place(dot.position.map(|(_, y)| y)))];
-        egui::Grid::new("cam-toy.agent-facts").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("cam-wanderers.agent-facts").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
             for (label, value) in facts {
                 ui.label(RichText::new(label).color(colors.text_muted));
                 ui.label(value);
@@ -836,7 +839,7 @@ impl ToyApp {
                     self.destination = destinations.first().map(|(id, _)| id.clone());
                 }
                 let shown = destinations.iter().find(|(id, _)| Some(id) == self.destination.as_ref()).map_or("·", |(_, name)| name.as_str());
-                egui::ComboBox::from_id_salt("cam-toy.destination")
+                egui::ComboBox::from_id_salt("cam-wanderers.destination")
                     .selected_text(shown)
                     .width(CONTROL_WIDTH)
                     .show_ui(ui, |ui| {
@@ -900,7 +903,7 @@ impl ToyApp {
             self.name = self.scene.free_name("wanderer");
         }
         let label = ui.label(lang.pick("Nom de l'errant", "Name of the wanderer"));
-        let field = ui.add(text_field(ui, &mut self.name, CONTROL_WIDTH).id_salt("cam-toy.wanderer-name")).labelled_by(label.id);
+        let field = ui.add(text_field(ui, &mut self.name, CONTROL_WIDTH).id_salt("cam-wanderers.wanderer-name")).labelled_by(label.id);
         if field.changed() {
             self.name_written = true;
             self.name_error = None;
@@ -948,7 +951,7 @@ impl ToyApp {
         let mut close = false;
         let mut send: Option<Act> = None;
         let frame = Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(24));
-        let modal = egui::Modal::new(Id::new("cam-toy.dialog")).frame(frame).show(ctx, |ui| {
+        let modal = egui::Modal::new(Id::new("cam-wanderers.dialog")).frame(frame).show(ctx, |ui| {
             ui.set_max_width(440.0);
             let (agent, environment) = (act.names.agent.clone(), quoted(&act.names.environment, lang));
             let (heading, said, confirm) = if act.action == Action::Stop {
@@ -999,7 +1002,7 @@ impl ToyApp {
         let mut close = false;
         let mut confirmed = false;
         let frame = Frame::new().fill(colors.surface).stroke(Stroke::new(1.0, colors.border)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(24));
-        let modal = egui::Modal::new(Id::new("cam-toy.loading")).frame(frame).show(ctx, |ui| {
+        let modal = egui::Modal::new(Id::new("cam-wanderers.loading")).frame(frame).show(ctx, |ui| {
             ui.set_max_width(440.0);
             let zones = plan.found.len();
             let counted_zones = counted(zones, lang, ("zone", "zones"), ("zone", "zones"));
@@ -1055,7 +1058,7 @@ impl ToyApp {
             ui.ctx().set_theme(wanted);
         }
         let colors = Colors::of_ui(ui);
-        egui::Panel::top("cam-toy.header").exact_size(56.0).frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border))).show(ui, |ui| self.header(ui, &colors));
+        egui::Panel::top("cam-wanderers.header").exact_size(56.0).frame(Frame::new().fill(colors.surface).inner_margin(Margin::symmetric(20, 0)).stroke(Stroke::new(1.0, colors.border))).show(ui, |ui| self.header(ui, &colors));
         egui::CentralPanel::default().frame(Frame::new().fill(colors.bg)).show(ui, |ui| {
             // The map, then the panel on its right: drawn in this order, Tab reaches them in the order they are read
             let whole = ui.max_rect();
@@ -1064,13 +1067,13 @@ impl ToyApp {
                 Frame::new().inner_margin(Margin::same(20)).show(ui, |ui| {
                     self.banner(ui, &colors);
                     // The ids of the map do not depend on the banner above it
-                    ui.scope_builder(UiBuilder::new().id(Id::new("cam-toy.map")), |ui| self.map(ui, &colors));
+                    ui.scope_builder(UiBuilder::new().id(Id::new("cam-wanderers.map")), |ui| self.map(ui, &colors));
                 });
             });
             ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_max(pos2(split, whole.top()), whole.max)), |ui| {
                 Frame::new().fill(colors.surface).inner_margin(Margin::same(24)).stroke(Stroke::new(1.0, colors.border)).show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
-                    egui::ScrollArea::vertical().id_salt("cam-toy.panel").show(ui, |ui| self.panel(ui, &colors));
+                    egui::ScrollArea::vertical().id_salt("cam-wanderers.panel").show(ui, |ui| self.panel(ui, &colors));
                 });
             });
         });
@@ -1080,7 +1083,7 @@ impl ToyApp {
     }
 }
 
-impl eframe::App for ToyApp {
+impl eframe::App for WanderersApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
     }
@@ -1088,7 +1091,7 @@ impl eframe::App for ToyApp {
 
 /// The id of the disk of an agent, the same from frame to frame.
 fn dot_id(agent: &str) -> Id {
-    Id::new(("cam-toy.agent", agent))
+    Id::new(("cam-wanderers.agent", agent))
 }
 
 /// The name of an agent on a tag of the surface, where `at` puts a tag of its size.

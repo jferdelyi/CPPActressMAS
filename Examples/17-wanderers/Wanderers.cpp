@@ -15,28 +15,28 @@
  *                                                                        *
  **************************************************************************/
 
-// The host of the toy (no C# original): wandering agents in environments of one program, by default four, zone-1 to
-// zone-4, that the window of the toy (cam-toy, beside this file) draws and moves from one environment to another by
-// drag and drop, through the administration channel (docs/ADMIN.md). Each wanderer walks in its square, x and y from 0
-// to 1, a step per turn, and publishes its position (observables x and y) and its walls (observable walls, "open" or
-// "closed"); its state (x, y, heading, walls) travels with it, so a moved wanderer goes on from the same place in its
-// new environment.
-// The toy sends it three messages:
+// The host of the wanderers (no C# original): wandering agents in environments of one program, by default four, zone-1
+// to zone-4, that the window of the wanderers (cam-wanderers, beside this file) draws and moves from one environment to
+// another by drag and drop, through the administration channel (docs/ADMIN.md). Each wanderer walks in its square, x
+// and y from 0 to 1, a step per turn, and publishes its position (observables x and y) and its walls (observable walls,
+// "open" or "closed"); its state (x, y, heading, walls) travels with it, so a moved wanderer goes on from the same
+// place in its new environment.
+// The window sends it three messages:
 //   {"place": {"x": 0.8, "y": 0.25}}  where it was dropped: it goes on from there;
 //   {"hold": {"x": 0.42, "y": 0.6}}   where the pointer found it: it stands there, still, until half a second after the
-//                                     last one, even if the toy is gone;
+//                                     last one, even if the window is gone;
 //   {"walls": "open"}                 its walls open, or "closed": a side that gives onto another zone lets it go on
 //                                     there by itself (Agent::move), on the facing side, the same heading.
-// The zones lie as the toy draws them, row by row in the order of their names, as many columns as rows or one more:
-// zone-1 and zone-2 above, zone-3 and zone-4 below; the outer sides stay walls. Wanderer is a registered type: the toy
-// adds more. The toy also creates a zone, empty, and stops one, through the channel: a stopped zone leaves the
-// namespace, and the neighbours follow the zones that remain.
+// The zones lie as the window draws them, row by row in the order of their names, as many columns as rows or one more:
+// zone-1 and zone-2 above, zone-3 and zone-4 below; the outer sides stay walls. Wanderer is a registered type: the
+// window adds more. The window also creates a zone, empty, and stops one, through the channel: a stopped zone leaves
+// the namespace, and the neighbours follow the zones that remain.
 //   Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]
-// The namespace toy on the loopback of the machine by default, or the Zenoh peer that listens on 127.0.0.1:<port>; with
-// a scenario file (the toy saves one), its environments and their wanderers, each from its saved state, instead of the
-// four zones; "ready" once the environments are connected; until the standard input closes, or for N turns; then the
-// wanderers of each zone and the counters of its transport. A file that cannot be read, or that is not a scenario of
-// wanderers, is said on the error output, with the exit code 2, before any environment opens.
+// The namespace wanderers on the loopback of the machine by default, or the Zenoh peer that listens on
+// 127.0.0.1:<port>; with a scenario file (the window saves one), its environments and their wanderers, each from its
+// saved state, instead of the four zones; "ready" once the environments are connected; until the standard input closes,
+// or for N turns; then the wanderers of each zone and the counters of its transport. A file that cannot be read, or
+// that is not a scenario of wanderers, is said on the error output, with the exit code 2, before any environment opens.
 
 #include <algorithm>
 #include <cctype>
@@ -89,7 +89,7 @@ namespace {
 			std::chrono::steady_clock::time_point m_held_until;
 			std::optional<Crossing> m_crossing;
 
-			// Rounded to 4 decimals: the toy reads every position several times a second
+			// Rounded to 4 decimals: the window reads every position several times a second
 			static double rounded(const double p_value) { return std::round(p_value * 10000.0) / 10000.0; }
 
 			void publish() {
@@ -105,7 +105,7 @@ namespace {
 																		 : p_kept;
 			}
 
-			// A place sent by the toy, {"x": 0.8, "y": 0.25}
+			// A place sent by the window, {"x": 0.8, "y": 0.25}
 			void set_place(const json& p_place) {
 				m_x = unit_at(p_place, "x", m_x);
 				m_y = unit_at(p_place, "y", m_y);
@@ -151,7 +151,7 @@ namespace {
 					m_heading = m_crossing->m_heading_back;
 					m_crossing.reset();
 				}
-				// Held by the toy: it stands where it was put
+				// Held by the window: it stands where it was put
 				if (std::chrono::steady_clock::now() < m_held_until) {
 					return;
 				}
@@ -177,7 +177,7 @@ namespace {
 				publish();
 			}
 
-			// The messages of the toy: its place, a hold, its walls (above); any other message is let go
+			// The messages of the window: its place, a hold, its walls (above); any other message is let go
 			void action(const cam::MessagePointer& p_message) override {
 				const json& l_content = p_message->as_json();
 				if (const auto l_place = l_content.find("place"); l_place != l_content.end() && l_place->is_object()) {
@@ -201,8 +201,9 @@ namespace {
 				return {{"x", l_x}, {"y", l_y}, {"heading", m_heading}, {"walls", m_open ? "open" : "closed"}};
 			}
 
-			// A state given by the toy may lack a field: what it lacks keeps the value drawn at construction, the walls
-			// closed. Published at once: on arrival, the observables it carried say the side it left until its setup
+			// A state given by the window may lack a field: what it lacks keeps the value drawn at construction, the
+			// walls closed. Published at once: on arrival, the observables it carried say the side it left until its
+			// setup
 			void load_state(const json& p_state) override {
 				m_x = std::clamp(p_state.value("x", m_x), 0.0, 1.0);
 				m_y = std::clamp(p_state.value("y", m_y), 0.0, 1.0);
@@ -236,8 +237,8 @@ namespace {
 		return l_zones;
 	}
 
-	// The zones of a scenario file, version 1, as the toy saves it: a file that cannot be read, of another version or
-	// with an agent of another type throws std::runtime_error; a file that is not a scenario, json::exception
+	// The zones of a scenario file, version 1, as the window saves it: a file that cannot be read, of another version
+	// or with an agent of another type throws std::runtime_error; a file that is not a scenario, json::exception
 	std::vector<ZonePlan> zones_of(const std::string& p_path) {
 		std::ifstream l_file(p_path);
 		if (!l_file) {
@@ -268,9 +269,9 @@ namespace {
 		return l_zones;
 	}
 
-	// The zones of the program, each run in its thread: those it opens, and those the toy creates through the channel
-	// ("create", docs/ADMIN.md), empty. A zone the toy stops ("stop") leaves the namespace, and the others take their
-	// neighbours again.
+	// The zones of the program, each run in its thread: those it opens, and those the window creates through the
+	// channel ("create", docs/ADMIN.md), empty. A zone the window stops ("stop") leaves the namespace, and the others
+	// take their neighbours again.
 	class Zones {
 		public:
 			Zones(cam::NetworkConfig p_network, const int p_turns) :
@@ -373,7 +374,7 @@ namespace {
 				m_zones.back().m_thread = std::thread(&Zones::run, this, std::ref(m_zones.back()));
 			}
 
-			// The simulation of a zone; stopped by the toy (not by the end of the program, nor by its turns), it leaves the
+			// The simulation of a zone; stopped by the window (not by the end of the program, nor by its turns), it leaves the
 			// namespace and the others take their neighbours again
 			void run(Zone& p_zone) {
 				p_zone.m_environment->start();
@@ -385,7 +386,7 @@ namespace {
 				}
 			}
 
-			// The zones beyond the sides of each live zone, as the toy draws them: in the order of their names, letter case
+			// The zones beyond the sides of each live zone, as the window draws them: in the order of their names, letter case
 			// aside, row by row, as many columns as rows or one more; read by a wanderer when it goes through a side. A side
 			// with no zone beyond stays a wall
 			void give_neighbours() {
@@ -467,7 +468,7 @@ int main(int argc, char** argv) {
 		return 2;
 	}
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback,
-								 .m_namespace = l_arguments.empty() ? "toy" : l_arguments[0]};
+								 .m_namespace = l_arguments.empty() ? "wanderers" : l_arguments[0]};
 	if (l_zenoh) {
 		l_network.m_protocol = cam::Protocol::Zenoh;
 		l_network.m_port = static_cast<std::uint16_t>(std::stoi(l_arguments[2]));

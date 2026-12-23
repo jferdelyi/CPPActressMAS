@@ -10,7 +10,8 @@ if (NOT CAM_ROOT)
 endif()
 get_filename_component(CAM_ROOT "${CAM_ROOT}" ABSOLUTE)
 
-# The C++ tests, the benchmarks and the tests of the examples; the Rust tests and examples of the tools and of the toy
+# The C++ tests, the benchmarks and the tests of the examples; the Rust tests and examples of the tools and of the
+# wanderers
 file(GLOB_RECURSE l_files
 	"${CAM_ROOT}/tests/*.cpp" "${CAM_ROOT}/tests/*.hpp" "${CAM_ROOT}/tests/*CMakeLists.txt"
 	"${CAM_ROOT}/transports/tests/*.cpp" "${CAM_ROOT}/transports/tests/*.hpp"

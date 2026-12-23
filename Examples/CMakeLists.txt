@@ -147,8 +147,8 @@ if (BUILD_EXAMPLES)
     target_link_libraries(ContractNet CPPActressMAS::CPPActressMAS)
     apply_example_options(ContractNet)
 
-    # The examples with a window (CAM_EXAMPLES_GUI): their agents in a header, the window that draws them in main.cpp, and
-    # what the windows share in window/Window.hpp
+    # The examples with a window (CAM_EXAMPLES_GUI): their agents in a header, the window that draws them in main.cpp,
+    # and what the windows share in window/Window.hpp
     if (CAM_EXAMPLES_GUI)
         function(add_window_example p_name p_folder)
             add_executable(${p_name} ${CMAKE_CURRENT_LIST_DIR}/${p_folder}/main.cpp
@@ -190,8 +190,9 @@ if (BUILD_EXAMPLES)
     target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)
     apply_compile_options(SharedText)
 
-    # The host of the toy: wandering agents in four environments, drawn and moved by the window beside it (cam-toy)
-    add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/Toy/Wanderers.cpp)
+    # The host of the wanderers: wandering agents in four environments, drawn and moved by the window beside it
+    # (cam-wanderers)
+    add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/17-wanderers/Wanderers.cpp)
     target_link_libraries(Wanderers CPPActressMAS_transports)
     apply_compile_options(Wanderers)
 endif()

@@ -10,18 +10,18 @@ administer the C++ library and, later, a core in Rust.
 | [`cam/`](cam/README.md) | `cam`, the command line: `cam env list`, `cam agent list <env>`, `cam env pause <env>`, `cam agent move <env> <agent> <destination>`, `cam msg send <env> <agent> <content>`, `cam doctor`... |
 | [`cam-console/`](cam-console/README.md) | `cam-console`, the console: a window with the overview of a namespace, its environments, its agents, the checks of `doctor`; it pauses an environment, plays its turns, adds, moves and removes an agent, sends it a message |
 | [`theme/`](theme/README.md) | The tokens of the art direction, the single source of the colours and measures of the interfaces |
-| [`../Examples/Toy/cam-toy/`](../Examples/Toy/README.md) | `cam-toy`, the window of the toy example, a member of this workspace that lives beside its C++ host: the agents of a running system drawn in their environments, moved from one to another by drag and drop |
+| [`../Examples/17-wanderers/cam-wanderers/`](../Examples/17-wanderers/README.md) | `cam-wanderers`, the window of the wanderers example, a member of this workspace that lives beside its C++ host: the agents of a running system drawn in their environments, moved from one to another by drag and drop |
 
 | File | Role |
 |---|---|
-| `Cargo.toml` | The workspace: its members (the window of the toy included, from `Examples/Toy/`), the dependencies they share (`serde_json`, and its own crates), its lints (warnings and clippy denied, no unsafe code) |
+| `Cargo.toml` | The workspace: its members (the window of the wanderers included, from `Examples/17-wanderers/`), the dependencies they share (`serde_json`, and its own crates), its lints (warnings and clippy denied, no unsafe code) |
 | `Cargo.lock` | The exact versions, for every platform: it also names crates that are built only on another platform, or declared under a condition never true (`serde`, `syn`...) |
 
 ## Build and test
 
 Rust 1.100 or later (edition 2024). The build goes to `tools/target/`, ignored by git.
 ``` bash
-cargo build --release --manifest-path tools/Cargo.toml     # tools/target/release/cam, cam-console and cam-toy
+cargo build --release --manifest-path tools/Cargo.toml     # tools/target/release/cam, cam-console and cam-wanderers
 cargo clippy --manifest-path tools/Cargo.toml --all-targets
 cargo test --manifest-path tools/Cargo.toml                # the tests that need no C++ environment nor screen
 ```
@@ -34,7 +34,7 @@ builds their C++ host first.
 |---|---|---|---|
 | `serde_json` | 1.0.157 | the JSON values of the administration channel; `std` only, no derive macros | MIT or Apache-2.0 |
 | `itoa`, `memchr`, `serde_core`, `zmij` | those of `Cargo.lock` | the dependencies of `serde_json` | MIT or Apache-2.0; `memchr`: MIT or Unlicense; `zmij`: MIT |
-| `eframe`, `egui` | 0.36.2 | the windows of `cam-console` and `cam-toy`: OpenGL (glow), AccessKit, the settings kept, X11 and Wayland | MIT or Apache-2.0 |
+| `eframe`, `egui` | 0.36.2 | the windows of `cam-console` and `cam-wanderers`: OpenGL (glow), AccessKit, the settings kept, X11 and Wayland | MIT or Apache-2.0 |
 | `winit` | 0.30.13 | under Linux only, its own features that eframe leaves out: the title bar drawn under Wayland, libwayland loaded at run time | Apache-2.0 |
 | `uds_windows` | 1.2.1 | under Windows only: the Unix domain sockets of the machine bus | MIT |
 | `zenoh` | 1.7.1 | a namespace reached through Zenoh, the version of the zenoh-c of the C++; TCP only | EPL-2.0 or Apache-2.0 |
@@ -56,5 +56,5 @@ both.
 
 macOS, Linux and Windows (10 version 1803 or later). The machine bus uses Unix domain sockets on all three, as the C++
 does; the standard library of Rust has them under Unix only, `uds_windows` brings them under Windows. Under Linux, the
-console and the toy need X11 or Wayland and OpenGL at run time, nothing to build them: their libraries are loaded when
+console and the wanderers need X11 or Wayland and OpenGL at run time, nothing to build them: their libraries are loaded when
 they start.

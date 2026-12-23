@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! The toy of the examples of CPPActressMAS: a window that draws the environments of a running system as zones and their
+//! The window of the example 17-wanderers of CPPActressMAS: it draws the environments of a running system as zones and their
 //! agents as dots at the place they publish, and moves an agent dragged to another zone. It runs no agent: it is a client
 //! of the namespace, as the console, which reads and acts through the administration channel (docs/ADMIN.md); the
 //! agents are C++, in a program such as the example Wanderers beside it.

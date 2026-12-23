@@ -16,13 +16,13 @@
  **************************************************************************/
 
 //! The scenario file: the environments of a namespace by name, their agents by name and type, and the state each one
-//! saved (what its `save_state()` gives), in JSON with its version, `"cam-scenario": 1`. The toy saves the namespace it
-//! reads into one and loads one back into the environments of the same names; the example Wanderers starts from one
+//! saved (what its `save_state()` gives), in JSON with its version, `"cam-scenario": 1`. The window saves the namespace
+//! it reads into one and loads one back into the environments of the same names; the example Wanderers starts from one
 //! (`--scenario`). A job does it over the readings and the outcomes of the window: saving pauses the environments an
-//! instant, where the toy may act, so that an agent on its way from one to another is neither missed nor written twice;
-//! loading pauses them, replaces the agents of the environments the file names, then lets them run again.
+//! instant, where the window may act, so that an agent on its way from one to another is neither missed nor written
+//! twice; loading pauses them, replaces the agents of the environments the file names, then lets them run again.
 
-use crate::scene::ToyReading;
+use crate::scene::WanderersReading;
 // Defined with the scene, which reads the states; its path here stays
 pub use crate::scene::SavedStates;
 use cam_console::app::quoted;
@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-/// The version of the file this toy writes and reads.
+/// The version of the file this window writes and reads.
 pub const VERSION: u64 = 1;
 
 /// The readings a job waits at most, for the environments to be still or for the states it asked: then it gives up.
@@ -162,7 +162,7 @@ impl ScenarioError {
             }
             Self::Version(path, version) => {
                 let path = path.display();
-                lang.pick(&format!("{path} est un scénario de version {version} ; ce jouet lit la version {VERSION}."), &format!("{path} is a scenario of version {version}; this toy reads version {VERSION}.")).to_string()
+                lang.pick(&format!("{path} est un scénario de version {version} ; cette fenêtre lit la version {VERSION}."), &format!("{path} is a scenario of version {version}; this window reads version {VERSION}.")).to_string()
             }
         }
     }
@@ -273,7 +273,7 @@ impl Scenario {
 
     /// The scenario of a reading and of the states of its agents: each agent written once, where it is alive, or where
     /// it is on its way when it is alive nowhere; the names of the agents left out, with no type or no state saved.
-    pub fn of_reading(reading: &ToyReading, states: &SavedStates) -> (Self, Vec<String>) {
+    pub fn of_reading(reading: &WanderersReading, states: &SavedStates) -> (Self, Vec<String>) {
         // Where each agent is written, by its id: the environment, and true where it is alive
         let mut chosen: HashMap<&str, (&str, bool)> = HashMap::new();
         for environment in &reading.reading.environments {
@@ -466,7 +466,7 @@ pub struct Job {
     /// listed by neither an instant (the one it left let it go, the other has not taken it in yet), so a reading where
     /// one of them is listed nowhere is not one where nothing moves.
     seen: HashSet<String>,
-    /// True when it read without a pause, where the toy only reads: said with the result.
+    /// True when it read without a pause, where the window only reads: said with the result.
     unpaused: bool,
     /// The agents a loading added, and the environments it created, by name.
     added: usize,
@@ -500,7 +500,7 @@ impl Job {
     }
 
     /// Save the namespace of a reading to a file. At the next reading, the environments that run are paused, or, where
-    /// the toy only reads, the states asked at once.
+    /// the window only reads, the states asked at once.
     pub fn save(path: PathBuf, reading: &Reading, lang: Lang) -> (Self, Step) {
         (Self::new(Task::Save(path), reading, lang), Step::Waits)
     }
@@ -512,7 +512,7 @@ impl Job {
     }
 
     /// The first reading after it began: the pauses of the environments that run, or the states asked at once where
-    /// the toy only reads and saves.
+    /// the window only reads and saves.
     fn check(&mut self, reading: &Reading) -> Step {
         if reading.environments.is_empty() {
             return self.give_up(self.lang.pick("aucune zone n'a répondu.", "no zone answered."));
@@ -637,7 +637,7 @@ impl Job {
     }
 
     /// A reading of the window: what to do next.
-    pub fn on_reading(&mut self, reading: &ToyReading) -> Step {
+    pub fn on_reading(&mut self, reading: &WanderersReading) -> Step {
         if !self.unpaused {
             self.seen.extend(listed(&reading.reading));
         }

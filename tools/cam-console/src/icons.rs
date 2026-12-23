@@ -76,7 +76,7 @@ pub const PAUSE: Icon = Icon { name: "pause", glyph: '\u{e12e}' };
 pub const PLAY: Icon = Icon { name: "play", glyph: '\u{e13c}' };
 /// One turn.
 pub const STEP: Icon = Icon { name: "step-forward", glyph: '\u{e3ea}' };
-/// Add, in the toy: a zone, a wanderer.
+/// Add, in the window: a zone, a wanderer.
 pub const PLUS: Icon = Icon { name: "plus", glyph: '\u{e13d}' };
 /// Add an agent.
 pub const USER_PLUS: Icon = Icon { name: "user-plus", glyph: '\u{e1a2}' };

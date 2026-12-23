@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! The scene of the toy without a window: the zones in a grid, the agents at their place, those without one, what a drop
+//! The map without its window: the zones in a grid, the agents at their place, those without one, what a drop
 //! does or why it cannot, the name proposed for a wanderer added, the positions read from an answer `agents`, the landing
 //! of a wanderer dropped, where the name of an agent is written, and the window woken by each reading.
 
@@ -25,7 +25,7 @@ mod fixture;
 use cam_console::model::{AgentState, Dashboard, Lang};
 use cam_console::reader::{Act, Action, Names, Survey};
 use cam_protocol::admin::MessageContent;
-use cam_toy::scene::{self, Carried, DOT_RADIUS, Dropped, HEADER, Landed, Scene, ToyReading, ToySurvey};
+use cam_wanderers::scene::{self, Carried, DOT_RADIUS, Dropped, HEADER, Landed, Scene, WanderersReading, WanderersSurvey};
 use eframe::egui::{Rect, pos2, vec2};
 use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use serde_json::json;
@@ -33,7 +33,7 @@ use serde_json::json;
 /// The map of the tests: 1000 by 800 points.
 const AREA: Rect = Rect { min: pos2(20.0, 60.0), max: pos2(1020.0, 860.0) };
 
-fn scene_of(reading: &ToyReading, lang: Lang) -> Scene {
+fn scene_of(reading: &WanderersReading, lang: Lang) -> Scene {
     let mut dashboard = Dashboard::default();
     dashboard.update(reading.reading.clone());
     Scene::of(&dashboard, &reading.positions, AREA, lang)
@@ -111,7 +111,7 @@ fn a_drop_on_another_zone_that_accepts_its_type_moves_the_agent() {
 
 #[test]
 fn a_drop_says_why_the_agent_cannot_go_there() {
-    let refused = |reading: &ToyReading, onto: usize, busy: bool, lang: Lang| scene_of(reading, lang).dropped(&carried(2), &zone_id(onto), busy, lang);
+    let refused = |reading: &WanderersReading, onto: usize, busy: bool, lang: Lang| scene_of(reading, lang).dropped(&carried(2), &zone_id(onto), busy, lang);
     let mut reading = zones("act");
     reading.reading.environments[2].types = Some(vec!["Thermometer".into()]);
     assert_eq!(refused(&reading, 3, false, Lang::Fr), Dropped::Refused("« zone-3 » n'accepte pas le type « Wanderer ».".into()));
@@ -141,7 +141,7 @@ fn a_drop_says_why_the_agent_cannot_go_there() {
 
 #[test]
 fn a_drop_in_its_own_zone_changes_no_zone_and_says_why_not_when_the_agent_is_on_its_way_or_gone() {
-    let refused = |reading: &ToyReading| scene_of(reading, Lang::Fr).dropped(&carried(2), &zone_id(1), false, Lang::Fr);
+    let refused = |reading: &WanderersReading| scene_of(reading, Lang::Fr).dropped(&carried(2), &zone_id(1), false, Lang::Fr);
     let mut reading = zones("act");
     wanderer(&mut reading, 2).state = AgentState::Transit;
     assert_eq!(refused(&reading), Dropped::Refused("wanderer-2 est déjà en route.".into()));
@@ -204,7 +204,7 @@ fn the_walls_are_the_observable_walls_of_an_answer_agents_and_are_counted() {
 }
 
 #[test]
-fn the_messages_of_the_toy_hold_a_wanderer_at_a_place_and_open_or_close_its_walls() {
+fn the_messages_of_the_window_hold_a_wanderer_at_a_place_and_open_or_close_its_walls() {
     assert_eq!(scene::hold_message((0.42, 0.6)), MessageContent::Json(json!({"hold": {"x": 0.42, "y": 0.6}})));
     assert_eq!(scene::walls_message(true), MessageContent::Json(json!({"walls": "open"})));
     assert_eq!(scene::walls_message(false), MessageContent::Json(json!({"walls": "closed"})));
@@ -340,7 +340,7 @@ fn the_window_is_woken_by_each_reading_handed_to_it() {
         window.run_ui(eframe::egui::RawInput::default(), |_| {}).textures_delta.clear();
     }
     assert!(!window.has_requested_repaint());
-    let mut survey = ToySurvey::waking(window.clone());
+    let mut survey = WanderersSurvey::waking(window.clone());
     survey.handed();
     assert!(window.has_requested_repaint());
 }

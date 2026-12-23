@@ -1,6 +1,6 @@
 [package]
-name = "cam-toy"
-description = "The toy of the examples of CPPActressMAS: a window that draws the agents of a running system in their environments and moves them by drag and drop"
+name = "cam-wanderers"
+description = "The window of the example 17-wanderers of CPPActressMAS: it draws the agents of a running system in their environments and moves them by drag and drop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ workspace = "../../../tools"
 [dependencies]
 # The protocol: the administration client, the requests and the phrases of the actions.
 cam-protocol.workspace = true
-# The console as a library: its reader thread (with a survey of the toy), its view model, its theme and its style.
+# The console as a library: its reader thread (with a survey of the window), its view model, its theme and its style.
 cam-console.workspace = true
 # The answers of the administration channel.
 serde_json.workspace = true
@@ -30,12 +30,12 @@ winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", 
 
 [dev-dependencies]
 # The window driven without a screen (a drag, the keyboard), its accessibility tree read, and drawn to a picture by the
-# example toy-captures.
+# example wanderers-captures.
 egui_kittest = { version = "=0.36.2", features = ["wgpu", "snapshot", "eframe"] }
 
 # Named apart from the captures of the console: the examples of the workspace build into one folder.
 [[example]]
-name = "toy-captures"
+name = "wanderers-captures"
 path = "examples/captures.rs"
 
 [lints]

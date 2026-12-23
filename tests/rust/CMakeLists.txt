@@ -1,14 +1,15 @@
-# The Rust tools (tools/: the cam-protocol library, the cam command line and the console; and the window of the toy of
-# the examples) against a C++ environment: cargo runs their tests, including those that need the hosts built here
-# (CAM_ADMIN_HOST, CAM_TOY_HOST), under Windows too. The hosts are built even without cargo (their warnings count), the
-# test is added only when cargo is found.
+# The Rust tools (tools/: the cam-protocol library, the cam command line and the console; and the window of the
+# wanderers of the examples) against a C++ environment: cargo runs their tests, including those that need the hosts
+# built here (CAM_ADMIN_HOST, CAM_WANDERERS_HOST), under Windows too. The hosts are built even without cargo (their
+# warnings count), the test is added only when cargo is found.
 set(CAM_TEST_TYPE rust)
 
 add_executable(cam_admin_host admin_host.cpp)
 target_link_libraries(cam_admin_host CPPActressMAS_transports)
-# The host of the toy: the example Wanderers, built here too, so that the tests of the toy need no BUILD_EXAMPLES
-add_executable(cam_toy_host ${CMAKE_SOURCE_DIR}/Examples/Toy/Wanderers.cpp)
-target_link_libraries(cam_toy_host CPPActressMAS_transports)
+# The host of the wanderers: the example Wanderers, built here too, so that the tests of the wanderers need no
+# BUILD_EXAMPLES
+add_executable(cam_wanderers_host ${CMAKE_SOURCE_DIR}/Examples/17-wanderers/Wanderers.cpp)
+target_link_libraries(cam_wanderers_host CPPActressMAS_transports)
 
 find_program(CAM_CARGO cargo)
 if (NOT CAM_CARGO)
@@ -28,7 +29,7 @@ endif()
 # the C++; without a broker (CAM_MQTT_HOST, CAM_MQTT_PORT), the MQTT ones say SKIP and ctest counts them skipped
 add_test(NAME rust.cam COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored --skip over_zenoh --skip over_mqtt)
 set_tests_properties(rust.cam PROPERTIES LABELS rust TIMEOUT 600
-	ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_TOY_HOST=$<TARGET_FILE:cam_toy_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
+	ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_WANDERERS_HOST=$<TARGET_FILE:cam_wanderers_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
 cam_apply_tsan_suppressions(rust.cam)
 # Its deadline counts the build of the whole workspace (Zenoh included) before the tests: on the macOS runner of the
 # CI, 467 s, then more than 600 s while ctest ran eight tests at once
@@ -38,14 +39,14 @@ endif()
 if (CAM_TRANSPORT_ZENOH)
 	add_test(NAME rust.cam.zenoh COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored over_zenoh)
 	set_tests_properties(rust.cam.zenoh PROPERTIES LABELS "rust;zenoh" TIMEOUT 600 RUN_SERIAL TRUE DEPENDS rust.cam
-		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_TOY_HOST=$<TARGET_FILE:cam_toy_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
+		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_WANDERERS_HOST=$<TARGET_FILE:cam_wanderers_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
 	cam_apply_tsan_suppressions(rust.cam.zenoh)
 endif()
 if (CAM_TRANSPORT_MQTT)
 	add_test(NAME rust.cam.mqtt COMMAND ${CAM_CARGO} test --locked --manifest-path ${CMAKE_SOURCE_DIR}/tools/Cargo.toml --workspace -- --include-ignored --nocapture over_mqtt)
 	set_tests_properties(rust.cam.mqtt PROPERTIES LABELS "rust;mqtt" TIMEOUT 600 RUN_SERIAL TRUE DEPENDS rust.cam SKIP_REGULAR_EXPRESSION "SKIP: CAM_MQTT_HOST"
 		RESOURCE_LOCK mqtt-broker
-		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_TOY_HOST=$<TARGET_FILE:cam_toy_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
+		ENVIRONMENT "CAM_ADMIN_HOST=$<TARGET_FILE:cam_admin_host>;CAM_WANDERERS_HOST=$<TARGET_FILE:cam_wanderers_host>;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/cargo-target")
 	cam_apply_tsan_suppressions(rust.cam.mqtt)
 endif()
 cam_isolate_machine_bus()

@@ -9,17 +9,17 @@ the agent chosen on the right.
 cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n my-simulation
 ```
 
-To try it on a running system, the toy example ([`Examples/Toy`](../../Examples/Toy/README.md)) gives one: its host
-runs four environments, `zone-1` to `zone-4`, of three wanderers each, in the namespace `toy`, until its standard input
+To try it on a running system, the wanderers example ([`Examples/17-wanderers`](../../Examples/17-wanderers/README.md)) gives one: its host
+runs four environments, `zone-1` to `zone-4`, of three wanderers each, in the namespace `wanderers`, until its standard input
 closes. From the root of the repository, after a build with `-DBUILD_EXAMPLES=ON`, in two terminals:
 ``` bash
 build/debug/Examples/Wanderers
 ```
 ``` bash
-cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n toy
+cargo run --release --manifest-path tools/Cargo.toml -p cam-console -- -n wanderers
 ```
 Then pause `zone-1` and play it turn by turn, move `wanderer-2` to `zone-4`, add a `Wanderer` to `zone-2`: the window
-of the toy (`cam-toy`) shows the same system as a map, where an agent moves by drag and drop.
+of the wanderers (`cam-wanderers`) shows the same system as a map, where an agent moves by drag and drop.
 
 | Section | What it shows |
 |---|---|

@@ -14,7 +14,7 @@ graph cpp transports
 graph rust tools/cam/src
 graph rust tools/cam-console/src
 graph rust tools/cam-protocol/src
-graph rust Examples/Toy/cam-toy/src
+graph rust Examples/17-wanderers/cam-wanderers/src
 
 # The cycles of today, each named by its graph (its first folder) and a name, its modules on one line or more: one may
 # shrink, not grow, and no other may appear

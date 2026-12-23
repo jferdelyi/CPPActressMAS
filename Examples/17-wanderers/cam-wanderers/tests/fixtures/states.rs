@@ -15,14 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-//! The states the wanderers of a reading saved, as the toy reads them to save a scenario: for the tests of the scenario
-//! and of the window.
+//! The states the wanderers of a reading saved, as the window reads them to save a scenario: for the tests of the
+//! scenario and of the window.
 
-use cam_toy::scenario::SavedStates;
-use cam_toy::scene::ToyReading;
+use cam_wanderers::scenario::SavedStates;
+use cam_wanderers::scene::WanderersReading;
 use serde_json::json;
 
 /// The states the wanderers of a reading saved, as Wanderers gives them: their place, a heading, their walls.
-pub fn states(reading: &ToyReading) -> SavedStates {
+pub fn states(reading: &WanderersReading) -> SavedStates {
     reading.positions.iter().map(|(key, (x, y))| (key.clone(), json!({"x": x, "y": y, "heading": 0.0, "walls": "closed"}))).collect()
 }

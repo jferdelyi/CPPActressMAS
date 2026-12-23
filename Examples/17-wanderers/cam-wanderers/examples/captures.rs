@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-//! The captures of the toy, drawn by wgpu: the map, the states of the agents and a zone chosen, an agent chosen with its
+//! The captures of the window, drawn by wgpu: the map, the states of the agents and a zone chosen, an agent chosen with its
 //! panel, a drag under way (the zones that take the agent lit), the banner after the drop, a wanderer landed where it
 //! was dropped, a drop refused, a wanderer held under the pointer, the box of the walls open, mixed and with its help;
 //! the scenario file: a saving under way and done, a loading to confirm and done in part (a zone of the file created
@@ -23,7 +23,7 @@
 //! in light and dark, in French and English, at the comfortable and at the smallest size, from the zones of the window
 //! tests. Given the example Wanderers, the same map, drag and landing on the real program, then a wanderer held and the
 //! walls lifted.
-//!   cargo run -p cam-toy --example toy-captures -- <folder> [<Wanderers>]
+//!   cargo run -p cam-wanderers --example wanderers-captures -- <folder> [<Wanderers>]
 
 #[path = "../tests/fixtures/zones.rs"]
 mod fixture;
@@ -34,9 +34,9 @@ use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
 use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
 use cam_protocol::network::Network;
-use cam_toy::app::{PERIOD, Source, ToyApp};
-use cam_toy::scenario::{SavedAgent, SavedEnvironment, Scenario};
-use cam_toy::scene::ToyReading;
+use cam_wanderers::app::{PERIOD, Source, WanderersApp};
+use cam_wanderers::scenario::{SavedAgent, SavedEnvironment, Scenario};
+use cam_wanderers::scene::WanderersReading;
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui_kittest::Harness;
@@ -47,7 +47,7 @@ use std::process::{Command as Process, Stdio};
 use std::time::{Duration, Instant};
 
 /// Where an element named so is, on the screen.
-fn centre(harness: &Harness<'_, ToyApp>, name: &str) -> Option<Pos2> {
+fn centre(harness: &Harness<'_, WanderersApp>, name: &str) -> Option<Pos2> {
     let scale = harness.ctx.pixels_per_point();
     harness.root().children_recursive().find_map(|node| {
         let node = node.accesskit_node();
@@ -57,7 +57,7 @@ fn centre(harness: &Harness<'_, ToyApp>, name: &str) -> Option<Pos2> {
 }
 
 /// Catch an agent and carry it over a zone, the button still pressed.
-fn carry(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
+fn carry(harness: &mut Harness<'_, WanderersApp>, from: Pos2, to: Pos2) {
     harness.hover_at(from);
     harness.run_steps(1);
     harness.drag_at(from);
@@ -69,7 +69,7 @@ fn carry(harness: &mut Harness<'_, ToyApp>, from: Pos2, to: Pos2) {
 }
 
 /// The file of the scenario written in its field, over what it held.
-fn file_named(harness: &mut Harness<'_, ToyApp>, label: &str, path: &Path) {
+fn file_named(harness: &mut Harness<'_, WanderersApp>, label: &str, path: &Path) {
     harness.get_by_role_and_label(Role::TextInput, label).focus();
     harness.run_steps(1);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -78,7 +78,7 @@ fn file_named(harness: &mut Harness<'_, ToyApp>, label: &str, path: &Path) {
 }
 
 /// The outcomes of the actions sent from the one of this rank on: each made, but the additions of the names refused.
-fn answered(harness: &mut Harness<'_, ToyApp>, from: usize, refused: &[&str]) {
+fn answered(harness: &mut Harness<'_, WanderersApp>, from: usize, refused: &[&str]) {
     let acts: Vec<Act> = harness.state().commands()[from..]
         .iter()
         .filter_map(|command| match command {
@@ -97,7 +97,7 @@ fn answered(harness: &mut Harness<'_, ToyApp>, from: usize, refused: &[&str]) {
     harness.run_steps(2);
 }
 
-fn save(harness: &mut Harness<'_, ToyApp>, folder: &Path, name: &str) {
+fn save(harness: &mut Harness<'_, WanderersApp>, folder: &Path, name: &str) {
     harness.run_steps(4);
     let path = folder.join(format!("{name}.png"));
     harness.render().unwrap().save(&path).unwrap();
@@ -116,7 +116,7 @@ fn main() {
     let themes = [("clair", ThemeChoice::Light), ("sombre", ThemeChoice::Dark)];
     let langs = [("fr", Lang::Fr), ("en", Lang::En)];
     // The files of the scenario, at a short path: the banner says it
-    let files = cam_protocol::machine_bus::short_temp_dir().join("cam-toy-scenario");
+    let files = cam_protocol::machine_bus::short_temp_dir().join("cam-wanderers-scenario");
     std::fs::create_dir_all(&files).unwrap();
     let to_load = files.join("partie.json");
     let base = fixture::zones("act");
@@ -128,13 +128,13 @@ fn main() {
     for (size_name, size) in sizes {
         for (theme_name, theme) in themes {
             for (lang_name, lang) in langs {
-                let open = |reading: ToyReading| {
-                    let settings = Settings { lang, theme, namespace: "toy".into() };
-                    let mut harness = Harness::builder().wgpu().with_size(size).build_eframe(move |cc| ToyApp::new(cc, settings, Source::Given(Vec::new()), vec![reading]));
+                let open = |reading: WanderersReading| {
+                    let settings = Settings { lang, theme, namespace: "wanderers".into() };
+                    let mut harness = Harness::builder().wgpu().with_size(size).build_eframe(move |cc| WanderersApp::new(cc, settings, Source::Given(Vec::new()), vec![reading]));
                     harness.run_steps(4);
                     harness
                 };
-                let name = |what: &str| format!("toy-{what}-{theme_name}-{lang_name}-{size_name}");
+                let name = |what: &str| format!("wanderers-{what}-{theme_name}-{lang_name}-{size_name}");
                 save(&mut open(fixture::zones("act")), &folder, &name("carte"));
 
                 // A wanderer on its way, two without a place, zone-2 chosen with its list of agents
@@ -224,7 +224,7 @@ fn main() {
                     harness.state_mut().take_reading(fixture::zones("act"));
                 }
                 let reading = fixture::zones("act");
-                harness.state_mut().take_reading(ToyReading { saved_states: Some(saved::states(&reading)), ..reading });
+                harness.state_mut().take_reading(WanderersReading { saved_states: Some(saved::states(&reading)), ..reading });
                 harness.run_steps(2);
                 answered(&mut harness, 4, &[]);
                 save(&mut harness, &folder, &name("scenario-enregistre"));
@@ -257,7 +257,7 @@ fn main() {
                 harness.run_steps(1);
                 harness.state_mut().take_reading(fixture::zones("read"));
                 let reading = fixture::zones("read");
-                harness.state_mut().take_reading(ToyReading { saved_states: Some(saved::states(&reading)), ..reading });
+                harness.state_mut().take_reading(WanderersReading { saved_states: Some(saved::states(&reading)), ..reading });
                 save(&mut harness, &folder, &name("scenario-lecture"));
 
                 // A zone to stop, confirmed first; the map of five zones, drawn three by two
@@ -275,9 +275,9 @@ fn main() {
     let Some(program) = program else {
         return;
     };
-    let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-toy-captures-{}", std::process::id()));
+    let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-wanderers-captures-{}", std::process::id()));
     std::fs::create_dir_all(&rendezvous).unwrap();
-    let mut child = Process::new(&program).arg("toy-captures").env("CAM_LOCAL_DIR", &rendezvous).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut child = Process::new(&program).arg("wanderers-captures").env("CAM_LOCAL_DIR", &rendezvous).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     stdout.read_line(&mut line).unwrap();
@@ -285,9 +285,9 @@ fn main() {
     // A wanderer moved in each theme: wanderer-2 to zone-4, then wanderer-5 to zone-3
     let moves = [("wanderer-2, zone-1", "zone-4, 3 agents"), ("wanderer-5, zone-2", "zone-3, 3 agents")];
     for ((theme_name, theme), (wanderer, zone)) in themes.into_iter().zip(moves) {
-        let config = ReaderConfig { namespace: "toy-captures".into(), network: Network::Machine { local_dir: Some(rendezvous.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
-        let settings = Settings { lang: Lang::Fr, theme, namespace: "toy-captures".into() };
-        let mut harness = Harness::builder().wgpu().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ToyApp::with_reader(cc, settings, config));
+        let config = ReaderConfig { namespace: "wanderers-captures".into(), network: Network::Machine { local_dir: Some(rendezvous.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+        let settings = Settings { lang: Lang::Fr, theme, namespace: "wanderers-captures".into() };
+        let mut harness = Harness::builder().wgpu().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| WanderersApp::with_reader(cc, settings, config));
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline && centre(&harness, "wanderer-12, zone-4").is_none() {
             harness.run_steps(1);
@@ -299,12 +299,12 @@ fn main() {
             harness.run_steps(1);
             std::thread::sleep(Duration::from_millis(20));
         }
-        save(&mut harness, &folder, &format!("toy-wanderers-carte-{theme_name}-fr-1440x900"));
+        save(&mut harness, &folder, &format!("wanderers-carte-{theme_name}-fr-1440x900"));
         harness.get_by_label("Figer l'affichage").click_accesskit();
         harness.run_steps(3);
         let (from, to) = (centre(&harness, wanderer).unwrap(), centre(&harness, zone).unwrap());
         carry(&mut harness, from, to);
-        save(&mut harness, &folder, &format!("toy-wanderers-glisser-{theme_name}-fr-1440x900"));
+        save(&mut harness, &folder, &format!("wanderers-glisser-{theme_name}-fr-1440x900"));
         // Dropped, the map moving again: a second later, landed where it was dropped
         harness.drop_at(to);
         harness.run_steps(2);
@@ -314,7 +314,7 @@ fn main() {
             harness.run_steps(1);
             std::thread::sleep(Duration::from_millis(20));
         }
-        save(&mut harness, &folder, &format!("toy-wanderers-pose-{theme_name}-fr-1440x900"));
+        save(&mut harness, &folder, &format!("wanderers-pose-{theme_name}-fr-1440x900"));
         // A wanderer under the pointer for a second: it stands there, its name shown
         let held = centre(&harness, "wanderer-3, zone-1").unwrap();
         harness.hover_at(held);
@@ -323,14 +323,14 @@ fn main() {
             harness.run_steps(1);
             std::thread::sleep(Duration::from_millis(20));
         }
-        save(&mut harness, &folder, &format!("toy-wanderers-tenu-{theme_name}-fr-1440x900"));
+        save(&mut harness, &folder, &format!("wanderers-tenu-{theme_name}-fr-1440x900"));
         drop(harness);
     }
     // The walls lifted from the first window, still open in the second: three seconds of wandering, then the map
     for (index, (theme_name, theme)) in themes.into_iter().enumerate() {
-        let config = ReaderConfig { namespace: "toy-captures".into(), network: Network::Machine { local_dir: Some(rendezvous.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
-        let settings = Settings { lang: Lang::Fr, theme, namespace: "toy-captures".into() };
-        let mut harness = Harness::builder().wgpu().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| ToyApp::with_reader(cc, settings, config));
+        let config = ReaderConfig { namespace: "wanderers-captures".into(), network: Network::Machine { local_dir: Some(rendezvous.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
+        let settings = Settings { lang: Lang::Fr, theme, namespace: "wanderers-captures".into() };
+        let mut harness = Harness::builder().wgpu().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| WanderersApp::with_reader(cc, settings, config));
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline && centre(&harness, "Lever les murs").is_none() {
             harness.run_steps(1);
@@ -344,7 +344,7 @@ fn main() {
             harness.run_steps(1);
             std::thread::sleep(Duration::from_millis(20));
         }
-        save(&mut harness, &folder, &format!("toy-wanderers-murs-{theme_name}-fr-1440x900"));
+        save(&mut harness, &folder, &format!("wanderers-murs-{theme_name}-fr-1440x900"));
         drop(harness);
     }
     drop(child.stdin.take());

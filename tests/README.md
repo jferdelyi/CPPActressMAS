@@ -109,7 +109,7 @@ the hosts alone, goes without them (`CAM_EXAMPLES_GUI=OFF`):
 | Linux Zenoh | gcc, `debug` and `tsan` presets without MQTT: the Zenoh transport from the zenoh-c and zenoh-cpp 1.7.1 release archives (x86-64 Linux, SHA-256 pinned in the workflow, unpacked into one prefix, `CMAKE_PREFIX_PATH`), zenoh-c linked as a shared library, the ActressMAS transport and the REST adapter, warnings as errors | every type but `rust`, then `rust.cam.zenoh` (Rust 1.100); under TSan, the suppressions of `support/tsan_suppressions.txt` |
 | Windows | MSVC, `msvc` preset (Debug); then the core as a DLL with the examples, and the transport benchmark (Release) | `unit`, `integration` (the loopback of the machine across two processes included), `iso` and `structure`; two examples over the DLL (`Hello`, `MultipleMessages`); `bench_Transport` once, short and untimed, across two processes |
 | Windows sanitizer | MSVC, `msvc-asan` preset (Debug, AddressSanitizer) | `unit`, `integration` (the code proper to Windows; `iso` runs under ASan on Linux) and `characterization` (its probe `heap_overflow` checks that this AddressSanitizer reports) |
-| Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and the toy |
+| Rust tools | Linux and Windows (macOS: in its job above), Rust 1.100: clippy on `tools/`, then the `core` preset (`msvc` under Windows) with the C++ hosts | `rust`: `cam`, `cam-console` (its window driven without a screen), `cam-protocol` and `cam-wanderers` |
 | Android | NDK clang, arm64-v8a, `android` preset, warnings as errors | none: the libraries only |
 
 The macOS arm64 runners are scarce: a job that waits for one may be given none, and is then cancelled (GitHub says the
@@ -167,7 +167,7 @@ Notes:
   must run to completion and the value cases of `known_defects.cpp` run.
 - The tests that open TCP sockets on 127.0.0.1 take their ports from 17400 to 17599, one range per program, so that
   ctest can run them at once: 17410 to 17419 the transport benchmark, 17440 to 17489 the network tests of the
-  transports, 17490 to 17499 the tests of the toy, 17500 to 17529 the tests of the Rust tools. `structure.ports` fails
+  transports, 17490 to 17499 the tests of the wanderers, 17500 to 17529 the tests of the Rust tools. `structure.ports` fails
   when one port appears in two files of the tests.
 - `network.zenoh` uses no multicast: the Windows firewall may ask for permission at the first run; `-LE network` keeps
   a run off the network. Zenoh is linked dynamically on Windows: `zenohc.dll` must be next to the executable or in the

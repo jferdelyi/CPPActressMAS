@@ -145,7 +145,7 @@ impl ReaderConfig {
 pub type Selection = (Option<String>, Option<String>);
 
 /// What a reader reads once a period, and what it hands over when the namespace cannot be joined: the console reads an
-/// overview of the namespace ([`NamespaceSurvey`]), another window (the toy of the examples) the positions of every
+/// overview of the namespace ([`NamespaceSurvey`]), another window (the window of the wanderers) the positions of every
 /// agent. The thread, the actions and their outcomes stay those of the console.
 pub trait Survey: Send + 'static {
     /// What one reading gives the window.
