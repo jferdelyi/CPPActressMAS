@@ -62,6 +62,19 @@ else()
 	set_tests_properties(structure.metrics_check PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
 endif()
 
+# The check of clang-tidy itself, with a false clang-tidy (tools/clang_tidy_test.py): a finding, a header not found or a
+# clang-tidy that stops fails it; a bash script, skipped on Windows
+if (Python3_Interpreter_FOUND AND NOT WIN32)
+	add_test(NAME structure.clang_tidy_check
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/tools/clang_tidy_test.py)
+	set_tests_properties(structure.clang_tidy_check PROPERTIES LABELS structure TIMEOUT 60)
+else()
+	add_test(NAME structure.clang_tidy_check
+		COMMAND ${CMAKE_COMMAND} -E echo "clang-tidy: skipped, Windows or no Python 3")
+	set_tests_properties(structure.clang_tidy_check PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION
+		"clang-tidy: skipped")
+endif()
+
 # The runner of the mutations itself, on small repositories made for each case (tools/mutate_test.py): it needs
 # Python 3.11 (tomllib) and stops a process group, as only macOS and Linux do; skipped otherwise
 if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11 AND NOT WIN32)

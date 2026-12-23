@@ -59,8 +59,9 @@ commit: the gate fails when one no longer applies.
 - The C++ follows `.clang-format` (clang-format 23.1.4, the version of the CI); the Rust follows `rustfmt.toml`
   (`cargo fmt`). `tests/run.sh --quick` checks both. A formatting change goes in a commit of its own, listed in
   `.git-blame-ignore-revs`.
-- The checks of `.clang-tidy` (clang-tidy 23.1.4) run on the library and the transports in the CI, which shows their
-  findings without failing yet; `tests/tools/clang-tidy.sh` runs them on a configured build.
+- The checks of `.clang-tidy` (clang-tidy 23.1.4) run on the library and the transports in the CI, which fails on a
+  finding; `tests/tools/clang-tidy.sh` runs them on a configured build. A `NOLINTNEXTLINE` names its check and its
+  reason; an exception dropped on purpose says why in its handler (`// ignored: …`).
 
 ## Code
 

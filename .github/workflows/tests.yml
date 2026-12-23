@@ -33,10 +33,10 @@ jobs:
       - name: Quick gate
         run: tests/run.sh --quick
 
-  # The findings of clang-tidy (.clang-tidy) on the library and on the transports but Zenoh, which the runner does not
-  # have: shown with their count by check, they fail nothing yet
+  # clang-tidy (.clang-tidy) on the library and on the transports but Zenoh, which the runner does not have: a finding
+  # fails the job
   clang-tidy:
-    name: clang-tidy 23.1.4, findings shown
+    name: clang-tidy 23.1.4
     runs-on: ubuntu-24.04
     env:
       CC: gcc

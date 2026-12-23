@@ -22,5 +22,5 @@ CheckOptions:
 # The headers of the repository, not those of its dependencies
 HeaderFilterRegex: '.*'
 ExcludeHeaderFilterRegex: '.*/(ThirdParty|_deps)/.*'
-# The findings are shown, they fail nothing yet
-WarningsAsErrors: ''
+# A finding fails the run
+WarningsAsErrors: '*'
