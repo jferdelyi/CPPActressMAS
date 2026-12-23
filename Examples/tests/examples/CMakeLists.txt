@@ -56,6 +56,7 @@ endfunction()
 cam_add_window_agents(GameOfLife 13-game-of-life game_of_life)
 cam_add_window_agents(PredatorPrey 14-predator-prey predator_prey)
 cam_add_window_agents(Explorers 15-explorers explorers)
+cam_add_window_agents(FirePatrol 16-fire-patrol fire_patrol)
 
 # The two processes of the network example, on the machine bus of the test (PeerProcess.hpp of the test support)
 if (TARGET Network)
@@ -65,29 +66,6 @@ if (TARGET Network)
 	add_dependencies(cam_example_network Network)
 	set_tests_properties(examples.Network PROPERTIES TIMEOUT 60)
 	cam_fail_on_sanitizer_report(examples.Network)
-endif()
-
-# ---------------------------------------------------------------- corrected behaviour
-# The "fixed" mode of an example corrects the bugs of the C#: on the scenarios of the C# it matches the same oracles
-# (iso/); where a bug is reached, it is checked alone. The patterns stay linear: CTest matches them with backtracking,
-# and "(.|\n)*" repeated blows up on the whole output.
-function(cam_add_example_oracle p_example)
-	cmake_parse_arguments(PARSE_ARGV 1 l "" "NAME;ORACLE" "")
-	if (TARGET ${p_example})
-		add_test(NAME examples.${l_NAME}
-			COMMAND cam_iso_check ${CMAKE_CURRENT_LIST_DIR}/../iso/rules/${l_ORACLE}.rules ${CMAKE_CURRENT_LIST_DIR}/../iso/oracles/${l_ORACLE}.txt
-				-- $<TARGET_FILE:${p_example}> ${l_UNPARSED_ARGUMENTS}
-			WORKING_DIRECTORY $<TARGET_FILE_DIR:${p_example}>)
-		set_tests_properties(examples.${l_NAME} PROPERTIES LABELS examples TIMEOUT 300)
-		cam_apply_tsan_suppressions(examples.${l_NAME})
-	endif()
-endfunction()
-cam_add_example_oracle(BDI NAME BDI.fixed.oracle ORACLE BDI 120 0 fixed)
-if (TARGET BDI)
-	add_test(NAME examples.BDI.fixed_adjacent COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:BDI> 120 0 fixed-adjacent)
-	set_tests_properties(examples.BDI.fixed_adjacent PROPERTIES LABELS examples TIMEOUT 120
-		PASS_REGULAR_EXPRESSION "fire-out\n\t\\[terrain -> patrol\\]: percepts 3 0 0 0" FAIL_REGULAR_EXPRESSION "out of range")
-	cam_fail_on_sanitizer_report(examples.BDI.fixed_adjacent)
 endif()
 
 # ---------------------------------------------------------------- features of the C++ port

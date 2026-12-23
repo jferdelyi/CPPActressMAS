@@ -598,6 +598,7 @@ namespace cam {
 		 * when the network scope is asked offline, Timeout once the deadline has passed, Cancelled when the environment
 		 * ends first
 		 * @snippet 06-ask/main.cpp ask
+		 * @snippet 16-fire-patrol/main.cpp click
 		 **/
 		[[nodiscard]] std::future<transport::Result<MessagePointer>>
 		ask_by_name(const std::string& p_receiver_name, MessageContent p_content, std::chrono::milliseconds p_timeout,

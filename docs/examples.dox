@@ -59,6 +59,12 @@
  * @example 15-explorers/Explorers.hpp
  * Reactive agents: five rules, the first that fits wins, and no memory.
  *
+ * @example 16-fire-patrol/main.cpp
+ * The terrain and the mind of the patrol in a window; a click lights a fire from outside the system.
+ *
+ * @example 16-fire-patrol/FirePatrol.hpp
+ * A BDI agent: beliefs, desires, an intention and its plan.
+ *
  * @example window/Window.hpp
  * What the examples with a window share: their colours, and the buttons that drive an environment.
  **/

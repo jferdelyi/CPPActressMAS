@@ -165,6 +165,8 @@ if (BUILD_EXAMPLES)
         add_window_example(PredatorPrey 14-predator-prey)
         # Reactive agents: rules, and no memory
         add_window_example(Explorers 15-explorers)
+        # A BDI agent: beliefs, desires, an intention and its plan
+        add_window_example(FirePatrol 16-fire-patrol)
     endif()
 
     # The ports of the examples of ActressMAS, until each is rewritten above
@@ -183,10 +185,6 @@ if (BUILD_EXAMPLES)
     add_executable(PrisonerDilemma ${CMAKE_CURRENT_LIST_DIR}/PrisonerDilemma/PrisonerDilemma.cpp)
     target_link_libraries(PrisonerDilemma CPPActressMAS::CPPActressMAS)
     apply_compile_options(PrisonerDilemma)
-
-    add_executable(BDI ${CMAKE_CURRENT_LIST_DIR}/BDI/BDI.cpp)
-    target_link_libraries(BDI CPPActressMAS::CPPActressMAS)
-    apply_compile_options(BDI)
 
     add_executable(SharedText ${CMAKE_CURRENT_LIST_DIR}/Features/SharedText.cpp)
     target_link_libraries(SharedText CPPActressMAS::CPPActressMAS)

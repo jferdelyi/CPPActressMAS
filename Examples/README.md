@@ -24,6 +24,7 @@ and which functions of CAM it uses.
 | [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
 | [`14-predator-prey/`](14-predator-prey/README.md) | `PredatorPrey` | Agents are born and die while the simulation runs; a window draws them and both populations over time |
 | [`15-explorers/`](15-explorers/README.md) | `Explorers` | Reactive agents: explorers without memory bring samples back to their base, by five rules |
+| [`16-fire-patrol/`](16-fire-patrol/README.md) | `FirePatrol` | A BDI agent: its beliefs, its desires, its intention and its plan, shown in a window |
 
 ## The ports of the examples of ActressMAS
 
@@ -32,7 +33,6 @@ README with the C# example it ports and how far the port goes.
 
 | Folder | Examples | Topic |
 |---|---|---|
-| [`BDI/`](BDI/README.md) | `BDI` | A BDI patrol that puts out fires on a terrain (beliefs, desires, intentions, plans) |
 | [`MechanismDesign/`](MechanismDesign/README.md) | `MechanismDesign` | Taxes that make telling the truth the best choice (Clarke tax) |
 | [`PrisonerDilemma/`](PrisonerDilemma/README.md) | `PrisonerDilemma` | Ten rounds of the prisoner's dilemma, tit for tat |
 | [`Benchmarks/`](Benchmarks/README.md) | `PingPong`, `Skynet` | The two original C++ benchmarks |
