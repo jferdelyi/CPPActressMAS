@@ -1149,8 +1149,8 @@ void cam::Environment::before_detach() {
 			continue;
 		}
 		// The destination may have started the agent: it leaves, never to run in two places
-		send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_transfer_id, l_transit.m_agent_id,
-					 true, "", 0, l_transit.m_delivered);
+		send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_transfer_id,
+					 l_transit.m_agent_id.str(), true, "", 0, l_transit.m_delivered);
 		complete_departure(l_transit, make_error(ErrorCategory::State, ErrorCode::NotConnected,
 												 "disconnected before " + l_transit.m_target + " proved that agent " +
 													 l_transit.m_agent_id.str() + " started there"));

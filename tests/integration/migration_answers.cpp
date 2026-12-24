@@ -118,6 +118,7 @@ namespace {
 					m_offered = *l_transfer;
 					l_answers.emplace_back("offer");
 				} else if (const auto* l_control = std::get_if<cam::transport::AgentControl>(&l_envelope.m_payload)) {
+					m_answered = l_control->m_agent_id;
 					l_answers.push_back(name_of(l_envelope.m_kind) + ":" + l_control->m_reason);
 				}
 			}
@@ -126,6 +127,9 @@ namespace {
 
 		// The last agent the site offered.
 		[[nodiscard]] const cam::transport::AgentTransfer& offered() const { return m_offered; }
+
+		// The agent the last answer is about.
+		[[nodiscard]] const std::string& answered() const { return m_answered; }
 
 		// How many envelopes of the site it could not read.
 		[[nodiscard]] std::uint64_t rejected() const { return m_endpoint.statistics().m_rejected; }
@@ -153,6 +157,7 @@ namespace {
 		cam::transport::Endpoint m_endpoint;
 		std::string m_site;
 		cam::transport::AgentTransfer m_offered;
+		std::string m_answered;
 	};
 
 	cam::transport::AgentTransfer visitor(const std::string& p_agent_id) {
@@ -228,19 +233,21 @@ TEST_SUITE("migration answers") {
 		REQUIRE(l_site.disconnect());
 	}
 
-	TEST_CASE("an offer of an agent whose identifier is too long is refused, but its origin cannot read the refusal") {
-		// A known defect, as it is today: the refusal carries no identifier, which makes it an invalid envelope, so the
-		// origin rejects it and waits for its own time out
+	TEST_CASE("an offer of an agent whose identifier is too long is refused, and its origin reads why") {
+		// The refusal gives back the identifier received: without one it is an invalid envelope, which the origin
+		// rejects, to wait for its own time out
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
 		Peer l_peer(l_transport, l_site.get_id());
 		l_site.start();
 		(void) l_peer.answers();
 		const auto l_unreadable = l_peer.rejected();
-		l_peer.offer(visitor(cam::generate_uuid()));
+		const std::string l_long = cam::generate_uuid();
+		l_peer.offer(visitor(l_long));
 		l_site.start();
-		CHECK(l_peer.answers().empty());
-		CHECK(l_peer.rejected() == l_unreadable + 1);
+		CHECK(l_peer.answers() == Answers{"reject:agent identifier longer than 15 characters"});
+		CHECK(l_peer.answered() == l_long);
+		CHECK(l_peer.rejected() == l_unreadable);
 		CHECK(l_site.statistics().m_migrations_failed == 1);
 		CHECK(l_site.agents_count() == 0);
 		l_peer.leave();

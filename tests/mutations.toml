@@ -460,3 +460,11 @@ file = "src/CPPActressMAS/transport/Endpoint.cpp"
 old = '''if (!is_state(p_envelope) || is_state(l_it->second)) {'''
 new = '''if (!is_state(p_envelope) || !l_it->second.m_sender_environment.empty()) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# The refusal of an agent whose identifier is too long names no agent: its origin cannot read it
+[[mutation]]
+id = "M54"
+file = "src/CPPActressMAS/EnvironmentMigration.cpp"
+old = '''l_transfer->m_agent_id, false, p_why);'''
+new = '''l_agent_id.value_or(AgentId()).str(), false, p_why);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_answers_tests && ctest --preset core -R '^integration[.]migration_answers$' --timeout 120 --output-on-failure'''

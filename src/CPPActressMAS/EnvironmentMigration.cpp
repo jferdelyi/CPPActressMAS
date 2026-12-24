@@ -141,12 +141,12 @@ void cam::Environment::process_move_requests() {
 }
 
 void cam::Environment::send_control(const transport::EnvelopeKind p_kind, const std::string& p_environment_id,
-									const std::string& p_transfer_id, const AgentId& p_agent_id, const bool p_accepted,
-									const std::string& p_reason, const std::uint32_t p_hold_ms,
+									const std::string& p_transfer_id, const std::string& p_agent_id,
+									const bool p_accepted, const std::string& p_reason, const std::uint32_t p_hold_ms,
 									const std::vector<transport::StreamPosition>& p_delivered) {
 	transport::AgentControl l_control;
 	l_control.m_transfer_id = p_transfer_id;
-	l_control.m_agent_id = p_agent_id.str();
+	l_control.m_agent_id = p_agent_id;
 	l_control.m_accepted = p_accepted;
 	l_control.m_reason = p_reason;
 	l_control.m_hold_ms = p_hold_ms;
@@ -238,8 +238,8 @@ void cam::Environment::settle_departures() {
 			continue;
 		}
 		const Transit l_transit = std::move(l_it->second);
-		send_control(transport::EnvelopeKind::AgentAbort, l_transit.m_target, l_it->first, l_transit.m_agent_id, false,
-					 "the origin stopped");
+		send_control(transport::EnvelopeKind::AgentAbort, l_transit.m_target, l_it->first, l_transit.m_agent_id.str(),
+					 false, "the origin stopped");
 		l_it = m_transits.erase(l_it);
 		restore_agent(l_transit, make_error(ErrorCategory::State, ErrorCode::Cancelled,
 											"stopped before " + l_transit.m_target + " answered for agent " +
@@ -288,7 +288,8 @@ void cam::Environment::release_arrival(const std::string& p_transfer_id, const P
 	}
 	const std::string l_reason = "released: " + p_why;
 	const AgentId l_agent_id = p_arrival.m_agent->get_id();
-	send_control(transport::EnvelopeKind::AgentReject, p_arrival.m_origin, p_transfer_id, l_agent_id, false, l_reason);
+	send_control(transport::EnvelopeKind::AgentReject, p_arrival.m_origin, p_transfer_id, l_agent_id.str(), false,
+				 l_reason);
 	// Kept as long as the origin may confirm again: the hold it was told, then the time an answer may take
 	const auto& l_config = m_member.m_endpoint->config();
 	const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
@@ -317,7 +318,7 @@ void cam::Environment::expire_migrations() {
 			// The confirmation or its proof may be lost: confirmed again until the proof
 			if (l_transit.m_confirming && l_now >= l_transit.m_retry && m_boundary > l_transit.m_retry_boundary) {
 				send_control(transport::EnvelopeKind::AgentCommit, l_transit.m_target, l_it->first,
-							 l_transit.m_agent_id, true, "", 0, l_transit.m_delivered);
+							 l_transit.m_agent_id.str(), true, "", 0, l_transit.m_delivered);
 				l_transit.m_retry = l_now + m_member.endpoint_for(l_transit.m_target).config().m_commit_retry;
 				l_transit.m_retry_boundary = m_boundary;
 			}
@@ -330,8 +331,8 @@ void cam::Environment::expire_migrations() {
 													 "no proof from " + l_transit.m_target + " that agent " +
 														 l_transit.m_agent_id.str() + " started there"));
 		} else {
-			send_control(transport::EnvelopeKind::AgentAbort, l_transit.m_target, l_it->first, l_transit.m_agent_id,
-						 false, "timeout");
+			send_control(transport::EnvelopeKind::AgentAbort, l_transit.m_target, l_it->first,
+						 l_transit.m_agent_id.str(), false, "timeout");
 			restore_agent(l_transit, make_error(ErrorCategory::Transport, ErrorCode::Timeout,
 												"no answer from " + l_transit.m_target + " for agent " +
 													l_transit.m_agent_id.str()));
@@ -441,7 +442,7 @@ struct cam::Environment::Moves {
 		const auto l_hold_ms = l_arrival.m_confirm ? static_cast<std::uint32_t>(l_announced) : std::uint32_t{0};
 		p_environment.m_arrivals.emplace(p_transfer_id, std::move(l_arrival));
 		p_environment.send_control(transport::EnvelopeKind::AgentAccept, p_envelope.m_sender_environment, p_transfer_id,
-								   p_agent_id, true, "", l_hold_ms);
+								   p_agent_id.str(), true, "", l_hold_ms);
 	}
 
 	// The destination holds the agent and will prove its start: it leaves the agents, kept apart with its mailbox until
@@ -461,7 +462,7 @@ struct cam::Environment::Moves {
 			p_transit.m_delivered = p_environment.delivered_positions();
 		}
 		p_environment.send_control(transport::EnvelopeKind::AgentCommit, p_transit.m_target, p_control.m_transfer_id,
-								   p_transit.m_agent_id, true, "", 0, p_transit.m_delivered);
+								   p_transit.m_agent_id.str(), true, "", 0, p_transit.m_delivered);
 	}
 
 	// An answer of the destination: an acceptance, a refusal or a release, the proof of the start
@@ -496,7 +497,7 @@ struct cam::Environment::Moves {
 		if (!l_proof) {
 			// A destination before 1.3 proves nothing: the agent leaves at its acceptance
 			p_environment.send_control(EnvelopeKind::AgentCommit, l_transit.m_target, p_control.m_transfer_id,
-									   l_transit.m_agent_id, true, "");
+									   l_transit.m_agent_id.str(), true, "");
 		}
 		p_environment.complete_departure(l_transit, std::nullopt);
 	}
@@ -511,7 +512,7 @@ struct cam::Environment::Moves {
 			l_done->second.m_origin == p_envelope.m_sender_environment) {
 			const ConcludedArrival& l_answer = l_done->second;
 			const auto l_kind = l_answer.m_started ? EnvelopeKind::AgentCommitted : EnvelopeKind::AgentReject;
-			p_environment.send_control(l_kind, l_answer.m_origin, p_transfer_id, l_answer.m_agent_id,
+			p_environment.send_control(l_kind, l_answer.m_origin, p_transfer_id, l_answer.m_agent_id.str(),
 									   l_answer.m_started, l_answer.m_reason);
 			return;
 		}
@@ -566,7 +567,7 @@ struct cam::Environment::Moves {
 		if (p_arrival.m_confirm) {
 			const std::string& l_transfer_id = p_control.m_transfer_id;
 			p_environment.send_control(transport::EnvelopeKind::AgentCommitted, p_arrival.m_origin, l_transfer_id,
-									   l_agent_id, true, "");
+									   l_agent_id.str(), true, "");
 			const auto l_forget = std::chrono::steady_clock::now() + l_keep;
 			p_environment.m_concluded_arrivals[l_transfer_id] =
 				ConcludedArrival{p_arrival.m_origin, l_agent_id, true, "", l_forget};
@@ -584,7 +585,7 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 	const auto l_agent_id = AgentId::parse(l_transfer->m_agent_id);
 	const auto l_refuse = [&](const std::string& p_why) {
 		send_control(transport::EnvelopeKind::AgentReject, p_envelope.m_sender_environment, l_transfer_id,
-					 l_agent_id.value_or(AgentId()), false, p_why);
+					 l_transfer->m_agent_id, false, p_why);
 		m_member.m_endpoint->count_migration_failed();
 	};
 	// No agent identifier here is longer than AgentId::CAPACITY: such a transfer is refused

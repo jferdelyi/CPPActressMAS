@@ -1407,7 +1407,7 @@ namespace cam {
 		 * @param p_delivered In a confirmation, how far the agent got the messages of network scope here (empty: none)
 		 **/
 		void send_control(transport::EnvelopeKind p_kind, const std::string& p_environment_id,
-						  const std::string& p_transfer_id, const AgentId& p_agent_id, bool p_accepted,
+						  const std::string& p_transfer_id, const std::string& p_agent_id, bool p_accepted,
 						  const std::string& p_reason, std::uint32_t p_hold_ms = 0,
 						  const std::vector<transport::StreamPosition>& p_delivered = {});
 
