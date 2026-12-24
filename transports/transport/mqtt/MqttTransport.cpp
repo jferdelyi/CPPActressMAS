@@ -26,7 +26,6 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include <thread>
 
 #if !defined(_WIN32)
 #include <signal.h>
@@ -39,6 +38,7 @@
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/codec/ProtobufCodec.h>
 #include "MosquittoLibrary.h"
+#include "MosquittoLoop.h"
 
 namespace cam::transport {
 
@@ -147,7 +147,7 @@ namespace cam::transport {
 	/**
 	 * The libmosquitto client, its network thread and the acknowledgements awaited (private: no
 	 * libmosquitto type in the header). The callbacks run on the network thread, which the transport owns:
-	 * none can run once the thread is joined.
+	 * none can run once the loop is stopped.
 	 **/
 	struct MqttTransport::Client {
 		/**
@@ -158,7 +158,7 @@ namespace cam::transport {
 		/**
 		 * The network thread: reads, dispatches the callbacks and reconnects.
 		 **/
-		std::thread m_loop;
+		detail::MosquittoLoop m_loop;
 
 		/**
 		 * Guards the acknowledgements below.
@@ -216,9 +216,7 @@ namespace cam::transport {
 		std::atomic<bool> m_connected{false};
 
 		~Client() {
-			if (m_loop.joinable()) {
-				m_loop.join();
-			}
+			m_loop.stop(std::chrono::milliseconds(0));
 			if (m_handle) {
 				mosquitto_destroy(m_handle);
 			}
@@ -387,12 +385,10 @@ namespace cam::transport {
 		if (!m_client) {
 			return;
 		}
-		if (m_client->m_handle) {
-			(void) mosquitto_disconnect_v5(m_client->m_handle, 0, nullptr);  // the network loop returns
-		}
-		if (m_client->m_loop.joinable()) {
-			m_client->m_loop.join();  // the callbacks still use m_client: none runs after this point
-		}
+		// The callbacks still use m_client: none runs after this point. A broker that did not accept the connection, or
+		// that is gone, has nothing to close
+		m_client->m_loop.stop(m_client->m_connected.load() ? detail::MosquittoLoop::CLOSING_DELAY
+														   : std::chrono::milliseconds(0));
 		m_client.reset();
 	}
 
@@ -401,6 +397,7 @@ namespace cam::transport {
 	void MqttTransport::on_connected(const int p_reason) {
 		if (p_reason == 0) {
 			m_client->m_connected.store(true);
+			m_client->m_loop.accepted();
 		}
 		{
 			const std::lock_guard<std::mutex> l_lock(m_client->m_mutex);
@@ -517,8 +514,6 @@ namespace cam::transport {
 		mosquitto_int_option(l_handle, MOSQ_OPT_PROTOCOL_VERSION,
 							 m_options.m_mqtt5 ? MQTT_PROTOCOL_V5 : MQTT_PROTOCOL_V311);
 		mosquitto_int_option(l_handle, MOSQ_OPT_TCP_NODELAY, 1);  // small packets leave at once
-		mosquitto_reconnect_delay_set(l_handle, static_cast<unsigned int>(m_options.m_reconnect_min.count()),
-									  static_cast<unsigned int>(m_options.m_reconnect_max.count()), true);
 		mosquitto_connect_v5_callback_set(l_handle, &Client::on_connect);
 		mosquitto_disconnect_v5_callback_set(l_handle, &Client::on_disconnect);
 		mosquitto_message_v5_callback_set(l_handle, &Client::on_message);
@@ -604,7 +599,7 @@ namespace cam::transport {
 			return library_error("connection to " + m_config.m_endpoint + " failed", l_rc);
 		}
 		// The network thread: reads, dispatches the callbacks and reconnects by itself until shutdown().
-		m_client->m_loop = std::thread([l_handle] { (void) mosquitto_loop_forever(l_handle, -1, 1); });
+		m_client->m_loop.start(l_handle, m_options.m_reconnect_min, m_options.m_reconnect_max);
 		if (const auto l_result = wait_connected(); !l_result) {
 			shutdown();
 			return l_result;

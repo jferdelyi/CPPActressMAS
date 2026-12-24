@@ -10,6 +10,17 @@ set_tests_properties(network.mqtt PROPERTIES LABELS "network;mqtt" SKIP_RETURN_C
 	RESOURCE_LOCK mqtt-broker)
 cam_apply_tsan_suppressions(network.mqtt)
 
+# MQTT, with the broker of the test itself, which answers no more, cuts or refuses: needs no other broker, so it runs
+# wherever the transport is built, but on Windows (sockets of POSIX).
+if (CAM_TRANSPORT_MQTT AND NOT WIN32)
+	add_executable(cam_mqtt_silent_tests mqtt_silent_tests.cpp)
+	target_link_libraries(cam_mqtt_silent_tests cam_doctest_main CPPActressMAS::test_support CPPActressMAS_mqtt
+		$<TARGET_NAME_IF_EXISTS:CPPActressMAS_mqtt_adapter>)
+	add_test(NAME network.mqtt_silent COMMAND cam_mqtt_silent_tests)
+	set_tests_properties(network.mqtt_silent PROPERTIES LABELS "network;mqtt" TIMEOUT 120)
+	cam_apply_tsan_suppressions(network.mqtt_silent)
+endif()
+
 # Zenoh: two peers of the process on 127.0.0.1, explicit endpoints, no multicast; opens sockets.
 add_executable(cam_zenoh_tests zenoh_tests.cpp)
 target_link_libraries(cam_zenoh_tests CPPActressMAS::test_support CPPActressMAS_transports)

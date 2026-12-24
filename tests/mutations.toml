@@ -403,3 +403,11 @@ file = "src/CPPActressMAS/detail/AgentCollection.cpp"
 old = ''' || get_pending(p_id);'''
 new = ''';'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_loopback_tests && ctest --preset core -R '^integration[.]loopback$' --timeout 120 --output-on-failure'''
+
+# The network thread of an MQTT client waits for the broker as long as its keep-alive, not the delay given
+[[mutation]]
+id = "M47"
+file = "transports/transport/mqtt/MosquittoLoop.cpp"
+old = '''m_end = std::chrono::steady_clock::now() + p_delay;'''
+new = '''m_end = std::chrono::steady_clock::now() + p_delay + std::chrono::seconds(30);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''

@@ -27,6 +27,7 @@
 #include <mosquitto.h>
 
 #include "../../transport/mqtt/MosquittoLibrary.h"
+#include "../../transport/mqtt/MosquittoLoop.h"
 #include <CPPActressMAS/util/Identifier.h>
 
 namespace {
@@ -37,6 +38,7 @@ namespace {
 
 	constexpr int QOS = 1;
 	constexpr int KEEP_ALIVE_S = 30;
+	constexpr std::chrono::seconds RECONNECTION_DELAY{1};
 
 	// A payload in JSON when it is JSON, a text otherwise
 	json payload_value(const void* p_payload, const int p_length) {
@@ -76,11 +78,13 @@ struct cam::MqttAdapter::Client {
 	};
 
 	struct mosquitto* m_handle = nullptr;
-	std::thread m_loop;
+	cam::transport::detail::MosquittoLoop m_loop;
 	std::thread m_answers;
 
 	std::mutex m_mutex;
 	std::condition_variable m_condition;
+	// Accepted by the broker at least once: it has a connection to close
+	std::atomic<bool> m_connected{false};
 	bool m_connack = false;
 	int m_connack_reason = -1;
 	int m_subscribe_mid = -1;
@@ -99,6 +103,7 @@ struct cam::MqttAdapter::Client {
 	static void on_connect(struct mosquitto* p_handle, void* p_object, const int p_reason, int,
 						   const mosquitto_property*) {
 		Client& l_client = *self(p_object).m_client;
+		l_client.m_connected = p_reason == 0;
 		int l_mid = -1;
 		if (p_reason == 0 && !l_client.m_filters.empty()) {
 			std::vector<char*> l_filters;
@@ -202,7 +207,7 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 							  " failed: " + mosquitto_strerror(l_rc),
 						  l_rc);
 	}
-	m_client->m_loop = std::thread([l_handle] { (void) mosquitto_loop_forever(l_handle, -1, 1); });
+	m_client->m_loop.start(l_handle, RECONNECTION_DELAY, RECONNECTION_DELAY);
 	{
 		std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
 		const bool l_ready = m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, [this] {
@@ -244,10 +249,8 @@ void cam::MqttAdapter::shutdown() {
 		m_client->m_answers.join();
 	}
 	if (m_client->m_handle) {
-		(void) mosquitto_disconnect_v5(m_client->m_handle, 0, nullptr);  // the network loop returns
-		if (m_client->m_loop.joinable()) {
-			m_client->m_loop.join();
-		}
+		m_client->m_loop.stop(m_client->m_connected ? transport::detail::MosquittoLoop::CLOSING_DELAY
+													: std::chrono::milliseconds(0));
 		mosquitto_destroy(m_client->m_handle);
 	}
 	m_client.reset();
