@@ -24,7 +24,9 @@
 //! little endian), the target, the payload (an encoded envelope). The first frame of a link is a hello: the node id of
 //! its sender as target, no payload. Right after its hello, a process sends the presences it keeps.
 
-use crate::error::{Error, ErrorKind, Result};
+#[cfg(unix)]
+use crate::error::ErrorKind;
+use crate::error::{Error, Result};
 // Defined with the link they make up; their paths here stay
 pub use crate::link::{AddressKind, BusEvent, Frame};
 use crate::link::{tell, wait_for_end};
