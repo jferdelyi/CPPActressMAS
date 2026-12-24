@@ -119,10 +119,21 @@ impl ZenohLink {
         info.peers_zid().wait().next().is_some() || info.routers_zid().wait().next().is_some()
     }
 
+    /// Declares the client in the namespace, in an order that counts: what it listens to first, its tokens last, so that
+    /// whoever sees them can already ask its presence.
     fn declare(&mut self, joining: &Joining, events: &Sender<BusEvent>) -> Result<()> {
+        self.listen(joining, events)?;
+        let asks = self.start_asker(joining, events);
+        self.asks = Some(asks.clone());
+        self.watch_the_others(joining, events, asks)?;
+        self.serve_presence(joining)?;
+        self.declare_tokens(joining)
+    }
+
+    /// What is addressed to the client, the network scope, and the presence of every environment.
+    fn listen(&mut self, joining: &Joining, events: &Sender<BusEvent>) -> Result<()> {
         let namespace = joining.namespace.clone();
         let max_bytes = joining.max_envelope_bytes;
-        // What is addressed to the client, the network scope, and the presence of every environment
         for key in [AddressKind::EnvIn.key(&namespace, &joining.environment_id), AddressKind::AllIn.key(&namespace, ""), format!("cam/v1/{namespace}/env/*/presence")] {
             let events = events.clone();
             let namespace = namespace.clone();
@@ -143,12 +154,18 @@ impl ZenohLink {
                 .map_err(|error| zenoh_error("zenoh subscriber refused", &error))?;
             self.subscribers.push(subscriber);
         }
-        // The presences of the others are asked from a thread of the link, never from a callback of Zenoh
+        Ok(())
+    }
+
+    /// The presences of the others are asked from a thread of the link, never from a callback of Zenoh: gives where to
+    /// ask one.
+    fn start_asker(&mut self, joining: &Joining, events: &Sender<BusEvent>) -> Sender<String> {
+        let max_bytes = joining.max_envelope_bytes;
         let (asks, asked) = channel::<String>();
         let asker_session = self.session.clone();
         let asker_events = events.clone();
         let asker_known = Arc::clone(&self.known);
-        let asker_namespace = namespace.clone();
+        let asker_namespace = joining.namespace.clone();
         self.asker = Some(std::thread::spawn(move || {
             for environment in asked {
                 let selector = format!("{}?what=presence", AddressKind::EnvQuery.key(&asker_namespace, &environment));
@@ -165,9 +182,12 @@ impl ZenohLink {
                 lock(&asker_known).asked.remove(&environment);
             }
         }));
-        self.asks = Some(asks.clone());
-        // The liveliness of the other nodes and environments, the history included for the newcomer the client is
-        let prefix = format!("cam/v1/{namespace}/live/node/");
+        asks
+    }
+
+    /// The liveliness of the other nodes and environments, the history included for the newcomer the client is.
+    fn watch_the_others(&mut self, joining: &Joining, events: &Sender<BusEvent>, asks: Sender<String>) -> Result<()> {
+        let prefix = live_prefix(&joining.namespace);
         let own_node = joining.node_id.clone();
         let known = Arc::clone(&self.known);
         let live_events = events.clone();
@@ -178,43 +198,25 @@ impl ZenohLink {
             .declare_subscriber(format!("{prefix}**"))
             .history(true)
             .callback(move |sample| {
-                let Some((node, environment)) = parse_live_key(sample.key_expr().as_str(), &live_prefix) else {
-                    return;
-                };
-                if node == own_node {
-                    return;
-                }
-                let alive = sample.kind() == SampleKind::Put;
-                let mut known = lock(&known);
-                match (environment, alive) {
-                    (None, true) => {
-                        known.nodes.insert(node.to_string());
-                    }
-                    (None, false) => {
-                        known.nodes.remove(node);
-                        tell(&live_events, BusEvent::NodeLost(node.to_string()));
-                    }
-                    (Some(environment), true) => {
-                        known.nodes.insert(node.to_string());
-                        if known.asked.insert(environment.to_string()) {
-                            ask_presence(&asks, environment.to_string());
-                        }
-                    }
-                    (Some(environment), false) => {
-                        known.asked.remove(environment);
-                        tell(&live_events, BusEvent::EnvironmentLost(environment.to_string()));
-                    }
+                if let Some((node, environment)) = parse_live_key(sample.key_expr().as_str(), &live_prefix)
+                    && node != own_node
+                {
+                    on_liveliness(node, environment, sample.kind() == SampleKind::Put, &known, &live_events, &asks);
                 }
             })
             .wait()
             .map_err(|error| zenoh_error("zenoh liveliness subscriber refused", &error))?;
         self.subscribers.push(liveliness);
-        // The presence of the client, served to whoever asks (on the key of the query, which accepts only the replies
-        // whose key intersects its own)
+        Ok(())
+    }
+
+    /// The presence of the client, served to whoever asks (on the key of the query, which accepts only the replies
+    /// whose key intersects its own).
+    fn serve_presence(&mut self, joining: &Joining) -> Result<()> {
         let presence = joining.presence.clone();
         let queryable = self
             .session
-            .declare_queryable(AddressKind::EnvQuery.key(&namespace, &joining.environment_id))
+            .declare_queryable(AddressKind::EnvQuery.key(&joining.namespace, &joining.environment_id))
             .complete(true)
             .allowed_origin(Locality::Remote)
             .callback(move |query| {
@@ -225,13 +227,47 @@ impl ZenohLink {
             .wait()
             .map_err(|error| zenoh_error("zenoh queryable refused", &error))?;
         self.queryable = Some(queryable);
-        // The tokens last: whoever sees them can already ask the presence
+        Ok(())
+    }
+
+    /// The tokens of the client: its node, then its environment.
+    fn declare_tokens(&mut self, joining: &Joining) -> Result<()> {
+        let prefix = live_prefix(&joining.namespace);
         for key in [format!("{prefix}{}", joining.node_id), format!("{prefix}{}/env/{}", joining.node_id, joining.environment_id)] {
             let token = self.session.liveliness().declare_token(key).wait().map_err(|error| zenoh_error("zenoh token refused", &error))?;
             self.tokens.push(token);
         }
         Ok(())
     }
+}
+
+/// A node or an environment that appears or goes: its presence is asked once, its end is told.
+fn on_liveliness(node: &str, environment: Option<&str>, alive: bool, known: &Mutex<Known>, events: &Sender<BusEvent>, asks: &Sender<String>) {
+    let mut known = lock(known);
+    match (environment, alive) {
+        (None, true) => {
+            known.nodes.insert(node.to_string());
+        }
+        (None, false) => {
+            known.nodes.remove(node);
+            tell(events, BusEvent::NodeLost(node.to_string()));
+        }
+        (Some(environment), true) => {
+            known.nodes.insert(node.to_string());
+            if known.asked.insert(environment.to_string()) {
+                ask_presence(asks, environment.to_string());
+            }
+        }
+        (Some(environment), false) => {
+            known.asked.remove(environment);
+            tell(events, BusEvent::EnvironmentLost(environment.to_string()));
+        }
+    }
+}
+
+/// Where the liveliness keys of a namespace start.
+fn live_prefix(namespace: &str) -> String {
+    format!("cam/v1/{namespace}/live/node/")
 }
 
 /// Asks the thread of the link for the presence of an environment.

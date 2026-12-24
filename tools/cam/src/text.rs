@@ -54,74 +54,52 @@ pub enum Msg {
     Help,
 }
 
-impl Msg {
-    /// Every text, for the test of the two languages.
-    #[cfg(test)]
-    pub const ALL: [Self; 29] = [
-        Self::Name,
-        Self::Id,
-        Self::Node,
-        Self::Agents,
-        Self::Type,
-        Self::State,
-        Self::Version,
-        Self::Namespace,
-        Self::Mode,
-        Self::Boundaries,
-        Self::Observables,
-        Self::SavedState,
-        Self::Statistics,
-        Self::Alive,
-        Self::Dead,
-        Self::Transit,
-        Self::Parallel,
-        Self::Sequential,
-        Self::SequentialRandom,
-        Self::NoEnvironment,
-        Self::NoAgent,
-        Self::UnknownAgent,
-        Self::Paused,
-        Self::Role,
-        Self::Yes,
-        Self::No,
-        Self::NoType,
-        Self::TypeListHint,
-        Self::Help,
-    ];
+/// Every fixed text, in French then in English, in the order of `Msg`.
+const TEXTS: [(Msg, (&str, &str)); 29] = [
+    (Msg::Name, ("NOM", "NAME")),
+    (Msg::Id, ("ID", "ID")),
+    (Msg::Node, ("NŒUD", "NODE")),
+    (Msg::Agents, ("AGENTS", "AGENTS")),
+    (Msg::Type, ("TYPE", "TYPE")),
+    (Msg::State, ("ÉTAT", "STATE")),
+    (Msg::Version, ("VERSION", "VERSION")),
+    (Msg::Namespace, ("Espace", "Namespace")),
+    (Msg::Mode, ("Mode", "Mode")),
+    (Msg::Boundaries, ("Frontières de tour", "Turn boundaries")),
+    (Msg::Observables, ("Observables", "Observables")),
+    (Msg::SavedState, ("État sauvegardé", "Saved state")),
+    (Msg::Statistics, ("Statistiques du transport", "Transport statistics")),
+    (Msg::Alive, ("vivant", "alive")),
+    (Msg::Dead, ("mort", "dead")),
+    (Msg::Transit, ("en transit", "in transit")),
+    (Msg::Parallel, ("parallèle", "parallel")),
+    (Msg::Sequential, ("séquentiel", "sequential")),
+    (Msg::SequentialRandom, ("séquentiel aléatoire", "sequential random")),
+    (Msg::NoEnvironment, ("Aucun environnement dans l'espace « {} » sur cette machine.", "No environment in namespace \"{}\" on this machine.")),
+    (Msg::NoAgent, ("Aucun agent dans « {} ».", "No agent in \"{}\".")),
+    (Msg::UnknownAgent, cam_protocol::action::UNKNOWN_AGENT),
+    (Msg::Paused, ("En pause", "Paused")),
+    (Msg::Role, ("Rôle", "Role")),
+    (Msg::Yes, ("oui", "yes")),
+    (Msg::No, ("non", "no")),
+    (Msg::NoType, ("Aucun type d'agent accepté par « {} ».", "No agent type accepted by \"{}\".")),
+    (Msg::TypeListHint, ("`cam type list {}` les donne.", "`cam type list {}` lists them.")),
+    (Msg::Help, (HELP_FR, HELP_EN)),
+];
 
+// The place of each text is that of its name: checked when cam is built
+const _: () = {
+    let mut place = 0;
+    while place < TEXTS.len() {
+        assert!(TEXTS[place].0 as usize == place, "TEXTS is not in the order of Msg");
+        place += 1;
+    }
+};
+
+impl Msg {
     /// The French and the English text.
     pub fn texts(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Name => ("NOM", "NAME"),
-            Self::Id => ("ID", "ID"),
-            Self::Node => ("NŒUD", "NODE"),
-            Self::Agents => ("AGENTS", "AGENTS"),
-            Self::Type => ("TYPE", "TYPE"),
-            Self::State => ("ÉTAT", "STATE"),
-            Self::Version => ("VERSION", "VERSION"),
-            Self::Namespace => ("Espace", "Namespace"),
-            Self::Mode => ("Mode", "Mode"),
-            Self::Boundaries => ("Frontières de tour", "Turn boundaries"),
-            Self::Observables => ("Observables", "Observables"),
-            Self::SavedState => ("État sauvegardé", "Saved state"),
-            Self::Statistics => ("Statistiques du transport", "Transport statistics"),
-            Self::Alive => ("vivant", "alive"),
-            Self::Dead => ("mort", "dead"),
-            Self::Transit => ("en transit", "in transit"),
-            Self::Parallel => ("parallèle", "parallel"),
-            Self::Sequential => ("séquentiel", "sequential"),
-            Self::SequentialRandom => ("séquentiel aléatoire", "sequential random"),
-            Self::NoEnvironment => ("Aucun environnement dans l'espace « {} » sur cette machine.", "No environment in namespace \"{}\" on this machine."),
-            Self::NoAgent => ("Aucun agent dans « {} ».", "No agent in \"{}\"."),
-            Self::UnknownAgent => cam_protocol::action::UNKNOWN_AGENT,
-            Self::Paused => ("En pause", "Paused"),
-            Self::Role => ("Rôle", "Role"),
-            Self::Yes => ("oui", "yes"),
-            Self::No => ("non", "no"),
-            Self::NoType => ("Aucun type d'agent accepté par « {} ».", "No agent type accepted by \"{}\"."),
-            Self::TypeListHint => ("`cam type list {}` les donne.", "`cam type list {}` lists them."),
-            Self::Help => (HELP_FR, HELP_EN),
-        }
+        TEXTS[self as usize].1
     }
 
     /// The text in a language.
@@ -237,11 +215,49 @@ mod tests {
 
     #[test]
     fn every_text_exists_in_french_and_in_english() {
-        for message in Msg::ALL {
+        for (message, _) in TEXTS {
             let (french, english) = message.texts();
             assert!(!french.is_empty() && !english.is_empty(), "{message:?}");
             assert_eq!(french.matches("{}").count(), english.matches("{}").count(), "{message:?}");
         }
+    }
+
+    #[test]
+    fn each_text_is_the_one_of_its_name() {
+        for (message, both) in [
+            (Msg::Name, "NOM | NAME"),
+            (Msg::Id, "ID | ID"),
+            (Msg::Node, "NŒUD | NODE"),
+            (Msg::Agents, "AGENTS | AGENTS"),
+            (Msg::Type, "TYPE | TYPE"),
+            (Msg::State, "ÉTAT | STATE"),
+            (Msg::Version, "VERSION | VERSION"),
+            (Msg::Namespace, "Espace | Namespace"),
+            (Msg::Mode, "Mode | Mode"),
+            (Msg::Boundaries, "Frontières de tour | Turn boundaries"),
+            (Msg::Observables, "Observables | Observables"),
+            (Msg::SavedState, "État sauvegardé | Saved state"),
+            (Msg::Statistics, "Statistiques du transport | Transport statistics"),
+            (Msg::Alive, "vivant | alive"),
+            (Msg::Dead, "mort | dead"),
+            (Msg::Transit, "en transit | in transit"),
+            (Msg::Parallel, "parallèle | parallel"),
+            (Msg::Sequential, "séquentiel | sequential"),
+            (Msg::SequentialRandom, "séquentiel aléatoire | sequential random"),
+            (Msg::NoEnvironment, "Aucun environnement dans l'espace « {} » sur cette machine. | No environment in namespace \"{}\" on this machine."),
+            (Msg::NoAgent, "Aucun agent dans « {} ». | No agent in \"{}\"."),
+            (Msg::Paused, "En pause | Paused"),
+            (Msg::Role, "Rôle | Role"),
+            (Msg::Yes, "oui | yes"),
+            (Msg::No, "non | no"),
+            (Msg::NoType, "Aucun type d'agent accepté par « {} ». | No agent type accepted by \"{}\"."),
+            (Msg::TypeListHint, "`cam type list {}` les donne. | `cam type list {}` lists them."),
+            (Msg::UnknownAgent, "Aucun agent « {} » dans « {} ». | No agent \"{}\" in \"{}\"."),
+        ] {
+            let (french, english) = message.texts();
+            assert_eq!(format!("{french} | {english}"), both, "{message:?}");
+        }
+        assert!(Msg::Help.text(Lang::Fr).starts_with("cam : voir et piloter") && Msg::Help.text(Lang::En).starts_with("cam: look at and drive"));
     }
 
     #[test]
@@ -252,7 +268,7 @@ mod tests {
 
     #[test]
     fn no_text_has_a_dash_that_is_not_a_hyphen() {
-        for message in Msg::ALL {
+        for (message, _) in TEXTS {
             let (french, english) = message.texts();
             assert!(!french.contains(['\u{2013}', '\u{2014}']) && !english.contains(['\u{2013}', '\u{2014}']), "{message:?}");
         }

@@ -129,6 +129,23 @@ pub struct WanderersApp {
     loading: Option<(LoadPlan, bool)>,
 }
 
+/// The map being drawn: where, what it shows, the agent carried, and the zone and the id of the agent held.
+struct Map<'a> {
+    painter: &'a Painter,
+    colors: &'a Colors,
+    scene: &'a Scene,
+    carried: Option<&'a Carried>,
+    held: Option<&'a (String, String)>,
+}
+
+/// What the pointer asked of the map in a frame: a zone or an agent chosen, an agent dropped, where it lands.
+#[derive(Default)]
+struct Asked {
+    chosen: Option<(String, Option<String>)>,
+    dropped: Option<Dropped>,
+    landing: Option<Landing>,
+}
+
 impl WanderersApp {
     /// The window with its settings and its source of readings; the readings given are taken at once.
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, source: Source, readings: Vec<WanderersReading>) -> Self {
@@ -519,67 +536,17 @@ impl WanderersApp {
         }
         let painter = ui.painter_at(area);
         if scene.zones.is_empty() {
-            let namespace = self.namespace();
-            let empty = match self.dashboard.reading().and_then(|reading| reading.error.as_ref()) {
-                Some(error) => said(error, &namespace, lang),
-                None if self.dashboard.reading().is_none() => String::new(),
-                None => lang
-                    .pick(
-                        &format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/17-wanderers/README.md)."),
-                        &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/17-wanderers/README.md)."),
-                    )
-                    .to_string(),
-            };
-            ui.scope_builder(UiBuilder::new().max_rect(area.shrink(40.0)).layout(Layout::top_down(Align::Center)), |ui| ui.add(egui::Label::new(RichText::new(empty).color(colors.text_muted)).wrap()));
+            self.no_zone(ui, colors, area);
             self.scene = scene;
             return;
         }
         let carried = egui::DragAndDrop::payload::<Carried>(ui.ctx());
-        let mut chosen: Option<(String, Option<String>)> = None;
-        let mut dropped: Option<Dropped> = None;
-        let mut landing = None;
+        let map = Map { painter: &painter, colors, scene: &scene, carried: carried.as_deref(), held: held.as_ref().map(|(key, _)| key) };
+        let mut asked = Asked::default();
         for zone in &scene.zones {
-            // The zone: a button that chooses it, the place where an agent is dropped
-            let response = ui.interact(zone.rect, Id::new(("cam-wanderers.zone", zone.card.id.as_str())), Sense::click());
-            let mut said = vec![zone.card.name.clone(), counted(zone.card.agents, lang, ("agent", "agents"), ("agent", "agents"))];
-            if zone.card.paused {
-                said.push(lang.pick("en pause", "paused").to_string());
-            }
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, said.join(", ")));
-            if response.clicked() {
-                chosen = Some((zone.card.id.clone(), None));
-            }
-            if let Some(released) = response.dnd_release_payload::<Carried>() {
-                let drop = scene.dropped(&released, &zone.card.id, self.busy(&released.environment), lang);
-                // A wanderer lands at the point where it is dropped, in another zone or in its own; an agent of another
-                // type keeps its place
-                let wanderer = scene.dot(&released.environment, &released.agent).is_some_and(|(_, dot)| dot.type_name.as_deref() == Some(WANDERER));
-                let lands = match &drop {
-                    Dropped::Moves(_) => true,
-                    Dropped::Stays => released.environment == zone.card.id,
-                    Dropped::Refused(_) => false,
-                };
-                if lands
-                    && wanderer
-                    && let Some(point) = ui.ctx().pointer_interact_pos()
-                {
-                    landing = scene.landing(&released, &zone.card.id, point);
-                }
-                dropped = Some(drop);
-            }
-            let lit = carried.as_deref().is_some_and(|carried| scene.accepts(carried, &zone.card.id, self.busy(&carried.environment), lang));
-            let chose = carried.is_none() && self.zone.as_deref() == Some(zone.card.id.as_str());
-            self.paint_zone(&painter, colors, zone, &said[1..].join(", "), lit, chose);
-            // The agent held is drawn last, over the others: one walking under the pointer goes under it, and the
-            // pointer keeps the one it caught
-            let mut dots: Vec<&Dot> = zone.dots.iter().collect();
-            dots.sort_by_key(|dot| held.as_ref().is_some_and(|((environment, agent), _)| environment == &zone.card.id && agent == &dot.id));
-            for dot in dots {
-                if self.dot(ui, &painter, colors, zone, dot) {
-                    chosen = Some((zone.card.id.clone(), Some(dot.id.clone())));
-                }
-            }
+            self.zone_of_map(ui, &map, zone, &mut asked);
         }
+        let Asked { chosen, dropped, landing } = asked;
         self.scene = scene;
         self.held = held;
         if let Some(landing) = landing {
@@ -592,6 +559,69 @@ impl WanderersApp {
         if let Some(dropped) = dropped {
             self.drop_agent(dropped);
         }
+    }
+
+    /// The map without a zone: why, in words.
+    fn no_zone(&self, ui: &mut Ui, colors: &Colors, area: Rect) {
+        let lang = self.lang();
+        let namespace = self.namespace();
+        let empty = match self.dashboard.reading().and_then(|reading| reading.error.as_ref()) {
+            Some(error) => said(error, &namespace, lang),
+            None if self.dashboard.reading().is_none() => String::new(),
+            None => lang
+                .pick(&format!("Aucun environnement dans « {namespace} ». Lance l'exemple Wanderers (Examples/17-wanderers/README.md)."), &format!("No environment in \"{namespace}\". Start the example Wanderers (Examples/17-wanderers/README.md)."))
+                .to_string(),
+        };
+        ui.scope_builder(UiBuilder::new().max_rect(area.shrink(40.0)).layout(Layout::top_down(Align::Center)), |ui| ui.add(egui::Label::new(RichText::new(empty).color(colors.text_muted)).wrap()));
+    }
+
+    /// A zone of the map with its dots: a button that chooses it, the place where an agent is dropped.
+    fn zone_of_map(&self, ui: &Ui, map: &Map, zone: &Zone, asked: &mut Asked) {
+        let lang = self.lang();
+        let response = ui.interact(zone.rect, Id::new(("cam-wanderers.zone", zone.card.id.as_str())), Sense::click());
+        let mut said = vec![zone.card.name.clone(), counted(zone.card.agents, lang, ("agent", "agents"), ("agent", "agents"))];
+        if zone.card.paused {
+            said.push(lang.pick("en pause", "paused").to_string());
+        }
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, said.join(", ")));
+        if response.clicked() {
+            asked.chosen = Some((zone.card.id.clone(), None));
+        }
+        if let Some(released) = response.dnd_release_payload::<Carried>() {
+            self.released(ui, map, zone, &released, asked);
+        }
+        let lit = map.carried.is_some_and(|carried| map.scene.accepts(carried, &zone.card.id, self.busy(&carried.environment), lang));
+        let chose = map.carried.is_none() && self.zone.as_deref() == Some(zone.card.id.as_str());
+        self.paint_zone(map.painter, map.colors, zone, &said[1..].join(", "), lit, chose);
+        // The agent held is drawn last, over the others: one walking under the pointer goes under it, and the
+        // pointer keeps the one it caught
+        let mut dots: Vec<&Dot> = zone.dots.iter().collect();
+        dots.sort_by_key(|dot| map.held.is_some_and(|(environment, agent)| environment == &zone.card.id && agent == &dot.id));
+        for dot in dots {
+            if self.dot(ui, map.painter, map.colors, zone, dot) {
+                asked.chosen = Some((zone.card.id.clone(), Some(dot.id.clone())));
+            }
+        }
+    }
+
+    /// An agent dropped on a zone: a wanderer lands at the point where it is dropped, in another zone or in its own; an
+    /// agent of another type keeps its place.
+    fn released(&self, ui: &Ui, map: &Map, zone: &Zone, released: &Carried, asked: &mut Asked) {
+        let scene = map.scene;
+        let drop = scene.dropped(released, &zone.card.id, self.busy(&released.environment), self.lang());
+        let wanderer = scene.dot(&released.environment, &released.agent).is_some_and(|(_, dot)| dot.type_name.as_deref() == Some(WANDERER));
+        let lands = match &drop {
+            Dropped::Moves(_) => true,
+            Dropped::Stays => released.environment == zone.card.id,
+            Dropped::Refused(_) => false,
+        };
+        if lands
+            && wanderer
+            && let Some(point) = ui.ctx().pointer_interact_pos()
+        {
+            asked.landing = scene.landing(released, &zone.card.id, point);
+        }
+        asked.dropped = Some(drop);
     }
 
     /// The agent dragged, or else under the pointer, as egui found it from the frame before, at the start of this one:

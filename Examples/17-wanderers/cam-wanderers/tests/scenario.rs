@@ -360,6 +360,15 @@ fn loading_creates_the_zones_missing_here_pauses_every_zone_replaces_the_agents_
     let acts = sent(job.on_reading(&reading));
     let resumes = sent(outcomes(&mut job, acts.iter().map(made).collect()));
     assert_eq!(outcomes(&mut job, resumes.iter().map(made).collect()), Step::Ends("Scenario loaded: 2 agents in 1 zone.".into(), true));
+
+    // A zone without agents, there as in the file: nothing to replace, the zones run again at once
+    let empty = Scenario { environments: vec![SavedEnvironment { name: "zone-9".into(), agents: Vec::new() }] };
+    let (mut job, step) = begun(Job::load(LoadPlan::of(&empty, &reading.reading), &reading.reading, Lang::En), &reading);
+    outcomes(&mut job, sent(step).iter().map(made).collect());
+    job.on_reading(&reading);
+    let resumes = sent(job.on_reading(&reading));
+    assert!(resumes.len() == 5 && resumes.iter().all(|act| act.action == Action::Resume), "{resumes:?}");
+    assert_eq!(outcomes(&mut job, resumes.iter().map(made).collect()), Step::Ends("Scenario loaded: 0 agents in 1 zone.".into(), true));
 }
 
 #[test]

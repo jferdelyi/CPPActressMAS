@@ -651,16 +651,7 @@ impl Job {
             return self.check(&reading.reading);
         }
         if self.phase == Phase::Appearing {
-            if let Task::Load(plan) = &mut self.task
-                && plan.find(&reading.reading)
-            {
-                return self.pause(&reading.reading);
-            }
-            self.readings_left = self.readings_left.saturating_sub(1);
-            if self.readings_left == 0 {
-                return self.give_up(self.lang.pick("les zones créées ne sont pas venues.", "the zones created did not come."));
-            }
-            return Step::Waits;
+            return self.appearing(&reading.reading);
         }
         if !matches!(self.phase, Phase::Settling(_) | Phase::Asking) {
             return Step::Waits;
@@ -675,32 +666,54 @@ impl Job {
                 self.phase = Phase::Settling(let_go - 1);
                 Step::Waits
             }
-            Phase::Settling(_) if still => match &self.task {
-                Task::Save(_) => self.ask(),
-                Task::Load(plan) => {
-                    let acts = plan.acts(&reading.reading);
-                    self.phase = Phase::Replacing;
-                    if acts.is_empty() {
-                        self.said = Some(self.loaded());
-                        return self.resume();
-                    }
-                    self.awaited.clone_from(&acts);
-                    Step::Sends(acts)
-                }
-            },
-            Phase::Asking => match (&reading.saved_states, &self.task) {
-                (Some(states), Task::Save(path)) if complete => {
-                    let path = path.clone();
-                    let (scenario, left) = Scenario::of_reading(reading, states);
-                    self.saving = Some((scenario.agents(), scenario.environments.len(), left));
-                    self.phase = Phase::Writing;
-                    Step::Writes(scenario, path)
-                }
-                _ if self.readings_left == 0 => self.give_up(self.lang.pick("les états des agents ne sont pas venus.", "the states of the agents did not come.")),
-                _ => Step::AskStates,
-            },
+            Phase::Settling(_) if still => self.settled(&reading.reading),
+            Phase::Asking => self.asked(reading, complete),
             _ if self.readings_left == 0 => self.give_up(self.lang.pick("des agents restaient en route.", "agents were still on their way.")),
             _ => Step::Waits,
+        }
+    }
+
+    /// The zones created awaited: once there, the environments that run are paused.
+    fn appearing(&mut self, reading: &Reading) -> Step {
+        if let Task::Load(plan) = &mut self.task
+            && plan.find(reading)
+        {
+            return self.pause(reading);
+        }
+        self.readings_left = self.readings_left.saturating_sub(1);
+        if self.readings_left == 0 {
+            return self.give_up(self.lang.pick("les zones créées ne sont pas venues.", "the zones created did not come."));
+        }
+        Step::Waits
+    }
+
+    /// Nothing moves any more: a saving asks the states, a loading replaces the agents.
+    fn settled(&mut self, reading: &Reading) -> Step {
+        let acts = match &self.task {
+            Task::Save(_) => return self.ask(),
+            Task::Load(plan) => plan.acts(reading),
+        };
+        self.phase = Phase::Replacing;
+        if acts.is_empty() {
+            self.said = Some(self.loaded());
+            return self.resume();
+        }
+        self.awaited.clone_from(&acts);
+        Step::Sends(acts)
+    }
+
+    /// The states asked: written once they came with every agent, asked again otherwise.
+    fn asked(&mut self, reading: &WanderersReading, complete: bool) -> Step {
+        match (&reading.saved_states, &self.task) {
+            (Some(states), Task::Save(path)) if complete => {
+                let path = path.clone();
+                let (scenario, left) = Scenario::of_reading(reading, states);
+                self.saving = Some((scenario.agents(), scenario.environments.len(), left));
+                self.phase = Phase::Writing;
+                Step::Writes(scenario, path)
+            }
+            _ if self.readings_left == 0 => self.give_up(self.lang.pick("les états des agents ne sont pas venus.", "the states of the agents did not come.")),
+            _ => Step::AskStates,
         }
     }
 

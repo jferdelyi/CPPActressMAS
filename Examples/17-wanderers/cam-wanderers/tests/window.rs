@@ -35,6 +35,7 @@ use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
 use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
 use cam_protocol::admin::MessageContent;
+use cam_protocol::error::{Error, ErrorKind};
 use cam_protocol::network::Network;
 use cam_wanderers::app::{Source, WanderersApp};
 use cam_wanderers::scenario::{SavedAgent, SavedEnvironment, Scenario};
@@ -170,6 +171,21 @@ fn pointer_away(harness: &mut Harness<'_, WanderersApp>) {
 /// The answer of zone-1 to the move of wanderer-2.
 fn on_its_way() -> Outcome {
     Outcome { act: wanderer_2_to_zone_4(), result: Ok(json!({"cam-admin": 1, "op": "move", "agent": agent_id(2), "to": zone_id(4)})) }
+}
+
+#[test]
+fn a_paused_zone_says_so_and_a_map_without_a_zone_says_why() {
+    let mut reading = zones("act");
+    reading.reading.environments[1].environment.as_mut().unwrap()["paused"] = json!(true);
+    let harness = harness_of(Lang::En, COMFORTABLE, reading);
+    harness.get_by_role_and_label(Role::Button, "zone-1, 3 agents");
+    harness.get_by_role_and_label(Role::Button, "zone-2, 3 agents, paused");
+
+    let mut nobody = zones("act");
+    nobody.reading.environments.clear();
+    assert!(says(&harness_of(Lang::En, COMFORTABLE, nobody.clone()), "No environment in \"wanderers\"."));
+    nobody.reading.error = Some(Error::new(ErrorKind::Unreachable, "no answer"));
+    assert!(says(&harness_of(Lang::En, COMFORTABLE, nobody), "Network not reached: no answer"));
 }
 
 #[test]

@@ -109,31 +109,60 @@ pub fn sent(aim: &Aim, lang: Lang) -> String {
     said(SENT, lang, &[aim.agent, aim.environment])
 }
 
+/// What a phrase names of an action.
+#[derive(Clone, Copy)]
+enum Named {
+    Environment,
+    Agent,
+    Destination,
+}
+
+impl Named {
+    fn of<'a>(self, aim: &Aim<'a>) -> &'a str {
+        match self {
+            Self::Environment => aim.environment,
+            Self::Agent => aim.agent,
+            Self::Destination => aim.destination,
+        }
+    }
+}
+
+/// The errors of docs/ADMIN.md said by one phrase whatever the operation: the error, the phrase, what it names.
+const REFUSALS: [(&str, (&str, &str), &[Named]); 9] = [
+    ("administration off", ADMIN_OFF, &[Named::Environment]),
+    ("unknown agent", UNKNOWN_AGENT, &[Named::Agent, Named::Environment]),
+    ("unknown destination", UNKNOWN_DESTINATION, &[Named::Environment, Named::Destination]),
+    ("already in this environment", ALREADY_THERE, &[Named::Agent, Named::Environment]),
+    ("in transit", IN_TRANSIT, &[Named::Agent]),
+    ("not connected", NOT_CONNECTED, &[Named::Environment]),
+    ("the name cam-admin is reserved for the administration service", RESERVED_NAME, &[]),
+    ("this program creates no environment", NO_FACTORY, &[Named::Environment]),
+    ("an environment of this name is online", NAME_ONLINE, &[Named::Destination]),
+];
+
 /// Why the environment refused an action, from its answer, with what to do when it is known: the errors of
 /// docs/ADMIN.md that an action meets; any other as the channel wrote it.
 pub fn refusal(answer: &Value, aim: &Aim, lang: Lang) -> String {
     let error = answer["error"].as_str().unwrap_or("·");
     let operation = answer["op"].as_str().unwrap_or("·");
     let environment = aim.environment;
+    if let Some((_, phrase, names)) = REFUSALS.iter().find(|(known, _, _)| *known == error) {
+        return said(*phrase, lang, &names.iter().map(|name| name.of(aim)).collect::<Vec<_>>());
+    }
     match error {
-        "administration off" => said(ADMIN_OFF, lang, &[environment]),
         "not allowed" => said(NOT_ALLOWED, lang, &[environment, operation, &role(answer["role"].as_str().unwrap_or("·"), lang)]),
-        "unknown agent" => said(UNKNOWN_AGENT, lang, &[aim.agent, environment]),
         // Moved, the type is that of the agent: it cannot travel; added, it is the type asked
         "unknown agent type" if operation == "move" => said(CANNOT_TRAVEL, lang, &[aim.agent]),
         "unknown agent type" => said(UNKNOWN_TYPE, lang, &[environment, aim.agent_type]),
-        "unknown destination" => said(UNKNOWN_DESTINATION, lang, &[environment, aim.destination]),
-        "already in this environment" => said(ALREADY_THERE, lang, &[aim.agent, environment]),
-        "in transit" => said(IN_TRANSIT, lang, &[aim.agent]),
-        "not connected" => said(NOT_CONNECTED, lang, &[environment]),
-        "the name cam-admin is reserved for the administration service" => said(RESERVED_NAME, lang, &[]),
-        "this program creates no environment" => said(NO_FACTORY, lang, &[environment]),
-        "an environment of this name is online" => said(NAME_ONLINE, lang, &[aim.destination]),
-        other if other.starts_with("the environment could not be created: ") => said(NOT_CREATED, lang, &[environment, aim.destination, &other["the environment could not be created: ".len()..]]),
         // The two actions that came after the others: an environment that acts may still not know them
-        other if other.starts_with("unknown operation") && matches!(operation, "create" | "stop") => said(OLDER_THAN_IT, lang, &[environment, operation]),
-        other if other.starts_with("unknown operation") => said(UNKNOWN_OPERATION, lang, &[environment, operation]),
-        other => said(OTHER_ERROR, lang, &[environment, other]),
+        other if other.starts_with("unknown operation") => {
+            let phrase = if matches!(operation, "create" | "stop") { OLDER_THAN_IT } else { UNKNOWN_OPERATION };
+            said(phrase, lang, &[environment, operation])
+        }
+        other => match other.strip_prefix("the environment could not be created: ") {
+            Some(reason) => said(NOT_CREATED, lang, &[environment, aim.destination, reason]),
+            None => said(OTHER_ERROR, lang, &[environment, other]),
+        },
     }
 }
 
