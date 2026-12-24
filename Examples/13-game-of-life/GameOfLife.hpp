@@ -38,13 +38,20 @@ namespace life {
 			std::vector<bool> m_living;
 
 		public:
-			explicit Board(const int p_size) : m_size(p_size), m_living(static_cast<size_t>(p_size * p_size), false) {}
+			explicit Board(const int p_size) :
+					m_size(p_size),
+					m_living(static_cast<size_t>(p_size) * static_cast<size_t>(p_size), false) {}
 
 			[[nodiscard]] int size() const { return m_size; }
 
+			// The place of a cell in the board, row after row
+			[[nodiscard]] size_t index(const int p_x, const int p_y) const {
+				return static_cast<size_t>(p_y) * static_cast<size_t>(m_size) + static_cast<size_t>(p_x);
+			}
+
 			void set(const int p_x, const int p_y, const bool p_living) {
 				const std::scoped_lock l_lock(m_mutex);
-				m_living[static_cast<size_t>(p_y * m_size + p_x)] = p_living;
+				m_living[index(p_x, p_y)] = p_living;
 			}
 
 			// A copy, row after row
@@ -116,7 +123,7 @@ namespace life {
 	inline void populate(cam::Environment& p_environment, Board& p_board, const std::vector<bool>& p_living) {
 		for (int y = 0; y < p_board.size(); y++) {
 			for (int x = 0; x < p_board.size(); x++) {
-				p_environment.add<Cell>(x, y, p_living[static_cast<size_t>(y * p_board.size() + x)], p_board);
+				p_environment.add<Cell>(x, y, p_living[p_board.index(x, y)], p_board);
 			}
 		}
 	}

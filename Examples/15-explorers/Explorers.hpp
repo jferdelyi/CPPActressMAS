@@ -210,7 +210,9 @@ namespace mars {
 				const bool l_carrying = l_seen["carrying"].get<bool>();
 				if (l_seen["blocked"].get<bool>()) {
 					wander();
-				} else if (l_carrying && l_here == m_base) {
+					return;
+				}
+				if (l_carrying && l_here == m_base) {
 					send_by_name("planet", json{{"do", "drop"}});
 				} else if (l_carrying) {
 					go_home(l_here.m_x, l_here.m_y);

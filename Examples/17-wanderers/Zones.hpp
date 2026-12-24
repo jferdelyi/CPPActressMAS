@@ -66,12 +66,17 @@ namespace wanderers {
 		return l_zones;
 	}
 
+	// The error of an agent this program does not build
+	inline std::runtime_error unknown_type(const std::string& p_path, const std::string& p_type) {
+		return std::runtime_error(p_path + ": unknown agent type " + p_type + ", this program builds Wanderer");
+	}
+
 	// The wanderers of an environment of a scenario file
 	inline std::vector<WandererPlan> wanderers_of(const json& p_environment, const std::string& p_path) {
 		std::vector<WandererPlan> l_wanderers;
 		for (const json& l_agent: p_environment.value("agents", json::array())) {
 			if (const std::string l_type = l_agent.at("type"); l_type != "Wanderer") {
-				throw std::runtime_error(p_path + ": unknown agent type " + l_type + ", this program builds Wanderer");
+				throw unknown_type(p_path, l_type);
 			}
 			const auto l_state = l_agent.find("saved_state");
 			l_wanderers.emplace_back(l_agent.at("name").get<std::string>(),
@@ -250,6 +255,7 @@ namespace wanderers {
 				}
 				std::ranges::sort(l_named);
 				std::vector<cam::Environment*> l_order;
+				l_order.reserve(l_named.size());
 				for (const auto& [l_name, l_environment]: l_named) {
 					l_order.push_back(l_environment);
 				}

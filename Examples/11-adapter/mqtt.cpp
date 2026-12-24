@@ -22,13 +22,16 @@
 //   AdapterMqtt [host port]   the broker; by default CAM_MQTT_HOST and CAM_MQTT_PORT, else 127.0.0.1 1883
 // Exits with 77 when no broker answers.
 
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <mutex>
 #include <random>
 #include <string>
+#include <system_error>
 #include <thread>
 
 #include <mosquitto.h>
@@ -140,7 +143,14 @@ int main(int argc, char** argv) {
 	const char* l_env_host = std::getenv("CAM_MQTT_HOST");
 	const char* l_env_port = std::getenv("CAM_MQTT_PORT");
 	const std::string l_host = argc > 2 ? argv[1] : (l_env_host ? l_env_host : "127.0.0.1");
-	const int l_port = argc > 2 ? std::atoi(argv[2]) : (l_env_port ? std::atoi(l_env_port) : 1883);
+	const std::string l_port_text = argc > 2 ? argv[2] : (l_env_port ? l_env_port : "1883");
+	std::uint16_t l_port = 0;
+	const char* const l_end = l_port_text.data() + l_port_text.size();
+	if (const auto l_read = std::from_chars(l_port_text.data(), l_end, l_port);
+		l_read.ec != std::errc() || l_read.ptr != l_end) {
+		std::cout << "not a port: " << l_port_text << std::endl;
+		return 1;
+	}
 	std::random_device l_device;
 	g_site = "site/run-" + std::to_string(l_device() % 1000000);
 
@@ -151,7 +161,7 @@ int main(int argc, char** argv) {
 	// The same supervisor: only the adapter changes, and the key of its messages ("topic")
 	const auto l_stations = std::make_shared<cam::MqttAdapter>(
 		"stations", cam::MqttAdapterConfig{.m_host = l_host,
-										   .m_port = static_cast<std::uint16_t>(l_port),
+										   .m_port = l_port,
 										   .m_push = {{g_site + "/stations/+/power", "supervisor"}},
 										   .m_ask = {{g_site + "/operator/state", "supervisor"}}});
 	if (const auto l_attached = l_site.attach(l_stations); !l_attached) {

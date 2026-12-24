@@ -40,11 +40,13 @@ namespace {
 
 			void decide() {
 				std::optional<std::string> l_best;
+				int l_best_price = 0;
 				for (const auto& [l_name, l_price]: m_answers) {
 					std::cout << l_name << (l_price ? " proposes " + std::to_string(*l_price) : " refuses")
 							  << std::endl;
-					if (l_price && (!l_best || *l_price < *m_answers[*l_best])) {
+					if (l_price && (!l_best || *l_price < l_best_price)) {
 						l_best = l_name;
+						l_best_price = *l_price;
 					}
 				}
 				for (const auto& [l_name, l_price]: m_answers) {

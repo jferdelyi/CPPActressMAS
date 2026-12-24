@@ -112,7 +112,7 @@ namespace {
 				}
 				m_worker.start();
 				m_air.listen(this, [this](const std::string& p_key, const Bytes& p_bytes) {
-					m_worker.post([this, p_key, p_bytes] { hear(p_key, p_bytes); });
+					m_worker.post([this, l_key = p_key, l_bytes = p_bytes] { hear(l_key, l_bytes); });
 				});
 				m_open = true;
 				return {};
@@ -298,7 +298,7 @@ TEST_CASE("two environments joined by a transport of one's own") {
 	(void) l_harbour.disconnect();
 	// The scheme outlives this test: it no longer refers to its radio
 	register_scheme("radio",
-					[](ParsedUrl&, std::shared_ptr<const EnvelopeCodec>) -> Result<std::shared_ptr<Transport>> {
+					[](ParsedUrl&, const std::shared_ptr<const EnvelopeCodec>&) -> Result<std::shared_ptr<Transport>> {
 						return transport_failure("no radio");
 					});
 }

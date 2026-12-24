@@ -24,6 +24,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <optional>
 #include <random>
@@ -34,7 +35,7 @@
 
 namespace wild {
 
-	enum class Kind { Nobody, Prey, Predator };
+	enum class Kind : std::uint8_t { Nobody, Prey, Predator };
 
 	constexpr int c_prey_breeds_after = 3;      // turns
 	constexpr int c_predator_breeds_after = 8;  // turns
@@ -70,7 +71,9 @@ namespace wild {
 			// False outside the grid
 			[[nodiscard]] bool holds(const int p_x, const int p_y, const Kind p_kind) const {
 				return p_x >= 0 && p_x < m_size && p_y >= 0 && p_y < m_size &&
-					   m_cells[static_cast<std::size_t>(p_y * m_size + p_x)].m_kind == p_kind;
+					   m_cells[static_cast<std::size_t>(p_y) * static_cast<std::size_t>(m_size) +
+							   static_cast<std::size_t>(p_x)]
+							   .m_kind == p_kind;
 			}
 
 		public:

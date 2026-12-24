@@ -1,0 +1,11 @@
+# The checks of the examples: those of the repository, but what would hide the subject of a short program
+InheritParentConfig: true
+# std::endl shows a line at once, even when another program reads the output; a fixed seed gives the same run each time;
+# CAM_AGENT_TYPE registers a type before main(), where an error has nothing to go back to
+Checks: >-
+  -performance-avoid-endl,
+  -bugprone-random-generator-seed,
+  -bugprone-throwing-static-initialization
+CheckOptions:
+  # An exception that leaves main() stops the example and says why: none of them hides it
+  bugprone-exception-escape.CheckMain: false

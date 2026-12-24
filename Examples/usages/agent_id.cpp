@@ -40,7 +40,7 @@ TEST_CASE("an id from elsewhere") {
 	// A text that a user typed or a file held: no exception when it is too long
 	const std::optional<cam::AgentId> l_id = cam::AgentId::parse("sensor-1");
 	REQUIRE(l_id);
-	CHECK(*l_id == "sensor-1");
+	CHECK(l_id.value() == "sensor-1");
 	CHECK_FALSE(cam::AgentId::parse("far too long for an id"));
 	//! [parse]
 }

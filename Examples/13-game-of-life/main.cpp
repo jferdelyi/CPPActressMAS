@@ -38,6 +38,7 @@ int main() {
 	// A soup of cells, one in three living, the same at each run
 	life::Board l_board(c_size);
 	std::vector<bool> l_living;
+	l_living.reserve(static_cast<size_t>(c_size) * static_cast<size_t>(c_size));
 	std::mt19937 l_random(1970);
 	for (int i = 0; i < c_size * c_size; i++) {
 		l_living.push_back(l_random() % 3 == 0);
@@ -58,7 +59,7 @@ int main() {
 		const std::vector<bool> l_cells = l_board.living();
 		for (int y = 0; y < c_size; y++) {
 			for (int x = 0; x < c_size; x++) {
-				const bool l_alive = l_cells[static_cast<size_t>(y * c_size + x)];
+				const bool l_alive = l_cells[l_board.index(x, y)];
 				DrawRectangle(x * c_cell + 1, y * c_cell + 1, c_cell - 2, c_cell - 2,
 							  l_alive ? window::c_orange : window::c_surface);
 			}
