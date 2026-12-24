@@ -479,6 +479,19 @@ fn read_envelope(bytes: &[u8], max_bytes: usize, depth: u32) -> Result<Envelope>
     Ok(envelope)
 }
 
+/// A field of the agent under way; false for another field.
+fn read_traveller(transfer: &mut AgentTransfer, reader: &mut Reader, number: u64, wire_type: u64, max_bytes: usize) -> Result<bool> {
+    match number {
+        field::TYPE_NAME => transfer.type_name = reader.text(wire_type)?,
+        field::AGENT_ID => transfer.agent_id = reader.text(wire_type)?,
+        field::AGENT_NAME => transfer.agent_name = reader.text(wire_type)?,
+        field::STATE_ENCODING => transfer.state_encoding = wire(reader.uint(wire_type)?, ContentEncoding::from_wire, "content encoding")?,
+        field::STATE => transfer.state = reader.bytes(wire_type, max_bytes)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 fn read_transfer(bytes: &[u8], max_bytes: usize, depth: u32) -> Result<AgentTransfer> {
     if depth > 0 {
         return Err(Error::invalid("nested agent transfer"));
@@ -486,27 +499,27 @@ fn read_transfer(bytes: &[u8], max_bytes: usize, depth: u32) -> Result<AgentTran
     let mut transfer = AgentTransfer::default();
     let mut reader = Reader::new(bytes);
     while let Some((number, wire_type)) = reader.next()? {
+        if read_traveller(&mut transfer, &mut reader, number, wire_type, max_bytes)? {
+            continue;
+        }
         match number {
             field::TRANSFER_ID => transfer.transfer_id = reader.text(wire_type)?,
-            field::TYPE_NAME => transfer.type_name = reader.text(wire_type)?,
-            field::AGENT_ID => transfer.agent_id = reader.text(wire_type)?,
-            field::AGENT_NAME => transfer.agent_name = reader.text(wire_type)?,
-            field::STATE_ENCODING => transfer.state_encoding = wire(reader.uint(wire_type)?, ContentEncoding::from_wire, "content encoding")?,
-            field::STATE => transfer.state = reader.bytes(wire_type, max_bytes)?,
-            field::QUEUE => {
-                let queued = reader.message(wire_type)?;
-                if transfer.queue.len() >= MAX_LIST_ITEMS {
-                    return Err(Error::invalid("too many queued envelopes"));
-                }
-                let decoded = read_envelope(queued, max_bytes, depth + 1).map_err(|error| Error::invalid(format!("invalid queued envelope: {}", error.message)))?;
-                transfer.queue.push(decoded);
-            }
+            field::QUEUE => read_queued(&mut transfer.queue, reader.message(wire_type)?, max_bytes, depth)?,
             field::USES_OBSERVABLES => transfer.uses_observables = reader.uint(wire_type)? != 0,
             field::OBSERVABLES => transfer.observables = reader.bytes(wire_type, max_bytes)?,
             _ => reader.skip(wire_type)?,
         }
     }
     Ok(transfer)
+}
+
+/// One more envelope of the queue of an agent under way.
+fn read_queued(queue: &mut Vec<Envelope>, bytes: &[u8], max_bytes: usize, depth: u32) -> Result<()> {
+    if queue.len() >= MAX_LIST_ITEMS {
+        return Err(Error::invalid("too many queued envelopes"));
+    }
+    queue.push(read_envelope(bytes, max_bytes, depth + 1).map_err(|error| Error::invalid(format!("invalid queued envelope: {}", error.message)))?);
+    Ok(())
 }
 
 fn read_control(bytes: &[u8]) -> Result<AgentControl> {
@@ -519,27 +532,43 @@ fn read_control(bytes: &[u8]) -> Result<AgentControl> {
             field::ACCEPTED => control.accepted = reader.uint(wire_type)? != 0,
             field::REASON => control.reason = reader.text(wire_type)?,
             field::HOLD_MS => control.hold_ms = reader.uint(wire_type)? as u32,
-            field::DELIVERED => {
-                let position_bytes = reader.message(wire_type)?;
-                if control.delivered.len() >= MAX_LIST_ITEMS {
-                    return Err(Error::invalid("too many delivered positions"));
-                }
-                let mut position = StreamPosition::default();
-                let mut entry_reader = Reader::new(position_bytes);
-                while let Some((entry_number, entry_wire_type)) = entry_reader.next()? {
-                    match entry_number {
-                        field::POSITION_ENVIRONMENT_ID => position.environment_id = entry_reader.text(entry_wire_type)?,
-                        field::POSITION_EPOCH => position.epoch = entry_reader.uint(entry_wire_type)? as u32,
-                        field::POSITION_SEQUENCE => position.sequence = entry_reader.uint(entry_wire_type)?,
-                        _ => entry_reader.skip(entry_wire_type)?,
-                    }
-                }
-                control.delivered.push(position);
-            }
+            field::DELIVERED => read_position(&mut control.delivered, reader.message(wire_type)?)?,
             _ => reader.skip(wire_type)?,
         }
     }
     Ok(control)
+}
+
+/// One more position reached on a stream.
+fn read_position(delivered: &mut Vec<StreamPosition>, bytes: &[u8]) -> Result<()> {
+    if delivered.len() >= MAX_LIST_ITEMS {
+        return Err(Error::invalid("too many delivered positions"));
+    }
+    let mut position = StreamPosition::default();
+    let mut reader = Reader::new(bytes);
+    while let Some((number, wire_type)) = reader.next()? {
+        match number {
+            field::POSITION_ENVIRONMENT_ID => position.environment_id = reader.text(wire_type)?,
+            field::POSITION_EPOCH => position.epoch = reader.uint(wire_type)? as u32,
+            field::POSITION_SEQUENCE => position.sequence = reader.uint(wire_type)?,
+            _ => reader.skip(wire_type)?,
+        }
+    }
+    delivered.push(position);
+    Ok(())
+}
+
+/// A field of who announces itself and where; false for another field.
+fn read_member(presence: &mut Presence, reader: &mut Reader, number: u64, wire_type: u64) -> Result<bool> {
+    match number {
+        field::NODE_ID => presence.node_id = reader.text(wire_type)?,
+        field::ENVIRONMENT_ID => presence.environment_id = reader.text(wire_type)?,
+        field::ENVIRONMENT_NAME => presence.environment_name = reader.text(wire_type)?,
+        field::NAMESPACE => presence.namespace = reader.text(wire_type)?,
+        field::PRESENCE_KIND => presence.kind = wire(reader.uint(wire_type)?, PresenceKind::from_wire, "presence kind")?,
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 fn read_presence(bytes: &[u8]) -> Result<Presence> {
@@ -548,32 +577,15 @@ fn read_presence(bytes: &[u8]) -> Result<Presence> {
     let mut turn = 0;
     let mut reader = Reader::new(bytes);
     while let Some((number, wire_type)) = reader.next()? {
+        if read_member(&mut presence, &mut reader, number, wire_type)? {
+            continue;
+        }
         match number {
-            field::NODE_ID => presence.node_id = reader.text(wire_type)?,
-            field::ENVIRONMENT_ID => presence.environment_id = reader.text(wire_type)?,
-            field::ENVIRONMENT_NAME => presence.environment_name = reader.text(wire_type)?,
-            field::NAMESPACE => presence.namespace = reader.text(wire_type)?,
             field::ONLINE => presence.online = reader.uint(wire_type)? != 0,
             field::HAS_TURN => has_turn = reader.uint(wire_type)? != 0,
             field::TURN => turn = reader.uint(wire_type)?,
             field::TIMESTAMP_MS => presence.timestamp_ms = reader.uint(wire_type)?,
-            field::PRESENCE_KIND => presence.kind = wire(reader.uint(wire_type)?, PresenceKind::from_wire, "presence kind")?,
-            field::AGENTS => {
-                let entry_bytes = reader.message(wire_type)?;
-                if presence.agents.len() >= MAX_LIST_ITEMS {
-                    return Err(Error::invalid("too many agents in presence"));
-                }
-                let mut entry = AgentEntry::default();
-                let mut entry_reader = Reader::new(entry_bytes);
-                while let Some((entry_number, entry_wire_type)) = entry_reader.next()? {
-                    match entry_number {
-                        field::ENTRY_ID => entry.id = entry_reader.text(entry_wire_type)?,
-                        field::ENTRY_NAME => entry.name = entry_reader.text(entry_wire_type)?,
-                        _ => entry_reader.skip(entry_wire_type)?,
-                    }
-                }
-                presence.agents.push(entry);
-            }
+            field::AGENTS => read_agent(&mut presence.agents, reader.message(wire_type)?)?,
             _ => reader.skip(wire_type)?,
         }
     }
@@ -581,6 +593,24 @@ fn read_presence(bytes: &[u8]) -> Result<Presence> {
         presence.turn = Some(turn);
     }
     Ok(presence)
+}
+
+/// One more agent of a member of the space.
+fn read_agent(agents: &mut Vec<AgentEntry>, bytes: &[u8]) -> Result<()> {
+    if agents.len() >= MAX_LIST_ITEMS {
+        return Err(Error::invalid("too many agents in presence"));
+    }
+    let mut entry = AgentEntry::default();
+    let mut reader = Reader::new(bytes);
+    while let Some((number, wire_type)) = reader.next()? {
+        match number {
+            field::ENTRY_ID => entry.id = reader.text(wire_type)?,
+            field::ENTRY_NAME => entry.name = reader.text(wire_type)?,
+            _ => reader.skip(wire_type)?,
+        }
+    }
+    agents.push(entry);
+    Ok(())
 }
 
 fn read_directory(bytes: &[u8]) -> Result<DirectoryEvent> {
@@ -626,6 +656,68 @@ mod tests {
         bytes.extend_from_slice(&[0xc2, 0x3e, 0x03, b'n', b'e', b'w']);
         bytes.extend_from_slice(&good[HEADER_SIZE..]);
         assert_eq!(decode(&bytes, MAX_ENVELOPE_BYTES).unwrap(), envelope);
+    }
+
+    #[test]
+    fn a_field_unknown_here_is_skipped_inside_a_payload_and_inside_its_lists() {
+        let new = |writer: &mut Writer<'_>| writer.text(1000, "new");
+        let entry = nested(|writer| {
+            new(writer);
+            writer.text(field::ENTRY_ID, "a-1");
+            writer.text(field::ENTRY_NAME, "sensor");
+        });
+        let presence = nested(|writer| {
+            new(writer);
+            writer.message(field::AGENTS, &entry);
+            writer.text(field::NODE_ID, "node");
+        });
+        let expected = Presence { node_id: "node".into(), agents: vec![AgentEntry { id: "a-1".into(), name: "sensor".into() }], ..Presence::default() };
+        assert_eq!(read_presence(&presence).unwrap(), expected);
+        let position = nested(|writer| {
+            new(writer);
+            writer.text(field::POSITION_ENVIRONMENT_ID, "env-a");
+            writer.uint(field::POSITION_EPOCH, 2);
+            writer.uint(field::POSITION_SEQUENCE, 9);
+        });
+        let control = nested(|writer| {
+            new(writer);
+            writer.message(field::DELIVERED, &position);
+            writer.text(field::REASON, "full");
+        });
+        let expected = AgentControl { reason: "full".into(), delivered: vec![StreamPosition { environment_id: "env-a".into(), epoch: 2, sequence: 9 }], ..AgentControl::default() };
+        assert_eq!(read_control(&control).unwrap(), expected);
+        let transfer = nested(|writer| {
+            new(writer);
+            writer.text(field::TYPE_NAME, "Sensor");
+        });
+        assert_eq!(read_transfer(&transfer, MAX_ENVELOPE_BYTES, 0).unwrap(), AgentTransfer { type_name: "Sensor".into(), ..AgentTransfer::default() });
+    }
+
+    #[test]
+    fn a_list_longer_than_the_maximum_is_refused() {
+        let list = |field: u64, item: &[u8], count: usize| nested(|writer| (0..count).for_each(|_| writer.message(field, item)));
+        let query = encode(&Envelope { kind: EnvelopeKind::Query, sender_environment: "env-a".into(), stream_target: "env-b".into(), ..Envelope::default() });
+        let query = &query[HEADER_SIZE..];
+        let over = MAX_LIST_ITEMS + 1;
+        assert_eq!(read_presence(&list(field::AGENTS, &[], MAX_LIST_ITEMS)).unwrap().agents.len(), MAX_LIST_ITEMS);
+        assert_eq!(read_presence(&list(field::AGENTS, &[], over)).unwrap_err().message, "too many agents in presence");
+        assert_eq!(read_control(&list(field::DELIVERED, &[], MAX_LIST_ITEMS)).unwrap().delivered.len(), MAX_LIST_ITEMS);
+        assert_eq!(read_control(&list(field::DELIVERED, &[], over)).unwrap_err().message, "too many delivered positions");
+        assert_eq!(read_transfer(&list(field::QUEUE, query, MAX_LIST_ITEMS), MAX_ENVELOPE_BYTES, 0).unwrap().queue.len(), MAX_LIST_ITEMS);
+        assert_eq!(read_transfer(&list(field::QUEUE, query, over), MAX_ENVELOPE_BYTES, 0).unwrap_err().message, "too many queued envelopes");
+    }
+
+    #[test]
+    fn an_agent_under_way_queued_for_another_one_is_refused() {
+        let offer = Envelope {
+            kind: EnvelopeKind::AgentOffer,
+            sender_environment: "env-a".into(),
+            stream_target: "env-b".into(),
+            payload: Payload::Transfer(AgentTransfer { transfer_id: "t-1".into(), type_name: "Sensor".into(), agent_id: "a-1".into(), ..AgentTransfer::default() }),
+            ..Envelope::default()
+        };
+        let transfer = nested(|writer| writer.message(field::QUEUE, &encode(&offer)[HEADER_SIZE..]));
+        assert_eq!(read_transfer(&transfer, MAX_ENVELOPE_BYTES, 0).unwrap_err().message, "invalid queued envelope: nested agent transfer");
     }
 
     #[test]
