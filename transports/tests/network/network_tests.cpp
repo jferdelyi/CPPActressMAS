@@ -54,6 +54,7 @@
 #include <CPPActressMAS/Client.h>
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/transport/Facade.h>
+#include <transport/ThreadSanitizer.h>
 #include <transport/all/Transports.h>
 #if CAM_TRANSPORT_MQTT
 #include <transport/mqtt/MqttTransport.h>
@@ -328,10 +329,19 @@ namespace {
 				.m_codec = p_codec};
 	}
 
+	// ThreadSanitizer names the frames of a race through another program (atos on macOS), and stops this one for up to
+	// 8 s meanwhile, a report that a suppression then hides included: a connection under way needs more than its 5 s.
+#if defined(CAM_THREAD_SANITIZER)
+	const std::chrono::milliseconds CONNECT_TIMEOUT{20000};
+#else
+	const std::chrono::milliseconds CONNECT_TIMEOUT = cam::transport::TransportConfig{}.m_connect_timeout;
+#endif
+
 	// Through a factory of the environment: an MQTT client of its own, without the loopback of the process beside it,
 	// so that two environments of this process talk through the broker.
 	cam::transport::Result<void> connect(cam::Environment& p_environment, cam::NetworkConfig p_network) {
 		p_environment.set_transport_factory([](const std::string& p_url, cam::transport::TransportConfig p_config) {
+			p_config.m_connect_timeout = CONNECT_TIMEOUT;
 			return cam::transport::open_unshared(p_url, std::move(p_config));
 		});
 		if (auto l_result = p_environment.set_network(std::move(p_network)); !l_result) {
