@@ -294,6 +294,61 @@ namespace cam::transport {
 		}
 	}
 
+	void Endpoint::deliver_flow(FlowState& p_flow, std::vector<Envelope>& p_out) {
+		deliver_ready(p_flow, p_out);
+		close_gap_at_presence(p_flow, p_out);
+		if (p_flow.m_pending.size() > m_config.m_reorder_capacity) {
+			release_gap(p_flow, p_out);
+		}
+	}
+
+	bool Endpoint::read_incoming(Incoming& p_incoming, const EnvelopeCodec* p_codec, const std::size_t p_max_bytes,
+								 Envelope& p_envelope) {
+		if (p_incoming.m_envelope) {
+			p_envelope = std::move(*p_incoming.m_envelope);
+			return static_cast<bool>(validate_envelope(p_envelope, p_max_bytes));
+		}
+		if (!p_codec) {
+			return false;
+		}
+		auto l_decoded = p_codec->decode(p_incoming.m_bytes, p_max_bytes);
+		if (!l_decoded) {
+			return false;
+		}
+		p_envelope = std::move(l_decoded.value());
+		return true;
+	}
+
+	void Endpoint::put_in_order(Envelope&& p_envelope, std::vector<Envelope>& p_out) {
+		FlowState& l_flow = m_flows[flow_key(p_envelope)];
+		const std::uint64_t l_sequence = p_envelope.m_sequence;
+		if (!l_flow.m_started) {
+			// A flow starts at the lowest sequence seen in its first drain: a batch received in
+			// reverse order at the start is still delivered in order.
+			if (!l_flow.m_pending.emplace(l_sequence, std::move(p_envelope)).second) {
+				++m_statistics.m_duplicates;
+			}
+			return;
+		}
+		if (l_sequence < l_flow.m_next_expected) {
+			// A presence older than what was delivered is an outdated state: it never replaces the newer one
+			if (is_state(p_envelope) || l_flow.m_recent_set.contains(l_sequence)) {
+				++m_statistics.m_duplicates;
+			} else {
+				++m_statistics.m_out_of_order;
+				remember(l_flow, l_sequence);
+				p_out.push_back(std::move(p_envelope));
+			}
+			return;
+		}
+		if (l_flow.m_pending.contains(l_sequence)) {
+			++m_statistics.m_duplicates;
+			return;
+		}
+		l_flow.m_pending.emplace(l_sequence, std::move(p_envelope));
+		deliver_flow(l_flow, p_out);
+	}
+
 	std::vector<Envelope> Endpoint::drain() {
 		++m_turn;
 		std::deque<Incoming> l_incoming;
@@ -307,58 +362,12 @@ namespace cam::transport {
 
 		for (auto& l_item: l_incoming) {
 			Envelope l_envelope;
-			if (l_item.m_envelope) {
-				l_envelope = std::move(*l_item.m_envelope);
-				if (const auto l_valid = validate_envelope(l_envelope, l_max_bytes); !l_valid) {
-					++m_statistics.m_rejected;
-					continue;
-				}
-			} else {
-				if (!l_codec) {
-					++m_statistics.m_rejected;
-					continue;
-				}
-				auto l_decoded = l_codec->decode(l_item.m_bytes, l_max_bytes);
-				if (!l_decoded) {
-					++m_statistics.m_rejected;
-					continue;
-				}
-				l_envelope = std::move(l_decoded.value());
-			}
-			if (l_envelope.m_sender_environment == m_environment_id) {
+			if (!read_incoming(l_item, l_codec.get(), l_max_bytes, l_envelope)) {
+				++m_statistics.m_rejected;
+			} else if (l_envelope.m_sender_environment == m_environment_id) {
 				++m_statistics.m_echo;
-				continue;
-			}
-			FlowState& l_flow = m_flows[flow_key(l_envelope)];
-			const std::uint64_t l_sequence = l_envelope.m_sequence;
-			if (!l_flow.m_started) {
-				// A flow starts at the lowest sequence seen in its first drain: a batch received in
-				// reverse order at the start is still delivered in order.
-				if (!l_flow.m_pending.emplace(l_sequence, std::move(l_envelope)).second) {
-					++m_statistics.m_duplicates;
-				}
-				continue;
-			}
-			if (l_sequence < l_flow.m_next_expected) {
-				// A presence older than what was delivered is an outdated state: it never replaces the newer one
-				if (is_state(l_envelope) || l_flow.m_recent_set.contains(l_sequence)) {
-					++m_statistics.m_duplicates;
-				} else {
-					++m_statistics.m_out_of_order;
-					remember(l_flow, l_sequence);
-					l_ready.push_back(std::move(l_envelope));
-				}
-				continue;
-			}
-			if (l_flow.m_pending.contains(l_sequence)) {
-				++m_statistics.m_duplicates;
-				continue;
-			}
-			l_flow.m_pending.emplace(l_sequence, std::move(l_envelope));
-			deliver_ready(l_flow, l_ready);
-			close_gap_at_presence(l_flow, l_ready);
-			if (l_flow.m_pending.size() > m_config.m_reorder_capacity) {
-				release_gap(l_flow, l_ready);
+			} else {
+				put_in_order(std::move(l_envelope), l_ready);
 			}
 		}
 
@@ -369,11 +378,7 @@ namespace cam::transport {
 				}
 				l_flow.m_started = true;
 				l_flow.m_next_expected = l_flow.m_pending.begin()->first;
-				deliver_ready(l_flow, l_ready);
-				close_gap_at_presence(l_flow, l_ready);
-				if (l_flow.m_pending.size() > m_config.m_reorder_capacity) {
-					release_gap(l_flow, l_ready);
-				}
+				deliver_flow(l_flow, l_ready);
 			}
 			if (l_flow.m_has_gap && m_turn - l_flow.m_gap_since_turn >= m_config.m_reorder_turns) {
 				release_gap(l_flow, l_ready);

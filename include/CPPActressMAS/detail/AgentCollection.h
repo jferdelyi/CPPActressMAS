@@ -27,6 +27,7 @@
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -413,6 +414,35 @@ namespace cam {
 		 * @return The agents
 		 **/
 		[[nodiscard]] std::vector<AgentPointer> pending_named(const std::string& p_name) const;
+
+		/**
+		 * The first living agent whose name contains a fragment, in the order of the inserted agents (the caller holds
+		 * the lock, or calls during a turn).
+		 * @param p_fragment The fragment
+		 * @param p_skip Agents passed over, if given
+		 * @return The agent, held by the collection, or null
+		 **/
+		[[nodiscard]] Agent* first_like(const std::string& p_fragment, const std::unordered_set<AgentId>* p_skip) const;
+
+		/**
+		 * The first living agent whose name contains a fragment, in the order of a parallel turn (has_parallel_order()),
+		 * the agents added and not inserted yet included.
+		 * @param p_fragment The fragment
+		 * @param p_skip Agents passed over, if given
+		 * @return The agent, or null
+		 **/
+		[[nodiscard]] AgentPointer first_in_parallel_order(const std::string& p_fragment,
+														   const std::unordered_set<AgentId>* p_skip) const;
+
+		/**
+		 * The first living agent added and not inserted yet whose name matches, in the order of addition.
+		 * @param p_name The name, or a fragment of it
+		 * @param p_is_fragment If true, the names that contain p_name
+		 * @param p_skip Agents passed over, if given
+		 * @return The agent, or null
+		 **/
+		[[nodiscard]] AgentPointer first_pending(const std::string& p_name, bool p_is_fragment,
+												 const std::unordered_set<AgentId>* p_skip) const;
 
 		/**
 		 * Take out at once an agent added and not inserted yet (any thread), as the immediate Remove of the C#

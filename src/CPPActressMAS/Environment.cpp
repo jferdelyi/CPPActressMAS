@@ -40,6 +40,24 @@ namespace {
 	// The name of the sender of a message sent from outside the agents: unknown
 	const std::string s_no_name;
 
+	// The first living agent of a name in the order of the collection, by the index of the names; here, where a send by
+	// name uses it, for the compiler to expand it
+	template<typename Agents, typename Index>
+	cam::Agent* first_named(const Agents& p_agents, const Index& p_index, const std::string& p_name,
+							const std::unordered_set<cam::AgentId>* p_skip) {
+		// The index gives the agents of the name; the first one has the smallest position in the collection
+		auto l_first = p_agents.end();
+		const auto [l_begin, l_end] = p_index.equal_range(p_name);
+		for (auto l_it = l_begin; l_it != l_end; ++l_it) {
+			const auto l_agent = p_agents.find(l_it->second);
+			if (l_agent != p_agents.end() && !l_agent->second->is_dead() &&
+				!(p_skip && p_skip->contains(l_agent->first)) && (l_first == p_agents.end() || l_agent < l_first)) {
+				l_first = l_agent;
+			}
+		}
+		return l_first == p_agents.end() ? nullptr : l_first->second.get();
+	}
+
 } // namespace
 
 namespace {
@@ -997,52 +1015,21 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 
 cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const bool p_is_fragment,
 											   AgentPointer& p_hold, const std::unordered_set<AgentId>* p_skip) const {
-	// The collection holds its agents under the lock of the caller: a raw pointer, without a count of references
-	const auto& l_agents = m_agent_collection.m_agents;
-	const auto l_skipped = [p_skip](const AgentId& p_id) { return p_skip && p_skip->contains(p_id); };
 	if (p_is_fragment && m_agent_collection.has_parallel_order()) {
 		// The first of FilteredAgents in the order of the dictionary of the C#, the agents added included: p_hold keeps it
-		const auto l_order = m_agent_collection.parallel_order();  // kept: another thread may replace the cached copy
-		for (const auto& l_agent: *l_order) {
-			if (!l_agent->is_dead() && !l_skipped(l_agent->get_id()) &&
-				l_agent->get_name().find(p_name) != std::string::npos) {
-				p_hold = l_agent;
-				return p_hold.get();
-			}
-		}
-		return nullptr;
+		p_hold = m_agent_collection.first_in_parallel_order(p_name, p_skip);
+		return p_hold.get();
 	}
-	if (p_is_fragment) {
-		for (const auto& [l_id, l_agent]: l_agents) {
-			if (!l_agent->is_dead() && !l_skipped(l_id) && l_agent->get_name().find(p_name) != std::string::npos) {
-				return l_agent.get();
-			}
-		}
-	} else {
-		// The index gives the agents of the name without a scan; the first one has the smallest position in the collection
-		auto l_first = l_agents.end();
-		const auto [l_begin, l_end] = m_agent_collection.m_agents_by_name.equal_range(p_name);
-		for (auto l_it = l_begin; l_it != l_end; ++l_it) {
-			const auto l_agent = l_agents.find(l_it->second);
-			if (l_agent != l_agents.end() && !l_agent->second->is_dead() && !l_skipped(l_agent->first) &&
-				(l_first == l_agents.end() || l_agent < l_first)) {
-				l_first = l_agent;
-			}
-		}
-		if (l_first != l_agents.end()) {
-			return l_first->second.get();
-		}
+	// The collection holds its agents under the lock of the caller: a raw pointer, without a count of references
+	Agent* const l_inserted =
+		p_is_fragment ? m_agent_collection.first_like(p_name, p_skip)
+					  : first_named(m_agent_collection.m_agents, m_agent_collection.m_agents_by_name, p_name, p_skip);
+	if (l_inserted) {
+		return l_inserted;
 	}
 	// The agents added and not inserted yet come from a copy of their list: p_hold keeps the one found alive
-	for (const auto& l_agent:
-		 p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
-		if (!l_agent->is_dead() && !l_skipped(l_agent->get_id()) &&
-			(!p_is_fragment || l_agent->get_name().find(p_name) != std::string::npos)) {
-			p_hold = l_agent;
-			return p_hold.get();
-		}
-	}
-	return nullptr;
+	p_hold = m_agent_collection.first_pending(p_name, p_is_fragment, p_skip);
+	return p_hold.get();
 }
 
 std::optional<std::string> cam::Environment::find_agent_name(const AgentId& p_id) const {

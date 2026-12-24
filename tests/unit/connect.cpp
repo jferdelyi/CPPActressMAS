@@ -359,4 +359,15 @@ TEST_SUITE("connect") {
 		CHECK(l_calls == 2);
 		REQUIRE(l_env.disconnect());
 	}
+
+	TEST_CASE("a transport that a factory gives closed is refused, and the environment stays out") {
+		cam::Environment l_env({.m_turns = 1, .m_network = loopback("unit-connect-closed")});
+		l_env.set_transport_factory([](const std::string&, cam::transport::TransportConfig p_config)
+										-> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
+			return std::shared_ptr<cam::transport::Transport>(
+				std::make_shared<cam::transport::LoopbackTransport>(std::move(p_config)));
+		});
+		CHECK_FALSE(l_env.connect());
+		CHECK_FALSE(l_env.is_connected());
+	}
 }

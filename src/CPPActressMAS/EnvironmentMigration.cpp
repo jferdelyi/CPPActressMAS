@@ -358,114 +358,268 @@ void cam::Environment::expire_migrations() {
 	}
 }
 
+struct cam::Environment::Moves {
+	// Why an offer cannot be taken, whatever goes on here, or nothing: then the factory of its type
+	static std::optional<std::string> refusal(const Environment& p_environment,
+											  const transport::AgentTransfer& p_transfer,
+											  AgentTypes::Factory& p_factory) {
+		// The name of the administration service is reserved: no agent takes it, even one that arrives
+		if (p_transfer.m_agent_name == Admin::NAME) {
+			return std::string("reserved name ") + Admin::NAME;
+		}
+		const auto& l_types = p_environment.m_accepted_agent_types;
+		if (!l_types || std::find(l_types->begin(), l_types->end(), p_transfer.m_type_name) != l_types->end()) {
+			p_factory = AgentTypes::factory_of(p_transfer.m_type_name);
+		}
+		return p_factory ? std::nullopt : std::optional("unknown agent type " + p_transfer.m_type_name);
+	}
+
+	// The agent comes back, from its destination or from further, before the proof of its start: only an agent started
+	// there could leave it, so the offer is that proof
+	static void prove_departure(Environment& p_environment, const AgentId& p_agent_id) {
+		auto& l_transits = p_environment.m_transits;
+		const auto l_it = std::find_if(l_transits.begin(), l_transits.end(), [&p_agent_id](const auto& p_entry) {
+			return p_entry.second.m_confirming && p_entry.second.m_agent_id == p_agent_id;
+		});
+		if (l_it != l_transits.end()) {
+			const Transit l_transit = std::move(l_it->second);
+			l_transits.erase(l_it);
+			p_environment.complete_departure(l_transit, std::nullopt);
+		}
+	}
+
+	// Gives the agent of an offer its identity, its observables and its state; throws when they cannot be read
+	static void restore(Environment& p_environment, const transport::AgentTransfer& p_transfer,
+						const AgentId& p_agent_id, Agent& p_agent) {
+		p_agent.set_environment(&p_environment, &p_environment.m_agent_host);
+		p_agent.set_identity(p_agent_id, p_transfer.m_agent_name);
+		p_agent.m_is_using_observables = p_transfer.m_uses_observables;
+		if (!p_transfer.m_observables.empty()) {
+			const json l_observables = json::from_msgpack(p_transfer.m_observables);
+			for (const auto& [l_key, l_value]: l_observables.items()) {
+				p_agent.m_observables->insert_or_assign(l_key, l_value);
+			}
+		}
+		if (!p_transfer.m_state.empty()) {
+			const auto l_state = transport::decode_content(p_transfer.m_state, p_transfer.m_state_encoding);
+			const auto* l_json = l_state ? std::get_if<std::shared_ptr<const json>>(&l_state.value()) : nullptr;
+			if (!l_json || !*l_json) {
+				throw std::runtime_error(l_state ? "agent state is not a JSON value" : l_state.error().m_message);
+			}
+			p_agent.load_state(**l_json);
+		}
+	}
+
+	// The messages an agent had not read at its origin
+	static void deliver_queue(Environment& p_environment, const transport::AgentTransfer& p_transfer,
+							  const AgentId& p_agent_id, Agent& p_agent) {
+		for (const auto& l_queued: p_transfer.m_queue) {
+			auto l_content = transport::decode_content(l_queued.m_content, l_queued.m_content_encoding);
+			const auto l_sender = AgentId::parse(l_queued.m_sender_agent);
+			if (!l_content || !l_sender) {
+				p_environment.m_member.m_endpoint->count_rejected();
+				continue;
+			}
+			p_agent.receive(p_environment.make_message(*l_sender, l_queued.m_sender_name, p_agent_id,
+													   std::move(l_content.value()),
+													   l_queued.effective_sender_environment()));
+		}
+	}
+
+	// Holds the agent until its origin commits the move, and accepts the offer
+	static void hold(Environment& p_environment, const transport::Envelope& p_envelope,
+					 const std::string& p_transfer_id, const AgentId& p_agent_id, AgentPointer&& p_agent) {
+		// An origin that speaks 1.3 learns how long the agent is held here, and that its start will be proved
+		const auto l_hold = p_environment.m_member.m_endpoint->config().m_accept_hold_timeout;
+		PendingArrival l_arrival;
+		l_arrival.m_agent = std::move(p_agent);
+		l_arrival.m_origin = p_envelope.m_sender_environment;
+		l_arrival.m_deadline = std::chrono::steady_clock::now() + l_hold;
+		l_arrival.m_confirm = p_envelope.m_version_minor >= 3;
+		constexpr std::chrono::milliseconds::rep l_longest = std::numeric_limits<std::uint32_t>::max();
+		const auto l_announced = std::clamp(l_hold.count(), decltype(l_longest){1}, l_longest);
+		const auto l_hold_ms = l_arrival.m_confirm ? static_cast<std::uint32_t>(l_announced) : std::uint32_t{0};
+		p_environment.m_arrivals.emplace(p_transfer_id, std::move(l_arrival));
+		p_environment.send_control(transport::EnvelopeKind::AgentAccept, p_envelope.m_sender_environment, p_transfer_id,
+								   p_agent_id, true, "", l_hold_ms);
+	}
+
+	// The destination holds the agent and will prove its start: it leaves the agents, kept apart with its mailbox until
+	// then, counted and listed nowhere here
+	static void keep_apart(Environment& p_environment, const transport::Envelope& p_envelope,
+						   const transport::AgentControl& p_control, Transit& p_transit) {
+		p_environment.m_agent_collection.freeze(p_transit.m_agent_id);
+		const auto l_now = std::chrono::steady_clock::now();
+		const auto& l_config = p_environment.m_member.endpoint_for(p_transit.m_target).config();
+		p_transit.m_confirming = true;
+		const std::chrono::milliseconds l_hold(p_control.m_hold_ms);
+		p_transit.m_deadline = l_now + l_hold + l_config.m_migration_timeout;
+		p_transit.m_retry = l_now + l_config.m_commit_retry;
+		p_transit.m_retry_boundary = p_environment.m_boundary;
+		// A destination of 1.4 learns what the agent got here of the messages of network scope: not again there
+		if (p_envelope.m_version_minor >= 4) {
+			p_transit.m_delivered = p_environment.delivered_positions();
+		}
+		p_environment.send_control(transport::EnvelopeKind::AgentCommit, p_transit.m_target, p_control.m_transfer_id,
+								   p_transit.m_agent_id, true, "", 0, p_transit.m_delivered);
+	}
+
+	// An answer of the destination: an acceptance, a refusal or a release, the proof of the start
+	static void apply_answer(Environment& p_environment, const transport::Envelope& p_envelope,
+							 const transport::AgentControl& p_control) {
+		using transport::EnvelopeKind;
+		const auto l_it = p_environment.m_transits.find(p_control.m_transfer_id);
+		if (l_it == p_environment.m_transits.end() || l_it->second.m_target != p_envelope.m_sender_environment) {
+			p_environment.m_member.m_endpoint->count_stale_control();
+			return;
+		}
+		// An acceptance answers the offer, a proof the confirmation; a refusal or a release ends either
+		const bool l_proof = p_envelope.m_kind == EnvelopeKind::AgentCommitted;
+		if (p_envelope.m_kind != EnvelopeKind::AgentReject && l_proof != l_it->second.m_confirming) {
+			p_environment.m_member.m_endpoint->count_stale_control();
+			return;
+		}
+		if (p_envelope.m_kind == EnvelopeKind::AgentAccept && p_control.m_hold_ms != 0) {
+			keep_apart(p_environment, p_envelope, p_control, l_it->second);
+			return;
+		}
+		const Transit l_transit = std::move(l_it->second);
+		p_environment.m_transits.erase(l_it);
+		if (p_envelope.m_kind == EnvelopeKind::AgentReject) {
+			const bool l_unknown_type = p_control.m_reason.rfind("unknown agent type", 0) == 0;
+			p_environment.restore_agent(
+				l_transit, make_error(ErrorCategory::Routing,
+									  l_unknown_type ? ErrorCode::UnknownAgentType : ErrorCode::InvalidTarget,
+									  "move refused by " + l_transit.m_target + ": " + p_control.m_reason));
+			return;
+		}
+		if (!l_proof) {
+			// A destination before 1.3 proves nothing: the agent leaves at its acceptance
+			p_environment.send_control(EnvelopeKind::AgentCommit, l_transit.m_target, p_control.m_transfer_id,
+									   l_transit.m_agent_id, true, "");
+		}
+		p_environment.complete_departure(l_transit, std::nullopt);
+	}
+
+	// An order for an arrival that is not here: a confirmation sent again after the end of its arrival gets the same
+	// answer, nothing runs twice
+	static void answer_again(Environment& p_environment, const transport::Envelope& p_envelope,
+							 const std::string& p_transfer_id) {
+		using transport::EnvelopeKind;
+		const auto l_done = p_environment.m_concluded_arrivals.find(p_transfer_id);
+		if (p_envelope.m_kind == EnvelopeKind::AgentCommit && l_done != p_environment.m_concluded_arrivals.end() &&
+			l_done->second.m_origin == p_envelope.m_sender_environment) {
+			const ConcludedArrival& l_answer = l_done->second;
+			const auto l_kind = l_answer.m_started ? EnvelopeKind::AgentCommitted : EnvelopeKind::AgentReject;
+			p_environment.send_control(l_kind, l_answer.m_origin, p_transfer_id, l_answer.m_agent_id,
+									   l_answer.m_started, l_answer.m_reason);
+			return;
+		}
+		p_environment.m_member.m_endpoint->count_stale_control();
+	}
+
+	// An order of the origin: the move confirmed, or withdrawn
+	static void apply_order(Environment& p_environment, const transport::Envelope& p_envelope,
+							const transport::AgentControl& p_control) {
+		const auto l_it = p_environment.m_arrivals.find(p_control.m_transfer_id);
+		if (l_it == p_environment.m_arrivals.end() || l_it->second.m_origin != p_envelope.m_sender_environment) {
+			answer_again(p_environment, p_envelope, p_control.m_transfer_id);
+			return;
+		}
+		const PendingArrival l_arrival = std::move(l_it->second);
+		p_environment.m_arrivals.erase(l_it);
+		if (p_envelope.m_kind == transport::EnvelopeKind::AgentAbort) {
+			p_environment.m_member.m_endpoint->count_migration_failed();
+			return;
+		}
+		start(p_environment, p_control, l_arrival);
+	}
+
+	// The agent held starts here: everyone learns where it is, its origin that it started
+	static void start(Environment& p_environment, const transport::AgentControl& p_control,
+					  const PendingArrival& p_arrival) {
+		Member& l_member = p_environment.m_member;
+		const AgentId l_agent_id = p_arrival.m_agent->get_id();
+		const auto& l_config = l_member.m_endpoint->config();
+		// Kept as long as the origin may confirm again, as a release
+		const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
+		p_arrival.m_agent->reset();  // setup runs again on arrival (C#: MustRunSetup)
+		p_environment.m_agent_collection.insert(p_arrival.m_agent);
+		// What the agent got at its origin of the messages of network scope: a copy that reaches this environment only
+		// now, the network delaying it, is not given to it again
+		if (p_control.m_delivered.empty()) {
+			p_environment.m_arrived_positions.erase(l_agent_id);
+		} else {
+			const auto l_forget = std::chrono::steady_clock::now() + l_keep;
+			p_environment.m_arrived_positions[l_agent_id] = ArrivedPositions{p_control.m_delivered, l_forget};
+		}
+		p_environment.m_moved_agents.erase(l_agent_id);
+		l_member.m_endpoint->set_agent_location(l_agent_id.str(), l_member.m_id);
+		transport::DirectoryEvent l_event;
+		l_event.m_event = transport::DirectoryEventKind::AgentMoved;
+		l_event.m_agent_id = l_agent_id.str();
+		l_event.m_agent_name = p_arrival.m_agent->get_name();
+		l_event.m_environment_id = l_member.m_id;
+		l_event.m_previous_environment_id = p_arrival.m_origin;
+		l_member.publish_directory(l_event);
+		l_member.m_endpoint->count_migration_completed();
+		if (p_arrival.m_confirm) {
+			const std::string& l_transfer_id = p_control.m_transfer_id;
+			p_environment.send_control(transport::EnvelopeKind::AgentCommitted, p_arrival.m_origin, l_transfer_id,
+									   l_agent_id, true, "");
+			const auto l_forget = std::chrono::steady_clock::now() + l_keep;
+			p_environment.m_concluded_arrivals[l_transfer_id] =
+				ConcludedArrival{p_arrival.m_origin, l_agent_id, true, "", l_forget};
+		}
+	}
+};
+
 void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) {
 	const auto* l_transfer = std::get_if<transport::AgentTransfer>(&p_envelope.m_payload);
 	if (!l_transfer) {
 		m_member.m_endpoint->count_rejected();
 		return;
 	}
-	const std::string& l_origin = p_envelope.m_sender_environment;
-	// No agent identifier here is longer than AgentId::CAPACITY: such a transfer is refused
+	const std::string& l_transfer_id = l_transfer->m_transfer_id;
 	const auto l_agent_id = AgentId::parse(l_transfer->m_agent_id);
+	const auto l_refuse = [&](const std::string& p_why) {
+		send_control(transport::EnvelopeKind::AgentReject, p_envelope.m_sender_environment, l_transfer_id,
+					 l_agent_id.value_or(AgentId()), false, p_why);
+		m_member.m_endpoint->count_migration_failed();
+	};
+	// No agent identifier here is longer than AgentId::CAPACITY: such a transfer is refused
 	if (!l_agent_id) {
-		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, AgentId(), false,
-					 "agent identifier longer than 15 characters");
-		m_member.m_endpoint->count_migration_failed();
+		l_refuse("agent identifier longer than 15 characters");
 		return;
 	}
-	// The name of the administration service is reserved: no agent takes it, even one that arrives
-	if (l_transfer->m_agent_name == Admin::NAME) {
-		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
-					 std::string("reserved name ") + Admin::NAME);
-		m_member.m_endpoint->count_migration_failed();
+	AgentTypes::Factory l_factory;
+	if (const auto l_why = Moves::refusal(*this, *l_transfer, l_factory); l_why) {
+		l_refuse(*l_why);
 		return;
 	}
-	const bool l_accepted =
-		!m_accepted_agent_types || std::find(m_accepted_agent_types->begin(), m_accepted_agent_types->end(),
-											 l_transfer->m_type_name) != m_accepted_agent_types->end();
-	const AgentTypes::Factory l_factory =
-		l_accepted ? AgentTypes::factory_of(l_transfer->m_type_name) : AgentTypes::Factory();
-	if (!l_factory) {
-		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
-					 "unknown agent type " + l_transfer->m_type_name);
-		m_member.m_endpoint->count_migration_failed();
-		return;
-	}
-	if (m_arrivals.contains(l_transfer->m_transfer_id) || m_concluded_arrivals.contains(l_transfer->m_transfer_id)) {
+	if (m_arrivals.contains(l_transfer_id) || m_concluded_arrivals.contains(l_transfer_id)) {
 		return;  // the same offer twice: already answered
 	}
-	// The agent comes back, from its destination or from further, before the proof of its start: only an agent started
-	// there could leave it, so the offer is that proof
-	for (auto l_it = m_transits.begin(); l_it != m_transits.end(); ++l_it) {
-		if (l_it->second.m_confirming && l_it->second.m_agent_id == *l_agent_id) {
-			const Transit l_transit = std::move(l_it->second);
-			m_transits.erase(l_it);
-			complete_departure(l_transit, std::nullopt);
-			break;
-		}
-	}
+	Moves::prove_departure(*this, *l_agent_id);
 	// A stop settles the moves under way: no new one starts here
 	if (m_settling) {
-		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
-					 "the destination is stopping");
-		m_member.m_endpoint->count_migration_failed();
+		l_refuse("the destination is stopping");
 		return;
 	}
 	if (m_agent_collection.contains(*l_agent_id)) {
-		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
-					 "agent already present");
-		m_member.m_endpoint->count_migration_failed();
+		l_refuse("agent already present");
 		return;
 	}
 	AgentPointer l_agent;
 	try {
 		l_agent = l_factory(l_transfer->m_agent_name);
-		l_agent->set_environment(this, &m_agent_host);
-		l_agent->set_identity(*l_agent_id, l_transfer->m_agent_name);
-		l_agent->m_is_using_observables = l_transfer->m_uses_observables;
-		if (!l_transfer->m_observables.empty()) {
-			const json l_observables = json::from_msgpack(l_transfer->m_observables);
-			for (const auto& [l_key, l_value]: l_observables.items()) {
-				l_agent->m_observables->insert_or_assign(l_key, l_value);
-			}
-		}
-		if (!l_transfer->m_state.empty()) {
-			const auto l_state = transport::decode_content(l_transfer->m_state, l_transfer->m_state_encoding);
-			const auto* l_json = l_state ? std::get_if<std::shared_ptr<const json>>(&l_state.value()) : nullptr;
-			if (!l_json || !*l_json) {
-				throw std::runtime_error(l_state ? "agent state is not a JSON value" : l_state.error().m_message);
-			}
-			l_agent->load_state(**l_json);
-		}
+		Moves::restore(*this, *l_transfer, *l_agent_id, *l_agent);
 	} catch (const std::exception& p_exception) {
-		send_control(transport::EnvelopeKind::AgentReject, l_origin, l_transfer->m_transfer_id, *l_agent_id, false,
-					 std::string("invalid agent state: ") + p_exception.what());
-		m_member.m_endpoint->count_migration_failed();
+		l_refuse(std::string("invalid agent state: ") + p_exception.what());
 		return;
 	}
-	for (const auto& l_queued: l_transfer->m_queue) {
-		auto l_content = transport::decode_content(l_queued.m_content, l_queued.m_content_encoding);
-		const auto l_sender = AgentId::parse(l_queued.m_sender_agent);
-		if (!l_content || !l_sender) {
-			m_member.m_endpoint->count_rejected();
-			continue;
-		}
-		l_agent->receive(make_message(*l_sender, l_queued.m_sender_name, *l_agent_id, std::move(l_content.value()),
-									  l_queued.effective_sender_environment()));
-	}
-	// An origin that speaks 1.3 learns how long the agent is held here, and that its start will be proved
-	const auto l_hold = m_member.m_endpoint->config().m_accept_hold_timeout;
-	PendingArrival l_arrival;
-	l_arrival.m_agent = std::move(l_agent);
-	l_arrival.m_origin = l_origin;
-	l_arrival.m_deadline = std::chrono::steady_clock::now() + l_hold;
-	l_arrival.m_confirm = p_envelope.m_version_minor >= 3;
-	constexpr std::chrono::milliseconds::rep l_longest = std::numeric_limits<std::uint32_t>::max();
-	const auto l_announced = std::clamp(l_hold.count(), decltype(l_longest){1}, l_longest);
-	const auto l_hold_ms = l_arrival.m_confirm ? static_cast<std::uint32_t>(l_announced) : std::uint32_t{0};
-	m_arrivals.emplace(l_transfer->m_transfer_id, std::move(l_arrival));
-	send_control(transport::EnvelopeKind::AgentAccept, l_origin, l_transfer->m_transfer_id, *l_agent_id, true, "",
-				 l_hold_ms);
+	Moves::deliver_queue(*this, *l_transfer, *l_agent_id, *l_agent);
+	Moves::hold(*this, p_envelope, l_transfer_id, *l_agent_id, std::move(l_agent));
 }
 
 void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope) {
@@ -478,115 +632,9 @@ void cam::Environment::apply_agent_control(const transport::Envelope& p_envelope
 	switch (p_envelope.m_kind) {
 		case EnvelopeKind::AgentAccept:
 		case EnvelopeKind::AgentReject:
-		case EnvelopeKind::AgentCommitted: {
-			const auto l_it = m_transits.find(l_control->m_transfer_id);
-			if (l_it == m_transits.end() || l_it->second.m_target != p_envelope.m_sender_environment) {
-				m_member.m_endpoint->count_stale_control();
-				return;
-			}
-			// An acceptance answers the offer, a proof the confirmation; a refusal or a release ends either
-			const bool l_proof = p_envelope.m_kind == EnvelopeKind::AgentCommitted;
-			if (p_envelope.m_kind != EnvelopeKind::AgentReject && l_proof != l_it->second.m_confirming) {
-				m_member.m_endpoint->count_stale_control();
-				return;
-			}
-			if (p_envelope.m_kind == EnvelopeKind::AgentAccept && l_control->m_hold_ms != 0) {
-				// The destination holds the agent and will prove its start: it leaves the agents, kept apart with its
-				// mailbox until then, counted and listed nowhere here
-				Transit& l_transit = l_it->second;
-				m_agent_collection.freeze(l_transit.m_agent_id);
-				const auto l_now = std::chrono::steady_clock::now();
-				const auto& l_config = m_member.endpoint_for(l_transit.m_target).config();
-				l_transit.m_confirming = true;
-				const std::chrono::milliseconds l_hold(l_control->m_hold_ms);
-				l_transit.m_deadline = l_now + l_hold + l_config.m_migration_timeout;
-				l_transit.m_retry = l_now + l_config.m_commit_retry;
-				l_transit.m_retry_boundary = m_boundary;
-				// A destination of 1.4 learns what the agent got here of the messages of network scope: not again there
-				if (p_envelope.m_version_minor >= 4) {
-					l_transit.m_delivered = delivered_positions();
-				}
-				send_control(EnvelopeKind::AgentCommit, l_transit.m_target, l_control->m_transfer_id,
-							 l_transit.m_agent_id, true, "", 0, l_transit.m_delivered);
-				return;
-			}
-			const Transit l_transit = std::move(l_it->second);
-			m_transits.erase(l_it);
-			if (p_envelope.m_kind == EnvelopeKind::AgentReject) {
-				const bool l_unknown_type = l_control->m_reason.rfind("unknown agent type", 0) == 0;
-				restore_agent(l_transit,
-							  make_error(ErrorCategory::Routing,
-										 l_unknown_type ? ErrorCode::UnknownAgentType : ErrorCode::InvalidTarget,
-										 "move refused by " + l_transit.m_target + ": " + l_control->m_reason));
-				return;
-			}
-			if (!l_proof) {
-				// A destination before 1.3 proves nothing: the agent leaves at its acceptance
-				send_control(EnvelopeKind::AgentCommit, l_transit.m_target, l_control->m_transfer_id,
-							 l_transit.m_agent_id, true, "");
-			}
-			complete_departure(l_transit, std::nullopt);
-			return;
-		}
+		case EnvelopeKind::AgentCommitted: Moves::apply_answer(*this, p_envelope, *l_control); return;
 		case EnvelopeKind::AgentCommit:
-		case EnvelopeKind::AgentAbort: {
-			const auto l_it = m_arrivals.find(l_control->m_transfer_id);
-			if (l_it == m_arrivals.end() || l_it->second.m_origin != p_envelope.m_sender_environment) {
-				// A confirmation sent again after the end of its arrival gets the same answer, nothing runs twice
-				const auto l_done = m_concluded_arrivals.find(l_control->m_transfer_id);
-				if (p_envelope.m_kind == EnvelopeKind::AgentCommit && l_done != m_concluded_arrivals.end() &&
-					l_done->second.m_origin == p_envelope.m_sender_environment) {
-					const ConcludedArrival& l_answer = l_done->second;
-					const auto l_kind = l_answer.m_started ? EnvelopeKind::AgentCommitted : EnvelopeKind::AgentReject;
-					send_control(l_kind, l_answer.m_origin, l_control->m_transfer_id, l_answer.m_agent_id,
-								 l_answer.m_started, l_answer.m_reason);
-					return;
-				}
-				m_member.m_endpoint->count_stale_control();
-				return;
-			}
-			const PendingArrival l_arrival = std::move(l_it->second);
-			m_arrivals.erase(l_it);
-			if (p_envelope.m_kind == EnvelopeKind::AgentAbort) {
-				m_member.m_endpoint->count_migration_failed();
-				return;
-			}
-			l_arrival.m_agent->reset();  // setup runs again on arrival (C#: MustRunSetup)
-			m_agent_collection.insert(l_arrival.m_agent);
-			// What the agent got at its origin of the messages of network scope: a copy that reaches this environment
-			// only now, the network delaying it, is not given to it again
-			if (l_control->m_delivered.empty()) {
-				m_arrived_positions.erase(l_arrival.m_agent->get_id());
-			} else {
-				const auto& l_config = m_member.m_endpoint->config();
-				const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
-				const auto l_forget = std::chrono::steady_clock::now() + l_keep;
-				m_arrived_positions[l_arrival.m_agent->get_id()] = ArrivedPositions{l_control->m_delivered, l_forget};
-			}
-			m_moved_agents.erase(l_arrival.m_agent->get_id());
-			m_member.m_endpoint->set_agent_location(l_arrival.m_agent->get_id().str(), m_member.m_id);
-			transport::DirectoryEvent l_event;
-			l_event.m_event = transport::DirectoryEventKind::AgentMoved;
-			l_event.m_agent_id = l_arrival.m_agent->get_id().str();
-			l_event.m_agent_name = l_arrival.m_agent->get_name();
-			l_event.m_environment_id = m_member.m_id;
-			l_event.m_previous_environment_id = l_arrival.m_origin;
-			m_member.publish_directory(l_event);
-			m_member.m_endpoint->count_migration_completed();
-			if (l_arrival.m_confirm) {
-				const AgentId l_agent_id = l_arrival.m_agent->get_id();
-				const std::string& l_transfer_id = l_control->m_transfer_id;
-				send_control(EnvelopeKind::AgentCommitted, l_arrival.m_origin, l_transfer_id, l_agent_id, true, "");
-				// Kept as long as the origin may confirm again, as a release
-				const auto& l_config = m_member.m_endpoint->config();
-				const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
-				const auto l_forget = std::chrono::steady_clock::now() + l_keep;
-				m_concluded_arrivals[l_transfer_id] =
-					ConcludedArrival{l_arrival.m_origin, l_agent_id, true, "", l_forget};
-			}
-			return;
-		}
+		case EnvelopeKind::AgentAbort: Moves::apply_order(*this, p_envelope, *l_control); return;
 		default: m_member.m_endpoint->count_rejected(); return;
 	}
 }
-

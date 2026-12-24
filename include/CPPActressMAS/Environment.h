@@ -249,7 +249,6 @@ namespace cam {
 		 **/
 		AgentRelay m_agent_host;
 
-
 		/**
 		 * Its member of the space (detail/Member.h): its id, its endpoints, its requests, its adapters, its wait.
 		 **/
@@ -1488,6 +1487,11 @@ namespace cam {
 		 * @param p_envelope The control
 		 **/
 		void apply_agent_control(const transport::Envelope& p_envelope);
+
+		/**
+		 * The steps of the two functions above (EnvironmentMigration.cpp).
+		 **/
+		struct Moves;
 	};
 
 	// Environment pointer

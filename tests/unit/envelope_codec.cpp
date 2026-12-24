@@ -1266,6 +1266,37 @@ TEST_SUITE("envelope_codec") {
 		CHECK(l_refusal(l_presence, "/presence/agents/0", 5) == "agent entry is not an object");
 	}
 
+	TEST_CASE("each error code has its words") {
+		using cam::transport::ErrorCode;
+		const std::vector<std::pair<ErrorCode, std::string>> l_words{
+			{ErrorCode::None, "none"},
+			{ErrorCode::NotConnected, "not connected"},
+			{ErrorCode::AlreadyConnected, "already connected"},
+			{ErrorCode::NotAttached, "not attached"},
+			{ErrorCode::UnknownDestination, "unknown destination"},
+			{ErrorCode::TooLarge, "too large"},
+			{ErrorCode::OutboxFull, "outbox full"},
+			{ErrorCode::InboxFull, "inbox full"},
+			{ErrorCode::InvalidTarget, "invalid target"},
+			{ErrorCode::InvalidEnvelope, "invalid envelope"},
+			{ErrorCode::UnsupportedCodec, "unsupported codec"},
+			{ErrorCode::UnsupportedVersion, "unsupported version"},
+			{ErrorCode::Timeout, "timeout"},
+			{ErrorCode::TransportFailure, "transport failure"},
+			{ErrorCode::UnknownAgentType, "unknown agent type"},
+			{ErrorCode::InvalidConfiguration, "invalid configuration"},
+			{ErrorCode::NotSupported, "not supported"},
+			{ErrorCode::InTransit, "agent in transit"},
+			{ErrorCode::Cancelled, "cancelled"},
+			{ErrorCode::AlreadyExists, "already exists"},
+		};
+		for (std::size_t i = 0; i < l_words.size(); i++) {
+			CHECK(static_cast<std::size_t>(l_words[i].first) == i);  // none left out
+			CHECK(to_string(l_words[i].first) == l_words[i].second);
+		}
+		CHECK(to_string(static_cast<ErrorCode>(l_words.size())) == std::string("unknown"));
+	}
+
 	TEST_CASE("identifiers and keys") {
 		CHECK(cam::transport::is_valid_namespace("default"));
 		CHECK(cam::transport::is_valid_namespace("lab-1"));

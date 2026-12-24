@@ -257,6 +257,31 @@ namespace cam::transport {
 		void close_gap_at_presence(FlowState& p_flow, std::vector<Envelope>& p_out);
 
 		/**
+		 * Deliver what a flow has ready, a gap ended by a presence or by the capacity of the flow included.
+		 * @param p_flow The flow
+		 * @param p_out Where the ready envelopes go
+		 **/
+		void deliver_flow(FlowState& p_flow, std::vector<Envelope>& p_out);
+
+		/**
+		 * Read what waited in the inbox: an envelope as it is, or its bytes decoded.
+		 * @param p_incoming What waited, emptied
+		 * @param p_codec The codec of the transport, null without a transport
+		 * @param p_max_bytes The largest envelope accepted
+		 * @param p_envelope Where the envelope goes
+		 * @return False when it is refused
+		 **/
+		[[nodiscard]] static bool read_incoming(Incoming& p_incoming, const EnvelopeCodec* p_codec,
+												std::size_t p_max_bytes, Envelope& p_envelope);
+
+		/**
+		 * Put an envelope at its place in its flow and deliver what it makes ready; one already seen is counted and left.
+		 * @param p_envelope The envelope
+		 * @param p_out Where the ready envelopes go
+		 **/
+		void put_in_order(Envelope&& p_envelope, std::vector<Envelope>& p_out);
+
+		/**
 		 * Remember a delivered sequence, within the deduplication window.
 		 * @param p_flow The flow
 		 * @param p_sequence The sequence

@@ -159,40 +159,7 @@ cam::transport::Result<void> cam::Member::connect_network() {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
-	const std::string l_meeting_point = m_network.m_host + ":" + port_of(m_network);
-	transport::Result<std::shared_ptr<transport::Transport>> l_transport = make_error(
-		ErrorCategory::State, ErrorCode::InvalidConfiguration, "nothing to connect to: give a network protocol");
-	switch (m_network.m_protocol) {
-		case Protocol::Loopback: l_transport = open_transport("loopback://"); break;
-		case Protocol::Zenoh:
-			// Listen on the meeting point when this environment can (the first one of the machine), connect there when
-			// the port is taken; a transport of the process already there is shared at the first attempt
-			l_transport = open_transport("zenoh://?listen=tcp/" + l_meeting_point);
-			if (!l_transport && l_transport.error().m_category == ErrorCategory::Transport) {
-				l_transport = open_transport("zenoh://" + l_meeting_point);
-				if (!l_transport) {
-					transport::Error l_error = l_transport.error();
-					l_error.m_message += " (listening on " + l_meeting_point + " failed too)";
-					return l_error;
-				}
-			}
-			break;
-		case Protocol::Mqtt:
-		case Protocol::Mqtts:
-			l_transport = open_transport(std::string(m_network.m_protocol == Protocol::Mqtts ? "mqtts://" : "mqtt://") +
-										 l_meeting_point +
-										 (m_network.m_mqtt_version == MqttVersion::V3_1_1 ? "?mqtt=3.1.1" : ""));
-			break;
-		case Protocol::ActressMas:
-			if (m_network.m_container.empty()) {
-				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-								  "an ActressMAS network needs the name of its container");
-			}
-			l_transport = open_transport("actressmas://" + l_meeting_point + "/" + m_network.m_container);
-			break;
-		case Protocol::None:
-		default: break;
-	}
+	auto l_transport = open_network();
 	if (!l_transport) {
 		return l_transport.error();
 	}
@@ -207,6 +174,46 @@ cam::transport::Result<void> cam::Member::connect_network() {
 		join_loopback_beside(m_network.m_namespace, m_endpoint_config);
 	}
 	return {};
+}
+
+cam::transport::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::open_network() const {
+	const std::string l_meeting_point = m_network.m_host + ":" + port_of(m_network);
+	switch (m_network.m_protocol) {
+		case Protocol::Loopback: return open_transport("loopback://");
+		case Protocol::Zenoh: return open_zenoh(l_meeting_point);
+		case Protocol::Mqtt:
+		case Protocol::Mqtts:
+			return open_transport(std::string(m_network.m_protocol == Protocol::Mqtts ? "mqtts://" : "mqtt://") +
+								  l_meeting_point +
+								  (m_network.m_mqtt_version == MqttVersion::V3_1_1 ? "?mqtt=3.1.1" : ""));
+		case Protocol::ActressMas:
+			if (m_network.m_container.empty()) {
+				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+								  "an ActressMAS network needs the name of its container");
+			}
+			return open_transport("actressmas://" + l_meeting_point + "/" + m_network.m_container);
+		case Protocol::None:
+		default: break;
+	}
+	return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+					  "nothing to connect to: give a network protocol");
+}
+
+cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
+cam::Member::open_zenoh(const std::string& p_meeting_point) const {
+	// Listen on the meeting point when this environment can (the first one of the machine), connect there when the port
+	// is taken; a transport of the process already there is shared at the first attempt
+	auto l_transport = open_transport("zenoh://?listen=tcp/" + p_meeting_point);
+	if (l_transport || l_transport.error().m_category != ErrorCategory::Transport) {
+		return l_transport;
+	}
+	l_transport = open_transport("zenoh://" + p_meeting_point);
+	if (!l_transport) {
+		transport::Error l_error = l_transport.error();
+		l_error.m_message += " (listening on " + p_meeting_point + " failed too)";
+		return l_error;
+	}
+	return l_transport;
 }
 
 cam::transport::Result<std::shared_ptr<cam::transport::Transport>>

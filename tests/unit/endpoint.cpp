@@ -314,6 +314,20 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.statistics().m_lost == 1);
 	}
 
+	TEST_CASE("receiving: a flow under way keeps its bound, and a copy of a message that waits is dropped") {
+		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_capacity = 2});
+		l_endpoint.deliver(in_address(), message(1, 1));
+		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{1});
+		l_endpoint.deliver(in_address(), message(1, 3));
+		l_endpoint.deliver(in_address(), message(1, 3));
+		CHECK(l_endpoint.drain().empty());
+		CHECK(l_endpoint.statistics().m_duplicates == 1);
+		l_endpoint.deliver(in_address(), message(1, 4));
+		l_endpoint.deliver(in_address(), message(1, 5));
+		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{3, 4, 5});
+		CHECK(l_endpoint.statistics().m_lost == 1);
+	}
+
 	TEST_CASE("receiving: epochs are separate flows, echoes are dropped") {
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
 		l_endpoint.deliver(in_address(), message(1, 5));
@@ -563,6 +577,25 @@ TEST_SUITE("endpoint") {
 			CHECK(l_peer.flush_outbox().empty());
 			CHECK_FALSE(l_transport->capabilities().m_ordered_per_sender);
 			CHECK(sequences(l_me.drain()) == std::vector<std::uint64_t>{1, 2, 3});
+			REQUIRE(l_peer.detach());
+			REQUIRE(l_me.detach());
+		}
+		SUBCASE("one publication out of so many is dropped") {
+			cam::transport::LoopbackOptions l_options;
+			l_options.m_drop_every_n = 2;
+			auto l_transport = open_loopback(l_options);
+			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{.m_reorder_turns = 0});
+			REQUIRE(l_peer.attach(l_transport));
+			REQUIRE(l_me.attach(l_transport));
+			for (int i = 0; i < 5; i++) {
+				REQUIRE(l_peer.enqueue(in_address(), message(0, 0)));
+			}
+			CHECK(l_peer.flush_outbox().empty());
+			CHECK(l_transport->dropped() == 2);
+			CHECK(sequences(l_me.drain()) == std::vector<std::uint64_t>{1, 3});
+			CHECK(sequences(l_me.drain()) == std::vector<std::uint64_t>{5});  // one gap given up at each turn
+			CHECK(l_me.statistics().m_lost == 2);
 			REQUIRE(l_peer.detach());
 			REQUIRE(l_me.detach());
 		}

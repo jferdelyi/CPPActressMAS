@@ -34,6 +34,11 @@ namespace {
 		return l_cores == 0 ? 7 : l_cores - 1;
 	}
 
+	// A search may give this agent: alive, and not passed over
+	bool is_candidate(const cam::Agent& p_agent, const std::unordered_set<cam::AgentId>* p_skip) {
+		return !p_agent.is_dead() && !(p_skip && p_skip->contains(p_agent.get_id()));
+	}
+
 	// Marks a turn as running for its lifetime, exceptions of the agents included
 	struct TurnGuard final {
 		std::atomic<bool>& m_running;
@@ -130,6 +135,38 @@ std::vector<cam::AgentPointer> cam::AgentCollection::pending_agents() const {
 
 std::vector<cam::AgentPointer> cam::AgentCollection::pending_named(const std::string& p_name) const {
 	return pending_where([&p_name](const Agent& p_agent) { return p_agent.get_name() == p_name; });
+}
+
+cam::Agent* cam::AgentCollection::first_like(const std::string& p_fragment,
+											 const std::unordered_set<AgentId>* p_skip) const {
+	for (const auto& [l_id, l_agent]: m_agents) {
+		if (is_candidate(*l_agent, p_skip) && l_agent->get_name().find(p_fragment) != std::string::npos) {
+			return l_agent.get();
+		}
+	}
+	return nullptr;
+}
+
+cam::AgentPointer cam::AgentCollection::first_in_parallel_order(const std::string& p_fragment,
+																const std::unordered_set<AgentId>* p_skip) const {
+	const auto l_order = parallel_order();  // kept: another thread may replace the cached copy
+	for (const auto& l_agent: *l_order) {
+		if (is_candidate(*l_agent, p_skip) && l_agent->get_name().find(p_fragment) != std::string::npos) {
+			return l_agent;
+		}
+	}
+	return nullptr;
+}
+
+cam::AgentPointer cam::AgentCollection::first_pending(const std::string& p_name, const bool p_is_fragment,
+													  const std::unordered_set<AgentId>* p_skip) const {
+	for (const auto& l_agent: p_is_fragment ? pending_agents() : pending_named(p_name)) {
+		if (is_candidate(*l_agent, p_skip) &&
+			(!p_is_fragment || l_agent->get_name().find(p_name) != std::string::npos)) {
+			return l_agent;
+		}
+	}
+	return nullptr;
 }
 
 cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {

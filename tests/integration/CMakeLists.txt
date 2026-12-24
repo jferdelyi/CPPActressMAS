@@ -7,6 +7,9 @@ cam_add_doctest(loopback cam_loopback_tests loopback.cpp)
 # Three-step agent migration between environments connected through the loopback transport.
 cam_add_doctest(migration cam_migration_tests migration.cpp)
 
+# The answers of one environment to each offer and each control of a migration, written by a bare endpoint.
+cam_add_doctest(migration_answers cam_migration_answers_tests migration_answers.cpp)
+
 # Environments of one process without configuration, reaching each other through the loopback of the process.
 cam_add_doctest(transparent_loopback cam_transparent_loopback_tests transparent_loopback.cpp)
 
@@ -25,7 +28,7 @@ set_tests_properties(integration.machine.close PROPERTIES LABELS integration RUN
 cam_apply_tsan_suppressions(integration.machine.close)
 
 # The tests that reach the loopback transport, an internal header of the core
-foreach (l_target IN ITEMS cam_loopback_tests cam_migration_tests cam_transparent_loopback_tests)
+foreach (l_target IN ITEMS cam_loopback_tests cam_migration_tests cam_migration_answers_tests cam_transparent_loopback_tests)
 	target_link_libraries(${l_target} cam_core_internal)
 endforeach()
 

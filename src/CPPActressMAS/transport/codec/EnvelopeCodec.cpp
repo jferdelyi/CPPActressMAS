@@ -17,6 +17,8 @@
 
 #include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
+#include <array>
+
 namespace cam::transport {
 
 	// ---------------------------------------------------------------- header and validation (EnvelopeCodec.h)
@@ -275,29 +277,32 @@ namespace cam::transport {
 	}
 
 	const char* to_string(const ErrorCode p_code) {
-		switch (p_code) {
-			case ErrorCode::None: return "none";
-			case ErrorCode::NotConnected: return "not connected";
-			case ErrorCode::AlreadyConnected: return "already connected";
-			case ErrorCode::NotAttached: return "not attached";
-			case ErrorCode::UnknownDestination: return "unknown destination";
-			case ErrorCode::TooLarge: return "too large";
-			case ErrorCode::OutboxFull: return "outbox full";
-			case ErrorCode::InboxFull: return "inbox full";
-			case ErrorCode::InvalidTarget: return "invalid target";
-			case ErrorCode::InvalidEnvelope: return "invalid envelope";
-			case ErrorCode::UnsupportedCodec: return "unsupported codec";
-			case ErrorCode::UnsupportedVersion: return "unsupported version";
-			case ErrorCode::Timeout: return "timeout";
-			case ErrorCode::TransportFailure: return "transport failure";
-			case ErrorCode::UnknownAgentType: return "unknown agent type";
-			case ErrorCode::InvalidConfiguration: return "invalid configuration";
-			case ErrorCode::NotSupported: return "not supported";
-			case ErrorCode::InTransit: return "agent in transit";
-			case ErrorCode::Cancelled: return "cancelled";
-			case ErrorCode::AlreadyExists: return "already exists";
-			default: return "unknown";
-		}
+		// In the order of ErrorCode
+		static constexpr std::array NAMES{
+			"none",
+			"not connected",
+			"already connected",
+			"not attached",
+			"unknown destination",
+			"too large",
+			"outbox full",
+			"inbox full",
+			"invalid target",
+			"invalid envelope",
+			"unsupported codec",
+			"unsupported version",
+			"timeout",
+			"transport failure",
+			"unknown agent type",
+			"invalid configuration",
+			"not supported",
+			"agent in transit",
+			"cancelled",
+			"already exists",
+		};
+		static_assert(NAMES.size() == static_cast<std::size_t>(ErrorCode::AlreadyExists) + 1);
+		const auto l_place = static_cast<std::size_t>(p_code);
+		return l_place < NAMES.size() ? NAMES[l_place] : "unknown";
 	}
 
 	// ---------------------------------------------------------------- addresses (Types.h)

@@ -499,6 +499,20 @@ namespace cam {
 		transport::Result<void> connect_network();
 
 		/**
+		 * Open the transport of the network of this member.
+		 * @return The open transport, or an error (no protocol to connect to included)
+		 **/
+		[[nodiscard]] transport::Result<std::shared_ptr<transport::Transport>> open_network() const;
+
+		/**
+		 * Open a Zenoh transport that listens on a meeting point, or connects there when it is taken.
+		 * @param p_meeting_point The host and the port
+		 * @return The open transport, or an error
+		 **/
+		[[nodiscard]] transport::Result<std::shared_ptr<transport::Transport>>
+		open_zenoh(const std::string& p_meeting_point) const;
+
+		/**
 		 * Open a transport for a URL built from the network, through the factory of this member when it has one.
 		 * @param p_url The URL
 		 * @return The open transport, or an error
