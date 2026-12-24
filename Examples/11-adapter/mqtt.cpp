@@ -51,6 +51,7 @@ namespace {
 	class Field {
 		private:
 			struct mosquitto* m_handle = nullptr;
+			std::thread m_loop;  // the network thread
 			std::mutex m_mutex;
 			std::condition_variable m_condition;
 			std::string m_setpoint;
@@ -93,7 +94,8 @@ namespace {
 				mosquitto_message_v5_callback_set(m_handle, &Field::on_message);
 				mosquitto_subscribe_v5_callback_set(m_handle, &Field::on_subscribe);
 				(void) mosquitto_connect_bind_v5(m_handle, p_host.c_str(), p_port, 30, nullptr, nullptr);
-				(void) mosquitto_loop_start(m_handle);
+				(void) mosquitto_threaded_set(m_handle, true);
+				m_loop = std::thread([this] { (void) mosquitto_loop_forever(m_handle, -1, 1); });
 				// Subscribed once the broker acknowledged the connection: libmosquitto reads what the acknowledgement sets on the
 				// thread that subscribes
 				std::unique_lock<std::mutex> l_lock(m_mutex);
@@ -107,9 +109,10 @@ namespace {
 			}
 
 			~Field() {
-				// The loop returns on the disconnection: never cancelled, a loop cancelled while it writes leaves a mutex locked
+				// The loop returns on the disconnection. Its thread is ours: mosquitto_loop_stop does not wait for one that ended
+				// by itself, and the client would be destroyed under it
 				(void) mosquitto_disconnect_v5(m_handle, 0, nullptr);
-				(void) mosquitto_loop_stop(m_handle, false);
+				m_loop.join();
 				mosquitto_destroy(m_handle);
 				mosquitto_lib_cleanup();
 			}

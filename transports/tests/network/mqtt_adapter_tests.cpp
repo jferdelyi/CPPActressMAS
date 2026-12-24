@@ -70,18 +70,22 @@ namespace {
 			mosquitto_connect_v5_callback_set(m_handle, &Bus::on_connect);
 			mosquitto_message_v5_callback_set(m_handle, &Bus::on_message);
 			mosquitto_subscribe_v5_callback_set(m_handle, &Bus::on_subscribe);
-			if (mosquitto_connect_bind_v5(m_handle, g_host.c_str(), g_port, 30, nullptr, nullptr) != MOSQ_ERR_SUCCESS ||
-				mosquitto_loop_start(m_handle) != MOSQ_ERR_SUCCESS) {
+			mosquitto_threaded_set(m_handle, true);
+			if (mosquitto_connect_bind_v5(m_handle, g_host.c_str(), g_port, 30, nullptr, nullptr) != MOSQ_ERR_SUCCESS) {
 				return;
 			}
+			m_loop = std::thread([this] { (void) mosquitto_loop_forever(m_handle, -1, 1); });
 			std::unique_lock<std::mutex> l_lock(m_mutex);
 			m_connected = m_condition.wait_for(l_lock, 5s, [this] { return m_connack; }) && m_connack_reason == 0;
 		}
 
 		~Bus() {
-			// The loop returns on the disconnection: never cancelled, a loop cancelled while it writes leaves a mutex locked
+			// The loop returns on the disconnection. Its thread is ours: mosquitto_loop_stop does not wait for one that ended by
+			// itself, and the client would be destroyed under it
 			(void) mosquitto_disconnect_v5(m_handle, 0, nullptr);
-			(void) mosquitto_loop_stop(m_handle, false);
+			if (m_loop.joinable()) {
+				m_loop.join();
+			}
 			mosquitto_destroy(m_handle);
 			mosquitto_lib_cleanup();
 		}
@@ -166,6 +170,7 @@ namespace {
 		}
 
 		struct mosquitto* m_handle = nullptr;
+		std::thread m_loop;  // the network thread
 		bool m_connected = false;
 		mutable std::mutex m_mutex;
 		std::condition_variable m_condition;
