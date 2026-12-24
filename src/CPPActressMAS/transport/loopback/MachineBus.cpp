@@ -121,6 +121,16 @@ namespace cam::transport {
 		}
 
 #if !defined(_WIN32)
+		// Closes a folder to the other users of the machine; a link keeps the rights of what it names. A folder that stays
+		// open is refused right after (unsafe_folder), which says why
+		void close_to_the_others(const std::filesystem::path& p_folder) {
+			std::error_code l_error;
+			if (!std::filesystem::is_symlink(p_folder, l_error)) {
+				std::filesystem::permissions(p_folder, std::filesystem::perms::owner_all,
+											 std::filesystem::perm_options::replace, l_error);
+			}
+		}
+
 		// Why a folder of the rendezvous could be changed by another user; empty when it cannot. The folder of the
 		// namespace is a folder of the user, closed to the others; its parent is the user's, or root's and sticky (/tmp),
 		// and no one else writes in it
@@ -294,11 +304,9 @@ namespace cam::transport {
 		// because only its user reaches this folder. The default parent is closed too; one given by CAM_LOCAL_DIR is
 		// checked, not changed
 		if (given_local_dir().empty()) {
-			std::filesystem::permissions(l_folder.parent_path(), std::filesystem::perms::owner_all,
-										 std::filesystem::perm_options::replace, l_error);
+			close_to_the_others(l_folder.parent_path());
 		}
-		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all,
-									 std::filesystem::perm_options::replace, l_error);
+		close_to_the_others(l_folder);
 		for (const auto& [l_path, l_parent]: {std::pair{l_folder.parent_path(), true}, std::pair{l_folder, false}}) {
 			if (const std::string l_why = unsafe_folder(l_path, l_parent); !l_why.empty()) {
 				return invalid_configuration("the rendezvous folder " + l_path.string() + " is refused: " + l_why);

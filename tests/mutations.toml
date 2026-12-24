@@ -476,3 +476,11 @@ file = "tools/cam-protocol/src/machine_bus.rs"
 old = '''if let Some(why) = unsafe_folder(path, place, uid) {'''
 new = '''if let Some(why) = unsafe_folder(path, place, uid).filter(String::is_empty) {'''
 test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# The rights of the folder that a link names change before the link is refused as a rendezvous folder
+[[mutation]]
+id = "M56"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''if (!std::filesystem::is_symlink(p_folder, l_error)) {'''
+new = '''if (!p_folder.empty()) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 200 --output-on-failure'''

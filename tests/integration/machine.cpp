@@ -921,11 +921,17 @@ TEST_SUITE("machine") {
 			CHECK(l_closed(l_folder));
 			// The folder of the namespace as a link: another folder would be taken for it
 			std::filesystem::create_directories(l_parent / "elsewhere");
+			const auto l_open_to_reading =
+				perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec;
+			std::filesystem::permissions(l_parent / "elsewhere", l_open_to_reading,
+										 std::filesystem::perm_options::replace);
 			std::filesystem::create_directory_symlink(l_parent / "elsewhere", l_parent / "cam-test-link");
 			const auto l_error = l_machine_error("cam-test-link");
 			REQUIRE(l_error);
 			CHECK(l_error->m_message ==
 				  "the rendezvous folder " + (l_parent / "cam-test-link").string() + " is refused: a symbolic link");
+			// Refused, not followed: the folder it names keeps its rights
+			CHECK(std::filesystem::status(l_parent / "elsewhere").permissions() == l_open_to_reading);
 		}
 		{
 			// Without CAM_LOCAL_DIR, the default parent is closed as well, even found open to reading
