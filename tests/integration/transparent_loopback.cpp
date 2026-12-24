@@ -161,14 +161,20 @@ namespace {
 		}
 	};
 
-	// Sends by id to its peer at every turn until it hears from it; counts what it receives.
+	// Sends by id to its peer at every turn and for every message it receives; counts what it receives. A turn with mail
+	// runs action() alone: an agent that sent only in default_action() would stay silent while its peer keeps writing.
 	struct Pinger final : cam::Agent {
 		Pinger(const std::string& p_name, std::atomic<int>& p_received) : Agent(p_name), m_received(p_received) {}
 		void set_peer(const cam::AgentId p_peer) { m_peer = p_peer; }
-		void action(const cam::MessagePointer&) override { m_received.fetch_add(1, std::memory_order_relaxed); }
-		void default_action() override { (void) send(m_peer, raw(s_hello), s_hello.size()); }
+		void action(const cam::MessagePointer&) override {
+			m_received.fetch_add(1, std::memory_order_relaxed);
+			ping();
+		}
+		void default_action() override { ping(); }
 
 	private:
+		void ping() { (void) send(m_peer, raw(s_hello), s_hello.size()); }
+
 		std::atomic<int>& m_received;
 		cam::AgentId m_peer;
 	};
