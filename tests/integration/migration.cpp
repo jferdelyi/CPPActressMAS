@@ -29,7 +29,9 @@
 #include <thread>
 
 #include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Endpoint.h>
 #include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 #include "Recorder.hpp"
 
@@ -712,6 +714,55 @@ TEST_SUITE("migration") {
 		REQUIRE(l_c.disconnect());
 	}
 
+	TEST_CASE("a message sent on to the new environment of its receiver keeps its priority") {
+		g_recorder.clear();
+		auto l_urgent = std::make_shared<std::atomic<int>>(0);
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_rewrite = [l_urgent](cam::transport::Envelope& p_envelope) {
+			if (is_kind(p_envelope, cam::transport::EnvelopeKind::Message) && p_envelope.m_priority == 7) {
+				++*l_urgent;
+			}
+		};
+		auto l_transport = open_loopback(l_options);
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		l_a.register_agent_type<MovingReceiver>("MovingReceiver");
+		l_b.register_agent_type<MovingReceiver>("MovingReceiver");
+		REQUIRE(l_b.connect(l_transport, config("B")));
+		REQUIRE(l_a.connect(l_transport, config("A")));
+		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.get_id());
+		l_b.start();
+		l_a.start();  // inserted, setup
+		l_a.start();  // r: move
+		l_b.start();  // accept
+		l_a.start();  // commit
+		l_b.start();  // r started
+		l_a.start();  // proof: r left
+		REQUIRE(l_a.agents_count() == 0);
+
+		// A peer that still believes r at A
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		REQUIRE(l_peer.attach(l_transport));
+		cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
+		l_envelope.m_sender_agent = "ext";
+		l_envelope.m_target_kind = cam::transport::TargetKind::Id;
+		l_envelope.m_target_id = l_receiver.str();
+		l_envelope.m_priority = 7;
+		l_envelope.m_content_encoding = cam::ContentEncoding::Text;
+		l_envelope.m_content = {'u'};
+		REQUIRE(
+			l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_a.get_id()), std::move(l_envelope)));
+		CHECK(l_peer.flush_outbox().empty());
+		l_a.start();
+		l_b.start();
+		CHECK(l_a.statistics().m_forwarded == 1);
+		CHECK(handled("r", "u") == 1);
+		CHECK(l_urgent->load() == 2);  // to A, then to B
+		REQUIRE(l_peer.detach());
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+	}
+
 	TEST_CASE("texts carried by the offer and forwarded after the move arrive as text, shared or not") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
@@ -1263,6 +1314,47 @@ TEST_SUITE("migration") {
 			REQUIRE(l_a.disconnect());
 			REQUIRE(l_b.disconnect());
 		}
+	}
+
+	TEST_CASE("the confirmation says how far the origin delivered the broadcasts of a third environment") {
+		g_recorder.clear();
+		TestEnvironment l_c("C");
+		auto l_told = std::make_shared<std::atomic<int>>(0);
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_rewrite = [l_told, l_id = l_c.get_id()](cam::transport::Envelope& p_envelope) {
+			if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit)) {
+				for (const auto& l_position: std::get<cam::transport::AgentControl>(p_envelope.m_payload).m_delivered) {
+					*l_told += l_position.m_environment_id == l_id && l_position.m_sequence != 0 ? 1 : 0;
+				}
+			}
+		};
+		auto l_transport = open_loopback(l_options);
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		l_a.register_agent_type<MovingReceiver>("MovingReceiver");
+		l_b.register_agent_type<MovingReceiver>("MovingReceiver");
+		REQUIRE(l_b.connect(l_transport, config("B")));
+		REQUIRE(l_a.connect(l_transport, config("A")));
+		REQUIRE(l_c.connect(l_transport, config("C")));
+		l_a.add<MovingReceiver>("r", l_b.get_id());
+		l_c.add<NetworkCaller>("d", "b", "");
+		l_b.start();
+		l_a.start();  // inserted, setup
+		l_a.start();  // r: move
+		l_c.start();  // inserted, setup
+		l_c.start();  // d: b1 to the space
+		l_a.start();  // b1 in the mailbox of r, its offer still open
+		l_b.start();  // accept
+		l_a.start();  // commit
+		CHECK(l_told->load() == 1);
+		l_b.start();  // r started
+		l_a.start();  // proof; b1, held for r, sent on to B
+		l_b.start();
+		l_b.start();
+		CHECK(handled("r", "b1") == 1);
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+		REQUIRE(l_c.disconnect());
 	}
 
 	TEST_CASE("the origin waits for the proof as long as its destination announced, not its own hold") {

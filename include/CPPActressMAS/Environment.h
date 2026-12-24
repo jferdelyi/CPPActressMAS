@@ -1087,6 +1087,21 @@ namespace cam {
 		void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from);
 
 		/**
+		 * Apply a message, or a request of the administration channel.
+		 * @param p_envelope The message
+		 * @param p_from The endpoint it came through
+		 **/
+		void apply_message(transport::Envelope&& p_envelope, transport::Endpoint& p_from);
+
+		/**
+		 * Apply a message to an id that is no agent here: a reply awaited, an adapter, or an agent that left.
+		 * @param p_sender The sender
+		 * @param p_target The id
+		 * @param p_envelope The message
+		 **/
+		void apply_to_absent(const AgentId& p_sender, const AgentId& p_target, transport::Envelope&& p_envelope);
+
+		/**
 		 * The living agents announced in a presence of this environment, before its adapters: those added and not inserted
 		 * yet too.
 		 * @param p_agents Filled with their ids and names

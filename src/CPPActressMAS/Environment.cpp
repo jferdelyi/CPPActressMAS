@@ -1205,112 +1205,116 @@ void cam::Environment::list_present_agents(std::vector<std::pair<std::string, st
 	}
 }
 
-void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) {
-	using transport::EnvelopeKind;
+void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport::Endpoint& p_from) {
 	using transport::TargetKind;
 
-	switch (p_envelope.m_kind) {
-		case EnvelopeKind::Message: {
-			const std::string& l_origin = p_envelope.effective_sender_environment();
-			// No agent identifier here is longer than AgentId::CAPACITY: such a message is refused and counted
-			const auto l_sender = AgentId::parse(p_envelope.m_sender_agent);
-			if (l_sender && p_envelope.m_target_kind == TargetKind::Environment) {
-				// A request of the administration channel, answered here at the turn boundary while no agent runs; its
-				// target is the id of an environment, not of an agent
-				m_member.learn_reply_route(*l_sender, l_origin);
-				if (p_envelope.m_target_id == m_member.m_id) {
-					// The machine or the network, by the transport it came through
-					const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
-					answer_admin(*l_sender, p_envelope,
-								 l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
-				} else {
-					m_member.m_endpoint->count_rejected();
-				}
-				break;
-			}
-			const auto l_target = AgentId::parse(p_envelope.m_target_id);
-			if (!l_sender || !l_target) {
-				m_member.m_endpoint->count_rejected();
-				break;
-			}
-			// A sender the directory does not know (the reply address of a request from outside): its replies go back
-			// to the environment its message came from
-			m_member.learn_reply_route(*l_sender, l_origin);
-			// An agent waiting for the proof of its start, or for its first turn, is delivered as one of the agents: the
-			// message waits with it
-			if (p_envelope.m_target_kind == TargetKind::Id && !m_agent_collection.holds(*l_target)) {
-				// The reply to a request from outside made here
-				if (m_member.m_ask_count.load() != 0) {
-					if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
-						l_reply) {
-						if (m_member.reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_reply.value(),
-												  l_origin)) {
-							break;
-						}
-					}
-				}
-				// An adapter of this environment
-				if (m_member.m_adapter_count.load() != 0) {
-					if (auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
-						l_content) {
-						if (m_member.deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target,
-														l_content.value(), l_origin)) {
-							break;
-						}
-					}
-				}
-				if (const auto l_moved = m_moved_agents.find(*l_target); l_moved != m_moved_agents.end()) {
-					// The agent left recently and the sender's directory lags behind: forward the bytes as they
-					// came to its new host.
-					transport::SendOptions l_options;
-					l_options.m_priority = p_envelope.m_priority;
-					transport::Endpoint& l_endpoint = m_member.endpoint_for(l_moved->second.m_host);
-					if (m_member.enqueue_message(
-							l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_moved->second.m_host),
-							TargetKind::Id, p_envelope.m_target_id, {}, false, p_envelope.m_sender_agent,
-							p_envelope.m_sender_name, std::move(p_envelope.m_content), p_envelope.m_content_encoding,
-							l_options, l_origin)) {
-						m_member.m_endpoint->count_forwarded();
-					}
-				} else {
-					m_member.m_endpoint->count_unknown_destination();
-				}
-				break;
-			}
-			// The content is decoded once here, at the turn boundary, for every local receiver.
-			auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
-			if (!l_content) {
-				m_member.m_endpoint->count_rejected();
-				on_delivery_failure(l_content.error());
-				break;
-			}
-			const std::string& l_sender_name = p_envelope.m_sender_name;
-			// A message of network scope: an agent arrived here that got it at its origin does not get it again
-			const bool l_network_scope = p_envelope.m_stream_kind == transport::StreamKind::All;
-			const auto l_skip = l_network_scope ? already_delivered(p_envelope) : std::unordered_set<AgentId>{};
-			const std::unordered_set<AgentId>* const l_skipped = l_skip.empty() ? nullptr : &l_skip;
-			switch (p_envelope.m_target_kind) {
-				case TargetKind::Id:
-					deliver_local(*l_sender, l_sender_name, *l_target, std::move(l_content.value()), l_origin);
-					break;
-				case TargetKind::Name:
-				case TargetKind::Fragment:
-					deliver_by_name(*l_sender, l_sender_name, p_envelope.m_target_name, std::move(l_content.value()),
-									p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin,
-									l_skipped);
-					break;
-				case TargetKind::Broadcast:
-					deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_origin,
-									  l_skipped);
-					break;
-				case TargetKind::Environment:
-				default: m_member.m_endpoint->count_rejected(); break;
-			}
-			if (l_network_scope) {
-				note_network_position(p_envelope);
-			}
-			break;
+	const std::string& l_origin = p_envelope.effective_sender_environment();
+	// No agent identifier here is longer than AgentId::CAPACITY: such a message is refused and counted
+	const auto l_sender = AgentId::parse(p_envelope.m_sender_agent);
+	if (l_sender && p_envelope.m_target_kind == TargetKind::Environment) {
+		// A request of the administration channel, answered here at the turn boundary while no agent runs; its
+		// target is the id of an environment, not of an agent
+		m_member.learn_reply_route(*l_sender, l_origin);
+		if (p_envelope.m_target_id == m_member.m_id) {
+			// The machine or the network, by the transport it came through
+			const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
+			answer_admin(*l_sender, p_envelope, l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
+		} else {
+			m_member.m_endpoint->count_rejected();
 		}
+		return;
+	}
+	const auto l_target = AgentId::parse(p_envelope.m_target_id);
+	if (!l_sender || !l_target) {
+		m_member.m_endpoint->count_rejected();
+		return;
+	}
+	// A sender the directory does not know (the reply address of a request from outside): its replies go back
+	// to the environment its message came from
+	m_member.learn_reply_route(*l_sender, l_origin);
+	// An agent waiting for the proof of its start, or for its first turn, is delivered as one of the agents: the
+	// message waits with it
+	if (p_envelope.m_target_kind == TargetKind::Id && !m_agent_collection.holds(*l_target)) {
+		apply_to_absent(*l_sender, *l_target, std::move(p_envelope));
+		return;
+	}
+	// The content is decoded once here, at the turn boundary, for every local receiver.
+	auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
+	if (!l_content) {
+		m_member.m_endpoint->count_rejected();
+		on_delivery_failure(l_content.error());
+		return;
+	}
+	const std::string& l_sender_name = p_envelope.m_sender_name;
+	// A message of network scope: an agent arrived here that got it at its origin does not get it again
+	const bool l_network_scope = p_envelope.m_stream_kind == transport::StreamKind::All;
+	const auto l_skip = l_network_scope ? already_delivered(p_envelope) : std::unordered_set<AgentId>{};
+	const std::unordered_set<AgentId>* const l_skipped = l_skip.empty() ? nullptr : &l_skip;
+	switch (p_envelope.m_target_kind) {
+		case TargetKind::Id:
+			deliver_local(*l_sender, l_sender_name, *l_target, std::move(l_content.value()), l_origin);
+			break;
+		case TargetKind::Name:
+		case TargetKind::Fragment:
+			deliver_by_name(*l_sender, l_sender_name, p_envelope.m_target_name, std::move(l_content.value()),
+							p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin,
+							l_skipped);
+			break;
+		case TargetKind::Broadcast:
+			deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_origin, l_skipped);
+			break;
+		case TargetKind::Environment:
+		default: m_member.m_endpoint->count_rejected(); break;
+	}
+	if (l_network_scope) {
+		note_network_position(p_envelope);
+	}
+}
+
+void cam::Environment::apply_to_absent(const AgentId& p_sender, const AgentId& p_target,
+									   transport::Envelope&& p_envelope) {
+	const std::string& l_origin = p_envelope.effective_sender_environment();
+	// The reply to a request from outside made here
+	if (m_member.m_ask_count.load() != 0) {
+		if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_reply) {
+			if (m_member.reply_to_ask(p_sender, p_envelope.m_sender_name, p_target, l_reply.value(), l_origin)) {
+				return;
+			}
+		}
+	}
+	// An adapter of this environment
+	if (m_member.m_adapter_count.load() != 0) {
+		if (auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
+			l_content) {
+			if (m_member.deliver_to_adapter(p_sender, p_envelope.m_sender_name, p_target, l_content.value(),
+											l_origin)) {
+				return;
+			}
+		}
+	}
+	if (const auto l_moved = m_moved_agents.find(p_target); l_moved != m_moved_agents.end()) {
+		// The agent left recently and the sender's directory lags behind: forward the bytes as they
+		// came to its new host.
+		transport::SendOptions l_options;
+		l_options.m_priority = p_envelope.m_priority;
+		transport::Endpoint& l_endpoint = m_member.endpoint_for(l_moved->second.m_host);
+		if (m_member.enqueue_message(
+				l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_moved->second.m_host),
+				transport::TargetKind::Id, p_envelope.m_target_id, {}, false, p_envelope.m_sender_agent,
+				p_envelope.m_sender_name, std::move(p_envelope.m_content), p_envelope.m_content_encoding, l_options,
+				l_origin)) {
+			m_member.m_endpoint->count_forwarded();
+		}
+	} else {
+		m_member.m_endpoint->count_unknown_destination();
+	}
+}
+
+void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) {
+	using transport::EnvelopeKind;
+
+	switch (p_envelope.m_kind) {
+		case EnvelopeKind::Message: apply_message(std::move(p_envelope), p_from); break;
 		case EnvelopeKind::AgentOffer: apply_agent_offer(p_envelope); break;
 		case EnvelopeKind::AgentAccept:
 		case EnvelopeKind::AgentReject:

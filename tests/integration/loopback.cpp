@@ -799,6 +799,74 @@ TEST_SUITE("loopback") {
 		REQUIRE(l_b.disconnect());
 	}
 
+	TEST_CASE("a content that does not match its encoding is refused, counted and reported") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		TestEnvironment l_b("B");
+		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
+		REQUIRE(l_b.connect(l_transport, named("B")));
+		l_b.start();  // r inserted
+
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		REQUIRE(l_peer.attach(l_transport));
+		cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
+		l_envelope.m_sender_agent = "ext";
+		l_envelope.m_target_kind = cam::transport::TargetKind::Id;
+		l_envelope.m_target_id = l_receiver.str();
+		l_envelope.m_content_encoding = cam::ContentEncoding::Json;
+		l_envelope.m_content = {'{'};
+		REQUIRE(
+			l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_b.get_id()), std::move(l_envelope)));
+		CHECK(l_peer.flush_outbox().empty());
+		const auto l_rejected = l_b.statistics().m_rejected;
+		l_b.start();
+		CHECK(l_b.statistics().m_rejected == l_rejected + 1);
+		CHECK(g_recorder.contains("B:failure:invalid envelope"));
+		REQUIRE(l_peer.detach());
+		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("a request of the administration channel meant for another environment is refused and counted") {
+		g_recorder.clear();
+		auto l_answers = std::make_shared<std::atomic<int>>(0);
+		TestEnvironment l_b("B");
+		const std::string l_id = l_b.get_id();
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_rewrite = [l_answers, l_id](cam::transport::Envelope& p_envelope) {
+			if (p_envelope.m_kind == cam::transport::EnvelopeKind::Message && p_envelope.m_sender_environment == l_id) {
+				++*l_answers;
+			}
+		};
+		auto l_transport = open_loopback(l_options);
+		REQUIRE(l_b.connect(l_transport, named("B")));
+		l_b.start();
+
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		REQUIRE(l_peer.attach(l_transport));
+		const auto l_ask = [&](const std::string& p_environment) {
+			const std::string l_request = R"({"cam-admin":1,"op":"agents"})";
+			cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
+			l_envelope.m_sender_agent = "ext";
+			l_envelope.m_target_kind = cam::transport::TargetKind::Environment;
+			l_envelope.m_target_id = p_environment;
+			l_envelope.m_content_encoding = cam::ContentEncoding::Json;
+			l_envelope.m_content.assign(l_request.begin(), l_request.end());
+			REQUIRE(l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_id), std::move(l_envelope)));
+			CHECK(l_peer.flush_outbox().empty());
+		};
+		const auto l_rejected = l_b.statistics().m_rejected;
+		l_ask(cam::generate_uuid());
+		l_b.start();
+		CHECK(l_b.statistics().m_rejected == l_rejected + 1);
+		CHECK(l_answers->load() == 0);
+		l_ask(l_id);
+		l_b.start();
+		CHECK(l_b.statistics().m_rejected == l_rejected + 1);
+		CHECK(l_answers->load() == 1);
+		REQUIRE(l_peer.detach());
+		REQUIRE(l_b.disconnect());
+	}
+
 	TEST_CASE("duplicates injected by the transport are delivered once") {
 		g_recorder.clear();
 		auto l_transport = open_loopback(cam::transport::LoopbackOptions{.m_duplicate_every_n = 1});
