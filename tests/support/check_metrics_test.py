@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # check_metrics_test.py - the ratchet on small folders of a few files, each with its metrics file: a file at its ceiling
-# passes, one line over or under fails, and a cycle passes only when it is admitted whole. The folders are not git
+# passes, one line over or under fails, a cycle passes only when it is admitted whole, and the lines repeated are those
+# of the metrics. The folders are not git
 # checkouts (GIT_DIR names none), so the ratchet reads every file under them.
 # Usage: python3 -I check_metrics_test.py
 import os, subprocess, sys, tempfile, unittest
@@ -56,6 +57,30 @@ class Ratchet(unittest.TestCase):
         code, out = run({'src/a.h': '#include "b.h"\n', 'src/b.h': '\n'}, graph + 'cycle src pair a b\n')
         self.assertEqual(code, 1)
         self.assertIn('the admitted cycle a b is no longer whole', out)
+
+    def test_the_repeated_lines_are_held_in_both_directions(self):
+        limits = 'limit source 99\nlimit test 99\n'
+        block = ''.join(f'call({n});\n' for n in range(6))
+        twice = {'src/a.cpp': block + 'end();\n', 'src/b.cpp': '// b\n\n' + block.replace('call', '\t call') + '}\n'}
+        self.assertEqual(run(twice, limits + 'repeated 12\n')[0], 0)
+        code, out = run(twice, limits + 'repeated 11\n')
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL 12 lines of the sources are repeated, their ceiling is 11', out)
+        code, out = run(twice, limits + 'repeated 13\n')
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL 12 lines of the sources are repeated, their ceiling of 13 must come down', out)
+
+    def test_what_is_not_a_repetition(self):
+        limits = 'limit source 99\nlimit test 99\nrepeated 0\n'
+        block = ''.join(f'call({n});\n' for n in range(6))
+        # Five lines, a test, comments and imports, a run of equal lines that only overlaps itself
+        for files in ({'src/a.cpp': block[:-9], 'src/b.cpp': block[:-9]},
+                      {'src/a.cpp': block, 'tests/b.cpp': block},
+                      {'src/a.cpp': '// same\n#include "a.h"\n}\n' * 6, 'src/b.cpp': '// same\n#include "a.h"\n}\n' * 6},
+                      {'src/a.cpp': 'call();\n' * 11}):
+            code, out = run(files, limits)
+            self.assertEqual(code, 0, out)
+        self.assertEqual(run({'src/a.cpp': 'call();\n' * 12}, limits)[0], 1)
 
 if __name__ == '__main__':
     unittest.main()

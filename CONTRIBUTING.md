@@ -28,11 +28,11 @@ is done when it is green.
 ## The ratchet
 
 `tests/metrics.txt` records the figures of today: the size of each code file (1,500 lines for a source, 2,000 for a
-test) and the cycles between modules (C++ includes, Rust paths `crate::`). The test `structure.metrics` fails both
-ways:
+test), the cycles between modules (C++ includes, Rust paths `crate::`) and the repeated lines of the sources (in a
+block of 6 lines found again elsewhere). The test `structure.metrics` fails both ways:
 
-- a figure gets worse (a file over its ceiling, a new cycle, a cycle that grows): split the file, or break the cycle
-  by moving what both sides use into a module that depends on neither;
+- a figure gets worse (a file over its ceiling, a new cycle, a cycle that grows, lines repeated): split the file,
+  break the cycle by moving what both sides use into a module that depends on neither, or share what is repeated;
 - a figure gets better without being recorded: lower it in `metrics.txt` in the same change.
 
 A figure goes up only by a decision written in `metrics.txt` with its reason.

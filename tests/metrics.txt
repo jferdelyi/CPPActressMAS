@@ -8,6 +8,10 @@ limit test 2000
 # A file over its limit is written here with its ceiling of today (file <path> <lines>): it comes down, never up.
 # None today.
 
+# The lines of the sources in a block of 6 lines found again elsewhere (blank lines, comments, imports and closing
+# punctuation apart; the tests apart)
+repeated 286
+
 # The module graphs: C++ includes (a header and its source are one module), Rust paths crate::<module>
 graph cpp include src
 graph cpp transports

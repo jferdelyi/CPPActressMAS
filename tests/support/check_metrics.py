@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 # check_metrics.py - the ratchet of the repository: tests/metrics.txt holds the figures of today, in both directions. A
-# source file stays under its ceiling, a test file under its own, and no cycle appears between the modules of a graph,
-# nor grows; a figure that is not good yet never fails, as long as it does not get worse. A figure that got better
+# source file stays under its ceiling, a test file under its own, no cycle appears between the modules of a graph, nor
+# grows, and no more lines of the sources are repeated; a figure that is not good yet never fails, as long as it does not get worse. A figure that got better
 # fails too until the metrics file is brought down with it: a ceiling above the file, an admitted cycle no longer whole,
 # a file of the metrics gone. The files read are those git tracks or would track (a new file not added yet, not an
 # ignored one); outside a git checkout, every file under the root but the build folders and the third parties.
 # Usage: python3 -I check_metrics.py <source folder> [metrics file]
-import os, re, subprocess, sys
+import collections, os, re, subprocess, sys
 
 CODE = ('.c', '.cpp', '.h', '.hpp', '.rs')
+# A block of BLOCK lines that carry logic, found again elsewhere, is a repetition: neither a blank line, a comment, an
+# import nor closing punctuation alone counts
+BLOCK = 6
+IMPORT = re.compile(r'^(use |#\s*include|using |extern crate |mod \w+;$)')
+CLOSING = re.compile(r'^[\s{}()\[\];,]*$')
 SKIPPED = ('ThirdParty', 'build', 'target', '_deps', '.git')
 
 def tracked_files(root):
@@ -101,12 +106,34 @@ def cycles(edges):
             visit(node)
     return sorted(found)
 
+def significant(root, path):
+    """The lines of a file that carry logic, their spaces made one."""
+    with open(os.path.join(root, path), encoding='utf-8', errors='replace') as f:
+        lines = [' '.join(line.split()) for line in f]
+    return [line for line in lines
+            if not (CLOSING.match(line) or IMPORT.match(line) or line.startswith(('//', '/*', '*')))]
+
+def repeated(root, files):
+    """The count of the lines in a block found again, in another file or further in the same one, by file."""
+    places = collections.defaultdict(list)
+    for path in files:
+        lines = significant(root, path)
+        for start in range(len(lines) - BLOCK + 1):
+            places[tuple(lines[start:start + BLOCK])].append((path, start))
+    covered = collections.defaultdict(set)
+    for found in places.values():
+        # A block that overlaps itself (six equal lines and one more) is one place, not two
+        if any(path != found[0][0] or start - found[0][1] >= BLOCK for path, start in found):
+            for path, start in found:
+                covered[path].update(range(start, start + BLOCK))
+    return {path: len(lines) for path, lines in covered.items()}
+
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit('usage: python3 -I check_metrics.py <source folder> [metrics file]')
     root = os.path.abspath(sys.argv[1])
     metrics = sys.argv[2] if len(sys.argv) == 3 else os.path.join(root, 'tests', 'metrics.txt')
-    limits, ceilings, graphs, admitted = {}, {}, [], {}
+    limits, ceilings, graphs, admitted, repetition = {}, {}, [], {}, None
     with open(metrics, encoding='utf-8') as f:
         for number, line in enumerate(f, 1):
             words = line.split('#')[0].split()
@@ -116,6 +143,8 @@ def main():
                 limits[words[1]] = int(words[2])
             elif words[0] == 'file' and len(words) == 3:
                 ceilings[words[1]] = int(words[2])
+            elif words[0] == 'repeated' and len(words) == 2:
+                repetition = int(words[1])
             elif words[0] == 'graph' and len(words) >= 3 and words[1] in ('cpp', 'rust'):
                 graphs.append((words[1], words[2:]))
             elif words[0] == 'cycle' and len(words) >= 4:
@@ -152,6 +181,16 @@ def main():
                 failures.append(f'{kind} {name}: the admitted cycle {" ".join(sorted(cycle))} is no longer whole, it'
                                 ' must come down to the cycles of today')
         print(f'{kind} {name}: {len(groups)} cycles' + ''.join(f', {len(g)} modules' for g in groups))
+
+    if repetition is not None:
+        by_file = repeated(root, [path for path in files if not is_test(path)])
+        lines = sum(by_file.values())
+        most = ', '.join(f'{path} ({by_file[path]})' for path in sorted(by_file, key=lambda p: (-by_file[p], p))[:5])
+        print(f'repeated lines: {lines}' + (f', most in {most}' if most else ''))
+        if lines > repetition:
+            failures.append(f'{lines} lines of the sources are repeated, their ceiling is {repetition}')
+        elif lines < repetition:
+            failures.append(f'{lines} lines of the sources are repeated, their ceiling of {repetition} must come down')
 
     for failure in failures:
         print(f'FAIL {failure}')
