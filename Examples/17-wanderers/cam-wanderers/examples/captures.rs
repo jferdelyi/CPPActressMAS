@@ -29,6 +29,8 @@
 mod fixture;
 #[path = "../tests/fixtures/states.rs"]
 mod saved;
+#[path = "../../../../tools/support/temporary_folder.rs"]
+mod temporary_folder;
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
@@ -45,6 +47,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, Stdio};
 use std::time::{Duration, Instant};
+use temporary_folder::TemporaryFolder;
 
 type Window = Harness<'static, WanderersApp>;
 
@@ -339,9 +342,9 @@ fn draw_until(harness: &mut Window, done: impl Fn(&Window) -> bool) {
 
 /// The example Wanderers, read and driven by the window.
 fn real_program(program: &Path, folder: &Path) {
-    let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-wanderers-captures-{}", std::process::id()));
+    let rendezvous = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-wanderers-captures-{}", std::process::id())));
     std::fs::create_dir_all(&rendezvous).unwrap();
-    let mut child = Process::new(program).arg(PROGRAM).env("CAM_LOCAL_DIR", &rendezvous).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut child = Process::new(program).arg(PROGRAM).env("CAM_LOCAL_DIR", &*rendezvous).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     stdout.read_line(&mut line).unwrap();
@@ -365,7 +368,6 @@ fn real_program(program: &Path, folder: &Path) {
         println!("{}", line.unwrap());
     }
     assert!(child.wait().unwrap().success());
-    let _ = std::fs::remove_dir_all(&rendezvous);
 }
 
 /// The map of the real program, a wanderer carried to another zone and landed there, then one held under the pointer.

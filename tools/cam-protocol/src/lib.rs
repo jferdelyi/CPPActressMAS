@@ -45,3 +45,7 @@ pub mod request;
 pub mod zenoh_link;
 
 pub use error::{Error, ErrorKind, Result};
+
+#[cfg(test)]
+#[path = "../../support/temporary_folder.rs"]
+mod temporary_folder;

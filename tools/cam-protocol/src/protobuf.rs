@@ -341,7 +341,10 @@ impl<'a> Reader<'a> {
 
     fn length_delimited(&mut self) -> Result<&'a [u8]> {
         let size = self.varint()?;
-        let size = usize::try_from(size).map_err(|_| Error::invalid("truncated field"))?;
+        // A size this machine cannot count is past the end of the input
+        let Ok(size) = usize::try_from(size) else {
+            return Err(Error::invalid("truncated field"));
+        };
         self.advance(size)
     }
 

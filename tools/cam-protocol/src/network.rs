@@ -118,7 +118,14 @@ fn mqtt_of(url: &str, parts: &UrlParts) -> Result<MqttSettings> {
         return Err(invalid(format!("mqtt URL without host: {url}")));
     }
     let tls = parts.scheme == "mqtts";
-    let port = if parts.port.is_empty() { if tls { 8883 } else { 1883 } } else { parts.port.parse().map_err(|_| invalid(format!("invalid port: {}", parts.port)))? };
+    let port = match parts.port {
+        "" if tls => 8883,
+        "" => 1883,
+        port => match port.parse() {
+            Ok(port) => port,
+            Err(_) => return Err(invalid(format!("invalid port: {port}"))),
+        },
+    };
     Ok(MqttSettings { host: parts.host.to_string(), port, tls, username: String::new(), password: String::new(), ca_file: String::new(), certificate_file: String::new(), key_file: String::new() })
 }
 

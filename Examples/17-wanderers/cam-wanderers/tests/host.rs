@@ -30,6 +30,9 @@
 //! lifts the walls still. Run by ctest (rust.cam, rust.cam.zenoh), which names the program in CAM_WANDERERS_HOST;
 //! ignored by a plain `cargo test`.
 
+#[path = "../../../../tools/support/temporary_folder.rs"]
+mod temporary_folder;
+
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
 use cam_console::reader::{Reader, ReaderConfig};
@@ -48,6 +51,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
 use std::time::{Duration, Instant};
+use temporary_folder::TemporaryFolder;
 
 /// The example Wanderers that ctest names.
 fn wanderers_host() -> PathBuf {
@@ -83,8 +87,8 @@ impl Host {
 }
 
 /// A folder of its own for the rendezvous of a test.
-fn folder(name: &str) -> PathBuf {
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("{name}-{}", std::process::id()));
+fn folder(name: &str) -> TemporaryFolder {
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("{name}-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }
@@ -284,7 +288,6 @@ fn a_wanderer_moved_to_zone_4_arrives_with_its_id_and_its_place_and_one_is_added
     for zone in ["zone-1: 2 wanderers", "zone-2: 4 wanderers", "zone-3: 3 wanderers", "zone-4: 4 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -313,7 +316,6 @@ fn from_a_network_that_only_reads_a_drop_is_refused_and_why_over_zenoh() {
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -385,7 +387,6 @@ fn a_wanderer_dropped_at_a_point_of_zone_4_lands_there_and_walks_on_from_there()
     for zone in ["zone-1: 2 wanderers", "zone-4: 4 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Drop wanderer-2 at a point of zone-1 far from where it walks, then follow it in the readings of the watcher: it
@@ -464,7 +465,6 @@ fn a_wanderer_dropped_at_a_point_of_its_own_zone_jumps_there_and_walks_on_from_t
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -488,7 +488,6 @@ fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_sent_its
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Draw the window, the pointer where it is, and keep each place of an agent named so that the watcher reads, with when
@@ -541,7 +540,6 @@ fn a_wanderer_under_the_pointer_stands_still_and_walks_on_half_a_second_after_th
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -587,7 +585,6 @@ fn a_wanderer_told_once_to_hold_stands_at_the_place_half_a_second_then_walks_on(
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A client of the test in the namespace of a host, every environment found.
@@ -665,7 +662,6 @@ fn with_the_walls_open_a_wanderer_crosses_an_inner_side_and_an_outer_side_stays_
     for zone in ["zone-1: 5 wanderers", "zone-2: 4 wanderers", "zone-3: 4 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Tick the box that lifts the walls, then follow the readings of the watcher until every wanderer says its walls are
@@ -707,7 +703,6 @@ fn the_box_lifts_the_walls_of_every_wanderer() {
     drop(harness);
     drop(watcher);
     none_refused_none_lost_silently(&host.stop());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The scenario of the example, beside the program: three zones of two wanderers, their walls open.
@@ -783,7 +778,6 @@ fn the_host_starts_from_a_scenario_file_with_its_zones_and_its_wanderers_in_plac
     assert!(!output.contains("zone-4"), "{output}");
     let wanderers: usize = output.lines().filter(|line| line.starts_with("zone-")).filter_map(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok()).sum();
     assert_eq!(wanderers, 6, "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -832,7 +826,6 @@ fn with_five_zones_the_walls_open_onto_the_zones_beside_as_the_window_draws_them
     let zones: Vec<&str> = output.lines().filter(|line| line.starts_with("zone-")).collect();
     assert_eq!(zones.len(), 5, "{output}");
     assert!(zones.iter().all(|line| line.contains("rejected 0 lost 0, failed ")), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -853,13 +846,12 @@ fn a_bad_scenario_file_stops_the_host_with_its_reason_before_any_environment() {
         (write("twice.json", r#"{"cam-scenario": 1, "environments": [{"name": "zone-1", "agents": []}, {"name": "zone-1", "agents": []}]}"#), "two environments named zone-1".to_string()),
     ];
     for (file, reason) in cases {
-        let output = Process::new(wanderers_host()).args(["--scenario", file.to_str().unwrap(), "wanderers-bad"]).env("CAM_LOCAL_DIR", &folder).stdin(Stdio::null()).output().unwrap();
+        let output = Process::new(wanderers_host()).args(["--scenario", file.to_str().unwrap(), "wanderers-bad"]).env("CAM_LOCAL_DIR", &*folder).stdin(Stdio::null()).output().unwrap();
         let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         assert_eq!(output.status.code(), Some(2), "{file:?}: {stdout} {stderr}");
         assert!(stderr.contains(&reason), "{file:?}: {stderr}");
         assert!(!stdout.contains("ready"), "{file:?}: {stdout}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The file of the scenario written in its field, over what it held.
@@ -983,7 +975,6 @@ fn a_zone_added_from_the_window_opens_onto_its_neighbours_stopped_it_leaves_the_
     assert_eq!(zones.len(), 6, "{output}");
     assert_eq!(zones.iter().filter(|line| line.starts_with("zone-5: ")).count(), 2, "{output}");
     assert!(zones.iter().all(|line| line.contains("rejected 0 lost 0, failed ")), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1017,7 +1008,6 @@ fn a_pause_made_by_another_client_and_its_end_show_at_the_next_reading() {
     drop(watcher);
     drop(harness);
     none_refused_none_lost_silently(&host.stop());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1046,7 +1036,6 @@ fn with_the_walls_open_ten_saves_in_a_row_write_every_wanderer_once_and_let_the_
     drop(harness);
     drop(watcher);
     none_refused_none_lost_silently(&host.stop());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1107,7 +1096,6 @@ fn a_load_puts_back_the_wanderers_of_the_file_and_leaves_paused_the_zones_it_did
     drop(harness);
     drop(watcher);
     none_refused_none_lost_silently(&host.stop());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1127,5 +1115,4 @@ fn from_a_network_that_only_reads_the_box_lifts_the_walls_still_over_zenoh() {
     drop(harness);
     drop(watcher);
     none_refused_none_lost_silently(&host.stop());
-    let _ = std::fs::remove_dir_all(&folder);
 }

@@ -27,6 +27,8 @@
 mod host;
 #[path = "../tests/fixtures/site.rs"]
 mod site;
+#[path = "../../support/temporary_folder.rs"]
+mod temporary_folder;
 
 use cam_console::app::{ConsoleApp, Settings, Source, ThemeChoice};
 use cam_console::model::{Lang, Reading};
@@ -38,6 +40,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use temporary_folder::TemporaryFolder;
 
 const SIZES: [(&str, Vec2); 2] = [("1440x900", Vec2::new(1440.0, 900.0)), ("960x540", Vec2::new(960.0, 540.0))];
 const THEMES: [(&str, ThemeChoice); 2] = [("clair", ThemeChoice::Light), ("sombre", ThemeChoice::Dark)];
@@ -216,7 +219,7 @@ fn keyboard(folder: &Path) {
 
 /// The C++ admin host, over the loopback of the machine, then over Zenoh if asked.
 fn real_host(program: &Path, folder: &Path, over_zenoh: bool) {
-    let rendezvous = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-captures-{}", std::process::id()));
+    let rendezvous = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-captures-{}", std::process::id())));
     std::fs::create_dir_all(&rendezvous).unwrap();
     let host = host::Host::start(program, &rendezvous, "site-reel");
     for look in SIZES.into_iter().flat_map(Look::pairs) {
@@ -238,7 +241,6 @@ fn real_host(program: &Path, folder: &Path, over_zenoh: bool) {
         println!("{}", zenoh_host.stop().trim_end());
     }
     println!("{}", host.stop().trim_end());
-    let _ = std::fs::remove_dir_all(&rendezvous);
 }
 
 /// A namespace read on this machine.

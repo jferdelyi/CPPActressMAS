@@ -211,6 +211,7 @@ impl<S: Survey> Reader<S> {
     }
 
     /// Ask something of the reader.
+    #[expect(clippy::let_underscore_must_use, reason = "the reader ends before its handle only by a panic, which said why")]
     pub fn send(&self, command: Command) {
         let _ = self.commands.send(command);
     }
@@ -237,8 +238,9 @@ impl<S: Survey> Reader<S> {
 }
 
 impl<S: Survey> Drop for Reader<S> {
+    #[expect(clippy::let_underscore_must_use, reason = "a reader that panicked already said why, and there is nothing left to stop")]
     fn drop(&mut self) {
-        let _ = self.commands.send(Command::Stop);
+        self.send(Command::Stop);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -354,6 +356,7 @@ fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<C
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temporary_folder::TemporaryFolder;
     use cam_protocol::admin::MessageContent;
 
     #[test]
@@ -376,7 +379,7 @@ mod tests {
 
     #[test]
     fn an_empty_namespace_is_read_once_a_period_and_the_reader_ends_when_dropped() {
-        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-{}", std::process::id()));
+        let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-{}", std::process::id())));
         let reader = Reader::spawn(ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(100), ..ReaderConfig::default() });
         let first = reader.next(Duration::from_secs(5)).unwrap();
         let second = reader.next(Duration::from_secs(5)).unwrap();
@@ -385,7 +388,6 @@ mod tests {
         // The first reading also joins the namespace, the next ones do not: the period is measured between them
         assert!(third.at_ms >= second.at_ms + 90, "{} then {}", second.at_ms, third.at_ms);
         drop(reader);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// A survey of its own: the number of each reading, or the error it was given.
@@ -437,7 +439,7 @@ mod tests {
 
     #[test]
     fn a_reading_starts_a_period_after_the_previous_one_started_or_at_once_when_it_lasted_longer() {
-        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-slow-{}", std::process::id()));
+        let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-slow-{}", std::process::id())));
         // Each wrong cadence is at least 400 ms away from the right one: a loaded machine that wakes the reader 100 ms
         // late or more (a runner of the CI) still tells them apart. The first reading also joins the namespace (22 ms
         // on a runner of Windows), the next ones do not: the cadence is measured from the second reading on
@@ -452,12 +454,11 @@ mod tests {
         let starts: Vec<u64> = (0..4).map(|_| reader.next(Duration::from_secs(5)).unwrap().unwrap()).collect();
         assert!(starts[1..].windows(2).all(|pair| (890..1200).contains(&(pair[1] - pair[0]))), "{starts:?}");
         drop(reader);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn the_survey_is_told_of_each_reading_handed_to_the_window() {
-        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-handed-{}", std::process::id()));
+        let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-handed-{}", std::process::id())));
         let told = |handed: &std::sync::Arc<std::sync::atomic::AtomicU64>, wanted: u64| {
             let until = std::time::Instant::now() + Duration::from_secs(2);
             while handed.load(std::sync::atomic::Ordering::SeqCst) < wanted && std::time::Instant::now() < until {
@@ -480,12 +481,11 @@ mod tests {
         let refused = Reader::spawn_with(ReaderConfig { namespace: "Not Valid".into(), period: Duration::from_secs(60), ..ReaderConfig::default() }, Slow { lasts: Duration::ZERO, handed: std::sync::Arc::clone(&handed) });
         assert!(refused.next(Duration::from_secs(5)).is_some_and(|reading| reading.is_err()));
         assert_eq!(told(&handed, 1), 1);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn a_reader_reads_with_the_survey_it_is_given_and_says_with_it_why_it_cannot() {
-        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-survey-{}", std::process::id()));
+        let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-survey-{}", std::process::id())));
         let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_millis(50), ..ReaderConfig::default() };
         let reader = Reader::spawn_with(config, Counting(0));
         assert_eq!(reader.next(Duration::from_secs(5)), Some(Ok(1)));
@@ -493,7 +493,6 @@ mod tests {
         drop(reader);
         let refused = Reader::spawn_with(ReaderConfig { namespace: "Not Valid".into(), ..ReaderConfig::default() }, Counting(0));
         assert_eq!(refused.next(Duration::from_secs(5)), Some(Err("invalid namespace Not Valid".to_string())));
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     fn act(action: Action) -> Act {
@@ -526,7 +525,7 @@ mod tests {
 
     #[test]
     fn an_action_gives_its_outcome_and_the_namespace_is_read_again_at_once() {
-        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-act-{}", std::process::id()));
+        let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-act-{}", std::process::id())));
         // A period far longer than the test: a reading before it can only come from the action
         let reader = Reader::spawn(ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_secs(60), ..ReaderConfig::default() });
         assert!(reader.next(Duration::from_secs(5)).is_some());
@@ -536,12 +535,11 @@ mod tests {
         assert!(reader.next(Duration::from_secs(5)).is_some());
         assert!(reader.outcomes().is_empty());
         drop(reader);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn the_commands_waiting_are_all_made_before_the_next_reading() {
-        let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-waiting-{}", std::process::id()));
+        let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-reader-waiting-{}", std::process::id())));
         // A period far longer than the test, and readings of 300 ms: the actions are asked while one is made
         let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: Duration::from_secs(60), ..ReaderConfig::default() };
         let reader = Reader::spawn_with(config, Slow { lasts: Duration::from_millis(300), handed: std::sync::Arc::default() });
@@ -556,6 +554,5 @@ mod tests {
         assert!(reader.next(Duration::from_secs(5)).is_some());
         assert_eq!(reader.outcomes().len(), 3);
         drop(reader);
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

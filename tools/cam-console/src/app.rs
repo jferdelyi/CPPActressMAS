@@ -801,7 +801,10 @@ impl ConsoleApp {
         ui.label(RichText::new(lang.pick("Les vérifications de cam doctor, sur la machine ou sur le réseau de l'espace.", "The checks of cam doctor, on the machine or on the network of the namespace.")).color(colors.text_muted));
         ui.add_space(12.0);
         if let Some(handle) = self.doctor.take_if(|handle| handle.is_finished()) {
-            self.findings = Some(handle.join().map_err(|_| None).and_then(|result| result.map_err(Some)));
+            self.findings = Some(match handle.join() {
+                Ok(result) => result.map_err(Some),
+                Err(_) => Err(None),
+            });
         }
         let running = self.doctor.is_some();
         let button = egui::Button::new(RichText::new(if running { lang.pick("Vérification…", "Checking…") } else { lang.pick("Vérifier", "Check") }).color(colors.on_accent)).fill(colors.accent).min_size(egui::vec2(0.0, 32.0));

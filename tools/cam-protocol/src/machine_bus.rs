@@ -27,6 +27,7 @@
 use crate::error::{Error, Result};
 // Defined with the link they make up; their paths here stay
 pub use crate::link::{AddressKind, BusEvent, Frame};
+use crate::link::{tell, wait_for_end};
 use std::io::{Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -112,7 +113,7 @@ fn user_id() -> std::io::Result<u32> {
     let file = std::fs::File::create(&probe)?;
     let uid = file.metadata().map(|metadata| metadata.uid());
     drop(file);
-    let _ = std::fs::remove_file(&probe);
+    remove_file(&probe);
     uid
 }
 
@@ -228,9 +229,9 @@ impl MachineBus {
         std::fs::create_dir_all(&folder).map_err(|error| Error::io(&format!("cannot create the rendezvous folder {}", folder.display()), &error))?;
         // The folder is the user's alone (under Windows, the temporary folder of the user already is)
         #[cfg(unix)]
-        let _ = std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700));
+        keep_to_the_user(&folder);
         let socket_path = folder.join(format!("{}.sock", &node_id[..node_id.len().min(SOCKET_NAME_LENGTH)]));
-        let _ = std::fs::remove_file(&socket_path);
+        remove_file(&socket_path);
         let listener = UnixListener::bind(&socket_path).map_err(|error| Error::io(&format!("cannot listen on {} (set CAM_LOCAL_DIR to a shorter folder if the path is too long)", socket_path.display()), &error))?;
         listener.set_nonblocking(true).map_err(|error| Error::io("cannot set the listening socket", &error))?;
         let (events, receiver) = channel();
@@ -255,7 +256,7 @@ impl MachineBus {
                 match UnixStream::connect(&path) {
                     Ok(stream) => add_link(&shared, stream, true),
                     Err(_) if age(&path) > STALE_AFTER => {
-                        let _ = std::fs::remove_file(&path);
+                        remove_file(&path);
                     }
                     Err(_) => {}
                 }
@@ -316,18 +317,18 @@ impl MachineBus {
         drop(lock(&self.shared.sleep));
         self.shared.wake.notify_all();
         if let Some(acceptor) = self.acceptor.take() {
-            let _ = acceptor.join();
+            wait_for_end(acceptor);
         }
         let links: Vec<Arc<Link>> = std::mem::take(&mut *lock(&self.shared.links));
         for link in &links {
             link.alive.store(false, Ordering::Release);
-            let _ = link.control.shutdown(std::net::Shutdown::Both);
+            shut_down(link);
         }
         let readers: Vec<JoinHandle<()>> = std::mem::take(&mut *lock(&self.shared.readers));
         for reader in readers {
-            let _ = reader.join();
+            wait_for_end(reader);
         }
-        let _ = std::fs::remove_file(&self.socket_path);
+        remove_file(&self.socket_path);
     }
 }
 
@@ -335,6 +336,25 @@ impl Drop for MachineBus {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// Shuts a link down at both ends: its reader ends.
+#[expect(clippy::let_underscore_must_use, reason = "the other end already closed it: it is down, as asked")]
+fn shut_down(link: &Link) {
+    let _ = link.control.shutdown(std::net::Shutdown::Both);
+}
+
+/// Removes a file of this process, or a socket left by a dead one.
+#[expect(clippy::let_underscore_must_use, reason = "most often it is not there; a socket that stays makes the bind fail, which says why")]
+fn remove_file(path: &Path) {
+    let _ = std::fs::remove_file(path);
+}
+
+/// Closes the rendezvous folder to the other users of the machine.
+#[cfg(unix)]
+#[expect(clippy::let_underscore_must_use, reason = "the folder of another user keeps its rights: the bus opens there when it can write")]
+fn keep_to_the_user(folder: &Path) {
+    let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
 }
 
 fn send_frame(link: &Link, frame: &[u8]) {
@@ -374,7 +394,7 @@ fn accept_loop(shared: &Arc<Shared>, listener: &UnixListener) {
             // Nothing to accept, or an error: sleep until the next look, or until close() wakes the acceptor
             Err(_) => {
                 let asleep = lock(&shared.sleep);
-                let _ = shared.wake.wait_timeout_while(asleep, ACCEPT_SLEEP, |_| shared.open.load(Ordering::Acquire));
+                drop(shared.wake.wait_timeout_while(asleep, ACCEPT_SLEEP, |_| shared.open.load(Ordering::Acquire)).unwrap_or_else(PoisonError::into_inner));
             }
         }
     }
@@ -398,7 +418,7 @@ fn read_loop(shared: &Arc<Shared>, link: &Arc<Link>, mut stream: UnixStream) {
             if frame.kind == HELLO {
                 on_hello(shared, link, &frame.target);
             } else if AddressKind::from_byte(frame.kind).is_some() {
-                let _ = shared.events.send(BusEvent::Frame(frame));
+                tell(&shared.events, BusEvent::Frame(frame));
             }
         }
     }
@@ -424,7 +444,7 @@ fn on_hello(shared: &Shared, link: &Arc<Link>, node: &str) {
     }
     if let Some(extra) = extra {
         extra.alive.store(false, Ordering::Release);
-        let _ = extra.control.shutdown(std::net::Shutdown::Both);
+        shut_down(&extra);
     }
 }
 
@@ -439,9 +459,9 @@ fn lose_link(shared: &Shared, link: &Arc<Link>) {
             last = false;
         }
     }
-    let _ = link.control.shutdown(std::net::Shutdown::Both);
+    shut_down(link);
     if last && shared.open.load(Ordering::Acquire) {
-        let _ = shared.events.send(BusEvent::NodeLost(node));
+        tell(&shared.events, BusEvent::NodeLost(node));
     }
 }
 
@@ -467,6 +487,7 @@ impl crate::link::Link for MachineBus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temporary_folder::TemporaryFolder;
 
     fn sample() -> Vec<u8> {
         let mut bytes = encode_frame(HELLO, "node-a", &[]);
@@ -517,10 +538,8 @@ mod tests {
     }
 
     /// A rendezvous folder of the test alone, short enough for a socket path.
-    fn private_folder(name: &str) -> PathBuf {
-        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-bus-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
+    fn private_folder(name: &str) -> TemporaryFolder {
+        TemporaryFolder::new(crate::machine_bus::short_temp_dir().join(format!("cam-bus-{}-{name}", std::process::id())))
     }
 
     fn wait_for(condition: impl Fn() -> bool) -> bool {
@@ -556,7 +575,6 @@ mod tests {
         assert!(!second_socket.exists());
         assert_eq!(first_events.recv_timeout(Duration::from_secs(5)).unwrap(), BusEvent::NodeLost("bbbbbbbb-0000-4000-8000-000000000002".into()));
         drop(first);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -576,7 +594,6 @@ mod tests {
         let (mut bus, _) = MachineBus::open(&folder, "cccccccc-0000-4000-8000-000000000003", 1 << 20, Vec::new()).unwrap();
         assert!(!stale.exists());
         bus.close();
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -595,7 +612,6 @@ mod tests {
         closes.sort();
         let median = closes[closes.len() / 2];
         assert!(median < Duration::from_millis(10), "median close {median:?}");
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

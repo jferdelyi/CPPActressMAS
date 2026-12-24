@@ -21,7 +21,7 @@
 //! As in the C++, only what another process sends is heard, and nothing is sent back to this one.
 
 use crate::error::{Error, ErrorKind, Result};
-use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, ZenohMode, ZenohOptions};
+use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, ZenohMode, ZenohOptions, tell, wait_for_end};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -136,7 +136,7 @@ impl ZenohLink {
                         return;
                     }
                     if let Some((kind, target)) = AddressKind::parse_key(sample.key_expr().as_str(), &namespace) {
-                        let _ = events.send(BusEvent::Frame(Frame { kind: kind as u8, target, payload: payload.into_owned() }));
+                        tell(&events, BusEvent::Frame(Frame { kind: kind as u8, target, payload: payload.into_owned() }));
                     }
                 })
                 .wait()
@@ -157,7 +157,7 @@ impl ZenohLink {
                         if let Ok(sample) = reply.result() {
                             let payload = sample.payload().to_bytes().into_owned();
                             if !payload.is_empty() && payload.len() <= max_bytes {
-                                let _ = asker_events.send(BusEvent::Frame(Frame { kind: AddressKind::EnvPresence as u8, target: environment.clone(), payload }));
+                                tell(&asker_events, BusEvent::Frame(Frame { kind: AddressKind::EnvPresence as u8, target: environment.clone(), payload }));
                             }
                         }
                     }
@@ -192,17 +192,17 @@ impl ZenohLink {
                     }
                     (None, false) => {
                         known.nodes.remove(node);
-                        let _ = live_events.send(BusEvent::NodeLost(node.to_string()));
+                        tell(&live_events, BusEvent::NodeLost(node.to_string()));
                     }
                     (Some(environment), true) => {
                         known.nodes.insert(node.to_string());
                         if known.asked.insert(environment.to_string()) {
-                            let _ = asks.send(environment.to_string());
+                            ask_presence(&asks, environment.to_string());
                         }
                     }
                     (Some(environment), false) => {
                         known.asked.remove(environment);
-                        let _ = live_events.send(BusEvent::EnvironmentLost(environment.to_string()));
+                        tell(&live_events, BusEvent::EnvironmentLost(environment.to_string()));
                     }
                 }
             })
@@ -219,7 +219,7 @@ impl ZenohLink {
             .allowed_origin(Locality::Remote)
             .callback(move |query| {
                 if query.parameters().as_str().contains("what=presence") {
-                    let _ = query.reply(query.key_expr().clone(), presence.clone()).wait();
+                    let_go(query.reply(query.key_expr().clone(), presence.clone()).wait());
                 }
             })
             .wait()
@@ -234,11 +234,23 @@ impl ZenohLink {
     }
 }
 
+/// Asks the thread of the link for the presence of an environment.
+#[expect(clippy::let_underscore_must_use, reason = "the thread has ended: the link is closing")]
+fn ask_presence(asks: &Sender<String>, environment: String) {
+    let _ = asks.send(environment);
+}
+
+/// Lets go of what a session answers to a publication, a reply or its closing.
+#[expect(clippy::let_underscore_must_use, reason = "refused only by a session already closed: nobody is left to receive")]
+fn let_go(answer: zenoh::Result<()>) {
+    let _ = answer;
+}
+
 impl Link for ZenohLink {
     fn publish(&self, kind: AddressKind, target: &str, payload: &[u8]) {
         // The C++ also restricts the destination to the other processes; that option is unstable in the crate, and the
         // subscribers of this client hear the other processes only, so nothing comes back to it
-        let _ = self.session.put(kind.key(&self.namespace, target), payload.to_vec()).congestion_control(CongestionControl::Block).priority(Priority::Data).wait();
+        let_go(self.session.put(kind.key(&self.namespace, target), payload.to_vec()).congestion_control(CongestionControl::Block).priority(Priority::Data).wait());
     }
 
     fn linked_nodes(&self) -> Vec<String> {
@@ -260,9 +272,9 @@ impl Link for ZenohLink {
         self.subscribers.clear();
         self.asks = None;
         if let Some(asker) = self.asker.take() {
-            let _ = asker.join();
+            wait_for_end(asker);
         }
-        let _ = self.session.close().wait();
+        let_go(self.session.close().wait());
     }
 }
 

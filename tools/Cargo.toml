@@ -27,3 +27,7 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
+# No error is dropped in silence: it is returned, said, or set apart by an `expect` that gives its reason.
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"

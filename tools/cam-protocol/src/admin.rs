@@ -435,6 +435,7 @@ fn answer(reply: &Envelope) -> Result<Value> {
 mod tests {
     use super::*;
     use crate::machine_bus::{Frame, MachineBus};
+    use crate::temporary_folder::TemporaryFolder;
     use serde_json::json;
     use std::sync::Mutex;
     use std::sync::mpsc::{Sender, channel};
@@ -577,14 +578,12 @@ mod tests {
 
     #[test]
     fn a_message_to_an_unknown_environment_is_not_sent() {
-        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-send", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = TemporaryFolder::new(crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-send", std::process::id())));
         let config = ClientConfig { namespace: "send".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, ..ClientConfig::default() };
         let mut client = AdminClient::join(config).unwrap();
         let sent = client.send("nowhere", &generate_agent_id(), &MessageContent::Text("bonjour".into()));
         assert_eq!(sent.err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
         client.leave();
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -597,8 +596,7 @@ mod tests {
 
     #[test]
     fn discovery_waits_for_the_first_presence_of_a_process_that_already_said_hello() {
-        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-late", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = TemporaryFolder::new(crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-late", std::process::id())));
         let namespace_folder = folder.join("late");
         // A process that says hello at once but announces its environment 300 ms later, as a new environment does at
         // its first turn boundary
@@ -626,13 +624,11 @@ mod tests {
         assert_eq!(names, ["late"]);
         client.leave();
         drop(announcer.join().unwrap());
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn a_process_that_announced_only_a_client_is_heard_and_shows_no_environment() {
-        let folder = crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-client", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = TemporaryFolder::new(crate::machine_bus::short_temp_dir().join(format!("cam-admin-{}-client", std::process::id())));
         let namespace_folder = folder.join("lone");
         // A process with a client only, a console of the namespace for instance: it sends its presence after the hello
         let presence = Envelope {
@@ -667,7 +663,6 @@ mod tests {
         assert_eq!(client.ask("client-lone", &crate::request::agents(), Duration::from_secs(1)).err().map(|error| error.kind), Some(ErrorKind::UnknownEnvironment));
         client.leave();
         drop(peer);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

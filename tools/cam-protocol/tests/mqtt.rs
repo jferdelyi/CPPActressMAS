@@ -122,7 +122,7 @@ fn a_client_that_dies_without_leaving_over_mqtt() {
     let client = join(&url, "mourant");
     println!("joined {} {}", client.id(), client.node_id());
     let mut line = String::new();
-    let _ = std::io::stdin().read_line(&mut line);
+    std::io::stdin().read_line(&mut line).unwrap();
     // Ends the process at once: no destructor runs, the client neither leaves nor disconnects
     std::process::exit(0);
 }

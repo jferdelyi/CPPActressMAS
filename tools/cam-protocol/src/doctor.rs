@@ -358,6 +358,7 @@ pub fn report(findings: &Findings) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temporary_folder::TemporaryFolder;
 
     fn statuses(statuses: &[Status]) -> Vec<Check> {
         let names = [CheckName::Folder, CheckName::Sockets, CheckName::Links, CheckName::Versions, CheckName::Administration];
@@ -382,8 +383,7 @@ mod tests {
 
     #[test]
     fn an_empty_namespace_has_no_folder_no_socket_and_no_environment() {
-        let base = crate::machine_bus::short_temp_dir().join(format!("cam-doctor-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = TemporaryFolder::new(crate::machine_bus::short_temp_dir().join(format!("cam-doctor-{}", std::process::id())));
         // The folder of the namespace does not exist before this process joins
         let findings = examine(&Network::Machine { local_dir: Some(base.clone()) }, "nobody", Duration::from_millis(50), Duration::from_millis(200)).unwrap();
         assert!(!findings.folder_exists);
@@ -394,6 +394,5 @@ mod tests {
         let sockets = |lang| checks(&findings, lang, "--timeout", &|error| error.message.clone()).into_iter().find(|check| check.name == CheckName::Sockets).unwrap().detail;
         assert_eq!(sockets(Lang::En), "0 processes listening");
         assert_eq!(sockets(Lang::Fr), "0 processus à l'écoute");
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

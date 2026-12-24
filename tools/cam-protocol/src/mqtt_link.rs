@@ -22,11 +22,11 @@
 
 use crate::envelope::{Envelope, EnvelopeKind, Payload, Presence, PresenceKind, StreamKind, VERSION_MINOR};
 use crate::error::{Error, ErrorKind, Result};
-use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, MqttSettings};
+use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, MqttSettings, tell, wait_for_end};
 use crate::protobuf;
 use rumqttc::v5::mqttbytes::QoS;
 use rumqttc::v5::mqttbytes::v5::{Filter, LastWill, Packet};
-use rumqttc::v5::{Client, Connection, Event, MqttOptions};
+use rumqttc::v5::{Client, ClientError, Connection, Event, MqttOptions};
 use rumqttc::{TlsConfiguration, Transport};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -115,9 +115,8 @@ fn tls_config(settings: &MqttSettings) -> Result<rustls::ClientConfig> {
     let tls_error = |what: &str, error: &dyn std::fmt::Display| Error::new(ErrorKind::InvalidConfiguration, format!("{what}: {error}"));
     let mut roots = rustls::RootCertStore::empty();
     if settings.ca_file.is_empty() {
-        for certificate in rustls_native_certs::load_native_certs().certs {
-            let _ = roots.add(certificate);
-        }
+        // A system store often holds a certificate too old to be read: the others are enough
+        roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     } else {
         for certificate in CertificateDer::pem_file_iter(&settings.ca_file).map_err(|error| tls_error("cannot read the ca file", &error))? {
             roots.add(certificate.map_err(|error| tls_error("cannot read the ca file", &error))?).map_err(|error| tls_error("invalid ca certificate", &error))?;
@@ -177,6 +176,12 @@ impl MqttLink {
     }
 }
 
+/// Hands a request to the connection, which the reader drives.
+#[expect(clippy::let_underscore_must_use, reason = "refused only once the reader has ended: the link is closing")]
+fn ask(request: std::result::Result<(), ClientError>) {
+    let _ = request;
+}
+
 /// The reader: it drives the connection; at each acceptance by the broker it subscribes and publishes the presences
 /// (retained), then it hands what comes in to the client.
 fn read(mut connection: Connection, client: &Client, shared: &Shared, joining: &Joining, events: &Sender<BusEvent>) {
@@ -188,9 +193,9 @@ fn read(mut connection: Connection, client: &Client, shared: &Shared, joining: &
                 let filters = [AddressKind::EnvIn.key(namespace, &joining.environment_id), AddressKind::AllIn.key(namespace, ""), format!("cam/v1/{namespace}/env/+/presence"), format!("cam/v1/{namespace}/node/+/presence")]
                     .into_iter()
                     .map(|topic| Filter { nolocal: true, ..Filter::new(topic, QOS) });
-                let _ = client.subscribe_many(filters);
-                let _ = client.publish(AddressKind::NodePresence.key(namespace, &joining.node_id), QOS, true, node_presence(namespace, &joining.node_id, true));
-                let _ = client.publish(AddressKind::EnvPresence.key(namespace, &joining.environment_id), QOS, true, joining.presence.clone());
+                ask(client.subscribe_many(filters));
+                ask(client.publish(AddressKind::NodePresence.key(namespace, &joining.node_id), QOS, true, node_presence(namespace, &joining.node_id, true)));
+                ask(client.publish(AddressKind::EnvPresence.key(namespace, &joining.environment_id), QOS, true, joining.presence.clone()));
                 lock(&shared.state).connected = true;
                 shared.changed.notify_all();
             }
@@ -244,7 +249,7 @@ fn receive(topic: &[u8], payload: &[u8], shared: &Shared, joining: &Joining, eve
                 state.nodes.remove(&node);
                 state.gone.insert(node.clone());
                 drop(state);
-                let _ = events.send(BusEvent::NodeLost(node));
+                tell(events, BusEvent::NodeLost(node));
                 return;
             }
             (_, true) if state.gone.contains(&node) => return,
@@ -254,7 +259,7 @@ fn receive(topic: &[u8], payload: &[u8], shared: &Shared, joining: &Joining, eve
             _ => {}
         }
     }
-    let _ = events.send(BusEvent::Frame(Frame { kind: kind as u8, target, payload: payload.to_vec() }));
+    tell(events, BusEvent::Frame(Frame { kind: kind as u8, target, payload: payload.to_vec() }));
 }
 
 impl Link for MqttLink {
@@ -263,14 +268,14 @@ impl Link for MqttLink {
         if kind == AddressKind::EnvPresence {
             if presence_of(payload, payload.len()).is_some_and(|presence| !presence.online) {
                 // Tell everyone, then clear the retained presence of the broker
-                let _ = self.client.publish(key.clone(), QOS, false, payload.to_vec());
-                let _ = self.client.publish(key, QOS, true, Vec::new());
+                ask(self.client.publish(key.clone(), QOS, false, payload.to_vec()));
+                ask(self.client.publish(key, QOS, true, Vec::new()));
             } else {
-                let _ = self.client.publish(key, QOS, true, payload.to_vec());
+                ask(self.client.publish(key, QOS, true, payload.to_vec()));
             }
             return;
         }
-        let _ = self.client.publish(key, QOS, false, payload.to_vec());
+        ask(self.client.publish(key, QOS, false, payload.to_vec()));
     }
 
     fn linked_nodes(&self) -> Vec<String> {
@@ -291,7 +296,7 @@ impl Link for MqttLink {
             // Tell the others that the node leaves, and give the broker time to hold it before disconnecting
             let before = state.acknowledged;
             drop(state);
-            let _ = self.client.publish(AddressKind::NodePresence.key(&self.namespace, &self.node_id), QOS, true, node_presence(&self.namespace, &self.node_id, false));
+            ask(self.client.publish(AddressKind::NodePresence.key(&self.namespace, &self.node_id), QOS, true, node_presence(&self.namespace, &self.node_id, false)));
             let deadline = Instant::now() + LEAVE_TIMEOUT;
             state = lock(&self.shared.state);
             while state.acknowledged <= before && Instant::now() < deadline {
@@ -300,9 +305,9 @@ impl Link for MqttLink {
         }
         state.closing = true;
         drop(state);
-        let _ = self.client.disconnect();
+        ask(self.client.disconnect());
         if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
+            wait_for_end(reader);
         }
     }
 }

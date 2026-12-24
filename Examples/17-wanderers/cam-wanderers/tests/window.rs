@@ -28,6 +28,8 @@
 mod fixture;
 #[path = "fixtures/states.rs"]
 mod saved;
+#[path = "../../../../tools/support/temporary_folder.rs"]
+mod temporary_folder;
 
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
@@ -44,7 +46,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
 use saved::states;
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use temporary_folder::TemporaryFolder;
 
 const COMFORTABLE: Vec2 = vec2(1440.0, 900.0);
 const SMALLEST: Vec2 = vec2(960.0, 540.0);
@@ -622,7 +625,7 @@ fn the_map_does_not_move_when_the_banner_comes() {
 
 #[test]
 fn the_window_is_drawn_again_when_a_reading_comes_without_any_input() {
-    let base = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-wanderers-woken-{}", std::process::id()));
+    let base = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-wanderers-woken-{}", std::process::id())));
     let config = ReaderConfig { namespace: "nobody".into(), network: Network::Machine { local_dir: Some(base.clone()) }, period: std::time::Duration::from_millis(200), ..ReaderConfig::default() };
     let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "nobody".into() };
     let mut harness = Harness::builder().with_size(COMFORTABLE).build_eframe(move |cc| WanderersApp::with_reader(cc, settings, config));
@@ -639,7 +642,6 @@ fn the_window_is_drawn_again_when_a_reading_comes_without_any_input() {
     }
     assert!(harness.ctx.has_requested_repaint());
     drop(harness);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// The holds sent to the wanderers: the zone, the wanderer, the place where it stands.
@@ -880,8 +882,8 @@ fn the_box_of_the_walls_is_drawn_square_not_round_as_a_radio_button() {
 }
 
 /// A folder of its own for the files of a test.
-fn folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("cam-wanderers-window-{name}-{}", std::process::id()));
+fn folder(name: &str) -> TemporaryFolder {
+    let folder = TemporaryFolder::new(std::env::temp_dir().join(format!("cam-wanderers-window-{name}-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }
@@ -956,7 +958,6 @@ fn saving_pauses_the_zones_reads_the_states_writes_the_file_then_lets_them_run_a
     all_made(&mut harness, 4);
     assert!(says(&harness, &format!("Scénario enregistré : 12 agents dans 4 zones, {}.", path.display())));
     assert!(!harness.get_by_role_and_label(Role::Button, "Enregistrer").accesskit_node().is_disabled());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -977,7 +978,6 @@ fn where_the_network_only_reads_saving_reads_without_a_pause_and_loading_says_wh
     harness.run_steps(2);
     assert!(acts(&harness).is_empty());
     assert!(says(&harness, &format!("Scenario saved: 12 agents in 4 zones, {}. Read without a pause: an agent going from one zone to another may be missing.", path.display())));
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1024,7 +1024,6 @@ fn loading_asks_to_confirm_with_the_focus_on_cancel_then_replaces_the_agents_of_
     assert_eq!(aimed(&harness, 12), every(Action::Resume));
     all_made(&mut harness, 12);
     assert!(says(&harness, "Scénario chargé : 3 agents dans 2 zones. Zone créée : « zone-9 »."));
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1044,5 +1043,4 @@ fn a_scenario_that_cannot_be_read_is_said_and_nothing_is_sent() {
     click(&mut harness, "Charger…");
     assert!(says(&harness, "Aucune zone de ce scénario n'existe ici : « zone-9 »."));
     assert!(acts(&harness).is_empty());
-    let _ = std::fs::remove_dir_all(&folder);
 }

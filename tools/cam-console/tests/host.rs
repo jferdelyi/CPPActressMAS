@@ -21,6 +21,8 @@
 
 #[path = "fixtures/host.rs"]
 mod fixture;
+#[path = "../../support/temporary_folder.rs"]
+mod temporary_folder;
 
 use cam_console::app::{ConsoleApp, Settings, ThemeChoice};
 use cam_console::model::{AgentState, Dashboard, Lang};
@@ -33,6 +35,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use fixture::Host;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use temporary_folder::TemporaryFolder;
 
 /// The C++ admin host that ctest names.
 fn admin_host() -> PathBuf {
@@ -81,7 +84,7 @@ fn read_until(reader: &Reader, dashboard: &mut Dashboard, condition: impl Fn(&Da
 #[test]
 #[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
 fn the_reader_reads_a_cpp_host_and_the_dashboard_shows_its_environment_its_rate_and_an_agent() {
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-{}", std::process::id()));
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start(&admin_host(), &folder, "console-read");
     let reader = Reader::spawn(ReaderConfig { namespace: "console-read".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None });
@@ -107,13 +110,12 @@ fn the_reader_reads_a_cpp_host_and_the_dashboard_shows_its_environment_its_rate_
     drop(reader);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 #[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
 fn the_window_shows_a_cpp_host_its_environment_its_rate_and_an_agent() {
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-window-{}", std::process::id()));
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-window-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start(&admin_host(), &folder, "console-window");
     let config = ReaderConfig { namespace: "console-window".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
@@ -137,14 +139,13 @@ fn the_window_shows_a_cpp_host_its_environment_its_rate_and_an_agent() {
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn the_window_shows_a_cpp_host_read_over_zenoh() {
     // The field of the namespace holds a URL: the header names the network, the dashboard is the same
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-{}", std::process::id()));
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start_with(&admin_host(), &folder, "console-zenoh", &["zenoh", "17510"]);
     let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17510/console-zenoh".into() };
@@ -156,7 +157,6 @@ fn the_window_shows_a_cpp_host_read_over_zenoh() {
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 fn says(texts: &[String], wanted: &str) -> bool {
@@ -203,7 +203,7 @@ fn type_in(harness: &mut Harness<'_, ConsoleApp>, role: Role, field: &str, text:
 #[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
 fn the_window_pauses_a_cpp_host_plays_its_turns_moves_removes_and_adds_an_agent() {
     // The host with "labo": a display in "site", a second environment "labo" that accepts it
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-act-{}", std::process::id()));
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-act-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start_with(&admin_host(), &folder, "console-act", &["labo"]);
     let config = ReaderConfig { namespace: "console-act".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
@@ -264,13 +264,12 @@ fn the_window_pauses_a_cpp_host_plays_its_turns_moves_removes_and_adds_an_agent(
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 #[ignore = "needs the C++ admin host: CAM_ADMIN_HOST, set by ctest (rust.cam)"]
 fn the_window_adds_an_environment_through_the_program_of_another_then_stops_it() {
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-create-{}", std::process::id()));
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-create-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start_with(&admin_host(), &folder, "console-create", &["labo"]);
     let config = ReaderConfig { namespace: "console-create".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: Duration::from_millis(200), timeout: Duration::from_secs(5), refused: None };
@@ -296,14 +295,13 @@ fn the_window_adds_an_environment_through_the_program_of_another_then_stops_it()
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
 fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_zenoh() {
     // The host listens on 127.0.0.1:17511; a network reads by default (docs/ADMIN.md)
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-act-{}", std::process::id()));
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-act-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     let host = Host::start_with(&admin_host(), &folder, "console-zenoh-act", &["zenoh", "17511", "labo"]);
     let settings = Settings { lang: Lang::Fr, theme: ThemeChoice::Light, namespace: "zenoh://127.0.0.1:17511/console-zenoh-act".into() };
@@ -326,5 +324,4 @@ fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_z
     drop(harness);
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
-    let _ = std::fs::remove_dir_all(&folder);
 }

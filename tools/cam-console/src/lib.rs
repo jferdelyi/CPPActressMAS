@@ -28,3 +28,7 @@ pub mod model;
 pub mod reader;
 pub mod style;
 pub mod theme;
+
+#[cfg(test)]
+#[path = "../../support/temporary_folder.rs"]
+mod temporary_folder;

@@ -130,7 +130,7 @@ fn an_environment_that_leaves_while_its_process_stays_is_gone_on_zenoh() {
     let _queryable = session
         .declare_queryable(format!("cam/v1/rs-zenoh-env/env/{environment}/query"))
         .callback(move |query| {
-            let _ = query.reply(query.key_expr().clone(), presence.clone()).wait();
+            query.reply(query.key_expr().clone(), presence.clone()).wait().unwrap();
         })
         .wait()
         .unwrap();
@@ -144,5 +144,5 @@ fn an_environment_that_leaves_while_its_process_stays_is_gone_on_zenoh() {
     assert!(discover_until(&mut client, |client| client.environments().is_empty()), "{:?}", client.environments());
     assert_eq!(client.linked_nodes(), [node.to_string()]);
     client.leave();
-    let _ = session.close().wait();
+    session.close().wait().unwrap();
 }

@@ -19,40 +19,27 @@
 //! admin host of tests/rust/admin_host.cpp (CAM_ADMIN_HOST, set by ctest rust.cam) and are ignored by a plain
 //! `cargo test`; each test has a rendezvous folder of its own (CAM_LOCAL_DIR).
 
+#[path = "../../support/temporary_folder.rs"]
+mod temporary_folder;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 #[cfg(unix)]
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
+use temporary_folder::TemporaryFolder;
 #[cfg(windows)]
 use uds_windows::UnixListener;
 
 /// A rendezvous folder of the test alone, short enough for a socket path, removed at the end of the test.
-struct Folder(PathBuf);
-
-impl std::ops::Deref for Folder {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn private_dir() -> Folder {
+fn private_dir() -> TemporaryFolder {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
-    let folder = cam_protocol::machine_bus::short_temp_dir().join(format!("cam-cli-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-cli-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed))));
     std::fs::create_dir_all(&folder).unwrap();
-    Folder(folder)
+    folder
 }
 
 /// Run cam with its arguments: its output (standard output then error) and its exit code.

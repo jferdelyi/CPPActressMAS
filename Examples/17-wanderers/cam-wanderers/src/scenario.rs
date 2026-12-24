@@ -134,6 +134,12 @@ pub enum ScenarioError {
     Version(PathBuf, u64),
 }
 
+/// Removes the file beside a scenario that could not be written.
+#[expect(clippy::let_underscore_must_use, reason = "the error of the writing is the one to say")]
+fn remove_unfinished(beside: &Path) {
+    let _ = std::fs::remove_file(beside);
+}
+
 /// An error of the system in words: the usual ones said, the others as the system says them.
 fn system(kind: ErrorKind, message: &str, lang: Lang) -> String {
     match kind {
@@ -265,7 +271,7 @@ impl Scenario {
         beside.push(".tmp");
         let beside = PathBuf::from(beside);
         if let Err(error) = std::fs::write(&beside, self.text()).and_then(|()| std::fs::rename(&beside, &full)) {
-            let _ = std::fs::remove_file(&beside);
+            remove_unfinished(&beside);
             return Err(unwritable(error));
         }
         Ok(full)

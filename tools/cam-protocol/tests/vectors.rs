@@ -184,7 +184,7 @@ fn a_vector_cut_anywhere_is_refused_without_a_panic() {
     for (name, bytes, _) in vectors() {
         for end in 0..bytes.len() {
             // A cut may still be a valid shorter envelope (a field boundary); it must never panic.
-            let _ = protobuf::decode(&bytes[..end], MAX_ENVELOPE_BYTES);
+            drop(protobuf::decode(&bytes[..end], MAX_ENVELOPE_BYTES));
         }
         assert!(protobuf::decode(&bytes[..bytes.len() - 1], MAX_ENVELOPE_BYTES).is_err() || name == "empty_message", "{name}");
     }

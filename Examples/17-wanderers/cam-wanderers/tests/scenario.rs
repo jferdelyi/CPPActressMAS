@@ -24,6 +24,8 @@
 mod fixture;
 #[path = "fixtures/states.rs"]
 mod saved;
+#[path = "../../../../tools/support/temporary_folder.rs"]
+mod temporary_folder;
 
 use cam_console::model::{AgentState, Lang};
 use cam_console::reader::{Act, Action, Names, Outcome};
@@ -34,10 +36,11 @@ use saved::states;
 use serde_json::{Value, json};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use temporary_folder::TemporaryFolder;
 
 /// A folder of its own for the files of a test.
-fn folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("cam-wanderers-scenario-{name}-{}", std::process::id()));
+fn folder(name: &str) -> TemporaryFolder {
+    let folder = TemporaryFolder::new(std::env::temp_dir().join(format!("cam-wanderers-scenario-{name}-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }
@@ -77,7 +80,6 @@ fn a_scenario_written_is_read_back_the_same_and_nothing_is_left_beside_it() {
     assert_eq!(Scenario::read(&path).unwrap(), scenario);
     let names: Vec<String> = std::fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(names, ["scenario.json"]);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -437,5 +439,4 @@ fn a_file_written_again_is_replaced_whole_so_a_reader_of_the_old_one_still_reads
     reader.read_to_string(&mut text).unwrap();
     assert_eq!(Scenario::of_text(&text, &path).unwrap(), old);
     assert_eq!(Scenario::read(&path).unwrap(), new);
-    let _ = std::fs::remove_dir_all(&folder);
 }

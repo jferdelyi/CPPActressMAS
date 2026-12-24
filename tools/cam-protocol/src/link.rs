@@ -19,6 +19,8 @@
 //! comes in, the link a client holds, what it gives to join, and the settings of each network. Below the modules that
 //! use them, so that none of them depends on another through these.
 
+use std::sync::mpsc::Sender;
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// The kind of address of a frame (AddressKind of the C++), from its key in the fixed-level scheme.
@@ -104,6 +106,18 @@ pub enum BusEvent {
     NodeLost(String),
     /// An environment of another process is gone, the process still there (a Zenoh liveliness token withdrawn).
     EnvironmentLost(String),
+}
+
+/// Hands an event to the client.
+#[expect(clippy::let_underscore_must_use, reason = "the client is gone: nobody is left to tell")]
+pub(crate) fn tell(client: &Sender<BusEvent>, event: BusEvent) {
+    let _ = client.send(event);
+}
+
+/// Waits for the end of a thread of a link that closes.
+#[expect(clippy::let_underscore_must_use, reason = "a thread that panicked already said why, and the link closes all the same")]
+pub(crate) fn wait_for_end(thread: JoinHandle<()>) {
+    let _ = thread.join();
 }
 
 /// What the administration client asks of a network: publish to an address, know the processes there, leave. What
