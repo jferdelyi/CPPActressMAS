@@ -398,6 +398,8 @@ namespace cam::transport {
 		if (p_reason == 0) {
 			m_client->m_connected.store(true);
 			m_client->m_loop.accepted();
+		} else if (!m_connected_once.load()) {
+			m_client->m_loop.give_up();  // open() fails, no other attempt
 		}
 		{
 			const std::lock_guard<std::mutex> l_lock(m_client->m_mutex);
@@ -437,6 +439,7 @@ namespace cam::transport {
 			// will not answer, so open() fails at once
 			const std::lock_guard<std::mutex> l_lock(m_client->m_mutex);
 			if (!m_client->m_connack) {
+				m_client->m_loop.give_up();
 				m_client->m_lost = true;
 				m_client->m_lost_reason = p_reason;
 			}

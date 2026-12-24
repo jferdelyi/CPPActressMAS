@@ -115,6 +115,9 @@ struct cam::MqttAdapter::Client {
 												QOS, 0, nullptr);
 		}
 		const std::lock_guard<std::mutex> l_lock(l_client.m_mutex);
+		if (p_reason != 0 && !l_client.m_connack) {
+			l_client.m_loop.give_up(); // open() fails, no other attempt
+		}
 		l_client.m_connack = true;
 		l_client.m_connack_reason = p_reason;
 		l_client.m_subscribe_mid = l_mid;

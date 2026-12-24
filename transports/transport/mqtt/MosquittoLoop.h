@@ -68,6 +68,13 @@ namespace cam::transport::detail {
 		void accepted() { m_attempts = 0; }
 
 		/**
+		 * Gives up, from a callback of the client, on the network thread, which then ends; stop() only joins it. A
+		 * thread that disconnects reads the socket of the client, which this one closes when the broker refuses or cuts
+		 * the connection: libmosquitto guards neither.
+		 **/
+		void give_up();
+
+		/**
 		 * Disconnects and joins the thread: no callback runs after that. Does nothing the second time, nor if the
 		 * thread never started.
 		 *

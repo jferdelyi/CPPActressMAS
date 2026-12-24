@@ -25,11 +25,6 @@ race:into_context
 # another thread publishes or subscribes: a data race on that counter, inside the library, both accesses in its own code.
 # To drop with a libmosquitto that makes the counter atomic (still a plain int on its develop branch on 2026-12-16).
 race:packet__queue
-# When a broker refuses a connection, the network thread of libmosquitto closes the plain int mosq->sock
-# (lib/net_mosq.c:261) while mosquitto_disconnect_v5, called by the thread that opens the transport, reads it
-# (lib/net_mosq.c:206): a data race on that descriptor (2.1.4), both accesses in the code of the library. Seen on
-# network.mqtt on 2026-12-23. Goes when the transport disconnects on the network thread after a refusal.
-race:net__socket_close
 # zenoh-c creates threads from its Rust runtime (std::thread); one of them ends without being joined, and
 # ThreadSanitizer reports it as a thread leak when the process exits. Seen on network.zenoh under the tsan preset on
 # 2026-11-30: on macOS (zenoh-c linked statically) every time the whole suite runs with its case across two processes

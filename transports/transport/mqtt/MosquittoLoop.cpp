@@ -62,16 +62,25 @@ namespace cam::transport::detail {
 		m_thread = std::thread(&MosquittoLoop::run, this);
 	}
 
+	void MosquittoLoop::give_up() {
+		const std::lock_guard<std::mutex> l_lock(m_mutex);
+		m_end = std::chrono::steady_clock::now();
+	}
+
 	void MosquittoLoop::stop(const std::chrono::milliseconds p_delay) {
 		if (!m_thread.joinable()) {
 			return;
 		}
-		{
-			const std::lock_guard<std::mutex> l_lock(m_mutex);
+		std::unique_lock<std::mutex> l_lock(m_mutex);
+		const bool l_ending = m_end.has_value();
+		if (!l_ending) {
 			m_end = std::chrono::steady_clock::now() + p_delay;
 		}
-		m_condition.notify_all();
-		(void) mosquitto_disconnect_v5(m_handle, 0, nullptr);  // wakes the client if it waits for the network
+		l_lock.unlock();
+		if (!l_ending) {
+			m_condition.notify_all();
+			(void) mosquitto_disconnect_v5(m_handle, 0, nullptr);  // wakes the client if it waits for the network
+		}
 		m_thread.join();
 	}
 

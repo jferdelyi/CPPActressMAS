@@ -52,6 +52,7 @@ namespace {
 	constexpr auto s_bound = 5s;
 
 	enum class Mood {
+		Refuses,  // refuses the connection: not authorized
 		Answers,  // acknowledges what the transport sends
 		Silent,  // accepts the connections, then neither reads nor closes them, as a frozen program
 		Cuts,  // closes the connection, and each new one at once
@@ -160,10 +161,11 @@ namespace {
 		}
 
 		// The acknowledgement of a CONNECT (1), of a PUBLISH of QoS 1 (3) or of a SUBSCRIBE to one topic (8), in MQTT 5
-		static void answer(const int p_client, const int p_type, const std::string& p_body) {
+		void answer(const int p_client, const int p_type, const std::string& p_body) const {
 			std::string l_answer;
 			if (p_type == 1) {
-				l_answer = std::string("\x20\x03\x00\x00\x00", 5);
+				l_answer = m_mood.load() == Mood::Refuses ? std::string("\x20\x03\x00\x87\x00", 5)
+														  : std::string("\x20\x03\x00\x00\x00", 5);
 			} else if (p_type == 3) {
 				const std::size_t l_topic = static_cast<std::size_t>(static_cast<unsigned char>(p_body[0])) * 256 +
 											static_cast<unsigned char>(p_body[1]);
@@ -203,7 +205,42 @@ TEST_SUITE("mqtt_silent") {
 		CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
 	}
 
+	// Under ThreadSanitizer, these openings also check that no thread disconnects while the network one closes the socket
+	TEST_CASE("a broker that refuses or cuts the connection fails the opening at once, without another attempt") {
+		for (const Mood l_mood: {Mood::Refuses, Mood::Cuts}) {
+			CAPTURE(static_cast<int>(l_mood));
+			const SmallBroker l_broker(l_mood);
+			cam::transport::MqttTransport l_transport(config(l_broker, 20s));
+			const auto l_start = Clock::now();
+			const auto l_opened = l_transport.open();
+			CHECK(Clock::now() - l_start < s_bound);
+			REQUIRE_FALSE(l_opened);
+			CHECK(l_opened.error().m_code == cam::transport::ErrorCode::TransportFailure);
+			// Each says why
+			CHECK(l_opened.error().m_message.starts_with("connection refused by the broker: ") ==
+				  (l_mood == Mood::Refuses));
+			CHECK((l_opened.error().m_message.find(" lost before the broker answered") != std::string::npos) ==
+				  (l_mood == Mood::Cuts));
+			CHECK(l_broker.connections().size() == 1);
+		}
+	}
+
 #if CAM_ADAPTER_MQTT
+	TEST_CASE("a broker that refuses the connection fails the opening of the adapter at once") {
+		const SmallBroker l_broker(Mood::Refuses);
+		cam::Environment l_environment;
+		cam::MqttAdapterConfig l_config;
+		l_config.m_host = "127.0.0.1";
+		l_config.m_port = l_broker.port();
+		l_config.m_connect_timeout = 20s;
+		const auto l_start = Clock::now();
+		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+		CHECK(Clock::now() - l_start < s_bound);
+		REQUIRE_FALSE(l_attached);
+		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_broker.connections().size() == 1);
+	}
+
 	TEST_CASE("the opening of the adapter gives up at its delay when the broker never answers") {
 		const SmallBroker l_broker(Mood::Silent);
 		cam::Environment l_environment;
