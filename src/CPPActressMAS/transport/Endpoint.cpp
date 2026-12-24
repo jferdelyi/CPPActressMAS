@@ -282,6 +282,9 @@ namespace cam::transport {
 		while (!p_flow.m_pending.empty() && p_flow.m_pending.begin()->first == p_flow.m_next_expected) {
 			auto l_node = p_flow.m_pending.extract(p_flow.m_pending.begin());
 			remember(p_flow, l_node.key());
+			if (is_state(l_node.mapped())) {
+				p_flow.m_last_state = l_node.key();
+			}
 			p_out.push_back(std::move(l_node.mapped()));
 			++p_flow.m_next_expected;
 		}
@@ -319,18 +322,37 @@ namespace cam::transport {
 		return true;
 	}
 
+	bool Endpoint::wait_in_line(FlowState& p_flow, Envelope&& p_envelope) {
+		const std::uint64_t l_sequence = p_envelope.m_sequence;
+		const auto [l_it, l_new] = p_flow.m_pending.try_emplace(l_sequence, std::move(p_envelope));
+		if (l_new) {
+			return true;
+		}
+		++m_statistics.m_duplicates;
+		// try_emplace moves nothing when the number is taken. A presence of the number of a directory event took it
+		if (!is_state(p_envelope) || is_state(l_it->second)) {
+			return false;
+		}
+		l_it->second = std::move(p_envelope);
+		return true;
+	}
+
 	void Endpoint::put_in_order(Envelope&& p_envelope, std::vector<Envelope>& p_out) {
 		FlowState& l_flow = m_flows[flow_key(p_envelope)];
 		const std::uint64_t l_sequence = p_envelope.m_sequence;
 		if (!l_flow.m_started) {
 			// A flow starts at the lowest sequence seen in its first drain: a batch received in
 			// reverse order at the start is still delivered in order.
-			if (!l_flow.m_pending.emplace(l_sequence, std::move(p_envelope)).second) {
-				++m_statistics.m_duplicates;
-			}
+			(void) wait_in_line(l_flow, std::move(p_envelope));
 			return;
 		}
 		if (l_sequence < l_flow.m_next_expected) {
+			// The presence that took the last event delivered, for a newcomer: all its flow says until now
+			if (is_state(p_envelope) && l_sequence + 1 == l_flow.m_next_expected && l_sequence != l_flow.m_last_state) {
+				l_flow.m_last_state = l_sequence;
+				p_out.push_back(std::move(p_envelope));
+				return;
+			}
 			// A presence older than what was delivered is an outdated state: it never replaces the newer one
 			if (is_state(p_envelope) || l_flow.m_recent_set.contains(l_sequence)) {
 				++m_statistics.m_duplicates;
@@ -341,12 +363,9 @@ namespace cam::transport {
 			}
 			return;
 		}
-		if (l_flow.m_pending.contains(l_sequence)) {
-			++m_statistics.m_duplicates;
-			return;
+		if (wait_in_line(l_flow, std::move(p_envelope))) {
+			deliver_flow(l_flow, p_out);
 		}
-		l_flow.m_pending.emplace(l_sequence, std::move(p_envelope));
-		deliver_flow(l_flow, p_out);
 	}
 
 	std::vector<Envelope> Endpoint::drain() {

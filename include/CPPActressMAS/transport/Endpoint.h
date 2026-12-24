@@ -98,6 +98,11 @@ namespace cam::transport {
 			std::map<std::uint64_t, Envelope> m_pending;
 
 			/**
+			 * Sequence of the last presence delivered (0: none).
+			 **/
+			std::uint64_t m_last_state = 0;
+
+			/**
 			 * Turn when the current gap appeared (0: none).
 			 **/
 			std::uint64_t m_gap_since_turn = 0;
@@ -273,6 +278,15 @@ namespace cam::transport {
 		 **/
 		[[nodiscard]] static bool read_incoming(Incoming& p_incoming, const EnvelopeCodec* p_codec,
 												std::size_t p_max_bytes, Envelope& p_envelope);
+
+		/**
+		 * Put an envelope among those that wait in its flow. Its number may be taken: a presence replaces a directory
+		 * event, which it holds already; any other copy is left. Either way, one duplicate is counted.
+		 * @param p_flow The flow
+		 * @param p_envelope The envelope
+		 * @return False when it is left
+		 **/
+		bool wait_in_line(FlowState& p_flow, Envelope&& p_envelope);
 
 		/**
 		 * Put an envelope at its place in its flow and deliver what it makes ready; one already seen is counted and left.

@@ -452,3 +452,11 @@ file = "transports/transport/mqtt/MosquittoLoop.cpp"
 old = '''if (m_state->m_connecting) {'''
 new = '''if (m_state->m_connecting && !m_state->m_end) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# A newcomer drops the presence of an environment whose last directory event it received first
+[[mutation]]
+id = "M53"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''if (!is_state(p_envelope) || is_state(l_it->second)) {'''
+new = '''if (!is_state(p_envelope) || !l_it->second.m_sender_environment.empty()) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''

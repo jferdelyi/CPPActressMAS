@@ -304,6 +304,57 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.statistics().m_out_of_order == 0);
 	}
 
+	TEST_CASE("receiving: a presence replaces the directory event of its number, which it holds already") {
+		// An agent joins PEER while a newcomer attaches: the event reaches the newcomer first, then the presence its
+		// transport kept, which took the agent and the number of the event
+		const auto l_kinds = [](const std::vector<cam::transport::Envelope>& p_envelopes) {
+			std::vector<cam::transport::EnvelopeKind> l_result;
+			for (const auto& l_envelope: p_envelopes) {
+				l_result.push_back(l_envelope.m_kind);
+			}
+			return l_result;
+		};
+		using Kinds = std::vector<cam::transport::EnvelopeKind>;
+		using cam::transport::EnvelopeKind;
+		const auto l_stream = cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER};
+		cam::transport::Endpoint l_endpoint(ME, {});
+		SUBCASE("both read at once: the presence alone") {
+			l_endpoint.deliver(l_stream, directory("a", 2));
+			l_endpoint.deliver(l_stream, presence(PEER, true, 2));
+			CHECK(l_kinds(l_endpoint.drain()) == Kinds{EnvelopeKind::Presence});
+			CHECK(l_endpoint.statistics().m_duplicates == 1);
+		}
+		SUBCASE("the event read before: the presence once, then the stream goes on") {
+			l_endpoint.deliver(l_stream, directory("a", 2));
+			CHECK(l_kinds(l_endpoint.drain()) == Kinds{EnvelopeKind::Directory});
+			l_endpoint.deliver(l_stream, presence(PEER, true, 2));
+			CHECK(l_kinds(l_endpoint.drain()) == Kinds{EnvelopeKind::Presence});
+			l_endpoint.deliver(l_stream, presence(PEER, true, 2));
+			l_endpoint.deliver(l_stream, directory("a", 2));
+			CHECK(l_endpoint.drain().empty());
+			CHECK(l_endpoint.statistics().m_duplicates == 2);
+			l_endpoint.deliver(l_stream, directory("b", 3));
+			CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{3});
+		}
+		SUBCASE("a later event read before: the presence is outdated") {
+			l_endpoint.deliver(l_stream, directory("a", 2));
+			l_endpoint.deliver(l_stream, directory("b", 3));
+			CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{2, 3});
+			l_endpoint.deliver(l_stream, presence(PEER, true, 2));
+			CHECK(l_endpoint.drain().empty());
+			CHECK(l_endpoint.statistics().m_duplicates == 1);
+		}
+		SUBCASE("the event waits behind a gap: the presence closes it") {
+			l_endpoint.deliver(l_stream, presence(PEER, true, 1));
+			CHECK(l_endpoint.drain().size() == 1);
+			l_endpoint.deliver(l_stream, directory("b", 3));
+			CHECK(l_endpoint.drain().empty());
+			l_endpoint.deliver(l_stream, presence(PEER, true, 3));
+			CHECK(l_kinds(l_endpoint.drain()) == Kinds{EnvelopeKind::Presence});
+			CHECK(l_endpoint.statistics().m_lost == 0);
+		}
+	}
+
 	TEST_CASE("receiving: the reorder buffer is bounded") {
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_capacity = 2});
 		l_endpoint.deliver(in_address(), message(1, 1));
