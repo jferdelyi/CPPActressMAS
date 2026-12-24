@@ -6,7 +6,8 @@
 # The files of the library changed most often over the last 100 commits, the first five with the equals of the fifth, have
 # three mutations or more each:
 #   include/CPPActressMAS/Environment.h, include/CPPActressMAS/Agent.h, src/CPPActressMAS/Environment.cpp,
-#   include/CPPActressMAS/transport/Types.h, include/CPPActressMAS/Message.h, src/CPPActressMAS/detail/Member.cpp
+#   include/CPPActressMAS/transport/Types.h, include/CPPActressMAS/Message.h, src/CPPActressMAS/detail/Member.cpp,
+#   transports/transport/mqtt/MqttTransport.cpp
 # src/CPPActressMAS/transport/Endpoint.cpp, which follows them, has three too.
 # Retired: M21 made a search of every agent of a name say it delivered when it found none; no caller reads what that
 # search returns, so nothing could catch it (M34 breaks the search of the first agent of a name instead).
@@ -410,4 +411,36 @@ id = "M47"
 file = "transports/transport/mqtt/MosquittoLoop.cpp"
 old = '''m_end = std::chrono::steady_clock::now() + p_delay;'''
 new = '''m_end = std::chrono::steady_clock::now() + p_delay + std::chrono::seconds(30);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# The refusal of an MQTT broker is taken for a success
+[[mutation]]
+id = "M48"
+file = "transports/transport/mqtt/MqttTransport.cpp"
+old = '''if (m_client->m_connack_reason != 0) {'''
+new = '''if (m_client->m_connack_reason < 0) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# An MQTT transport that lost its broker says that it is connected
+[[mutation]]
+id = "M49"
+file = "transports/transport/mqtt/MqttTransport.cpp"
+old = '''m_client->m_connected.store(false);'''
+new = '''(void) m_client;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# An MQTT broker that cuts the connection before it answers is awaited until the timeout
+[[mutation]]
+id = "M50"
+file = "transports/transport/mqtt/MqttTransport.cpp"
+old = '''m_client->m_lost = true;'''
+new = '''m_client->m_lost = false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# The delay between two reconnections to an MQTT broker never goes back to the shortest
+[[mutation]]
+id = "M51"
+file = "transports/transport/mqtt/MqttTransport.cpp"
+old = '''m_client->m_loop.accepted();'''
+new = '''(void) m_client;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
