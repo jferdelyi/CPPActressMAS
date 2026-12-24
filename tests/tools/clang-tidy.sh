@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The findings of clang-tidy on the C++ of the repository (.clang-tidy): runs it on each source file of the library and
-# of the transports that a build folder compiles, then lists the findings and counts them by check. Fails when there is
+# The findings of clang-tidy on the C++ of the repository (.clang-tidy): runs it on each source file of the library, of
+# the transports and of the examples that a build folder compiles, then lists the findings and counts them by check. Fails when there is
 # one, and when clang-tidy itself fails (a header not found, a crash).
 #
 # Usage: tests/tools/clang-tidy.sh [build folder]
@@ -47,7 +47,7 @@ if [ ! -f "${l_database}" ]; then
 fi
 "${l_tidy}" --version | head -n 2
 
-# The source files of the library and of the transports, as the build compiles them: neither tests nor examples
+# The source files of the library, of the transports and of the examples, as the build compiles them: not the tests
 l_files=()
 while IFS= read -r l_file; do
 	l_files+=("${l_file}")
@@ -56,7 +56,7 @@ import json, sys
 root = sys.argv[2]
 for entry in json.load(open(sys.argv[1])):
 	path = entry["file"]
-	if path.startswith((root + "/src/", root + "/transports/")) and "/tests/" not in path:
+	if path.startswith((root + "/src/", root + "/transports/", root + "/Examples/")) and "/tests/" not in path:
 		print(path)
 ' "${l_database}" "${s_root}" | sort -u)
 if [ "${#l_files[@]}" = 0 ]; then

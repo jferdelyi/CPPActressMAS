@@ -34,8 +34,7 @@ jobs:
       - name: Quick gate
         run: tests/run.sh --quick
 
-  # clang-tidy (.clang-tidy) on the library and on the transports but Zenoh, which the runner does not have: a finding
-  # fails the job
+  # clang-tidy (.clang-tidy) on the library, on every transport and on the examples: a finding fails the job
   clang-tidy:
     name: clang-tidy 23.1.4
     runs-on: ubuntu-24.04
@@ -49,10 +48,20 @@ jobs:
       # The version of .clang-tidy, from PyPI, as clang-format
       - name: clang-tidy 23.1.4
         run: pipx install clang-tidy==23.1.4
+      # The X11 and OpenGL headers of the examples with a window (raylib, and the GLFW it embeds)
+      - name: X11 and OpenGL headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
+            libxi-dev libxext-dev libxfixes-dev libgl1-mesa-dev
+      - name: Zenoh
+        run: |
+          tests/tools/zenoh-linux.sh "$RUNNER_TEMP/zenoh"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/zenoh" >> "$GITHUB_ENV"
       # Built, so that the headers the build generates exist
       - name: Configure and build
         run: >-
-          cmake --preset debug -DCAM_TRANSPORT_ZENOH=OFF -DCAM_EXAMPLES_GUI=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --preset debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           && cmake --build --preset debug
       - name: clang-tidy
         run: tests/tools/clang-tidy.sh build/debug
@@ -224,9 +233,9 @@ jobs:
         run: docker logs mosquitto 2>&1 | tail -n 200
 
   # The Zenoh transport, from the release archives of zenoh-c and zenoh-cpp (the version find_package asks for),
-  # checked against their SHA-256 and unpacked into one prefix; zenoh-c is linked as a shared library. Every test of the
-  # build, then the Rust tools over Zenoh; under TSan, the suppressions of tests/support/tsan_suppressions.txt keep
-  # the reports of the Rust runtime of zenoh-c out
+  # checked against their SHA-256 and unpacked into one prefix (tests/tools/zenoh-linux.sh); zenoh-c is linked as a
+  # shared library. Every test of the build, then the Rust tools over Zenoh; under TSan, the suppressions of
+  # tests/support/tsan_suppressions.txt keep the reports of the Rust runtime of zenoh-c out
   linux-zenoh:
     name: Linux, gcc, Zenoh, ${{ matrix.preset }}
     runs-on: ubuntu-24.04
@@ -237,9 +246,6 @@ jobs:
     env:
       CC: gcc
       CXX: g++
-      ZENOH_VERSION: 1.7.1
-      ZENOH_C_SHA256: 7100340ded2115eb7402f5e31d0cffeeef986049d5abc891b50ee4b557236b54
-      ZENOH_CPP_SHA256: 3fad82774be69b469c612983fab4e5ae27c8e6b0f0283f0cf4d5aec7994ab799
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -255,14 +261,7 @@ jobs:
             libxi-dev libxext-dev libxfixes-dev libgl1-mesa-dev
       - name: Zenoh
         run: |
-          l_c=https://github.com/eclipse-zenoh/zenoh-c/releases/download/$ZENOH_VERSION/zenoh-c-$ZENOH_VERSION
-          l_cpp=https://github.com/eclipse-zenoh/zenoh-cpp/releases/download/$ZENOH_VERSION/zenohcpp-$ZENOH_VERSION
-          curl -fsSL -o "$RUNNER_TEMP/zenoh-c.zip" "$l_c-x86_64-unknown-linux-gnu-standalone.zip"
-          curl -fsSL -o "$RUNNER_TEMP/zenoh-cpp.zip" "$l_cpp-standalone.zip"
-          echo "$ZENOH_C_SHA256  $RUNNER_TEMP/zenoh-c.zip" | sha256sum -c
-          echo "$ZENOH_CPP_SHA256  $RUNNER_TEMP/zenoh-cpp.zip" | sha256sum -c
-          unzip -q "$RUNNER_TEMP/zenoh-c.zip" -d "$RUNNER_TEMP/zenoh"
-          unzip -q -o "$RUNNER_TEMP/zenoh-cpp.zip" -d "$RUNNER_TEMP/zenoh"
+          tests/tools/zenoh-linux.sh "$RUNNER_TEMP/zenoh"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/zenoh" >> "$GITHUB_ENV"
       - name: Rust 1.100
         run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100

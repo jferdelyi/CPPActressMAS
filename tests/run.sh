@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the tests of CPPActressMAS by hand, on macOS or Linux: configures and builds a CMake preset, then runs the tests
 # of the types given, or all of them. All of them on the debug preset is the whole gate: clippy on tools/ and clang-tidy
-# on the library and the transports (tests/tools/clang-tidy.sh) follow, one line PASS, FAIL or NOT RUN each.
+# on the library, the transports and the examples (tests/tools/clang-tidy.sh) follow, one line PASS, FAIL or NOT RUN
+# each.
 #
 # Usage: tests/run.sh [--linux [--compiler gcc|clang]] [preset] [type...]
 #        tests/run.sh --quick

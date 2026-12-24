@@ -59,7 +59,7 @@ Green means that these checks passed, not that everything works. Known to be out
 
 - The MQTT tests are skipped without a broker, the Zenoh tests without Zenoh, and some structure tests without
   Python 3.11 or Doxygen 1.18.0: read the skipped tests before calling a run complete.
-- clang-tidy reads the library and the transports, not the tests nor the examples; the CI runs it without Zenoh.
+- clang-tidy reads the library, the transports and the examples, not the tests.
 - The gate checks that each mutation still applies, not that a test catches it: that is run at each milestone.
 - The speed is measured by hand; no figure of speed fails the CI.
 - The iOS and Android libraries are built, never run.
@@ -75,9 +75,10 @@ with such a test still has the defect.
 - The C++ follows `.clang-format` (clang-format 23.1.4, the version of the CI); the Rust follows `rustfmt.toml`
   (`cargo fmt`). `tests/run.sh --quick` checks both. A formatting change goes in a commit of its own, listed in
   `.git-blame-ignore-revs`.
-- The checks of `.clang-tidy` run on the library and the transports in the CI (clang-tidy 23.1.4) and at the end of
-  `tests/run.sh` (any clang-tidy 23), and fail on a finding; `tests/tools/clang-tidy.sh` runs them on a configured
-  build. A `NOLINTNEXTLINE` names its check and its reason; an exception dropped on purpose says why in its handler
+- The checks of `.clang-tidy` run on the library, the transports and the examples in the CI (clang-tidy 23.1.4) and at
+  the end of `tests/run.sh` (any clang-tidy 23), and fail on a finding; `tests/tools/clang-tidy.sh` runs them on a
+  configured build. `Examples/.clang-tidy` leaves out the few that would hide the subject of an example, with why. A
+  `NOLINTNEXTLINE` names its check and its reason; an exception dropped on purpose says why in its handler
   (`// ignored: …`).
 
 ## Code

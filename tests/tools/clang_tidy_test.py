@@ -13,21 +13,23 @@ class Check(unittest.TestCase):
         a version, the script finds the false clang-tidy in the PATH, and the ones of Homebrew are hidden from it."""
         with tempfile.TemporaryDirectory() as folder:
             root = os.path.realpath(folder)
-            for path in ('src', 'tests/tools', 'build/debug'):
+            for path in ('src', 'Examples/tests/iso', 'Examples/01-hello', 'tests/tools', 'build/debug'):
                 os.makedirs(os.path.join(root, path))
             with open(SCRIPT, encoding='utf-8') as f:
                 script = f.read().replace('/opt/homebrew/', root + '/').replace('/usr/local/opt/', root + '/')
             with open(os.path.join(root, 'tests/tools/clang-tidy.sh'), 'w', encoding='utf-8') as f:
                 f.write(script)
             for name, (text, code) in outputs.items():
-                with open(os.path.join(root, 'src', name), 'w', encoding='utf-8') as f:
+                source = name if '/' in name else 'src/' + name
+                name = os.path.basename(name)
+                with open(os.path.join(root, source), 'w', encoding='utf-8') as f:
                     f.write('')
                 with open(os.path.join(root, name + '.out'), 'w', encoding='utf-8') as f:
                     f.write(text.replace('ROOT', root))
                 with open(os.path.join(root, name + '.code'), 'w', encoding='utf-8') as f:
                     f.write(str(code))
             with open(os.path.join(root, 'build/debug/compile_commands.json'), 'w', encoding='utf-8') as f:
-                json.dump([{'file': os.path.join(root, 'src', name)} for name in outputs], f)
+                json.dump([{'file': os.path.join(root, name if '/' in name else 'src/' + name)} for name in outputs], f)
             os.makedirs(os.path.join(root, 'bin'))
             tidy = os.path.join(root, 'bin/clang-tidy')
             with open(tidy, 'w', encoding='utf-8') as f:
@@ -59,6 +61,15 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn('2 files read', output)
         self.assertIn('no finding', output)
+
+    def test_the_examples_are_read_and_not_their_tests(self):
+        text = 'ROOT/{0}:1:1: error: a bug [bugprone-branch-clone]\n'
+        example, port = 'Examples/01-hello/main.cpp', 'Examples/tests/iso/port.cpp'
+        code, output = self.run_with({'a.cpp': ('', 0), example: (text.format(example), 1), port: (text.format(port), 1)})
+        self.assertEqual(code, 1, output)
+        self.assertIn('2 files read', output)
+        self.assertIn(example + ':1:1', output)
+        self.assertNotIn(port, output)
 
     def test_a_finding_fails_and_is_listed_once(self):
         # A header read by two files: the same finding twice
