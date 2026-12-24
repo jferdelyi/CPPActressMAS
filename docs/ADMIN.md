@@ -291,8 +291,9 @@ The machine acts by default because only its user reaches it: the processes of t
 namespace, under `/tmp/cam-<uid>` on macOS and Linux, in the temporary folder of the user under Windows, or under
 `CAM_LOCAL_DIR`. On macOS and Linux, that folder is closed to the other users (mode 700) and its parent is one they
 cannot write in (`/tmp/cam-<uid>` is closed too; a parent given by `CAM_LOCAL_DIR` is checked, not changed): otherwise
-the machine bus does not open, and the environment stays on the loopback of its process. Under Windows, the temporary
-folder of the user is closed to the other users by the system. The network reads by default because anyone who joins
+the machine bus does not open, and the environment stays on the loopback of its process; `cam` and the console, which
+have nothing else to join, say which folder is refused and why. Under Windows, the temporary folder of the user is closed
+to the other users by the system. The network reads by default because anyone who joins
 the namespace reaches it: acting from the network is opened on purpose, on a network where everyone who joins may act.
 An adapter brings what its bus lets in (an MQTT topic, an HTTP port), so it reads unless it is attached with the role
 `act`.

@@ -15,7 +15,7 @@ administer the C++ library and, later, a core in Rust.
 | File | Role |
 |---|---|
 | `Cargo.toml` | The workspace: its members (the window of the wanderers included, from `Examples/17-wanderers/`), the dependencies they share (`serde_json`, and its own crates), its lints (warnings and clippy denied, no unsafe code, no error dropped in silence: an `expect` with its reason sets one apart) |
-| `support/` | What the tests and the examples of several crates share, included by path: the temporary folder that removes itself |
+| `support/` | What the tests and the examples of several crates share, included by path: the temporary folder, closed to the other users, that removes itself |
 | `Cargo.lock` | The exact versions, for every platform: it also names crates that are built only on another platform, or declared under a condition never true (`serde`, `syn`...) |
 
 ## Build and test

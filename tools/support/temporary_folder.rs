@@ -21,14 +21,15 @@ use std::io::ErrorKind;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
-/// A folder of a test alone: nothing is left there when the test starts, and it goes when the test ends, passed or
-/// not. The test creates it itself, when it needs one that exists.
+/// A folder of a test alone: empty when the test starts, closed to the other users (the machine bus refuses a parent
+/// they may write in, whatever the umask), and gone when the test ends, passed or not.
 pub struct TemporaryFolder(PathBuf);
 
 impl TemporaryFolder {
-    /// The folder at this path; what an earlier run left there is removed first.
+    /// The folder at this path, created; what an earlier run left there is removed first.
     pub fn new(path: PathBuf) -> Self {
         remove(&path).unwrap_or_else(|error| panic!("cannot remove what was left in {}: {error}", path.display()));
+        create(&path).unwrap_or_else(|error| panic!("cannot create {}: {error}", path.display()));
         Self(path)
     }
 }
@@ -54,6 +55,15 @@ impl Drop for TemporaryFolder {
             eprintln!("cannot remove the folder of the test, {}: {error}", self.0.display());
         }
     }
+}
+
+/// Creates a folder and its parents, closed to the other users (under Windows, the temporary folder of the user is).
+fn create(path: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
 }
 
 /// Removes a folder with what it holds; one that does not exist is no error.

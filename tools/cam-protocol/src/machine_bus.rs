@@ -24,7 +24,7 @@
 //! little endian), the target, the payload (an encoded envelope). The first frame of a link is a hello: the node id of
 //! its sender as target, no payload. Right after its hello, a process sends the presences it keeps.
 
-use crate::error::{Error, Result};
+use crate::error::{Error, ErrorKind, Result};
 // Defined with the link they make up; their paths here stay
 pub use crate::link::{AddressKind, BusEvent, Frame};
 use crate::link::{tell, wait_for_end};
@@ -54,6 +54,12 @@ pub const STALE_AFTER: Duration = Duration::from_secs(2);
 
 /// The acceptor sleeps that long between two looks at the listening socket; closing wakes it at once.
 const ACCEPT_SLEEP: Duration = Duration::from_millis(20);
+
+/// The default folder of a user, under macOS and Linux.
+#[cfg(unix)]
+fn default_base_of(uid: u32) -> PathBuf {
+    short_temp_dir().join(format!("cam-{uid}"))
+}
 
 /// A frame as bytes.
 pub fn encode_frame(kind: u8, target: &str, payload: &[u8]) -> Vec<u8> {
@@ -140,8 +146,7 @@ pub fn rendezvous_folder(local_dir: Option<&Path>, namespace: &str) -> Result<Pa
 fn default_rendezvous_base() -> Result<PathBuf> {
     #[cfg(unix)]
     {
-        let uid = user_id().map_err(|error| Error::io("cannot read the user id", &error))?;
-        Ok(short_temp_dir().join(format!("cam-{uid}")))
+        Ok(default_base_of(user_id().map_err(|error| Error::io("cannot read the user id", &error))?))
     }
     #[cfg(not(unix))]
     {
@@ -229,7 +234,7 @@ impl MachineBus {
         std::fs::create_dir_all(&folder).map_err(|error| Error::io(&format!("cannot create the rendezvous folder {}", folder.display()), &error))?;
         // The folder is the user's alone (under Windows, the temporary folder of the user already is)
         #[cfg(unix)]
-        keep_to_the_user(&folder);
+        keep_to_the_user(&folder)?;
         let socket_path = folder.join(format!("{}.sock", &node_id[..node_id.len().min(SOCKET_NAME_LENGTH)]));
         remove_file(&socket_path);
         let listener = UnixListener::bind(&socket_path).map_err(|error| Error::io(&format!("cannot listen on {} (set CAM_LOCAL_DIR to a shorter folder if the path is too long)", socket_path.display()), &error))?;
@@ -350,11 +355,66 @@ fn remove_file(path: &Path) {
     let _ = std::fs::remove_file(path);
 }
 
-/// Closes the rendezvous folder to the other users of the machine.
+/// The rendezvous folder is the user's alone, and no one else can replace it: the machine acts in the administration
+/// channel because only its user reaches this folder (MachineBus::open of the C++). The default parent is closed too; one
+/// that was given is checked, not changed.
 #[cfg(unix)]
-#[expect(clippy::let_underscore_must_use, reason = "the folder of another user keeps its rights: the bus opens there when it can write")]
-fn keep_to_the_user(folder: &Path) {
-    let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
+fn keep_to_the_user(folder: &Path) -> Result<()> {
+    let uid = user_id().map_err(|error| Error::io("cannot read the user id", &error))?;
+    let parent = folder.parent().unwrap_or(folder);
+    if parent == default_base_of(uid) {
+        close_to_the_others(parent);
+    }
+    close_to_the_others(folder);
+    for (path, place) in [(parent, Place::Parent), (folder, Place::Namespace)] {
+        if let Some(why) = unsafe_folder(path, place, uid) {
+            return Err(Error::new(ErrorKind::InvalidConfiguration, format!("the rendezvous folder {} is refused: {why}", path.display())));
+        }
+    }
+    Ok(())
+}
+
+/// Closes a folder to the other users of the machine; a link keeps the rights of what it names.
+#[cfg(unix)]
+#[expect(clippy::let_underscore_must_use, reason = "a folder that stays open is refused right after, which says why")]
+fn close_to_the_others(folder: &Path) {
+    if !folder.is_symlink() {
+        let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
+/// What a folder is to the bus: the one of the namespace, or the one that holds it.
+#[cfg(unix)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Parent,
+    Namespace,
+}
+
+/// Why other users could reach the rendezvous folder or put their own in its place, None when they cannot: the folder of
+/// the namespace is the user's and closed to the others; its parent is the user's, or root's and sticky (/tmp), and no
+/// one else writes in it (`unsafe_folder` of the C++).
+#[cfg(unix)]
+fn unsafe_folder(folder: &Path, place: Place, uid: u32) -> Option<String> {
+    let parent = place == Place::Parent;
+    // The parent may be reached through a link (/tmp under macOS), not the folder of the namespace
+    let found = if parent { std::fs::metadata(folder) } else { std::fs::symlink_metadata(folder) };
+    let metadata = match found {
+        Ok(metadata) => metadata,
+        Err(error) => return Some(error.to_string()),
+    };
+    if !metadata.is_dir() {
+        return Some(if metadata.is_symlink() { "a symbolic link" } else { "not a folder" }.into());
+    }
+    if metadata.uid() != uid && !(parent && metadata.uid() == 0) {
+        return Some("owned by another user".into());
+    }
+    let mode = metadata.mode();
+    if parent {
+        // Group or others may write, without the sticky bit that keeps each one to their own files
+        return (mode & 0o022 != 0 && mode & 0o1000 == 0).then(|| "other users may write in it".into());
+    }
+    (mode & 0o077 != 0).then(|| "open to other users".into())
 }
 
 fn send_frame(link: &Link, frame: &[u8]) {
@@ -575,6 +635,57 @@ mod tests {
         assert!(!second_socket.exists());
         assert_eq!(first_events.recv_timeout(Duration::from_secs(5)).unwrap(), BusEvent::NodeLost("bbbbbbbb-0000-4000-8000-000000000002".into()));
         drop(first);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_other_users_could_change_is_refused_and_an_open_folder_of_the_user_is_closed() {
+        // As the C++ (integration.machine): the same folders refused, in the same words
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+        let open_to = |path: &Path, mode: u32| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        let join = |folder: &Path| MachineBus::open(folder, "eeeeeeee-0000-4000-8000-000000000005", 1 << 20, Vec::new()).map(|(mut bus, _)| bus.close());
+        let parent = private_folder("open");
+        let folder = parent.join("cam-test-open");
+        std::fs::create_dir_all(&folder).unwrap();
+        // A parent where anyone writes: another user could put a folder of their own in place of the namespace
+        open_to(&parent, 0o777);
+        let error = join(&folder).unwrap_err();
+        assert_eq!(error, Error::new(ErrorKind::InvalidConfiguration, format!("the rendezvous folder {} is refused: other users may write in it", parent.display())));
+        assert_eq!(mode(&parent), 0o777); // given: checked, not changed
+        // Sticky as /tmp: each one keeps their own folders
+        open_to(&parent, 0o1777);
+        join(&folder).unwrap();
+        // The parent closed to the writes of the others; the folder of the namespace, found open, is closed
+        open_to(&parent, 0o755);
+        open_to(&folder, 0o777);
+        join(&folder).unwrap();
+        assert_eq!(mode(&folder), 0o700);
+        // The folder of the namespace as a link: another folder would be taken for it, which keeps its rights
+        let elsewhere = parent.join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        open_to(&elsewhere, 0o755);
+        let link = parent.join("cam-test-link");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+        assert_eq!(join(&link).unwrap_err().message, format!("the rendezvous folder {} is refused: a symbolic link", link.display()));
+        assert_eq!(mode(&elsewhere), 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_of_another_user_is_refused_unless_it_is_the_parent_and_of_root() {
+        let folder = private_folder("owner");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let uid = user_id().unwrap();
+        for place in [Place::Parent, Place::Namespace] {
+            assert_eq!(unsafe_folder(&folder, place, uid), None);
+            assert_eq!(unsafe_folder(&folder, place, uid + 1).as_deref(), Some("owned by another user"));
+        }
+        assert_eq!(unsafe_folder(Path::new("/tmp"), Place::Parent, uid), None);
+        let file = folder.join("file");
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(unsafe_folder(&file, Place::Namespace, uid).as_deref(), Some("not a folder"));
+        assert!(unsafe_folder(&folder.join("absent"), Place::Namespace, uid).is_some());
     }
 
     #[test]
