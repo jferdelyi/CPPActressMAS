@@ -25,7 +25,8 @@ endif()
 # benchmarks) are defined in other ones.
 set_target_properties(zenohcxx PROPERTIES IMPORTED_GLOBAL TRUE)
 
-add_library(CPPActressMAS_zenoh STATIC ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.h)
+add_library(CPPActressMAS_zenoh STATIC ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/ZenohTransport.h
+	${CMAKE_CURRENT_LIST_DIR}/../ThreadSanitizer.h)
 # Over the core: one registry of the schemes for the program, its transports and its tests. The zenoh-cpp headers
 # need ZENOHCXX_ZENOHC; only the transport source includes them.
 target_link_libraries(CPPActressMAS_zenoh PUBLIC CPPActressMAS::CPPActressMAS PRIVATE zenohcxx ${CAM_ZENOHC_TARGET})

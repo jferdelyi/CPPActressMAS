@@ -16,6 +16,9 @@ Built when `CAM_TRANSPORT_MQTT=ON` (OFF by default), as the library `CPPActressM
 - **Connection**: `open()` waits for the CONNACK of the broker (`m_connect_timeout`, 5 s by default, then `Timeout`);
   a broker that cuts the connection before it, as on a refused certificate, fails `open()` at once with
   `TransportFailure` and the last error that libmosquitto logged.
+- **An address that never answers**: `open()` and `close()` keep to their delays too. The system may hold the connection
+  for more than a minute, and nothing interrupts it: the network thread is left alone, runs no callback, and ends once
+  the system gives up.
 - **Closing**: `close(timeout)` waits for the broker to hold the departure of the node (`timeout` at most), then one
   second at most for it to close the connection: a broker that answers no more does not hold the caller.
 - **SIGPIPE**: over TLS, OpenSSL answers the closing alert of the broker on a socket that libmosquitto shut for

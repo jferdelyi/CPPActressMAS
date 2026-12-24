@@ -16,6 +16,7 @@ from `transports/` (`tests/network/`), and a path of the core says so (`tests/su
 | [`transport/zenoh/`](transport/zenoh/README.md) | Zenoh, library `CPPActressMAS_zenoh` (`CAM_TRANSPORT_ZENOH`, zenoh-c and zenoh-cpp 1.7.1 of the system), `cam::transport::zenoh::enable()` |
 | [`transport/actressmas/`](transport/actressmas/README.md) | A client of the `ContainerServer` of ActressMAS v3.1 (C#), library `CPPActressMAS_actressmas` (`CAM_TRANSPORT_ACTRESSMAS`), `cam::transport::actressmas::enable()` |
 | [`transport/all/`](transport/all/Transports.h) | `CPPActressMAS_transports`, always built: `cam::transports::enable_all()` |
+| `transport/ThreadSanitizer.h` | Internal to the transports: tells ThreadSanitizer the orders between threads that it cannot see |
 | `adapter/mqtt/` | The MQTT adapter, library `CPPActressMAS_mqtt_adapter` (`CAM_ADAPTER_MQTT`, with the MQTT transport): [`docs/ADAPTERS.md`](../docs/ADAPTERS.md) |
 | `adapter/rest/` | The REST adapter, library `CPPActressMAS_rest_adapter` (`CAM_ADAPTER_REST`, cpp-httplib fetched by the project): [`docs/ADAPTERS.md`](../docs/ADAPTERS.md) |
 | `tests/` | Their tests, with the labels of the tests of the core |

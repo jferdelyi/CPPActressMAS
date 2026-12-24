@@ -37,7 +37,7 @@ namespace {
 	using cam::transport::make_error;
 
 	constexpr int QOS = 1;
-	constexpr int KEEP_ALIVE_S = 30;
+	constexpr std::chrono::seconds KEEP_ALIVE{30};
 	constexpr std::chrono::seconds RECONNECTION_DELAY{1};
 
 	// A payload in JSON when it is JSON, a text otherwise
@@ -77,6 +77,7 @@ struct cam::MqttAdapter::Client {
 		std::vector<std::uint8_t> m_correlation;
 	};
 
+	// The loop owns the client
 	struct mosquitto* m_handle = nullptr;
 	cam::transport::detail::MosquittoLoop m_loop;
 	std::thread m_answers;
@@ -104,6 +105,9 @@ struct cam::MqttAdapter::Client {
 						   const mosquitto_property*) {
 		Client& l_client = *self(p_object).m_client;
 		l_client.m_connected = p_reason == 0;
+		if (p_reason == 0) {
+			l_client.m_loop.accepted();
+		}
 		int l_mid = -1;
 		if (p_reason == 0 && !l_client.m_filters.empty()) {
 			std::vector<char*> l_filters;
@@ -188,6 +192,7 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 		m_client.reset();
 		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure, "MQTT client creation failed");
 	}
+	m_client->m_loop.own(m_client->m_handle);
 	struct mosquitto* const l_handle = m_client->m_handle;
 	mosquitto_int_option(l_handle, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
 	mosquitto_int_option(l_handle, MOSQ_OPT_TCP_NODELAY, 1);
@@ -201,19 +206,23 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 	mosquitto_threaded_set(l_handle, true);
 	// The context before the first message: a message may arrive as soon as the subscription is acknowledged
 	m_context = &p_context;
-	const int l_rc =
-		mosquitto_connect_bind_v5(l_handle, m_config.m_host.c_str(), m_config.m_port, KEEP_ALIVE_S, nullptr, nullptr);
-	if (l_rc != MOSQ_ERR_SUCCESS) {
+	const auto l_deadline = std::chrono::steady_clock::now() + m_config.m_connect_timeout;
+	const auto l_rc = m_client->m_loop.connect({.m_host = m_config.m_host,
+												.m_port = m_config.m_port,
+												.m_keep_alive = KEEP_ALIVE,
+												.m_shortest = RECONNECTION_DELAY,
+												.m_longest = RECONNECTION_DELAY},
+											   nullptr, l_deadline);
+	if (l_rc && *l_rc != MOSQ_ERR_SUCCESS) {
+		const std::string l_reason = mosquitto_strerror(*l_rc);  // reads errno
 		shutdown();
-		return make_error(ErrorCategory::Transport, ErrorCode::TransportFailure,
-						  "connection to " + m_config.m_host + ":" + std::to_string(m_config.m_port) +
-							  " failed: " + mosquitto_strerror(l_rc),
-						  l_rc);
+		return make_error(
+			ErrorCategory::Transport, ErrorCode::TransportFailure,
+			"connection to " + m_config.m_host + ":" + std::to_string(m_config.m_port) + " failed: " + l_reason, *l_rc);
 	}
-	m_client->m_loop.start(l_handle, RECONNECTION_DELAY, RECONNECTION_DELAY);
 	{
 		std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
-		const bool l_ready = m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, [this] {
+		const bool l_ready = m_client->m_condition.wait_until(l_lock, l_deadline, [this] {
 			return m_client->m_connack && (m_client->m_connack_reason != 0 || m_client->m_subscribed);
 		});
 		const int l_reason = m_client->m_connack_reason;
@@ -251,11 +260,8 @@ void cam::MqttAdapter::shutdown() {
 	if (m_client->m_answers.joinable()) {
 		m_client->m_answers.join();
 	}
-	if (m_client->m_handle) {
-		m_client->m_loop.stop(m_client->m_connected ? transport::detail::MosquittoLoop::CLOSING_DELAY
-													: std::chrono::milliseconds(0));
-		mosquitto_destroy(m_client->m_handle);
-	}
+	m_client->m_loop.stop(m_client->m_connected ? transport::detail::MosquittoLoop::CLOSING_DELAY
+												: std::chrono::milliseconds(0));
 	m_client.reset();
 }
 

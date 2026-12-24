@@ -77,7 +77,7 @@ add_subdirectory(${libmosquitto_SOURCE_DIR} ${libmosquitto_BINARY_DIR} EXCLUDE_F
 set_target_properties(cjson libmosquitto_common libmosquitto_static PROPERTIES COMPILE_WARNING_AS_ERROR OFF)
 
 add_library(CPPActressMAS_mqtt STATIC ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.cpp ${CMAKE_CURRENT_LIST_DIR}/MqttTransport.h
-	${CMAKE_CURRENT_LIST_DIR}/MosquittoLibrary.h ${CMAKE_CURRENT_LIST_DIR}/MosquittoLoop.cpp ${CMAKE_CURRENT_LIST_DIR}/MosquittoLoop.h)
+	${CMAKE_CURRENT_LIST_DIR}/../ThreadSanitizer.h ${CMAKE_CURRENT_LIST_DIR}/MosquittoLibrary.h ${CMAKE_CURRENT_LIST_DIR}/MosquittoLoop.cpp ${CMAKE_CURRENT_LIST_DIR}/MosquittoLoop.h)
 # Over the core: one registry of the schemes for the program, its transports and its tests
 target_link_libraries(CPPActressMAS_mqtt PUBLIC CPPActressMAS::CPPActressMAS PRIVATE libmosquitto_static cjson)
 target_include_directories(CPPActressMAS_mqtt PUBLIC ${CAM_TRANSPORTS_INCLUDE_DIR})

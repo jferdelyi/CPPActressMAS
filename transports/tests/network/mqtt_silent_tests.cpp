@@ -30,6 +30,7 @@
 #include <vector>
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -51,11 +52,15 @@ namespace {
 	// A call bounded by its delay returns long before the keep-alive, 30 s, and before this on a loaded machine
 	constexpr auto s_bound = 5s;
 
+	// The system gives up on an address that never answers after 7 s at the earliest (macOS, 127.0.0.1)
+	constexpr auto s_connection_bound = 3s;
+
 	enum class Mood {
 		Refuses,  // refuses the connection: not authorized
 		Answers,  // acknowledges what the transport sends
 		Silent,  // accepts the connections, then neither reads nor closes them, as a frozen program
 		Cuts,  // closes the connection, and each new one at once
+		Full,  // closes the connection and accepts none: with a full queue, the next ones never get an answer
 	};
 
 	/**
@@ -108,12 +113,12 @@ namespace {
 			while (!m_stop.load()) {
 				std::array<pollfd, 2> l_polled{{{m_listener, POLLIN, 0}, {l_client, POLLIN, 0}}};
 				(void) ::poll(l_polled.data(), l_client >= 0 && m_mood.load() != Mood::Silent ? 2 : 1, 10);
-				if (l_client >= 0 &&
-					(m_mood.load() == Mood::Cuts || !read(l_client, l_polled[1].revents, l_received))) {
+				if (l_client >= 0 && (m_mood.load() == Mood::Cuts || m_mood.load() == Mood::Full ||
+									  !read(l_client, l_polled[1].revents, l_received))) {
 					::close(l_client);
 					l_client = -1;
 				}
-				if (l_client < 0 && (l_polled[0].revents & POLLIN) != 0) {
+				if (l_client < 0 && m_mood.load() != Mood::Full && (l_polled[0].revents & POLLIN) != 0) {
 					l_client = ::accept(m_listener, nullptr, nullptr);
 					l_received.clear();
 					const std::lock_guard<std::mutex> l_lock(m_mutex);
@@ -191,6 +196,52 @@ namespace {
 		return {.m_namespace = "cam-test-small", .m_endpoint = p_broker.endpoint(), .m_connect_timeout = p_timeout};
 	}
 
+	/**
+	 * Connections that wait in the queue of a broker, as many as it takes: the address then answers no more.
+	 **/
+	class Crowd {
+	public:
+		explicit Crowd(const SmallBroker& p_broker) {
+			sockaddr_in l_address{};
+			l_address.sin_family = AF_INET;
+			l_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+			l_address.sin_port = htons(p_broker.port());
+			while (!m_full && m_sockets.size() < 64) {
+				const int l_socket = ::socket(AF_INET, SOCK_STREAM, 0);
+				if (l_socket < 0) {
+					return;
+				}
+				(void) ::fcntl(l_socket, F_SETFL, O_NONBLOCK);
+				(void) ::connect(l_socket, reinterpret_cast<const sockaddr*>(&l_address), sizeof(l_address));
+				pollfd l_polled{l_socket, POLLOUT, 0};
+				m_full = ::poll(&l_polled, 1, 300) == 0;
+				if (m_full) {
+					::close(l_socket);
+				} else {
+					m_sockets.push_back(l_socket);
+				}
+			}
+		}
+		Crowd(const Crowd&) = delete;
+		Crowd& operator=(const Crowd&) = delete;
+		~Crowd() { leave(); }
+
+		void leave() {
+			for (const int l_socket: m_sockets) {
+				::close(l_socket);
+			}
+			m_sockets.clear();
+		}
+
+		[[nodiscard]] bool full() const { return m_full; }
+
+		[[nodiscard]] std::size_t size() const { return m_sockets.size(); }
+
+	private:
+		std::vector<int> m_sockets;
+		bool m_full = false;
+	};
+
 }  // namespace
 
 TEST_SUITE("mqtt_silent") {
@@ -203,6 +254,26 @@ TEST_SUITE("mqtt_silent") {
 		CHECK(Clock::now() - l_start < s_bound);
 		REQUIRE_FALSE(l_opened);
 		CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
+	}
+
+	TEST_CASE("the opening of the transport gives up at its delay when the address never answers") {
+		SmallBroker l_broker(Mood::Full);
+		Crowd l_crowd(l_broker);
+		REQUIRE(l_crowd.full());
+		const std::size_t l_waiting = l_crowd.size();
+		{
+			cam::transport::MqttTransport l_transport(config(l_broker, 200ms));
+			const auto l_start = Clock::now();
+			const auto l_opened = l_transport.open();
+			CHECK(Clock::now() - l_start < s_connection_bound);
+			REQUIRE_FALSE(l_opened);
+			CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
+		}
+		// The connection succeeds once the transport is gone: its thread, left alone, ends without it (sanitizers)
+		l_crowd.leave();
+		l_broker.set_mood(Mood::Answers);
+		CHECK(cam::test::wait_until([&] { return l_broker.connections().size() > l_waiting; }, 40s));
+		std::this_thread::sleep_for(200ms);
 	}
 
 	// Under ThreadSanitizer, these openings also check that no thread disconnects while the network one closes the socket
@@ -254,6 +325,22 @@ TEST_SUITE("mqtt_silent") {
 		REQUIRE_FALSE(l_attached);
 		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::Timeout);
 	}
+
+	TEST_CASE("the opening of the adapter gives up at its delay when the address never answers") {
+		const SmallBroker l_broker(Mood::Full);
+		const Crowd l_crowd(l_broker);
+		REQUIRE(l_crowd.full());
+		cam::Environment l_environment;
+		cam::MqttAdapterConfig l_config;
+		l_config.m_host = "127.0.0.1";
+		l_config.m_port = l_broker.port();
+		l_config.m_connect_timeout = 200ms;
+		const auto l_start = Clock::now();
+		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+		CHECK(Clock::now() - l_start < s_connection_bound);
+		REQUIRE_FALSE(l_attached);
+		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::Timeout);
+	}
 #endif
 
 	TEST_CASE("the closing of the transport keeps to its delay when the broker answers no more") {
@@ -277,6 +364,20 @@ TEST_SUITE("mqtt_silent") {
 		CHECK(l_transport.close(200ms));
 		CHECK(Clock::now() - l_start < s_bound);
 		CHECK(l_broker.connections().size() == 1);
+	}
+
+	TEST_CASE("the closing of the transport does not wait for a reconnection that never gets an answer") {
+		SmallBroker l_broker(Mood::Answers);
+		cam::transport::MqttTransport l_transport(config(l_broker, 5s), {.m_reconnect_min = 1s, .m_reconnect_max = 1s});
+		REQUIRE(l_transport.open());
+		const Crowd l_crowd(l_broker);
+		REQUIRE(l_crowd.full());
+		l_broker.set_mood(Mood::Full);
+		REQUIRE(cam::test::wait_until([&] { return !l_transport.is_connected(); }, 5s));
+		std::this_thread::sleep_for(1500ms);  // the reconnection began
+		const auto l_start = Clock::now();
+		CHECK(l_transport.close(200ms));
+		CHECK(Clock::now() - l_start < s_connection_bound);
 	}
 
 	TEST_CASE("the transport connects again, later each time, and at once again after a success") {

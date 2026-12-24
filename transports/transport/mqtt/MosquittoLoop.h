@@ -18,12 +18,12 @@
 #pragma once
 
 #include <chrono>
-#include <condition_variable>
-#include <mutex>
+#include <memory>
 #include <optional>
+#include <string>
 #include <thread>
 
-struct mosquitto;
+#include <mosquitto.h>
 
 /**
  * Transports of CPPActressMAS.
@@ -31,10 +31,14 @@ struct mosquitto;
 namespace cam::transport::detail {
 
 	/**
-	 * The network thread of a libmosquitto client: reads, runs the callbacks and reconnects, as mosquitto_loop_forever
-	 * does, for the MQTT transport and the MQTT adapter alike. mosquitto_loop_forever ends only once the broker closes
-	 * the connection: with a broker that answers no more, whoever joins it waits for the keep-alive. This one ends at
-	 * the latest once a delay is over.
+	 * A libmosquitto client and its network thread, which connects, reads, runs the callbacks and reconnects, as
+	 * mosquitto_loop_forever does, for the MQTT transport and the MQTT adapter alike. mosquitto_loop_forever ends only
+	 * once the broker closes the connection: with a broker that answers no more, whoever joins it waits for the
+	 * keep-alive. This one ends at the latest once a delay is over.
+	 *
+	 * A connection to an address that never answers blocks in the system, for more than a minute, and nothing interrupts
+	 * it. The thread is then left alone with the client: it runs no callback, destroys the client once the system gives
+	 * up, and ends.
 	 **/
 	class MosquittoLoop {
 	public:
@@ -43,29 +47,68 @@ namespace cam::transport::detail {
 		 **/
 		static constexpr std::chrono::milliseconds CLOSING_DELAY{1000};
 
+		/**
+		 * Where and how to connect.
+		 **/
+		struct Target {
+			/**
+			 * Name or address of the broker.
+			 **/
+			std::string m_host;
+
+			/**
+			 * Port of the broker.
+			 **/
+			int m_port = 0;
+
+			/**
+			 * Keep-alive of the connection.
+			 **/
+			std::chrono::seconds m_keep_alive{30};
+
+			/**
+			 * Delay before the first reconnection, a second at least; the n-th waits n * n times longer.
+			 **/
+			std::chrono::seconds m_shortest{1};
+
+			/**
+			 * The longest delay between two reconnections.
+			 **/
+			std::chrono::seconds m_longest{1};
+		};
+
 		MosquittoLoop() = default;
 		MosquittoLoop(const MosquittoLoop&) = delete;
 		MosquittoLoop& operator=(const MosquittoLoop&) = delete;
 
 		/**
-		 * Stops the thread without waiting for the broker.
+		 * Stops the thread without waiting for the broker, and destroys the client.
 		 **/
 		~MosquittoLoop();
 
 		/**
-		 * Starts the thread, once, on a client already connecting (mosquitto_connect_bind_v5, mosquitto_threaded_set).
+		 * Takes a client, destroyed with this object, or by the thread if it is left alone.
 		 *
-		 * @param p_handle The client, destroyed after stop() only
-		 * @param p_shortest Delay before the first reconnection, a second at least; the n-th waits n * n times longer
-		 * @param p_longest The longest delay between two reconnections
+		 * @param p_handle The client, with mosquitto_threaded_set
 		 **/
-		void start(struct mosquitto* p_handle, std::chrono::seconds p_shortest, std::chrono::seconds p_longest);
+		void own(struct mosquitto* p_handle);
+
+		/**
+		 * Starts the thread, once, and waits for it to connect; the broker has not answered yet. To stop in every case.
+		 *
+		 * @param p_target Where and how to connect
+		 * @param p_properties MQTT 5 properties of the CONNECT, taken, or nullptr
+		 * @param p_deadline When to wait no longer
+		 * @return The code of libmosquitto, with its errno in errno; nothing if the address did not answer in time
+		 **/
+		[[nodiscard]] std::optional<int> connect(Target p_target, mosquitto_property* p_properties,
+												 std::chrono::steady_clock::time_point p_deadline);
 
 		/**
 		 * The broker accepted the connection: the delays start again from the shortest. To call from a callback of the
 		 * client, on the network thread.
 		 **/
-		void accepted() { m_attempts = 0; }
+		void accepted();
 
 		/**
 		 * Gives up, from a callback of the client, on the network thread, which then ends; stop() only joins it. A
@@ -75,65 +118,28 @@ namespace cam::transport::detail {
 		void give_up();
 
 		/**
-		 * Disconnects and joins the thread: no callback runs after that. Does nothing the second time, nor if the
-		 * thread never started.
+		 * Disconnects and joins the thread, or leaves it if it is connecting: no callback runs after that. Does nothing
+		 * the second time, nor if the thread never started.
 		 *
 		 * @param p_delay How long the broker may take to close the connection
 		 **/
 		void stop(std::chrono::milliseconds p_delay);
 
+		/**
+		 * @return The last error that libmosquitto logged before the broker accepted the connection, or an empty text
+		 **/
+		[[nodiscard]] std::string last_error() const;
+
 	private:
 		/**
-		 * The body of the thread.
+		 * The client and what the thread needs, kept by the thread when it is left alone.
 		 **/
-		void run();
+		struct State;
 
 		/**
-		 * @return How long the client may wait for the network now, nothing once the thread has to end
+		 * Shared with the thread.
 		 **/
-		[[nodiscard]] std::optional<std::chrono::milliseconds> patience();
-
-		/**
-		 * Waits before a reconnection, then connects again, until it succeeds.
-		 *
-		 * @return False if the thread has to end
-		 **/
-		[[nodiscard]] bool reconnect();
-
-		/**
-		 * The client of libmosquitto.
-		 **/
-		struct mosquitto* m_handle = nullptr;
-
-		/**
-		 * Delay before the first reconnection.
-		 **/
-		std::chrono::seconds m_shortest{1};
-
-		/**
-		 * The longest delay between two reconnections.
-		 **/
-		std::chrono::seconds m_longest{1};
-
-		/**
-		 * Reconnections tried since the broker accepted the last one; the network thread only.
-		 **/
-		std::chrono::seconds::rep m_attempts = 0;
-
-		/**
-		 * Guards the end below.
-		 **/
-		std::mutex m_mutex;
-
-		/**
-		 * Wakes the thread that waits before a reconnection.
-		 **/
-		std::condition_variable m_condition;
-
-		/**
-		 * When the thread ends at the latest, once it has to.
-		 **/
-		std::optional<std::chrono::steady_clock::time_point> m_end;
+		std::shared_ptr<State> m_state;
 
 		/**
 		 * The network thread.

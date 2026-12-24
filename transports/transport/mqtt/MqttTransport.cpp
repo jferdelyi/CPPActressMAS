@@ -151,12 +151,12 @@ namespace cam::transport {
 	 **/
 	struct MqttTransport::Client {
 		/**
-		 * The libmosquitto client.
+		 * The libmosquitto client, which the loop owns.
 		 **/
 		struct mosquitto* m_handle = nullptr;
 
 		/**
-		 * The network thread: reads, dispatches the callbacks and reconnects.
+		 * The network thread: connects, reads, dispatches the callbacks and reconnects.
 		 **/
 		detail::MosquittoLoop m_loop;
 
@@ -191,9 +191,9 @@ namespace cam::transport {
 		int m_lost_reason = 0;
 
 		/**
-		 * The last error that libmosquitto wrote to its log while open() waited for the broker.
+		 * When open() waits no longer for the broker.
 		 **/
-		std::string m_library_error;
+		std::chrono::steady_clock::time_point m_deadline;
 
 		/**
 		 * Message ids acknowledged by a SUBACK.
@@ -215,12 +215,7 @@ namespace cam::transport {
 		 **/
 		std::atomic<bool> m_connected{false};
 
-		~Client() {
-			m_loop.stop(std::chrono::milliseconds(0));
-			if (m_handle) {
-				mosquitto_destroy(m_handle);
-			}
-		}
+		~Client() { m_loop.stop(std::chrono::milliseconds(0)); }
 
 		static MqttTransport& self(void* p_object) { return *static_cast<MqttTransport*>(p_object); }
 
@@ -230,16 +225,6 @@ namespace cam::transport {
 
 		static void on_disconnect(struct mosquitto*, void* p_object, const int p_reason, const mosquitto_property*) {
 			self(p_object).on_disconnected(p_reason);
-		}
-
-		// Set while open() waits for the broker only: the library formats every line of its log for it.
-		static void on_log(struct mosquitto*, void* p_object, const int p_level, const char* p_text) {
-			const auto& l_client = self(p_object).m_client;
-			if (p_level != MOSQ_LOG_ERR || !p_text || !l_client) {
-				return;
-			}
-			const std::lock_guard<std::mutex> l_lock(l_client->m_mutex);
-			l_client->m_library_error = p_text;
 		}
 
 		static void on_message(struct mosquitto*, void* p_object, const struct mosquitto_message* p_message,
@@ -540,13 +525,13 @@ namespace cam::transport {
 	Result<void> MqttTransport::wait_connected() {
 		std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
 		const auto l_answered = [&] { return m_client->m_connack || m_client->m_lost; };
-		if (!m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, l_answered)) {
+		if (!m_client->m_condition.wait_until(l_lock, m_client->m_deadline, l_answered)) {
 			return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
 							  "no answer from the broker " + m_config.m_endpoint);
 		}
 		if (!m_client->m_connack) {
 			const int l_reason = m_client->m_lost_reason;
-			const std::string l_error = m_client->m_library_error;
+			const std::string l_error = m_client->m_loop.last_error();
 			return transport_failure("connection to " + m_config.m_endpoint + " lost before the broker answered" +
 										 (l_error.empty() ? std::string() : ": " + l_error),
 									 l_reason);
@@ -581,6 +566,7 @@ namespace cam::transport {
 			m_client.reset();
 			return transport_failure("mqtt client creation failed", errno);
 		}
+		m_client->m_loop.own(m_client->m_handle);
 		struct mosquitto* l_handle = m_client->m_handle;
 		if (const auto l_result = configure_client(); !l_result) {
 			m_client.reset();
@@ -592,22 +578,23 @@ namespace cam::transport {
 								   key_of(AddressKind::NodePresence, std::string(LONGEST_IDENTIFIER, 'x')).size());
 		}
 		mosquitto_threaded_set(l_handle, true);
-		// The errors of the library while it connects: the reason of a failure, a refused certificate for one
-		mosquitto_log_callback_set(l_handle, &Client::on_log);
-		const int l_rc = mosquitto_connect_bind_v5(
-			l_handle, l_host.c_str(), l_port, static_cast<int>(m_options.m_keep_alive.count()), nullptr, l_properties);
-		mosquitto_property_free_all(&l_properties);
-		if (l_rc != MOSQ_ERR_SUCCESS) {
-			m_client.reset();
-			return library_error("connection to " + m_config.m_endpoint + " failed", l_rc);
+		m_client->m_deadline = std::chrono::steady_clock::now() + m_config.m_connect_timeout;
+		// The network thread: connects, reads, dispatches the callbacks and reconnects by itself until shutdown()
+		const auto l_rc = m_client->m_loop.connect({.m_host = l_host,
+													.m_port = l_port,
+													.m_keep_alive = m_options.m_keep_alive,
+													.m_shortest = m_options.m_reconnect_min,
+													.m_longest = m_options.m_reconnect_max},
+												   l_properties, m_client->m_deadline);
+		if (l_rc && *l_rc != MOSQ_ERR_SUCCESS) {
+			auto l_error = library_error("connection to " + m_config.m_endpoint + " failed", *l_rc);
+			shutdown();
+			return l_error;
 		}
-		// The network thread: reads, dispatches the callbacks and reconnects by itself until shutdown().
-		m_client->m_loop.start(l_handle, m_options.m_reconnect_min, m_options.m_reconnect_max);
 		if (const auto l_result = wait_connected(); !l_result) {
 			shutdown();
 			return l_result;
 		}
-		mosquitto_log_callback_set(l_handle, nullptr);  // the broker answered: the log is not needed any more
 		// The shared keys are subscribed and acknowledged here, before the first publication of any environment.
 		if (const auto l_result = subscribe(shared_keys()); !l_result) {
 			shutdown();

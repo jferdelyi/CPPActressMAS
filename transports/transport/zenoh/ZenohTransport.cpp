@@ -29,19 +29,7 @@
 #include <CPPActressMAS/util/Identifier.h>
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/codec/ProtobufCodec.h>
-
-#if defined(__SANITIZE_THREAD__)
-#define CAM_THREAD_SANITIZER 1
-#elif defined(__has_feature)
-#if __has_feature(thread_sanitizer)
-#define CAM_THREAD_SANITIZER 1
-#endif
-#endif
-
-#if defined(CAM_THREAD_SANITIZER)
-extern "C" void __tsan_acquire(void* p_address);
-extern "C" void __tsan_release(void* p_address);
-#endif
+#include "../ThreadSanitizer.h"
 
 namespace cam::transport {
 
@@ -52,16 +40,12 @@ namespace cam::transport {
 		 * runtime is not instrumented): these two calls tell it that what a thread wrote before handing a
 		 * closure over happens before the callbacks that follow. They compile to nothing without the sanitizer.
 		 **/
-		void release_to_callbacks([[maybe_unused]] void* p_sync) {
-#if defined(CAM_THREAD_SANITIZER)
-			__tsan_release(p_sync);
-#endif
+		void release_to_callbacks(void* p_sync) {
+			detail::thread_sanitizer_release(p_sync);
 		}
 
-		void acquire_from_declarer([[maybe_unused]] void* p_sync) {
-#if defined(CAM_THREAD_SANITIZER)
-			__tsan_acquire(p_sync);
-#endif
+		void acquire_from_declarer(void* p_sync) {
+			detail::thread_sanitizer_acquire(p_sync);
 		}
 
 		/**
