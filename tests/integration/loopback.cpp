@@ -686,6 +686,83 @@ TEST_SUITE("loopback") {
 		REQUIRE(l_b.disconnect());
 	}
 
+	TEST_CASE("an environment answers the first presence of a newcomer with its own, once") {
+		g_recorder.clear();
+		auto l_presences = std::make_shared<std::atomic<int>>(0);
+		cam::transport::LoopbackOptions l_options;
+		l_options.m_rewrite = [l_presences](cam::transport::Envelope& p_envelope) {
+			const auto* l_presence = std::get_if<cam::transport::Presence>(&p_envelope.m_payload);
+			if (l_presence && l_presence->m_environment_name == "A") {
+				++*l_presences;
+			}
+		};
+		auto l_transport = open_loopback(l_options);
+		TestEnvironment l_a("A");
+		REQUIRE(l_a.connect(l_transport, named("A")));
+		l_a.start();
+
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		REQUIRE(l_peer.attach(l_transport));
+		const auto l_announce = [&] {
+			cam::transport::Presence l_presence;
+			l_presence.m_node_id = l_transport->node_id();
+			l_presence.m_environment_id = l_peer.environment_id();
+			l_presence.m_environment_name = "peer";
+			l_presence.m_namespace = l_peer.ns();
+			l_presence.m_online = true;
+			cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Presence);
+			l_envelope.m_payload = std::move(l_presence);
+			REQUIRE(l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvPresence, l_peer.environment_id()),
+								   std::move(l_envelope)));
+			CHECK(l_peer.flush_outbox().empty());
+		};
+		const int l_before = l_presences->load();
+		l_announce();
+		l_a.start();
+		CHECK(l_presences->load() == l_before + 1);
+		l_announce();  // known now
+		l_a.start();
+		CHECK(l_presences->load() == l_before + 1);
+		REQUIRE(l_peer.detach());
+		REQUIRE(l_a.disconnect());
+	}
+
+	TEST_CASE("the removal of an agent announced by an environment that does not host it is ignored") {
+		auto l_transport = open_loopback();
+		g_recorder.clear();
+		TestEnvironment l_a("A");
+		TestEnvironment l_b("B");
+		REQUIRE(l_b.connect(l_transport, named("B")));
+		REQUIRE(l_a.connect(l_transport, named("A")));
+		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
+		l_b.start();
+		l_a.start();  // A knows that r is in B
+
+		// An environment that r left, whose event comes after the arrival of r in B
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		REQUIRE(l_peer.attach(l_transport));
+		cam::transport::DirectoryEvent l_removed;
+		l_removed.m_event = cam::transport::DirectoryEventKind::AgentRemoved;
+		l_removed.m_agent_id = l_receiver.str();
+		l_removed.m_agent_name = "r";
+		l_removed.m_environment_id = l_peer.environment_id();
+		cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Directory);
+		l_envelope.m_payload = std::move(l_removed);
+		const auto l_received = l_a.statistics().m_delivered;
+		REQUIRE(l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvPresence, l_peer.environment_id()),
+							   std::move(l_envelope)));
+		CHECK(l_peer.flush_outbox().empty());
+		l_a.start();
+		CHECK(l_a.statistics().m_delivered > l_received);
+		REQUIRE(l_a.send("ext", l_receiver, raw("1"), 1));
+		l_a.start();
+		l_b.start();
+		CHECK(g_recorder.count_of("r:1") == 1);
+		REQUIRE(l_peer.detach());
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+	}
+
 	TEST_CASE("a message whose sender identifier is longer than an AgentId is refused and counted") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();

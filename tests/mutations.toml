@@ -274,7 +274,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M33"
 file = "src/CPPActressMAS/detail/Member.cpp"
-old = '''if (l_known_now && !l_known && l_presence->m_kind == transport::PresenceKind::Environment) {'''
+old = '''if (l_known_now && !l_known && p_presence.m_kind == transport::PresenceKind::Environment) {'''
 new = '''if (l_known_now && !l_known) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_client_tests && ctest --preset core -R '^unit[.]client$' --timeout 120 --output-on-failure'''
 

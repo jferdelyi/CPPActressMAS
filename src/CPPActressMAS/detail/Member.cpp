@@ -518,6 +518,66 @@ void cam::Member::apply_incoming() {
 	}
 }
 
+void cam::Member::apply_presence(const transport::Presence& p_presence, transport::Endpoint& p_from) {
+	// The hooks follow the environment, not one path to it: it joins when a first path knows it and leaves when
+	// no path knows it any more (the loopback of the machine and a network may both reach another process)
+	if (p_presence.m_environment_id == p_presence.m_node_id) {
+		// Presence of a node (a transport instance): its death takes every environment it hosted.
+		if (!p_presence.m_online) {
+			for (const auto& l_lost: p_from.purge_node(p_presence.m_node_id)) {
+				if (!knows_environment(l_lost.m_id) && l_lost.m_kind == transport::PresenceKind::Environment) {
+					m_host.on_environment_left(l_lost);
+				}
+			}
+		}
+		return;
+	}
+	const bool l_known_here = p_from.knows_environment(p_presence.m_environment_id);
+	const bool l_known = knows_environment(p_presence.m_environment_id);
+	p_from.update_environment(p_presence);
+	const bool l_known_now = knows_environment(p_presence.m_environment_id);
+	if (p_presence.m_online && !l_known_here) {
+		// A newcomer on this path may hold a stale picture of this member: answer with a fresh presence.
+		announce_presence(p_from, true);
+	}
+	// The hooks follow the environments only: a client joins and leaves without them
+	if (l_known_now && !l_known && p_presence.m_kind == transport::PresenceKind::Environment) {
+		transport::EnvironmentInfo l_info;
+		l_info.m_id = p_presence.m_environment_id;
+		l_info.m_name = p_presence.m_environment_name;
+		l_info.m_node = p_presence.m_node_id;
+		l_info.m_online = true;
+		l_info.m_last_seen = std::chrono::steady_clock::now();
+		m_host.on_environment_joined(l_info);
+	} else if (l_known && !l_known_now) {
+		// What the endpoint knows of it: an offline presence made by a transport carries no name nor kind
+		for (const auto& l_info: p_from.environments()) {
+			if (l_info.m_id == p_presence.m_environment_id) {
+				if (l_info.m_kind == transport::PresenceKind::Environment) {
+					m_host.on_environment_left(l_info);
+				}
+				break;
+			}
+		}
+	}
+}
+
+void cam::Member::apply_directory(const transport::DirectoryEvent& p_event, transport::Endpoint& p_from) {
+	switch (p_event.m_event) {
+		case transport::DirectoryEventKind::AgentAdded:
+		case transport::DirectoryEventKind::AgentMoved:
+			p_from.set_agent_location(p_event.m_agent_id, p_event.m_environment_id);
+			break;
+		case transport::DirectoryEventKind::AgentRemoved:
+		default:
+			if (const auto l_host = p_from.locate_agent(p_event.m_agent_id);
+				l_host && *l_host == p_event.m_environment_id) {
+				p_from.remove_agent(p_event.m_agent_id);
+			}
+			break;
+	}
+}
+
 void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::Endpoint& p_from) {
 	using transport::EnvelopeKind;
 
@@ -528,47 +588,7 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 				m_endpoint->count_rejected();
 				break;
 			}
-			// The hooks follow the environment, not one path to it: it joins when a first path knows it and leaves when
-			// no path knows it any more (the loopback of the machine and a network may both reach another process)
-			if (l_presence->m_environment_id == l_presence->m_node_id) {
-				// Presence of a node (a transport instance): its death takes every environment it hosted.
-				if (!l_presence->m_online) {
-					for (const auto& l_lost: p_from.purge_node(l_presence->m_node_id)) {
-						if (!knows_environment(l_lost.m_id) && l_lost.m_kind == transport::PresenceKind::Environment) {
-							m_host.on_environment_left(l_lost);
-						}
-					}
-				}
-				break;
-			}
-			const bool l_known_here = p_from.knows_environment(l_presence->m_environment_id);
-			const bool l_known = knows_environment(l_presence->m_environment_id);
-			p_from.update_environment(*l_presence);
-			const bool l_known_now = knows_environment(l_presence->m_environment_id);
-			if (l_presence->m_online && !l_known_here) {
-				// A newcomer on this path may hold a stale picture of this member: answer with a fresh presence.
-				announce_presence(p_from, true);
-			}
-			// The hooks follow the environments only: a client joins and leaves without them
-			if (l_known_now && !l_known && l_presence->m_kind == transport::PresenceKind::Environment) {
-				transport::EnvironmentInfo l_info;
-				l_info.m_id = l_presence->m_environment_id;
-				l_info.m_name = l_presence->m_environment_name;
-				l_info.m_node = l_presence->m_node_id;
-				l_info.m_online = true;
-				l_info.m_last_seen = std::chrono::steady_clock::now();
-				m_host.on_environment_joined(l_info);
-			} else if (l_known && !l_known_now) {
-				// What the endpoint knows of it: an offline presence made by a transport carries no name nor kind
-				for (const auto& l_info: p_from.environments()) {
-					if (l_info.m_id == l_presence->m_environment_id) {
-						if (l_info.m_kind == transport::PresenceKind::Environment) {
-							m_host.on_environment_left(l_info);
-						}
-						break;
-					}
-				}
-			}
+			apply_presence(*l_presence, p_from);
 			break;
 		}
 		case EnvelopeKind::Directory: {
@@ -577,19 +597,7 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 				m_endpoint->count_rejected();
 				break;
 			}
-			switch (l_event->m_event) {
-				case transport::DirectoryEventKind::AgentAdded:
-				case transport::DirectoryEventKind::AgentMoved:
-					p_from.set_agent_location(l_event->m_agent_id, l_event->m_environment_id);
-					break;
-				case transport::DirectoryEventKind::AgentRemoved:
-				default:
-					if (const auto l_host = p_from.locate_agent(l_event->m_agent_id);
-						l_host && *l_host == l_event->m_environment_id) {
-						p_from.remove_agent(l_event->m_agent_id);
-					}
-					break;
-			}
+			apply_directory(*l_event, p_from);
 			break;
 		}
 		case EnvelopeKind::Message:

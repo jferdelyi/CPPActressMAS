@@ -632,6 +632,20 @@ namespace cam {
 		 **/
 		void apply_incoming(transport::Envelope&& p_envelope, transport::Endpoint& p_from);
 
+		/**
+		 * Apply a presence: an environment or a client that joins or leaves, or a node whose death takes those it hosted.
+		 * @param p_presence The presence
+		 * @param p_from The endpoint it came through
+		 **/
+		void apply_presence(const transport::Presence& p_presence, transport::Endpoint& p_from);
+
+		/**
+		 * Apply a directory event: where an agent of another environment is.
+		 * @param p_event The event
+		 * @param p_from The endpoint it came through
+		 **/
+		void apply_directory(const transport::DirectoryEvent& p_event, transport::Endpoint& p_from);
+
 		//###############################################################
 		//	Sends and requests
 		//###############################################################
