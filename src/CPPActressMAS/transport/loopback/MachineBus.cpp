@@ -533,6 +533,54 @@ namespace cam::transport {
 		}
 	}
 
+	bool MachineBus::take_frame(const std::shared_ptr<Link>& p_link, const std::span<const std::uint8_t> p_frame) {
+		const std::uint8_t l_kind = p_frame[0];
+		const std::size_t l_target_size =
+			static_cast<std::size_t>(p_frame[1]) | (static_cast<std::size_t>(p_frame[2]) << 8);
+		if (3 + l_target_size > p_frame.size()) {
+			return false;
+		}
+		std::string l_target(reinterpret_cast<const char*>(p_frame.data() + 3), l_target_size);
+		const auto l_content = p_frame.subspan(3 + l_target_size);
+		std::vector<std::uint8_t> l_payload(l_content.begin(), l_content.end());
+		if (l_kind == HELLO) {
+			on_hello(p_link, l_target);
+		} else if (l_kind <= static_cast<std::uint8_t>(AddressKind::NodePresence) && m_handlers.m_receive) {
+			m_handlers.m_receive(Address{static_cast<AddressKind>(l_kind), m_namespace, std::move(l_target)},
+								 std::move(l_payload));
+		}
+		return true;
+	}
+
+	bool MachineBus::take_frames(const std::shared_ptr<Link>& p_link) {
+		std::vector<std::uint8_t>& l_buffer = p_link->m_buffer;
+		while (l_buffer.size() - p_link->m_read_offset >= 4) {
+			const std::uint8_t* l_head = l_buffer.data() + p_link->m_read_offset;
+			std::size_t l_size = 0;
+			for (std::size_t i = 0; i < 4; i++) {
+				l_size |= static_cast<std::size_t>(l_head[i]) << (8 * i);
+			}
+			if (l_size < 3 || l_size > m_max_bytes + 1024) {
+				return false;  // not a frame of this bus
+			}
+			if (l_buffer.size() - p_link->m_read_offset < 4 + l_size) {
+				break;  // the rest comes next
+			}
+			p_link->m_read_offset += 4 + l_size;
+			if (!take_frame(p_link, {l_head + 4, l_size})) {
+				return false;
+			}
+		}
+		if (p_link->m_read_offset == l_buffer.size()) {
+			l_buffer.clear();
+			p_link->m_read_offset = 0;
+		} else if (p_link->m_read_offset > l_buffer.size() / 2) {
+			l_buffer.erase(l_buffer.begin(), l_buffer.begin() + static_cast<std::ptrdiff_t>(p_link->m_read_offset));
+			p_link->m_read_offset = 0;
+		}
+		return true;
+	}
+
 	MachineBus::Read MachineBus::read_link(const std::shared_ptr<Link>& p_link, const bool p_wait) {
 		std::uint8_t l_chunk[65536];
 #if defined(_WIN32)
@@ -559,42 +607,7 @@ namespace cam::transport {
 		}
 		std::vector<std::uint8_t>& l_buffer = p_link->m_buffer;
 		l_buffer.insert(l_buffer.end(), l_chunk, l_chunk + l_read);
-		while (l_buffer.size() - p_link->m_read_offset >= 4) {
-			const std::uint8_t* l_head = l_buffer.data() + p_link->m_read_offset;
-			std::size_t l_size = 0;
-			for (std::size_t i = 0; i < 4; i++) {
-				l_size |= static_cast<std::size_t>(l_head[i]) << (8 * i);
-			}
-			if (l_size < 3 || l_size > m_max_bytes + 1024) {
-				return Read::Closed;  // not a frame of this bus
-			}
-			if (l_buffer.size() - p_link->m_read_offset < 4 + l_size) {
-				break;  // the rest comes next
-			}
-			const std::uint8_t l_kind = l_head[4];
-			const std::size_t l_target_size =
-				static_cast<std::size_t>(l_head[5]) | (static_cast<std::size_t>(l_head[6]) << 8);
-			if (3 + l_target_size > l_size) {
-				return Read::Closed;
-			}
-			std::string l_target(reinterpret_cast<const char*>(l_head + 7), l_target_size);
-			std::vector<std::uint8_t> l_payload(l_head + 7 + l_target_size, l_head + 4 + l_size);
-			p_link->m_read_offset += 4 + l_size;
-			if (l_kind == HELLO) {
-				on_hello(p_link, l_target);
-			} else if (l_kind <= static_cast<std::uint8_t>(AddressKind::NodePresence) && m_handlers.m_receive) {
-				m_handlers.m_receive(Address{static_cast<AddressKind>(l_kind), m_namespace, std::move(l_target)},
-									 std::move(l_payload));
-			}
-		}
-		if (p_link->m_read_offset == l_buffer.size()) {
-			l_buffer.clear();
-			p_link->m_read_offset = 0;
-		} else if (p_link->m_read_offset > l_buffer.size() / 2) {
-			l_buffer.erase(l_buffer.begin(), l_buffer.begin() + static_cast<std::ptrdiff_t>(p_link->m_read_offset));
-			p_link->m_read_offset = 0;
-		}
-		return Read::Data;
+		return take_frames(p_link) ? Read::Data : Read::Closed;
 	}
 
 	void MachineBus::read_loop() {

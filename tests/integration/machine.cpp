@@ -38,6 +38,8 @@
 
 #if !defined(_WIN32)
 #include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
 #include <unistd.h>
 #endif
 
@@ -572,6 +574,75 @@ TEST_SUITE("machine") {
 	}
 
 #if !defined(_WIN32)
+	TEST_CASE("the frames of the bus are read however they are cut, and a link that sends anything else is closed") {
+		cam::test::Recorder l_received;
+		cam::transport::MachineBus l_bus(
+			"cam-test-frames", "stays-node", 0us, 1 << 10,
+			{.m_receive =
+				 [&l_received](const cam::transport::Address& p_address, std::vector<std::uint8_t>&& p_bytes) {
+					 l_received.record(p_address.m_target + ":" + std::to_string(p_bytes.size()));
+				 },
+			 .m_node_lost = [](const std::string&) {},
+			 .m_snapshot =
+				 [] { return std::vector<std::pair<cam::transport::Address, std::vector<std::uint8_t>>>{}; }});
+		REQUIRE(l_bus.open());
+		// A bare socket on the bus, as another process would open it
+		sockaddr_un l_address{};
+		l_address.sun_family = AF_UNIX;
+		const std::string l_path =
+			(cam::transport::MachineBus::rendezvous_folder("cam-test-frames") / "stays-node.sock").string();
+		REQUIRE(l_path.size() < sizeof l_address.sun_path);
+		l_path.copy(l_address.sun_path, l_path.size());
+		const int l_socket = ::socket(AF_UNIX, SOCK_STREAM, 0);
+		REQUIRE(l_socket >= 0);
+		REQUIRE(::connect(l_socket, reinterpret_cast<const sockaddr*>(&l_address), sizeof l_address) == 0);
+		const auto l_write = [l_socket](const std::string& p_bytes) {
+			CHECK(::send(l_socket, p_bytes.data(), p_bytes.size(), 0) == static_cast<ssize_t>(p_bytes.size()));
+		};
+		// Its size on four bytes, the kind of its address, the size of its target on two, the target, the envelope
+		const auto l_frame = [](const std::string& p_target, const std::size_t p_size) {
+			std::string l_bytes(4, '\0');
+			l_bytes[0] = static_cast<char>(3 + p_target.size() + p_size);
+			l_bytes += '\0';
+			l_bytes += static_cast<char>(p_target.size());
+			l_bytes += '\0';
+			return l_bytes + p_target + std::string(p_size, 'x');
+		};
+		const auto l_closed = [l_socket] {
+			std::array<char, 256> l_bytes{};
+			timeval l_wait{.tv_sec = 5, .tv_usec = 0};
+			(void) ::setsockopt(l_socket, SOL_SOCKET, SO_RCVTIMEO, &l_wait, sizeof l_wait);
+			ssize_t l_read = 0;
+			do {  // its own hello first
+				l_read = ::recv(l_socket, l_bytes.data(), l_bytes.size(), 0);
+			} while (l_read > 0);
+			return l_read == 0;
+		};
+		SUBCASE("two frames and the start of a third, then its end") {
+			const std::string l_third = l_frame("c", 30);
+			l_write(l_frame("a", 10) + l_frame("b", 20) + l_third.substr(0, 9));
+			CHECK(cam::test::wait_until([&l_received] { return l_received.entries().size() == 2; }, 5s));
+			l_write(l_third.substr(9, 2));
+			l_write(l_third.substr(11));
+			CHECK(cam::test::wait_until([&l_received] { return l_received.entries().size() == 3; }, 5s));
+			CHECK(l_received.entries() == std::vector<std::string>{"a:10", "b:20", "c:30"});
+		}
+		SUBCASE("a size too small for a frame") {
+			l_write(std::string("\1\0\0\0x", 5));
+			CHECK(l_closed());
+		}
+		SUBCASE("a size beyond the largest envelope") {
+			l_write(std::string("\0\0\1\0x", 5));
+			CHECK(l_closed());
+		}
+		SUBCASE("a target longer than its frame") {
+			l_write(std::string("\4\0\0\0\0\5\0x", 8));
+			CHECK(l_closed());
+		}
+		::close(l_socket);
+		l_bus.close();
+	}
+
 	TEST_CASE("a writer that saw a link alive never writes to its descriptor once the link is lost and closed") {
 		// A writer is held before its write while the link is lost and its descriptor closed; new sockets then take the
 		// freed numbers, the one of that link among them. Released, the writer must not write into any of them

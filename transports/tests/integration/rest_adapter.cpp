@@ -289,6 +289,20 @@ TEST_CASE("a request beyond the queue of the server is turned away and counted")
 	l_queued.join();
 }
 
+TEST_CASE("an adapter already open is refused by another environment, and goes on serving the first") {
+	cam::Environment l_site(site());
+	cam::Environment l_other(site());
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
+	REQUIRE(l_site.attach(l_web));
+	const std::uint16_t l_port = l_web->port();
+	const auto l_again = l_other.attach(l_web);
+	REQUIRE_FALSE(l_again);
+	CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
+	CHECK(l_web->port() == l_port);
+	httplib::Client l_client("127.0.0.1", l_port);
+	CHECK(l_client.Get("/v1/anything"));
+}
+
 TEST_CASE("a port taken by another server is refused, and a detached adapter no longer listens") {
 	cam::Environment l_site(site());
 	const auto l_first = std::make_shared<cam::RestAdapter>("first", web());

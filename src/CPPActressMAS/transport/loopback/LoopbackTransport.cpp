@@ -277,55 +277,68 @@ namespace cam::transport {
 		return publish_as_is(p_sender, p_address, p_envelope);
 	}
 
+	void LoopbackTransport::retain(const Address& p_address, const Envelope& p_envelope) {
+		if (p_address.m_kind != AddressKind::EnvPresence) {
+			return;
+		}
+		if (p_envelope.m_kind != EnvelopeKind::Presence) {
+			// A newcomer is given the agents and the number of the directory events since
+			for (auto* l_presences: {&m_retained_presence, &m_remote_presence}) {
+				fold_directory(*l_presences, p_envelope);
+			}
+			return;
+		}
+		if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload); l_presence) {
+			if (l_presence->m_online) {
+				m_retained_presence[p_address.m_target] = p_envelope;
+			} else {
+				m_retained_presence.erase(p_address.m_target);
+			}
+		}
+	}
+
+	bool LoopbackTransport::drops(const Envelope& p_envelope) {
+		const bool l_dropped = (m_options.m_drop_if && m_options.m_drop_if(p_envelope)) ||
+							   (m_options.m_drop_every_n != 0 && m_published % m_options.m_drop_every_n == 0);
+		if (l_dropped) {
+			++m_dropped;
+		}
+		return l_dropped;
+	}
+
+	std::vector<std::pair<Address, Envelope>> LoopbackTransport::to_deliver(const Address& p_address,
+																			const Envelope& p_envelope) {
+		std::vector<std::pair<Address, Envelope>> l_to_deliver;
+		const std::size_t l_copies =
+			(m_options.m_duplicate_every_n != 0 && m_published % m_options.m_duplicate_every_n == 0) ? 2 : 1;
+		auto& l_target = m_options.m_reorder_window != 0 ? m_reorder_buffer : l_to_deliver;
+		for (std::size_t i = 0; i < l_copies; i++) {
+			l_target.emplace_back(p_address, p_envelope);
+		}
+		if (m_options.m_reorder_window != 0 && m_reorder_buffer.size() >= m_options.m_reorder_window) {
+			for (auto l_it = m_reorder_buffer.rbegin(); l_it != m_reorder_buffer.rend(); ++l_it) {
+				l_to_deliver.push_back(std::move(*l_it));
+			}
+			m_reorder_buffer.clear();
+		}
+		return l_to_deliver;
+	}
+
 	Result<void> LoopbackTransport::publish_as_is(const Endpoint& p_sender, const Address& p_address,
 												  const Envelope& p_envelope) {
 		std::vector<std::pair<Address, Envelope>> l_to_deliver;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
 			++m_published;
-			if (p_envelope.m_kind == EnvelopeKind::Presence && p_address.m_kind == AddressKind::EnvPresence) {
-				if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload); l_presence) {
-					if (l_presence->m_online) {
-						m_retained_presence[p_address.m_target] = p_envelope;
-					} else {
-						m_retained_presence.erase(p_address.m_target);
-					}
-				}
-			} else if (p_address.m_kind == AddressKind::EnvPresence) {
-				// A newcomer is given the agents and the number of the directory events since
-				for (auto* l_presences: {&m_retained_presence, &m_remote_presence}) {
-					fold_directory(*l_presences, p_envelope);
-				}
-			}
-			if (m_options.m_drop_if && m_options.m_drop_if(p_envelope)) {
-				++m_dropped;
-				return {};
-			}
-			if (m_options.m_drop_every_n != 0 && m_published % m_options.m_drop_every_n == 0) {
-				++m_dropped;
+			retain(p_address, p_envelope);
+			if (drops(p_envelope)) {
 				return {};
 			}
 			if (m_options.m_hold_if && m_options.m_hold_if(p_envelope)) {
 				m_held.emplace_back(p_address, p_envelope);
 				return {};
 			}
-			const std::size_t l_copies =
-				(m_options.m_duplicate_every_n != 0 && m_published % m_options.m_duplicate_every_n == 0) ? 2 : 1;
-			if (m_options.m_reorder_window != 0) {
-				for (std::size_t i = 0; i < l_copies; i++) {
-					m_reorder_buffer.emplace_back(p_address, p_envelope);
-				}
-				if (m_reorder_buffer.size() >= m_options.m_reorder_window) {
-					for (auto l_it = m_reorder_buffer.rbegin(); l_it != m_reorder_buffer.rend(); ++l_it) {
-						l_to_deliver.push_back(std::move(*l_it));
-					}
-					m_reorder_buffer.clear();
-				}
-			} else {
-				for (std::size_t i = 0; i < l_copies; i++) {
-					l_to_deliver.emplace_back(p_address, p_envelope);
-				}
-			}
+			l_to_deliver = to_deliver(p_address, p_envelope);
 		}
 		for (const auto& [l_address, l_envelope]: l_to_deliver) {
 			distribute(&p_sender, l_address, l_envelope);

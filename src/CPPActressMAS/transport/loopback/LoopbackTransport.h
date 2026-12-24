@@ -192,6 +192,29 @@ namespace cam::transport {
 		 **/
 		Result<void> publish_as_is(const Endpoint& p_sender, const Address& p_address, const Envelope& p_envelope);
 
+		/**
+		 * Keep what a newcomer is given: the last presence of each environment, brought up to date by the directory
+		 * events (m_mutex held).
+		 * @param p_address The destination
+		 * @param p_envelope The envelope
+		 **/
+		void retain(const Address& p_address, const Envelope& p_envelope);
+
+		/**
+		 * The drops of the options: whether this publication is lost, counted then (m_mutex held).
+		 * @param p_envelope The envelope
+		 * @return True when it is dropped
+		 **/
+		bool drops(const Envelope& p_envelope);
+
+		/**
+		 * The copies and the order of the options: what is delivered now (m_mutex held).
+		 * @param p_address The destination
+		 * @param p_envelope The envelope
+		 * @return The publications, in the order of their delivery; none while the window of the reorder fills
+		 **/
+		std::vector<std::pair<Address, Envelope>> to_deliver(const Address& p_address, const Envelope& p_envelope);
+
 	public:
 		/**
 		 * Create a loopback transport.

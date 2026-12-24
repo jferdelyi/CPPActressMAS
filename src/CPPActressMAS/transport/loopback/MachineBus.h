@@ -24,6 +24,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -161,6 +162,21 @@ namespace cam::transport {
 		 * @return What the read gave
 		 **/
 		Read read_link(const std::shared_ptr<Link>& p_link, bool p_wait);
+
+		/**
+		 * Hand over the complete frames a link holds, and keep the start of the next one (reader thread).
+		 * @param p_link The link
+		 * @return False when it holds something else than a frame of this bus
+		 **/
+		bool take_frames(const std::shared_ptr<Link>& p_link);
+
+		/**
+		 * Hand over a frame: the hello of its process, or a publication (reader thread).
+		 * @param p_link The link
+		 * @param p_frame The frame, without its size
+		 * @return False when it is not a frame of this bus
+		 **/
+		bool take_frame(const std::shared_ptr<Link>& p_link, std::span<const std::uint8_t> p_frame);
 
 		/**
 		 * The hello of a link names its process; of two links between the same processes, the one opened by the smaller

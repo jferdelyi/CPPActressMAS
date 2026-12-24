@@ -103,12 +103,177 @@ namespace {
 } // namespace
 
 struct cam::RestAdapter::Server {
+	RestAdapter& m_adapter;
 	httplib::Server m_http;
 	std::thread m_listen;
 	std::atomic<bool> m_stopping{false};
 
 	std::mutex m_values_mutex;
 	std::map<std::string, json> m_values;
+
+	explicit Server(RestAdapter& p_adapter) : m_adapter(p_adapter) {}
+
+	// The socket, the threads and the bounds of the server
+	void configure() {
+		// One server on a port: no SO_REUSEPORT, which would share it with another server in silence
+		m_http.set_socket_options([](const socket_t p_socket) {
+#ifdef _WIN32
+			(void) httplib::set_socket_opt(p_socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
+#else
+			(void) httplib::set_socket_opt(p_socket, SOL_SOCKET, SO_REUSEADDR, 1);
+#endif
+		});
+		const RestAdapterConfig& l_config = m_adapter.m_config;
+		m_http.set_payload_max_length(l_config.m_max_body);
+		const std::size_t l_threads = l_config.m_threads > 0 ? l_config.m_threads : 1;
+		const std::size_t l_queued = l_config.m_max_queued;
+		m_http.new_task_queue = [l_threads, l_queued] { return new httplib::ThreadPool(l_threads, 0, l_queued); };
+		// A request beyond the queue: its connection closed by the server, which says so here
+		m_http.set_error_logger([this](const httplib::Error& p_error, const httplib::Request*) {
+			if (p_error == httplib::Error::ResourceExhaustion) {
+				m_adapter.m_refused.fetch_add(1);
+			}
+		});
+	}
+
+	// The content of a route: wrapped with its path, or the payload alone (a text stays a text)
+	static MessageContent content_of(const AdapterRoute& p_route, const httplib::Request& p_request) {
+		json l_payload = request_payload(p_request);
+		if (p_route.m_payload_only) {
+			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>())
+										 : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+		}
+		return MessageContent(
+			std::make_shared<const json>(json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
+	}
+
+	// The bus asks: a request holds a thread until the reply, its deadline, or the close of the adapter
+	void ask(const AdapterRoute& p_route, const httplib::Request& p_request, httplib::Response& p_response) {
+		AdapterContext* const l_context = m_adapter.m_context.load();
+		if (!l_context) {
+			set_error(p_response, 503, "the adapter is closing");
+			return;
+		}
+		auto l_reply =
+			l_context->ask_by_name(p_route.m_agent, content_of(p_route, p_request), m_adapter.m_config.m_ask_timeout);
+		m_adapter.m_asked.fetch_add(1);
+		// The reply comes by the deadline of the request; a close does not wait for it
+		while (l_reply.wait_for(POLL) != std::future_status::ready) {
+			if (m_stopping.load()) {
+				m_adapter.m_unanswered.fetch_add(1);
+				set_error(p_response, 503, "the adapter is closing");
+				return;
+			}
+		}
+		const auto l_result = l_reply.get();
+		if (!l_result) {
+			m_adapter.m_unanswered.fetch_add(1);
+			set_error(p_response, status_of(l_result.error().m_code), l_result.error().m_message);
+			return;
+		}
+		const Message& l_message = *l_result.value();
+		if (l_message.kind() == ContentKind::Json) {
+			p_response.set_content(l_message.as_json().dump(), "application/json");
+		} else {
+			p_response.set_content(l_message.to_string(), "text/plain");
+		}
+		m_adapter.m_answered.fetch_add(1);
+	}
+
+	// The bus pushes
+	void push(const AdapterRoute& p_route, const httplib::Request& p_request, httplib::Response& p_response) {
+		AdapterContext* const l_context = m_adapter.m_context.load();
+		if (!l_context) {
+			set_error(p_response, 503, "the adapter is closing");
+			return;
+		}
+		if (const auto l_sent = l_context->send_by_name(p_route.m_agent, content_of(p_route, p_request)); !l_sent) {
+			m_adapter.m_refused.fetch_add(1);
+			set_error(p_response, status_of(l_sent.error().m_code), l_sent.error().m_message);
+			return;
+		}
+		m_adapter.m_pushed.fetch_add(1);
+		p_response.status = 202;
+	}
+
+	// What the agents set: the value of a path, read by a GET
+	void read(const httplib::Request& p_request, httplib::Response& p_response) {
+		std::optional<json> l_value;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_values_mutex);
+			if (const auto l_it = m_values.find(p_request.path); l_it != m_values.end()) {
+				l_value = l_it->second;
+			}
+		}
+		if (!l_value) {
+			set_error(p_response, 404, "nothing at " + p_request.path);
+			return;
+		}
+		m_adapter.m_read.fetch_add(1);
+		set_value(p_response, *l_value);
+	}
+
+	bool has_value(const std::string& p_path) {
+		const std::lock_guard<std::mutex> l_lock(m_values_mutex);
+		return m_values.contains(p_path);
+	}
+
+	// The routes of the configuration, then the values
+	void serve() {
+		for (const AdapterRoute& l_route: m_adapter.m_config.m_ask) {
+			const httplib::Server::Handler l_ask = [this, l_route = l_route](const httplib::Request& p_request,
+																			 httplib::Response& p_response) {
+				ask(l_route, p_request, p_response);
+			};
+			const std::string l_pattern = literal_pattern(l_route.m_pattern);
+			m_http.Get(l_pattern, l_ask);
+			m_http.Post(l_pattern, l_ask);
+		}
+		for (const AdapterRoute& l_route: m_adapter.m_config.m_push) {
+			m_http.Post(literal_pattern(l_route.m_pattern),
+						[this, l_route = l_route](const httplib::Request& p_request, httplib::Response& p_response) {
+							push(l_route, p_request, p_response);
+						});
+		}
+		m_http.Get(R"(/.*)", [this](const httplib::Request& p_request, httplib::Response& p_response) {
+			read(p_request, p_response);
+		});
+	}
+
+	// A method that no route takes
+	void on_other_methods(const std::string& p_pattern, const httplib::Server::Handler& p_handler) {
+		m_http.Put(p_pattern, p_handler);
+		m_http.Delete(p_pattern, p_handler);
+		m_http.Patch(p_pattern, p_handler);
+		m_http.Options(p_pattern, p_handler);
+	}
+
+	// A method that a path does not take: 405 and the methods it takes, where the path is a route or holds a value
+	// (a GET, or a HEAD, reads a value on any path); 404 where it is neither. After the routes, which come first
+	void refuse_the_rest() {
+		for (const AdapterRoute& l_route: m_adapter.m_config.m_ask) {
+			on_other_methods(literal_pattern(l_route.m_pattern),
+							 [](const httplib::Request&, httplib::Response& p_response) {
+								 set_not_allowed(p_response, "GET, POST");
+							 });
+		}
+		for (const AdapterRoute& l_route: m_adapter.m_config.m_push) {
+			on_other_methods(literal_pattern(l_route.m_pattern),
+							 [this](const httplib::Request& p_request, httplib::Response& p_response) {
+								 set_not_allowed(p_response, has_value(p_request.path) ? "GET, POST" : "POST");
+							 });
+		}
+		const httplib::Server::Handler l_elsewhere = [this](const httplib::Request& p_request,
+															httplib::Response& p_response) {
+			if (has_value(p_request.path)) {
+				set_not_allowed(p_response, "GET");
+			} else {
+				set_error(p_response, 404, "nothing at " + p_request.path);
+			}
+		};
+		m_http.Post(R"(/.*)", l_elsewhere);
+		on_other_methods(R"(/.*)", l_elsewhere);
+	}
 };
 
 cam::RestAdapter::RestAdapter(std::string p_name, RestAdapterConfig p_config) :
@@ -127,144 +292,12 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	if (m_server) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "REST adapter already open");
 	}
-	m_server = std::make_unique<Server>();
+	m_server = std::make_unique<Server>(*this);
 	Server& l_server = *m_server;
 	httplib::Server& l_http = l_server.m_http;
-	// One server on a port: no SO_REUSEPORT, which would share it with another server in silence
-	l_http.set_socket_options([](const socket_t p_socket) {
-#ifdef _WIN32
-		(void) httplib::set_socket_opt(p_socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
-#else
-		(void) httplib::set_socket_opt(p_socket, SOL_SOCKET, SO_REUSEADDR, 1);
-#endif
-	});
-	l_http.set_payload_max_length(m_config.m_max_body);
-	const std::size_t l_threads = m_config.m_threads > 0 ? m_config.m_threads : 1;
-	const std::size_t l_queued = m_config.m_max_queued;
-	l_http.new_task_queue = [l_threads, l_queued] { return new httplib::ThreadPool(l_threads, 0, l_queued); };
-	// A request beyond the queue: its connection closed by the server, which says so here
-	l_http.set_error_logger([this](const httplib::Error& p_error, const httplib::Request*) {
-		if (p_error == httplib::Error::ResourceExhaustion) {
-			m_refused.fetch_add(1);
-		}
-	});
-
-	// The content of a route: wrapped with its path, or the payload alone (a text stays a text)
-	const auto l_content = [](const AdapterRoute& p_route, const httplib::Request& p_request) {
-		json l_payload = request_payload(p_request);
-		if (p_route.m_payload_only) {
-			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>())
-										 : MessageContent(std::make_shared<const json>(std::move(l_payload)));
-		}
-		return MessageContent(
-			std::make_shared<const json>(json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
-	};
-	// The bus asks: a request holds a thread until the reply, its deadline, or the close of the adapter
-	for (const AdapterRoute& l_route: m_config.m_ask) {
-		const httplib::Server::Handler l_ask = [this, &l_server, l_route = l_route, l_content](
-												   const httplib::Request& p_request, httplib::Response& p_response) {
-			AdapterContext* const l_context = m_context.load();
-			if (!l_context) {
-				set_error(p_response, 503, "the adapter is closing");
-				return;
-			}
-			auto l_reply =
-				l_context->ask_by_name(l_route.m_agent, l_content(l_route, p_request), m_config.m_ask_timeout);
-			m_asked.fetch_add(1);
-			// The reply comes by the deadline of the request; a close does not wait for it
-			while (l_reply.wait_for(POLL) != std::future_status::ready) {
-				if (l_server.m_stopping.load()) {
-					m_unanswered.fetch_add(1);
-					set_error(p_response, 503, "the adapter is closing");
-					return;
-				}
-			}
-			const auto l_result = l_reply.get();
-			if (!l_result) {
-				m_unanswered.fetch_add(1);
-				set_error(p_response, status_of(l_result.error().m_code), l_result.error().m_message);
-				return;
-			}
-			const Message& l_message = *l_result.value();
-			if (l_message.kind() == ContentKind::Json) {
-				p_response.set_content(l_message.as_json().dump(), "application/json");
-			} else {
-				p_response.set_content(l_message.to_string(), "text/plain");
-			}
-			m_answered.fetch_add(1);
-		};
-		const std::string l_pattern = literal_pattern(l_route.m_pattern);
-		l_http.Get(l_pattern, l_ask);
-		l_http.Post(l_pattern, l_ask);
-	}
-	// The bus pushes
-	for (const AdapterRoute& l_route: m_config.m_push) {
-		l_http.Post(literal_pattern(l_route.m_pattern), [this, l_route = l_route,
-														 l_content](const httplib::Request& p_request,
-																	httplib::Response& p_response) {
-			AdapterContext* const l_context = m_context.load();
-			if (!l_context) {
-				set_error(p_response, 503, "the adapter is closing");
-				return;
-			}
-			if (const auto l_sent = l_context->send_by_name(l_route.m_agent, l_content(l_route, p_request)); !l_sent) {
-				m_refused.fetch_add(1);
-				set_error(p_response, status_of(l_sent.error().m_code), l_sent.error().m_message);
-				return;
-			}
-			m_pushed.fetch_add(1);
-			p_response.status = 202;
-		});
-	}
-	// What the agents set: the value of a path, read by a GET
-	l_http.Get(R"(/.*)", [this, &l_server](const httplib::Request& p_request, httplib::Response& p_response) {
-		std::optional<json> l_value;
-		{
-			const std::lock_guard<std::mutex> l_lock(l_server.m_values_mutex);
-			if (const auto l_it = l_server.m_values.find(p_request.path); l_it != l_server.m_values.end()) {
-				l_value = l_it->second;
-			}
-		}
-		if (!l_value) {
-			set_error(p_response, 404, "nothing at " + p_request.path);
-			return;
-		}
-		m_read.fetch_add(1);
-		set_value(p_response, *l_value);
-	});
-	// A method that a path does not take: 405 and the methods it takes, where the path is a route or holds a value
-	// (a GET, or a HEAD, reads a value on any path); 404 where it is neither. After the routes, which come first
-	const auto l_has_value = [&l_server](const std::string& p_path) {
-		const std::lock_guard<std::mutex> l_lock(l_server.m_values_mutex);
-		return l_server.m_values.contains(p_path);
-	};
-	const auto l_other_methods = [&l_http](const std::string& p_pattern, const httplib::Server::Handler& p_handler) {
-		l_http.Put(p_pattern, p_handler);
-		l_http.Delete(p_pattern, p_handler);
-		l_http.Patch(p_pattern, p_handler);
-		l_http.Options(p_pattern, p_handler);
-	};
-	for (const AdapterRoute& l_route: m_config.m_ask) {
-		l_other_methods(literal_pattern(l_route.m_pattern), [](const httplib::Request&, httplib::Response& p_response) {
-			set_not_allowed(p_response, "GET, POST");
-		});
-	}
-	for (const AdapterRoute& l_route: m_config.m_push) {
-		l_other_methods(literal_pattern(l_route.m_pattern),
-						[l_has_value](const httplib::Request& p_request, httplib::Response& p_response) {
-							set_not_allowed(p_response, l_has_value(p_request.path) ? "GET, POST" : "POST");
-						});
-	}
-	const httplib::Server::Handler l_elsewhere = [l_has_value](const httplib::Request& p_request,
-															   httplib::Response& p_response) {
-		if (l_has_value(p_request.path)) {
-			set_not_allowed(p_response, "GET");
-		} else {
-			set_error(p_response, 404, "nothing at " + p_request.path);
-		}
-	};
-	l_http.Post(R"(/.*)", l_elsewhere);
-	l_other_methods(R"(/.*)", l_elsewhere);
+	l_server.configure();
+	l_server.serve();
+	l_server.refuse_the_rest();
 
 	// In the table before it listens: the context of a request is there from the first one
 	m_context = &p_context;
