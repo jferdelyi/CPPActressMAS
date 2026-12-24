@@ -23,8 +23,8 @@
 #![forbid(unsafe_code)]
 
 use cam_console::app::{Settings, ThemeChoice};
+use cam_console::command_line::{self, UsageError};
 use cam_console::model::Lang;
-use cam_protocol::network::Network;
 use std::process::ExitCode;
 
 /// What the command line asks.
@@ -38,49 +38,15 @@ enum Asked {
     Version,
 }
 
-/// A command line that cannot be read: what is wrong, in French and in English.
-#[derive(Debug, PartialEq, Eq)]
-struct UsageError(String, String);
+/// The namespace of the example Wanderers, read unless another one is given.
+const NAMESPACE: &str = "wanderers";
 
-/// Read a command line (without the program name).
+/// Read a command line (without the program name), as the console does, with the defaults of this window.
 fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
-    let (mut namespace, mut lang, mut help, mut version, mut url) = (None, Lang::default(), false, false, None);
-    let mut iterator = arguments.iter();
-    while let Some(argument) = iterator.next() {
-        let mut value = || iterator.next().cloned().ok_or_else(|| UsageError(format!("{argument} attend une valeur"), format!("{argument} needs a value")));
-        match argument.as_str() {
-            "-n" | "--namespace" => namespace = Some(value()?),
-            "--url" => url = Some(value()?),
-            "--lang" => {
-                lang = match value()?.as_str() {
-                    "fr" => Lang::Fr,
-                    "en" => Lang::En,
-                    other => return Err(UsageError(format!("--lang attend fr ou en, pas « {other} »"), format!("--lang needs fr or en, not \"{other}\""))),
-                };
-            }
-            "-h" | "--help" => help = true,
-            "--version" => version = true,
-            unknown if unknown.starts_with('-') => return Err(UsageError(format!("option inconnue : {unknown}"), format!("unknown option: {unknown}"))),
-            word => return Err(UsageError(format!("argument inattendu : {word}"), format!("unexpected argument: {word}"))),
-        }
-    }
-    if let Some(url) = url {
-        // The URL names the network; the namespace comes from -n, otherwise from the URL, otherwise wanderers
-        let parsed = Network::parse(&url).map_err(|error| UsageError(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
-        namespace = Some(match (parsed.namespace, namespace) {
-            (Some(named), Some(given)) if named != given => {
-                return Err(UsageError(format!("l'espace est donné deux fois : -n {given} et l'URL {named}"), format!("the namespace is given twice: -n {given} and the URL {named}")));
-            }
-            (None, given) => format!("{url}{}ns={}", if url.contains('?') { '&' } else { '?' }, given.unwrap_or_else(|| "wanderers".into())),
-            _ => url,
-        });
-    }
-    Ok(if help {
-        Asked::Help(lang)
-    } else if version {
-        Asked::Version
-    } else {
-        Asked::Window { namespace: namespace.unwrap_or_else(|| "wanderers".into()), lang }
+    Ok(match command_line::parse(arguments, Some(NAMESPACE))? {
+        command_line::Asked::Window { namespace, lang } => Asked::Window { namespace: namespace.unwrap_or_else(|| NAMESPACE.into()), lang: lang.unwrap_or_default() },
+        command_line::Asked::Help(lang) => Asked::Help(lang),
+        command_line::Asked::Version => Asked::Version,
     })
 }
 

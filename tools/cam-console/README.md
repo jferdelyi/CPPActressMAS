@@ -80,7 +80,8 @@ Full HD screen at 200 % shows them whole.
 | File | Role |
 |---|---|
 | `src/lib.rs` | The modules; no unsafe code |
-| `src/main.rs` | The command line, then the window (eframe, OpenGL) |
+| `src/main.rs` | The help and the version, then the window (eframe, OpenGL) |
+| `src/command_line.rs` | The options of the command line, read here for the window of the wanderers too |
 | `src/app.rs` | The window: the header, the sections, the pages, the bar of the environment, the agent panel and its actions, the dialogs, the outcome at the top; the settings kept; a choice or an action sent to the reader thread |
 | `src/model.rs` | The view model, without a window: from the successive readings, the tiles, the cards, the agents filtered and sorted, the agent panel; what each button can do or why not, the destinations of an agent, a name or a JSON read before it is sent; numbers, counts and errors said in French or English |
 | `src/reader.rs` | The reader thread: it owns the administration client, reads the namespace once a period (between the starts of two readings), hands each reading to the window and tells its survey, which may wake the window; a namespace or a selection changed is read at once; an action is asked, its outcome handed back, the namespace read again at once; the commands already waiting are all made before that reading, so that a burst of messages costs one reading |

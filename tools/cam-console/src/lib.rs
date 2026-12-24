@@ -22,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod command_line;
 pub mod icons;
 pub mod model;
 pub mod reader;

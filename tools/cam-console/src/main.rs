@@ -21,66 +21,9 @@
 
 #![forbid(unsafe_code)]
 
+use cam_console::command_line::{Asked, UsageError, parse};
 use cam_console::model::Lang;
-use cam_protocol::network::Network;
 use std::process::ExitCode;
-
-/// What the command line asks.
-#[derive(Debug, PartialEq, Eq)]
-enum Asked {
-    /// The window, with what it reads (a namespace, or a URL) and the language given, if any.
-    Window { namespace: Option<String>, lang: Option<Lang> },
-    /// The help, in a language.
-    Help(Lang),
-    /// The version.
-    Version,
-}
-
-/// A command line that cannot be read: what is wrong, in French and in English.
-#[derive(Debug, PartialEq, Eq)]
-struct UsageError(String, String);
-
-/// Read a command line (without the program name).
-fn parse(arguments: &[String]) -> Result<Asked, UsageError> {
-    let (mut namespace, mut lang, mut help, mut version, mut url) = (None, None, false, false, None);
-    let mut iterator = arguments.iter();
-    while let Some(argument) = iterator.next() {
-        let mut value = || iterator.next().cloned().ok_or_else(|| UsageError(format!("{argument} attend une valeur"), format!("{argument} needs a value")));
-        match argument.as_str() {
-            "-n" | "--namespace" => namespace = Some(value()?),
-            "--url" => url = Some(value()?),
-            "--lang" => {
-                lang = Some(match value()?.as_str() {
-                    "fr" => Lang::Fr,
-                    "en" => Lang::En,
-                    other => return Err(UsageError(format!("--lang attend fr ou en, pas « {other} »"), format!("--lang needs fr or en, not \"{other}\""))),
-                });
-            }
-            "-h" | "--help" => help = true,
-            "--version" => version = true,
-            unknown if unknown.starts_with('-') => return Err(UsageError(format!("option inconnue : {unknown}"), format!("unknown option: {unknown}"))),
-            word => return Err(UsageError(format!("argument inattendu : {word}"), format!("unexpected argument: {word}"))),
-        }
-    }
-    if let Some(url) = url {
-        // The URL names the network; the namespace comes from -n, otherwise from the URL (as cam reads them)
-        let parsed = Network::parse(&url).map_err(|error| UsageError(format!("URL refusée « {url} » : {}", error.message), format!("URL refused \"{url}\": {}", error.message)))?;
-        namespace = Some(match (parsed.namespace, namespace) {
-            (Some(named), Some(given)) if named != given => {
-                return Err(UsageError(format!("l'espace est donné deux fois : -n {given} et l'URL {named}"), format!("the namespace is given twice: -n {given} and the URL {named}")));
-            }
-            (None, Some(given)) => format!("{url}{}ns={given}", if url.contains('?') { '&' } else { '?' }),
-            _ => url,
-        });
-    }
-    Ok(if help {
-        Asked::Help(lang.unwrap_or_default())
-    } else if version {
-        Asked::Version
-    } else {
-        Asked::Window { namespace, lang }
-    })
-}
 
 const HELP_FR: &str = "cam-console : la console de CPPActressMAS, une fenêtre qui montre et pilote un système multi-agent en marche
 
@@ -118,7 +61,7 @@ Exit codes: 0 window closed, 1 failure, 2 command badly written.";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match parse(&arguments) {
+    match parse(&arguments, None) {
         Err(UsageError(french, english)) => {
             // The language asked, even on a line that cannot be read otherwise
             let lang = if arguments.windows(2).any(|pair| pair[0] == "--lang" && pair[1] == "fr") { Lang::Fr } else { Lang::default() };
@@ -158,40 +101,5 @@ fn window(namespace: Option<String>, lang: Option<Lang>) -> ExitCode {
             eprintln!("{} {error}", lang.unwrap_or_default().pick("cam-console :", "cam-console:"));
             ExitCode::FAILURE
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn read(line: &str) -> Result<Asked, UsageError> {
-        parse(&line.split_whitespace().map(String::from).collect::<Vec<_>>())
-    }
-
-    #[test]
-    fn the_namespace_and_the_language_given_open_the_window() {
-        assert_eq!(read(""), Ok(Asked::Window { namespace: None, lang: None }));
-        assert_eq!(read("-n site-lyon --lang en"), Ok(Asked::Window { namespace: Some("site-lyon".into()), lang: Some(Lang::En) }));
-        assert_eq!(read("--namespace site-lyon"), Ok(Asked::Window { namespace: Some("site-lyon".into()), lang: None }));
-        assert_eq!(read("--lang en -h"), Ok(Asked::Help(Lang::En)));
-        assert_eq!(read("--version"), Ok(Asked::Version));
-    }
-
-    #[test]
-    fn a_url_names_the_network_read_with_the_namespace_of_n_or_its_own() {
-        assert_eq!(read("--url zenoh://10.0.0.2/site"), Ok(Asked::Window { namespace: Some("zenoh://10.0.0.2/site".into()), lang: None }));
-        assert_eq!(read("--url zenoh://10.0.0.2 -n site"), Ok(Asked::Window { namespace: Some("zenoh://10.0.0.2?ns=site".into()), lang: None }));
-        assert_eq!(read("--url mqtt://broker?mqtt=5 -n site"), Ok(Asked::Window { namespace: Some("mqtt://broker?mqtt=5&ns=site".into()), lang: None }));
-        assert_eq!(read("--url zenoh://h/site -n lyon"), Err(UsageError("l'espace est donné deux fois : -n lyon et l'URL site".into(), "the namespace is given twice: -n lyon and the URL site".into())));
-        assert!(read("--url zenoh://?mode=router").is_err());
-    }
-
-    #[test]
-    fn a_line_badly_written_says_what_is_wrong_in_both_languages() {
-        assert_eq!(read("--aide"), Err(UsageError("option inconnue : --aide".into(), "unknown option: --aide".into())));
-        assert_eq!(read("site-lyon"), Err(UsageError("argument inattendu : site-lyon".into(), "unexpected argument: site-lyon".into())));
-        assert_eq!(read("-n"), Err(UsageError("-n attend une valeur".into(), "-n needs a value".into())));
-        assert_eq!(read("--lang de"), Err(UsageError("--lang attend fr ou en, pas « de »".into(), "--lang needs fr or en, not \"de\"".into())));
     }
 }
