@@ -154,6 +154,19 @@ namespace cam::transport {
 		[[nodiscard]] std::vector<std::string> shared_keys() const;
 
 		/**
+		 * Set what the client needs before it connects: its options, its callbacks, the will of the node, the credentials
+		 * and TLS.
+		 * @return Success, or why the client cannot connect so
+		 **/
+		Result<void> configure_client();
+
+		/**
+		 * Wait for the first answer of the broker, within the connection timeout.
+		 * @return Success, Timeout, the refusal of the broker, or why the connection was lost
+		 **/
+		Result<void> wait_connected();
+
+		/**
 		 * Subscribe to keys and wait for their acknowledgement; while disconnected, the reconnection does it.
 		 * @param p_keys The keys
 		 * @return Success or an error

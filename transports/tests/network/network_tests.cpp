@@ -27,6 +27,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -590,6 +591,78 @@ namespace {
 		 **/
 		std::thread m_thread;
 	};
+
+	/**
+	 * A broker that takes one connection, reads its CONNECT and gives the answer of the test: a refusal, or none at all.
+	 **/
+	class FakeBroker {
+	public:
+		explicit FakeBroker(std::vector<std::uint8_t> p_answer) {
+			sockaddr_in l_address{};
+			l_address.sin_family = AF_INET;
+			l_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+			socklen_t l_length = sizeof(l_address);
+			m_listener = ::socket(AF_INET, SOCK_STREAM, 0);
+			if (m_listener < 0 || ::bind(m_listener, reinterpret_cast<sockaddr*>(&l_address), l_length) != 0 ||
+				::listen(m_listener, 4) != 0 ||
+				::getsockname(m_listener, reinterpret_cast<sockaddr*>(&l_address), &l_length) != 0) {
+				return;
+			}
+			m_port = ntohs(l_address.sin_port);
+			m_thread = std::thread([this, l_answer = std::move(p_answer)] { serve(l_answer); });
+		}
+		FakeBroker(const FakeBroker&) = delete;
+		FakeBroker& operator=(const FakeBroker&) = delete;
+		~FakeBroker() {
+			m_stop.store(true);
+			if (m_thread.joinable()) {
+				m_thread.join();
+			}
+			if (m_listener >= 0) {
+				::close(m_listener);
+			}
+		}
+
+		// "tcp://127.0.0.1:<port>", as the configuration of a transport names its broker
+		[[nodiscard]] std::string endpoint() const { return "tcp://127.0.0.1:" + std::to_string(m_port); }
+
+		// The CONNECT it read, once: to call after an opening that got its answer
+		[[nodiscard]] std::string connect_packet() { return m_connect.get_future().get(); }
+
+	private:
+		void serve(const std::vector<std::uint8_t>& p_answer) {
+			if (!readable(m_listener)) {
+				return;
+			}
+			const int l_client = ::accept(m_listener, nullptr, nullptr);
+			std::array<char, 1024> l_connect{};
+			const auto l_size = readable(l_client) ? ::recv(l_client, l_connect.data(), l_connect.size(), 0) : 0;
+			m_connect.set_value(std::string(l_connect.data(), l_size > 0 ? static_cast<std::size_t>(l_size) : 0));
+			if (!p_answer.empty()) {
+				(void) ::send(l_client, p_answer.data(), p_answer.size(), 0);
+			}
+			// As a broker does, it closes the connection once the client ended its side
+			while (readable(l_client) && ::recv(l_client, l_connect.data(), l_connect.size(), 0) > 0) {}
+			::close(l_client);
+		}
+
+		// Wait for something to read, until the end of the test
+		[[nodiscard]] bool readable(const int p_socket) const {
+			while (!m_stop.load()) {
+				pollfd l_polled{p_socket, POLLIN, 0};
+				if (::poll(&l_polled, 1, 20) > 0) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		int m_listener = -1;
+		std::uint16_t m_port = 0;
+		std::promise<std::string> m_connect;
+		std::atomic<bool> m_stop{false};
+		std::thread m_thread;
+	};
 #endif
 
 	// This program, started again as a peer: --peer serve <broker port> <namespace>
@@ -697,6 +770,61 @@ TEST_SUITE("mqtt") {
 		const auto l_refused = cam::transport::open("mqtt://127.0.0.1:1/cam-test-open");
 		CHECK_FALSE(l_refused);
 	}
+
+#if CAM_TRANSPORT_MQTT && !defined(_WIN32)
+	TEST_CASE("a broker that refuses the connection or never answers fails the opening, which says why") {
+		// A CONNACK of MQTT 5 then of MQTT 3.1.1: not authorized
+		const std::vector<std::uint8_t> l_refusal_5{0x20, 0x03, 0x00, 0x87, 0x00};
+		const std::vector<std::uint8_t> l_refusal_3{0x20, 0x02, 0x00, 0x05};
+		for (const bool l_mqtt5: {true, false}) {
+			CAPTURE(l_mqtt5);
+			FakeBroker l_broker(l_mqtt5 ? l_refusal_5 : l_refusal_3);
+			cam::transport::TransportConfig l_config{.m_namespace = "cam-test-refused",
+													 .m_endpoint = l_broker.endpoint()};
+			l_config.m_session_expiry = 258s;
+			l_config.m_username = "reader";
+			l_config.m_password = "wrong";
+			cam::transport::MqttTransport l_transport(l_config, {.m_mqtt5 = l_mqtt5});
+			const auto l_opened = l_transport.open();
+			REQUIRE_FALSE(l_opened);
+			CHECK(l_opened.error().m_category == cam::transport::ErrorCategory::Transport);
+			CHECK(l_opened.error().m_message.starts_with("connection refused by the broker: "));
+			// "Not authorized" or "not authorised": each version of MQTT has its own table of reasons
+			CHECK(l_opened.error().m_message.find("ot authori") != std::string::npos);
+			// The credentials, each after its length, and in MQTT 5 the expiry of the session (property 0x11, seconds)
+			const std::string l_connect = l_broker.connect_packet();
+			CHECK(l_connect.ends_with(std::string("\x00\x06reader\x00\x05wrong", 15)));
+			CHECK((l_connect.find(std::string("\x11\x00\x00\x01\x02", 5)) != std::string::npos) == l_mqtt5);
+		}
+		const FakeBroker l_silent({});
+		cam::transport::MqttTransport l_transport(
+			{.m_namespace = "cam-test-silent", .m_endpoint = l_silent.endpoint(), .m_connect_timeout = 200ms});
+		const auto l_opened = l_transport.open();
+		REQUIRE_FALSE(l_opened);
+		CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
+		CHECK(l_opened.error().m_message == "no answer from the broker " + l_silent.endpoint());
+	}
+
+	TEST_CASE(
+		"over TLS, a certificate of the client without an authority file, or a file that is not there, is refused") {
+		// Refused before any connection: nothing listens on port 1
+		const auto l_open = [](const std::string& p_ca_file) {
+			cam::transport::TransportConfig l_config{.m_namespace = "cam-test-tls-files",
+													 .m_endpoint = "ssl://127.0.0.1:1"};
+			l_config.m_tls = true;
+			l_config.m_ca_file = p_ca_file;
+			l_config.m_certificate_file = "client.crt";
+			l_config.m_key_file = "client.key";
+			return cam::transport::MqttTransport(l_config).open();
+		};
+		const auto l_alone = l_open("");
+		REQUIRE_FALSE(l_alone);
+		CHECK(l_alone.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		const auto l_absent = l_open("no-such-authority.crt");
+		REQUIRE_FALSE(l_absent);
+		CHECK(l_absent.error().m_message.starts_with("TLS configuration failed: "));
+	}
+#endif
 
 	TEST_CASE("a message crosses a broker over TLS, whose certificate is checked against the authority given") {
 		if (g_tls_port == 0) {

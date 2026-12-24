@@ -104,6 +104,44 @@ namespace cam::transport {
 			return !p_host.empty() && p_port > 0 && p_port < 65536;
 		}
 
+		// The authorities, the certificate of the client and the checks of a connection over TLS
+		Result<void> configure_tls(struct mosquitto* p_handle, const TransportConfig& p_config) {
+			if (p_config.m_ca_file.empty()) {
+				// No file of the authority: those of the system, the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR).
+				// libmosquitto takes a certificate of the client only with a file of the authority.
+				if (!p_config.m_certificate_file.empty() || !p_config.m_key_file.empty()) {
+					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+									  "a certificate of the client needs the file of the authority (ca=)");
+				}
+				mosquitto_int_option(p_handle, MOSQ_OPT_TLS_USE_OS_CERTS, 1);
+			} else {
+				const int l_rc = mosquitto_tls_set(
+					p_handle, p_config.m_ca_file.c_str(), nullptr,
+					p_config.m_certificate_file.empty() ? nullptr : p_config.m_certificate_file.c_str(),
+					p_config.m_key_file.empty() ? nullptr : p_config.m_key_file.c_str(), nullptr);
+				if (l_rc != MOSQ_ERR_SUCCESS) {
+					return library_error("TLS configuration failed", l_rc);
+				}
+			}
+			ignore_sigpipe_if_default();
+			mosquitto_tls_opts_set(p_handle, p_config.m_verify_peer ? 1 : 0, nullptr, nullptr);
+			mosquitto_tls_insecure_set(p_handle, !p_config.m_verify_peer);
+			return {};
+		}
+
+		// What an MQTT 5 client asks of the broker when it connects
+		void add_connect_properties(mosquitto_property*& p_properties, const TransportConfig& p_config,
+									const std::size_t p_longest_topic) {
+			mosquitto_property_add_int32(&p_properties, MQTT_PROP_SESSION_EXPIRY_INTERVAL,
+										 static_cast<std::uint32_t>(p_config.m_session_expiry.count()));
+			// The largest packet read here, an envelope of the configured maximum on the longest topic of the
+			// namespace: the broker keeps a larger one instead of sending it only to be dropped on arrival
+			const std::size_t l_packet = p_config.m_max_envelope_bytes + p_longest_topic + PUBLISH_OVERHEAD;
+			constexpr std::size_t l_largest = std::numeric_limits<std::uint32_t>::max();
+			mosquitto_property_add_int32(&p_properties, MQTT_PROP_MAXIMUM_PACKET_SIZE,
+										 static_cast<std::uint32_t>(std::min(l_packet, l_largest)));
+		}
+
 	} // namespace
 
 	/**
@@ -474,6 +512,57 @@ namespace cam::transport {
 
 	// ---------------------------------------------------------------- Transport
 
+	Result<void> MqttTransport::configure_client() {
+		struct mosquitto* const l_handle = m_client->m_handle;
+		mosquitto_int_option(l_handle, MOSQ_OPT_PROTOCOL_VERSION,
+							 m_options.m_mqtt5 ? MQTT_PROTOCOL_V5 : MQTT_PROTOCOL_V311);
+		mosquitto_int_option(l_handle, MOSQ_OPT_TCP_NODELAY, 1);  // small packets leave at once
+		mosquitto_reconnect_delay_set(l_handle, static_cast<unsigned int>(m_options.m_reconnect_min.count()),
+									  static_cast<unsigned int>(m_options.m_reconnect_max.count()), true);
+		mosquitto_connect_v5_callback_set(l_handle, &Client::on_connect);
+		mosquitto_disconnect_v5_callback_set(l_handle, &Client::on_disconnect);
+		mosquitto_message_v5_callback_set(l_handle, &Client::on_message);
+		mosquitto_subscribe_v5_callback_set(l_handle, &Client::on_subscribe);
+		mosquitto_publish_v5_callback_set(l_handle, &Client::on_publish);
+		if (const auto l_will = m_codec->encode(node_presence(false)); l_will) {
+			const int l_rc = mosquitto_will_set_v5(l_handle, key_of(AddressKind::NodePresence, m_node_id).c_str(),
+												   static_cast<int>(l_will.value().size()), l_will.value().data(), QOS,
+												   true, nullptr);
+			if (l_rc != MOSQ_ERR_SUCCESS) {
+				return library_error("will registration failed", l_rc);
+			}
+		}
+		if (!m_config.m_username.empty()) {
+			mosquitto_username_pw_set(l_handle, m_config.m_username.c_str(),
+									  m_config.m_password.empty() ? nullptr : m_config.m_password.c_str());
+		}
+		return m_config.m_tls ? configure_tls(l_handle, m_config) : Result<void>{};
+	}
+
+	Result<void> MqttTransport::wait_connected() {
+		std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
+		const auto l_answered = [&] { return m_client->m_connack || m_client->m_lost; };
+		if (!m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, l_answered)) {
+			return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+							  "no answer from the broker " + m_config.m_endpoint);
+		}
+		if (!m_client->m_connack) {
+			const int l_reason = m_client->m_lost_reason;
+			const std::string l_error = m_client->m_library_error;
+			return transport_failure("connection to " + m_config.m_endpoint + " lost before the broker answered" +
+										 (l_error.empty() ? std::string() : ": " + l_error),
+									 l_reason);
+		}
+		if (m_client->m_connack_reason != 0) {
+			const int l_reason = m_client->m_connack_reason;
+			return transport_failure(
+				std::string("connection refused by the broker: ") +
+					(m_options.m_mqtt5 ? mosquitto_reason_string(l_reason) : mosquitto_connack_string(l_reason)),
+				l_reason);
+		}
+		return {};
+	}
+
 	Result<void> MqttTransport::open() {
 		if (m_open.load()) {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "mqtt transport already open");
@@ -495,64 +584,14 @@ namespace cam::transport {
 			return transport_failure("mqtt client creation failed", errno);
 		}
 		struct mosquitto* l_handle = m_client->m_handle;
-		mosquitto_int_option(l_handle, MOSQ_OPT_PROTOCOL_VERSION,
-							 m_options.m_mqtt5 ? MQTT_PROTOCOL_V5 : MQTT_PROTOCOL_V311);
-		mosquitto_int_option(l_handle, MOSQ_OPT_TCP_NODELAY, 1);  // small packets leave at once
-		mosquitto_reconnect_delay_set(l_handle, static_cast<unsigned int>(m_options.m_reconnect_min.count()),
-									  static_cast<unsigned int>(m_options.m_reconnect_max.count()), true);
-		mosquitto_connect_v5_callback_set(l_handle, &Client::on_connect);
-		mosquitto_disconnect_v5_callback_set(l_handle, &Client::on_disconnect);
-		mosquitto_message_v5_callback_set(l_handle, &Client::on_message);
-		mosquitto_subscribe_v5_callback_set(l_handle, &Client::on_subscribe);
-		mosquitto_publish_v5_callback_set(l_handle, &Client::on_publish);
-		if (const auto l_will = m_codec->encode(node_presence(false)); l_will) {
-			const int l_rc = mosquitto_will_set_v5(l_handle, key_of(AddressKind::NodePresence, m_node_id).c_str(),
-												   static_cast<int>(l_will.value().size()), l_will.value().data(), QOS,
-												   true, nullptr);
-			if (l_rc != MOSQ_ERR_SUCCESS) {
-				m_client.reset();
-				return library_error("will registration failed", l_rc);
-			}
-		}
-		if (!m_config.m_username.empty()) {
-			mosquitto_username_pw_set(l_handle, m_config.m_username.c_str(),
-									  m_config.m_password.empty() ? nullptr : m_config.m_password.c_str());
-		}
-		if (m_config.m_tls && m_config.m_ca_file.empty()) {
-			// No file of the authority: those of the system, the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR).
-			// libmosquitto takes a certificate of the client only with a file of the authority.
-			if (!m_config.m_certificate_file.empty() || !m_config.m_key_file.empty()) {
-				m_client.reset();
-				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-								  "a certificate of the client needs the file of the authority (ca=)");
-			}
-			mosquitto_int_option(l_handle, MOSQ_OPT_TLS_USE_OS_CERTS, 1);
-		} else if (m_config.m_tls) {
-			const int l_rc =
-				mosquitto_tls_set(l_handle, m_config.m_ca_file.c_str(), nullptr,
-								  m_config.m_certificate_file.empty() ? nullptr : m_config.m_certificate_file.c_str(),
-								  m_config.m_key_file.empty() ? nullptr : m_config.m_key_file.c_str(), nullptr);
-			if (l_rc != MOSQ_ERR_SUCCESS) {
-				m_client.reset();
-				return library_error("TLS configuration failed", l_rc);
-			}
-		}
-		if (m_config.m_tls) {
-			ignore_sigpipe_if_default();
-			mosquitto_tls_opts_set(l_handle, m_config.m_verify_peer ? 1 : 0, nullptr, nullptr);
-			mosquitto_tls_insecure_set(l_handle, !m_config.m_verify_peer);
+		if (const auto l_result = configure_client(); !l_result) {
+			m_client.reset();
+			return l_result;
 		}
 		mosquitto_property* l_properties = nullptr;
 		if (m_options.m_mqtt5) {
-			mosquitto_property_add_int32(&l_properties, MQTT_PROP_SESSION_EXPIRY_INTERVAL,
-										 static_cast<std::uint32_t>(m_config.m_session_expiry.count()));
-			// The largest packet read here, an envelope of the configured maximum on the longest topic of the
-			// namespace: the broker keeps a larger one instead of sending it only to be dropped on arrival
-			const std::size_t l_topic = key_of(AddressKind::NodePresence, std::string(LONGEST_IDENTIFIER, 'x')).size();
-			const std::size_t l_packet = m_config.m_max_envelope_bytes + l_topic + PUBLISH_OVERHEAD;
-			constexpr std::size_t l_largest = std::numeric_limits<std::uint32_t>::max();
-			mosquitto_property_add_int32(&l_properties, MQTT_PROP_MAXIMUM_PACKET_SIZE,
-										 static_cast<std::uint32_t>(std::min(l_packet, l_largest)));
+			add_connect_properties(l_properties, m_config,
+								   key_of(AddressKind::NodePresence, std::string(LONGEST_IDENTIFIER, 'x')).size());
 		}
 		mosquitto_threaded_set(l_handle, true);
 		// The errors of the library while it connects: the reason of a failure, a refused certificate for one
@@ -566,33 +605,9 @@ namespace cam::transport {
 		}
 		// The network thread: reads, dispatches the callbacks and reconnects by itself until shutdown().
 		m_client->m_loop = std::thread([l_handle] { (void) mosquitto_loop_forever(l_handle, -1, 1); });
-		{
-			std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
-			const auto l_answered = [&] { return m_client->m_connack || m_client->m_lost; };
-			if (!m_client->m_condition.wait_for(l_lock, m_config.m_connect_timeout, l_answered)) {
-				l_lock.unlock();
-				shutdown();
-				return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
-								  "no answer from the broker " + m_config.m_endpoint);
-			}
-			if (!m_client->m_connack) {
-				const int l_reason = m_client->m_lost_reason;
-				const std::string l_error = m_client->m_library_error;
-				l_lock.unlock();
-				shutdown();
-				return transport_failure("connection to " + m_config.m_endpoint + " lost before the broker answered" +
-											 (l_error.empty() ? std::string() : ": " + l_error),
-										 l_reason);
-			}
-			if (m_client->m_connack_reason != 0) {
-				const int l_reason = m_client->m_connack_reason;
-				l_lock.unlock();
-				shutdown();
-				return transport_failure(
-					std::string("connection refused by the broker: ") +
-						(m_options.m_mqtt5 ? mosquitto_reason_string(l_reason) : mosquitto_connack_string(l_reason)),
-					l_reason);
-			}
+		if (const auto l_result = wait_connected(); !l_result) {
+			shutdown();
+			return l_result;
 		}
 		mosquitto_log_callback_set(l_handle, nullptr);  // the broker answered: the log is not needed any more
 		// The shared keys are subscribed and acknowledged here, before the first publication of any environment.
