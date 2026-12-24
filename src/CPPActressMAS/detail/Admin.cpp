@@ -27,12 +27,52 @@
 
 #include <CPPActressMAS/AgentTypes.h>
 
+namespace {
+	/**
+	 * A text that a request must give.
+	 **/
+	struct Required {
+		std::string_view m_operation;
+		const char* m_key;
+		const char* m_error;
+	};
+
+	/**
+	 * The texts of each operation, in the order they are checked.
+	 **/
+	constexpr std::array<Required, 7> REQUIRED{{
+		{"agent", "id", "no agent \"id\""},
+		{"remove", "id", "no agent \"id\""},
+		{"move", "id", "no agent \"id\""},
+		{"move", "to", "no environment \"to\""},
+		{"create", "name", "no environment \"name\""},
+		{"add", "type", "no agent \"type\""},
+		{"add", "name", "no agent \"name\""},
+	}};
+
+	bool is_text(const json& p_request, const char* p_key) {
+		return p_request.contains(p_key) && p_request[p_key].is_string();
+	}
+
+	/**
+	 * A whole number from 1, within an int (a JSON number may be a fraction, or larger).
+	 **/
+	bool is_turn_count(const json& p_turns) {
+		if (p_turns.is_number_unsigned()) {
+			const auto l_turns = p_turns.get<std::uint64_t>();
+			return l_turns >= 1 && l_turns <= static_cast<std::uint64_t>(std::numeric_limits<int>::max());
+		}
+		// A signed number above zero, as a request made in this program may hold
+		return p_turns.is_number_integer() && p_turns.get<std::int64_t>() >= 1 &&
+			   p_turns.get<std::int64_t>() <= std::numeric_limits<int>::max();
+	}
+}  // namespace
+
 std::optional<json> cam::Admin::check(const json& p_request) {
 	if (!p_request.is_object()) {
 		return error({}, "a request is a JSON object");
 	}
-	const std::string l_operation =
-		p_request.contains("op") && p_request["op"].is_string() ? p_request["op"].get<std::string>() : std::string();
+	const std::string l_operation = is_text(p_request, "op") ? p_request["op"].get<std::string>() : std::string();
 	if (!p_request.contains(KEY) || !p_request[KEY].is_number_integer()) {
 		return error(l_operation, std::string("no \"") + KEY + "\" version");
 	}
@@ -47,40 +87,17 @@ std::optional<json> cam::Admin::check(const json& p_request) {
 	if (std::find(s_operations.begin(), s_operations.end(), l_operation) == s_operations.end()) {
 		return error(l_operation, l_operation.empty() ? "no \"op\"" : "unknown operation " + l_operation);
 	}
-	const auto l_lacks = [&p_request](const char* p_key) {
-		return !p_request.contains(p_key) || !p_request[p_key].is_string();
-	};
-	if ((l_operation == "agent" || l_operation == "remove" || l_operation == "move") && l_lacks("id")) {
-		return error(l_operation, "no agent \"id\"");
-	}
-	if (l_operation == "move" && l_lacks("to")) {
-		return error(l_operation, "no environment \"to\"");
-	}
-	if (l_operation == "create" && l_lacks("name")) {
-		return error(l_operation, "no environment \"name\"");
-	}
-	if (l_operation == "add" && l_lacks("type")) {
-		return error(l_operation, "no agent \"type\"");
-	}
-	if (l_operation == "add" && l_lacks("name")) {
-		return error(l_operation, "no agent \"name\"");
+	for (const Required& l_field: REQUIRED) {
+		if (l_operation == l_field.m_operation && !is_text(p_request, l_field.m_key)) {
+			return error(l_operation, l_field.m_error);
+		}
 	}
 	if (l_operation == "agents" && p_request.contains("observables") && !p_request["observables"].is_boolean()) {
 		return error(l_operation, "\"observables\" is true or false");
 	}
-	if (l_operation == "step" && p_request.contains("turns")) {
-		// A whole number from 1, within an int (a JSON number may be a fraction, or larger)
-		const json& l_turns = p_request["turns"];
-		const bool l_in_range =
-			l_turns.is_number_unsigned()
-				? l_turns.get<std::uint64_t>() >= 1 &&
-					  l_turns.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())
-				: l_turns.is_number_integer() && l_turns.get<std::int64_t>() >= 1 &&
-					  l_turns.get<std::int64_t>() <= std::numeric_limits<int>::max();
-		if (!l_in_range) {
-			return error(l_operation,
-						 "\"turns\" is a whole number from 1 to " + std::to_string(std::numeric_limits<int>::max()));
-		}
+	if (l_operation == "step" && p_request.contains("turns") && !is_turn_count(p_request["turns"])) {
+		return error(l_operation,
+					 "\"turns\" is a whole number from 1 to " + std::to_string(std::numeric_limits<int>::max()));
 	}
 	return std::nullopt;
 }

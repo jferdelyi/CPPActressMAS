@@ -102,8 +102,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M11"
 file = "src/CPPActressMAS/detail/Admin.cpp"
-old = '''if (l_operation == "move" && l_lacks("to")) {'''
-new = '''if (false) {'''
+old = '''{"move", "to", "no environment \"to\""},'''
+new = '''{"", "to", "no environment \"to\""},'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''
 
 # A request to the administration of another version is not refused

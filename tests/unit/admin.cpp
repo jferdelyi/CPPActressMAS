@@ -514,7 +514,8 @@ TEST_CASE("a step of no turn, of a negative number, of a fraction, of a text or 
 	cam::Environment l_tool(tool("admin-step"));
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
-	for (const json& l_turns: {json(0), json(-1), json(2.5), json("2"), json(std::int64_t{10000000000})}) {
+	for (const json& l_turns:
+		 {json(0), json(-1), json(2.5), json("2"), json(std::int64_t{2147483648}), json(std::int64_t{10000000000})}) {
 		json l_step = request("step");
 		l_step["turns"] = l_turns;
 		const json l_answer = ask(l_tool, l_observed.get_id(), l_step);
@@ -692,6 +693,7 @@ TEST_CASE(
 	CHECK(ask(l_tool, l_id, l_move(l_keeper, cam::generate_uuid()))["error"] == "unknown destination");
 	CHECK(ask(l_tool, l_id, l_move(l_keeper, l_id))["error"] == "already in this environment");
 	CHECK(ask(l_tool, l_id, l_move(l_broken, l_still.get_id()))["error"] == "unknown agent type");
+	CHECK(ask(l_tool, l_id, request("move"))["error"] == "no agent \"id\"");
 	CHECK(ask(l_tool, l_id, json{{"cam-admin", 1}, {"op", "move"}, {"id", l_keeper.str()}})["error"] ==
 		  "no environment \"to\"");
 	CHECK(ask(l_tool, l_id, l_move(cam::AgentId::generate(), l_still.get_id()))["error"] == "unknown agent");
