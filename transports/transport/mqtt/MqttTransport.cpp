@@ -506,6 +506,7 @@ namespace cam::transport {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "no broker address");
 		}
 		detail::ensure_mosquitto_library();
+		m_connected_once.store(false);  // opened again, the transport connects for the first time again
 		m_client = std::make_unique<Client>();
 		m_client->m_handle =
 			mosquitto_new(m_client_id.c_str(), false, this);  // clean start false: the session survives a gap

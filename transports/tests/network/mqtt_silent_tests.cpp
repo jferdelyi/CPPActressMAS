@@ -41,6 +41,8 @@
 #include <CPPActressMAS/Environment.h>
 #include <adapter/mqtt/MqttAdapter.h>
 #endif
+#include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/util/Identifier.h>
 #include <transport/mqtt/MqttTransport.h>
 
 #include "wait_until.hpp"
@@ -403,6 +405,30 @@ TEST_SUITE("mqtt_silent") {
 		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::Timeout);
 	}
 #endif
+
+	TEST_CASE(
+		"a transport opened again starts afresh: a refusal ends the attempts, a first connection is no recovery") {
+		SmallBroker l_broker(Mood::Answers);
+		// An endpoint hears of a recovery only after a gap
+		cam::transport::Endpoint l_endpoint(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "again"});
+		const auto l_transport = std::make_shared<cam::transport::MqttTransport>(
+			config(l_broker, 3s), cam::transport::MqttOptions{.m_reconnect_min = 1s, .m_reconnect_max = 1s});
+		REQUIRE(l_transport->open());
+		REQUIRE(l_endpoint.attach(l_transport));
+		REQUIRE(l_transport->close(1s));
+		REQUIRE(l_transport->open());
+		std::this_thread::sleep_for(100ms);
+		for (const auto l_event: l_endpoint.take_events()) {
+			CHECK(l_event != cam::transport::TransportEvent::Reconnected);
+		}
+		REQUIRE(l_transport->close(1s));
+		const std::size_t l_before = l_broker.connections().size();
+		l_broker.set_mood(Mood::Refuses);
+		const auto l_opened = l_transport->open();
+		REQUIRE_FALSE(l_opened);
+		CHECK(l_opened.error().m_message.starts_with("connection refused by the broker: "));
+		CHECK(l_broker.connections().size() == l_before + 1);
+	}
 
 	TEST_CASE("the closing of the transport keeps to its delay when the broker answers no more") {
 		SmallBroker l_broker(Mood::Answers);

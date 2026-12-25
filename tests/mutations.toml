@@ -525,6 +525,14 @@ old = '''!l_config.m_allow_anonymous && is_from_another_site(p_request)'''
 new = '''!l_config.m_allow_anonymous && p_request.path.empty()'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmake --build --preset core --target cam_rest_adapter_tests && ctest --preset core -R '^integration[.]rest_adapter$' --timeout 200 --output-on-failure'''
 
+# An MQTT transport opened again takes its first connection for a recovery
+[[mutation]]
+id = "M62"
+file = "transports/transport/mqtt/MqttTransport.cpp"
+old = '''m_connected_once.store(false);'''
+new = '''(void) m_connected_once.load();'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
 # A publication of the tools waits for room in the queue while the broker is away
 [[mutation]]
 id = "M65"
