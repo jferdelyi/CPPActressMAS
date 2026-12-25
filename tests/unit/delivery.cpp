@@ -67,6 +67,26 @@ namespace {
 		}
 	};
 
+	// At its first action, sends a text to every agent, then to those of one name.
+	struct Announcer final : cam::Agent {
+		Announcer(const std::string& p_name, std::string p_text) : Agent(p_name), m_text(std::move(p_text)) {}
+		void default_action() override {
+			broadcast(m_text);
+			send_by_name("keeper", m_text, false);
+			stop();
+		}
+
+	private:
+		std::string m_text;
+	};
+
+	// Keeps every message it receives.
+	struct Keeper final : cam::Agent {
+		explicit Keeper(const std::string& p_name) : Agent(p_name) {}
+		void action(const cam::MessagePointer& p_message) override { m_kept.push_back(p_message); }
+		std::vector<cam::MessagePointer> m_kept;
+	};
+
 	// Sends p_per_turn numbered texts to a receiver at each of its first p_turns actions.
 	struct Burst final : cam::Agent {
 		Burst(const std::string& p_name, cam::AgentId p_receiver_id, const int p_per_turn, const int p_turns) :
@@ -603,6 +623,33 @@ TEST_SUITE("delivery") {
 		REQUIRE(l_addresses.size() == 3);
 		CHECK(l_addresses[1] == l_addresses[0]);
 		CHECK(l_addresses[2] == l_addresses[0]);
+	}
+
+	TEST_CASE(
+		"a text sent to several agents reads the same, short or long, and a long one is shared by its receivers") {
+		for (const std::size_t l_size: {std::size_t{5}, std::size_t{22}, std::size_t{23}, std::size_t{2000}}) {
+			CAPTURE(l_size);
+			const std::string l_text(l_size, 'x');
+			cam::Environment l_env(3, Mode::Sequential);
+			l_env.add<Announcer>("announcer", l_text);
+			std::vector<std::shared_ptr<Keeper>> l_keepers;
+			for (int i = 0; i < 3; ++i) {
+				l_keepers.push_back(std::make_shared<Keeper>("keeper"));
+				l_env.add(l_keepers.back());
+			}
+			l_env.start();
+			for (const auto& l_keeper: l_keepers) {
+				REQUIRE(l_keeper->m_kept.size() == 2);
+				for (std::size_t i = 0; i < 2; ++i) {
+					CHECK(l_keeper->m_kept[i]->as_text() == l_text);
+					CHECK(l_keeper->m_kept[i]->kind() == cam::ContentKind::Text);
+					const auto* const l_shared = std::get_if<cam::Text>(&l_keeper->m_kept[i]->get_content());
+					CHECK((l_shared != nullptr) == (l_size > 22));
+					const auto* const l_first = std::get_if<cam::Text>(&l_keepers[0]->m_kept[i]->get_content());
+					CHECK((!l_shared || (l_first && &l_shared->str() == &l_first->str())));
+				}
+			}
+		}
 	}
 
 	TEST_CASE("the action of an agent is decided when it is activated: an empty mailbox gives its default action") {

@@ -612,3 +612,11 @@ file = "src/CPPActressMAS/Environment.cpp"
 old = '''if (m_agent_collection.m_is_observed) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''
+
+# A long text sent to several agents is copied for each of them
+[[mutation]]
+id = "M73"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''p_content = cam::Text(std::move(*l_text));'''
+new = '''p_content = std::string(*l_text);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 200 --output-on-failure'''

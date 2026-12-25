@@ -66,6 +66,17 @@ namespace {
 	using cam::transport::ErrorCode;
 	using cam::transport::make_error;
 
+	// Characters from which a text sent to several agents is shared by them; a shorter one fits in its std::string without
+	// any allocation, and is copied
+	constexpr std::size_t SHARED_TEXT = 23;
+
+	// Make a text that does not fit in its std::string one text shared by its receivers
+	void share_text(cam::MessageContent& p_content) {
+		if (auto* const l_text = std::get_if<std::string>(&p_content); l_text && l_text->size() >= SHARED_TEXT) {
+			p_content = cam::Text(std::move(*l_text));
+		}
+	}
+
 } // namespace
 
 cam::Environment::Environment(const int p_no_turns, const EnvironmentMasMode& p_mode, const int p_delay_after_turn,
@@ -262,6 +273,7 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 										 MessageContent p_content, const bool p_include_sender,
 										 const std::string& p_sender_environment,
 										 const std::unordered_set<AgentId>* p_skip) const {
+	share_text(p_content);
 	// Each receiver is served once the next one is known: the last one takes the content without a copy. In Parallel mode
 	// the order of the dictionary of the C# (AllAgents), the agents added included; otherwise the agents added and not
 	// inserted yet come last, as in the order of addition of the C#
@@ -339,6 +351,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 			return;
 		}
 		if (l_last_agent) {
+			share_text(p_content);
 			l_last_agent->receive(
 				make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_sender_environment));
 		}
