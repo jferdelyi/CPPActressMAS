@@ -19,70 +19,69 @@
 
 #include <CPPActressMAS/Environment.h>
 
-cam::transport::Result<void> cam::Environment::AgentRelay::send_content(const AgentId& p_sender_id,
-																		const std::string& p_sender_name,
-																		const AgentId& p_receiver_id,
-																		MessageContent p_content,
-																		const transport::SendOptions& p_options) const {
+cam::transport::Result<void> cam::EnvironmentAgentRelay::send_content(const AgentId& p_sender_id,
+																	  const std::string& p_sender_name,
+																	  const AgentId& p_receiver_id,
+																	  MessageContent p_content,
+																	  const transport::SendOptions& p_options) const {
 	return m_environment.send_content(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_options);
 }
 
 cam::transport::Result<void>
-cam::Environment::AgentRelay::send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-												   const std::string& p_receiver_name, MessageContent p_content,
-												   const bool p_is_fragment, const bool p_first_only,
-												   const transport::SendOptions& p_options) const {
+cam::EnvironmentAgentRelay::send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+												 const std::string& p_receiver_name, MessageContent p_content,
+												 const bool p_is_fragment, const bool p_first_only,
+												 const transport::SendOptions& p_options) const {
 	return m_environment.send_content_by_name(p_sender_id, p_sender_name, p_receiver_name, std::move(p_content),
 											  p_is_fragment, p_first_only, p_options);
 }
 
 cam::transport::Result<void>
-cam::Environment::AgentRelay::broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-												MessageContent p_content,
-												const transport::SendOptions& p_options) const {
+cam::EnvironmentAgentRelay::broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+											  MessageContent p_content, const transport::SendOptions& p_options) const {
 	return m_environment.broadcast_content(p_sender_id, p_sender_name, std::move(p_content), p_options);
 }
 
-cam::transport::Result<void> cam::Environment::AgentRelay::request_move(const Agent& p_agent,
-																		const std::string& p_environment_id,
-																		const transport::SendOptions& p_options) {
+cam::transport::Result<void> cam::EnvironmentAgentRelay::request_move(const Agent& p_agent,
+																	  const std::string& p_environment_id,
+																	  const transport::SendOptions& p_options) {
 	return m_environment.request_move(p_agent, p_environment_id, p_options);
 }
 
-bool cam::Environment::AgentRelay::has_endpoint() const {
+bool cam::EnvironmentAgentRelay::has_endpoint() const {
 	return m_environment.has_endpoint();
 }
 
-const std::string& cam::Environment::AgentRelay::get_id() const {
+const std::string& cam::EnvironmentAgentRelay::get_id() const {
 	return m_environment.get_id();
 }
 
-std::vector<cam::transport::EnvironmentInfo> cam::Environment::AgentRelay::environments() const {
+std::vector<cam::transport::EnvironmentInfo> cam::EnvironmentAgentRelay::environments() const {
 	return m_environment.environments();
 }
 
-size_t cam::Environment::AgentRelay::count_agents() const {
+size_t cam::EnvironmentAgentRelay::count_agents() const {
 	return m_environment.count_agents();
 }
 
-std::vector<cam::AgentId> cam::Environment::AgentRelay::find_agents(const std::string& p_name, const bool p_is_fragment,
-																	const bool p_first_only) const {
+std::vector<cam::AgentId> cam::EnvironmentAgentRelay::find_agents(const std::string& p_name, const bool p_is_fragment,
+																  const bool p_first_only) const {
 	return m_environment.find_agents(p_name, p_is_fragment, p_first_only);
 }
 
-std::optional<std::string> cam::Environment::AgentRelay::find_agent_name(const AgentId& p_id) const {
+std::optional<std::string> cam::EnvironmentAgentRelay::find_agent_name(const AgentId& p_id) const {
 	return m_environment.find_agent_name(p_id);
 }
 
-std::vector<cam::AgentId> cam::Environment::AgentRelay::list_agents() const {
+std::vector<cam::AgentId> cam::EnvironmentAgentRelay::list_agents() const {
 	return m_environment.list_agents();
 }
 
 std::vector<cam::ObservablesPointer>
-cam::Environment::AgentRelay::get_list_of_observable_agents(const Agent* p_perceiving_agent) const {
+cam::EnvironmentAgentRelay::get_list_of_observable_agents(const Agent* p_perceiving_agent) const {
 	return m_environment.get_list_of_observable_agents(p_perceiving_agent);
 }
 
-void cam::Environment::AgentRelay::retire(Agent& p_agent) {
+void cam::EnvironmentAgentRelay::retire(Agent& p_agent) {
 	m_environment.retire(p_agent);
 }

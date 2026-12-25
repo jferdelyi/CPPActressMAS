@@ -52,6 +52,7 @@ using json = nlohmann::json;
 #include <CPPActressMAS/NetworkConfig.h>
 #include <CPPActressMAS/detail/AgentCollection.h>
 #include <CPPActressMAS/detail/EnvironmentRecords.h>
+#include <CPPActressMAS/detail/EnvironmentRelays.h>
 #include <CPPActressMAS/detail/Member.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/transport/Endpoint.h>
@@ -72,6 +73,8 @@ namespace cam {
 	 **/
 	class Environment {
 		friend Agent;
+		friend EnvironmentMemberRelay;
+		friend EnvironmentAgentRelay;
 
 	public:
 		/**
@@ -126,128 +129,14 @@ namespace cam {
 		mutable std::shared_mutex m_environment_data_mutex;
 
 		/**
-		 * What its member of the space asks of the environment, relayed: a class derived from the environment cannot
-		 * override it by accident. Each function is relayed to the function of the environment of the same name; the
-		 * handlers (on_...) are those that a derived class may override.
-		 **/
-		class Host final : public MemberHost {
-		public:
-			/**
-			 * Constructor.
-			 * @param p_environment The environment relayed to
-			 **/
-			explicit Host(Environment& p_environment) : m_environment(p_environment) {}
-
-			void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) override {
-				m_environment.apply_envelope(std::move(p_envelope), p_from);
-			}
-
-			void list_present_agents(std::vector<std::pair<std::string, std::string>>& p_agents) const override {
-				m_environment.list_present_agents(p_agents);
-			}
-
-			void before_detach() override { m_environment.before_detach(); }
-
-			transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-												 const AgentId& p_receiver_id, MessageContent p_content) override {
-				return m_environment.adapter_send(p_adapter_id, p_adapter_name, p_receiver_id, std::move(p_content));
-			}
-
-			transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-														 const std::string& p_receiver_name,
-														 MessageContent p_content) override {
-				return m_environment.adapter_send_by_name(p_adapter_id, p_adapter_name, p_receiver_name,
-														  std::move(p_content));
-			}
-
-			std::future<transport::Result<MessagePointer>> adapter_ask(const AgentId& p_receiver_id,
-																	   MessageContent p_content,
-																	   std::chrono::milliseconds p_timeout) override {
-				return m_environment.adapter_ask(p_receiver_id, std::move(p_content), p_timeout);
-			}
-
-			std::future<transport::Result<MessagePointer>>
-			adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
-								std::chrono::milliseconds p_timeout) override {
-				return m_environment.adapter_ask_by_name(p_role, p_receiver_name, std::move(p_content), p_timeout);
-			}
-
-			void on_transport_event(transport::TransportEvent p_event) override {
-				m_environment.on_transport_event(p_event);
-			}
-
-			void on_environment_joined(const transport::EnvironmentInfo& p_environment) override {
-				m_environment.on_environment_joined(p_environment);
-			}
-
-			void on_environment_left(const transport::EnvironmentInfo& p_environment) override {
-				m_environment.on_environment_left(p_environment);
-			}
-
-			void on_delivery_failure(const transport::Error& p_error) override {
-				m_environment.on_delivery_failure(p_error);
-			}
-
-		private:
-			/**
-			 * The environment relayed to.
-			 **/
-			Environment& m_environment;
-		};
-
-		/**
 		 * The relay its member of the space calls.
 		 **/
-		Host m_host;
-
-		/**
-		 * What its agents ask of the environment, relayed: the agents depend on AgentHost only, and a class derived
-		 * from the environment cannot override it by accident. Each function is relayed to the function of the
-		 * environment of the same name (EnvironmentAgentRelay.cpp).
-		 **/
-		class AgentRelay final : public AgentHost {
-		public:
-			/**
-			 * Constructor.
-			 * @param p_environment The environment relayed to
-			 **/
-			explicit AgentRelay(Environment& p_environment) : m_environment(p_environment) {}
-
-			transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-												 const AgentId& p_receiver_id, MessageContent p_content,
-												 const transport::SendOptions& p_options) const override;
-			transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-														 const std::string& p_receiver_name, MessageContent p_content,
-														 bool p_is_fragment, bool p_first_only,
-														 const transport::SendOptions& p_options) const override;
-			transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-													  MessageContent p_content,
-													  const transport::SendOptions& p_options) const override;
-			transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
-												 const transport::SendOptions& p_options) override;
-			[[nodiscard]] bool has_endpoint() const override;
-			[[nodiscard]] const std::string& get_id() const override;
-			[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const override;
-			[[nodiscard]] size_t count_agents() const override;
-			[[nodiscard]] std::vector<AgentId> find_agents(const std::string& p_name, bool p_is_fragment,
-														   bool p_first_only) const override;
-			[[nodiscard]] std::optional<std::string> find_agent_name(const AgentId& p_id) const override;
-			[[nodiscard]] std::vector<AgentId> list_agents() const override;
-			[[nodiscard]] std::vector<ObservablesPointer>
-			get_list_of_observable_agents(const Agent* p_perceiving_agent) const override;
-			void retire(Agent& p_agent) override;
-
-		private:
-			/**
-			 * The environment relayed to.
-			 **/
-			Environment& m_environment;
-		};
+		EnvironmentMemberRelay m_host;
 
 		/**
 		 * The relay its agents call.
 		 **/
-		AgentRelay m_agent_host;
+		EnvironmentAgentRelay m_agent_host;
 
 		/**
 		 * Its member of the space (detail/Member.h): its id, its endpoints, its requests, its adapters, its wait.

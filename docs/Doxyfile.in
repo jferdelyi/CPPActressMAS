@@ -9,8 +9,8 @@ RECURSIVE              = YES
 FILE_PATTERNS          = *.h *.dox
 # The internals: not part of the interface
 EXCLUDE                = @CAM_DOCS_ROOT@/include/CPPActressMAS/detail
-# The relays inside an environment and a client, private
-EXCLUDE_SYMBOLS        = cam::Environment::Host cam::Environment::AgentRelay cam::Client::Host
+# The relay inside a client, private
+EXCLUDE_SYMBOLS        = cam::Client::Host
 STRIP_FROM_PATH        = @CAM_DOCS_ROOT@/include
 STRIP_FROM_INC_PATH    = @CAM_DOCS_ROOT@/include
 EXAMPLE_PATH           = @CAM_DOCS_ROOT@/Examples

@@ -150,7 +150,7 @@ if (CAM_INSTALL)
 	install(FILES ${CMAKE_CURRENT_LIST_DIR}/ThirdParty/ordered-map/LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR}
 		RENAME LICENSE-tsl-ordered-map)
 	install(EXPORT CPPActressMASTargets NAMESPACE CPPActressMAS:: DESTINATION ${l_package_dir})
-	configure_package_config_file(${CMAKE_CURRENT_LIST_DIR}/CPPActressMASConfig.cmake.in
+	configure_package_config_file(${CMAKE_CURRENT_LIST_DIR}/packaging/CPPActressMASConfig.cmake.in
 		${CMAKE_CURRENT_BINARY_DIR}/CPPActressMASConfig.cmake INSTALL_DESTINATION ${l_package_dir})
 	install(FILES ${CMAKE_CURRENT_BINARY_DIR}/CPPActressMASConfig.cmake DESTINATION ${l_package_dir})
 endif()
