@@ -55,7 +55,8 @@ Each name links to its header, where every parameter is described. The same text
 A content is a text, a JSON value, or bytes with their size.
 
 **Observables**: build the agent with `Agent(name, true)`, then write `(*m_observables)["key"] = value`. The others see a
-copy, made at the end of each of its turns ([05-observables](Examples/05-observables/README.md)).
+copy, made at the end of each of its turns; in `Parallel`, all the agents of a turn see the copies of its beginning
+([05-observables](Examples/05-observables/README.md)).
 
 ## Environment
 
@@ -167,7 +168,7 @@ cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam:
 | Field | Default | What it sets |
 |---|---|---|
 | `m_turns` | 0 | the last turn; 0: no limit |
-| `m_mode` | `Parallel` | `Parallel`: several threads; `Sequential`: in order; `SequentialRandom`: in a new order each turn |
+| `m_mode` | `Parallel` | `Parallel`: several threads; `Sequential`: in order; `SequentialRandom`: in a new order each turn ([which is the fastest](docs/PERFORMANCE.md#which-mode-is-the-fastest)) |
 | `m_delay_after_turn` | 0 | a wait after each turn, in ms |
 | `m_seed`, `m_random` | drawn, `Mt19937` | the random order: its seed, its generator (`DotNet` follows the C#) |
 | `m_network`, `m_endpoint` | none | the network; the name and the limits of the environment on it |

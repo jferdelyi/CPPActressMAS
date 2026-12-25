@@ -24,29 +24,66 @@ Times in ms (lower is better), throughputs in messages per ms (higher is better)
 
 | Benchmark | C++ | C# | C++ faster |
 |---|---|---|---|
-| Skynet (ms) | 9.1 (8.7 / 9.7) | 31.5 (30.0 / 32.8) | ×3.5 |
-| SkynetNumeric (ms) | 15.6 (15.5 / 15.7) | 73.0 (72.0 / 74.0) | ×4.7 |
-| PingPong, parallel (msg/ms) | 21 552 (20 481 / 22 235) | 10 776 (9 473 / 11 452) | ×2.0 |
-| PingPong, sequential (msg/ms) | 27 271 (26 469 / 28 123) | 12 722 (8 910 / 17 474) | ×2.1 |
-| PingPong by pairs, parallel (msg/ms) | 12 182 (9 945 / 12 935) | 4 606 (4 289 / 4 818) | ×2.6 |
-| PingPong by pairs, sequential (msg/ms) | 15 265 (15 076 / 15 565) | 5 546 (5 015 / 5 796) | ×2.8 |
+| Skynet (ms) | 6.6 (6.3 / 6.8) | 32.0 (31.0 / 33.8) | ×4.8 |
+| SkynetNumeric (ms) | 15.5 (15.3 / 15.8) | 73.0 (73.0 / 74.0) | ×4.7 |
+| PingPong, parallel (msg/ms) | 22 075 (20 953 / 22 962) | 10 397 (8 012 / 11 303) | ×2.1 |
+| PingPong, sequential (msg/ms) | 27 271 (26 469 / 28 123) | 13 444 (8 899 / 17 474) | ×2.0 |
+| PingPong by pairs, parallel (msg/ms) | 18 918 (17 721 / 19 328) | 4 502 (3 726 / 4 804) | ×4.2 |
+| PingPong by pairs, sequential (msg/ms) | 15 684 (15 393 / 15 804) | 5 590 (5 242 / 5 813) | ×2.8 |
 
 The sequential PingPong of the C# varies much from one trial to the next: another series of the same day gave ×1.6.
 In parallel mode the number of messages exchanged depends on the scheduling of the threads, in C# as in C++.
 
 **Scaling**: Wolf, Sheep and Grass (WSG) and Flockers of Antelmi et al. (*Applied Sciences* 13(1), 13, 2023), 200
-turns, 5 runs per size (7 for the two smallest), times in ms:
+turns, 5 runs per size, times in ms:
 
 | Agents | WSG C++ | WSG C# | Ratio | Flockers C++ | Flockers C# | Ratio |
 |---|---|---|---|---|---|---|
-| 1 000 | 26.4 | 113.3 | ×4.3 | 14.8 | 128.0 | ×8.6 |
-| 4 000 | 103.3 | 462.9 | ×4.5 | 54.3 | 299.5 | ×5.5 |
-| 16 000 | 610.4 | 2 396.4 | ×3.9 | 236.5 | 1 361.9 | ×5.8 |
-| 64 000 | 5 068.7 | 15 064.0 | ×3.0 | 1 643.3 | 8 761.9 | ×5.3 |
-| 128 000 | 13 331.3 (13 276 / 13 356) | 34 124.5 (33 707 / 34 373) | ×2.6 | 4 319.0 (4 287 / 4 356) | 21 694.6 (21 669 / 21 784) | ×5.0 |
+| 1 000 | 24.4 | 112.9 | ×4.6 | 14.5 | 129.5 | ×8.9 |
+| 4 000 | 91.6 | 465.1 | ×5.1 | 52.2 | 297.7 | ×5.7 |
+| 16 000 | 489.2 | 2 283.9 | ×4.7 | 213.4 | 1 260.9 | ×5.9 |
+| 64 000 | 3 927.4 | 14 626.9 | ×3.7 | 1 447.6 | 8 835.6 | ×6.1 |
+| 128 000 | 9 997.5 (9 959 / 10 052) | 34 798.3 (34 507 / 34 961) | ×3.5 | 3 912.3 (3 891 / 3 919) | 21 445.1 (21 358 / 21 497) | ×5.5 |
 
 With many agents the time goes to the memory more than to the computation. In a random order the next agent is
 seldom in the cache of the processor, so a turn asks for it four agents ahead.
+
+## Which mode is the fastest
+
+**`Parallel`, the default, in most cases**, even with agents that do very little: a turn wakes only the threads it needs.
+`Sequential` wins when there are only a few light agents, or when almost all the work is to send. Times in ms, on 4
+processors (`bench_Turns`, 6 runs):
+
+| Work | `Parallel` | `Sequential` | `SequentialRandom` |
+|---|---|---|---|
+| 10 000 agents, 1 in 100 much slower, 50 turns | **97.1** | 338.1 | 340.5 |
+| 2 000 agents that each look at all the others, 5 turns | **47.6** | 188.1 | 228.9 |
+| 100 000 agents that do eight additions, 50 turns | **63.5** | 86.6 | 210.8 |
+| 1 000 agents that do eight additions, 2 000 turns | **9.4** | 20.4 | 27.3 |
+| 20 agents that do eight additions, 20 000 turns | 20.6 | **10.1** | 11.8 |
+| a text of 2 000 characters to 2 000 agents, 200 times | 63.8 | **15.6** | 20.7 |
+
+## What the last change brought (2026-12-25)
+
+The same day, before and after, same machine. An agent added in the turn, a random agent, the observables and a long text
+sent to many are now found, drawn, read and shared without a search or a copy per agent. In `Parallel` mode, each thread
+starts with its share of the agents and helps the others once it has finished; a short turn no longer wakes every thread.
+
+| Work | Before (ms) | After (ms) | Faster |
+|---|---|---|---|
+| 5 000 agents that ask for a random agent, `Sequential` | 652.0 (648 / 655) | 8.4 (8.3 / 8.5) | ×78 |
+| the same, `Parallel` | 244.7 (242 / 248) | 11.9 (11.8 / 15.6) | ×20 |
+| 1 000 light agents, `Parallel` | 105.6 (93.8 / 132) | 9.4 (8.6 / 11.5) | ×11 |
+| 10 000 agents added in one turn, each sent a message | 59.9 (59.5 / 60.5) | 6.6 (6.4 / 6.7) | ×9.1 |
+| 100 000 light agents, `Parallel` | 461.7 (457 / 523) | 63.5 (60.2 / 65.0) | ×7.3 |
+| 2 000 agents that look at all the others, `Parallel` | 289.7 (154 / 447) | 47.6 (45.7 / 48.6) | ×6.1 |
+| a text of 2 000 characters to 2 000 agents | 39.9 (39.6 / 40.1) | 15.6 (15.6 / 15.6) | ×2.6 |
+| Skynet | 9.2 (9.0 / 9.3) | 6.6 (6.3 / 6.8) | ×1.4 |
+| WSG, 128 000 agents | 13 331 (13 268 / 13 360) | 9 998 (9 959 / 10 052) | ×1.3 |
+| Flockers, 128 000 agents | 4 337 (4 325 / 4 338) | 3 912 (3 891 / 3 919) | ×1.1 |
+
+PingPong did not change, in either mode: the quartiles overlap. In PingPong by pairs, the parallel mode carries 68 % more
+messages.
 
 ## C++ against itself since October
 
@@ -54,19 +91,14 @@ The same series also ran the C++ of 2026-10-27 (commit `fbe0735`):
 
 | Benchmark | October | December | Change |
 |---|---|---|---|
-| Flockers, 128 000 agents (ms) | 10 371 (10 366 / 10 375) | 4 319 (4 287 / 4 356) | 58 % less time |
-| WSG, 128 000 agents (ms) | 20 798 (20 795 / 20 916) | 13 331 (13 276 / 13 356) | 36 % less time |
-| SkynetNumeric (ms) | 15.1 (15.1 / 15.3) | 15.6 (15.5 / 15.7) | 3 % more time |
-| PingPong by pairs, sequential (msg/ms) | 17 665 (17 316 / 17 805) | 15 265 (15 076 / 15 565) | 14 % fewer messages |
-| Skynet (ms) | 6.0 (5.8 / 6.1) | 9.1 (8.7 / 9.7) | 52 % more time |
+| Flockers, 128 000 agents (ms) | 10 325 (10 297 / 10 384) | 3 912 (3 891 / 3 919) | 62 % less time |
+| WSG, 128 000 agents (ms) | 20 625 (20 561 / 20 786) | 9 998 (9 959 / 10 052) | 52 % less time |
+| PingPong by pairs, parallel (msg/ms) | 9 652 (8 155 / 10 651) | 18 918 (17 721 / 19 328) | 96 % more messages |
+| PingPong by pairs, sequential (msg/ms) | 17 690 (17 476 / 17 960) | 15 684 (15 393 / 15 804) | 11 % fewer messages |
 
-Flockers gains at every size, from 22 % at 1 000 agents, and WSG from 16 000 agents. The other benchmarks show no
-difference: their quartiles overlap. Where speed was given up, it was for a behaviour closer to the C# or safer:
-
-- **Skynet**: a `Parallel` environment runs its agents in the order of the C#. The table that gives this order follows
-  every agent that is born or dies, and Skynet does little else.
-- **PingPong by pairs**: an environment that starts tells the others about its agents, those that wait for their first
-  turn included. It is paid once per agent, and these runs are short.
+Skynet, SkynetNumeric and the two PingPong show no difference: their quartiles overlap. In PingPong by pairs, an
+environment that starts now tells the others about its agents, those that wait for their first turn included. It is
+paid once per agent, and these runs are short.
 
 ## Transports (2026-12-25)
 

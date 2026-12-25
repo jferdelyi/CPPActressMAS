@@ -35,6 +35,8 @@ namespace bench {
 		bool m_sequential = false;
 		/** Parallel mode (SkynetNumeric runs SequentialRandom by default, as the C# does). **/
 		bool m_parallel = false;
+		/** SequentialRandom mode (Turns). **/
+		bool m_random = false;
 		/** Number of turns (PingPong). **/
 		int m_turns = 10000;
 		/** Number of trials (PingPong). **/
@@ -52,8 +54,8 @@ namespace bench {
 	};
 
 	/**
-	 * Parse the command line: --sequential, --parallel, --turns N, --trials N, --agents N, --pairs N, --messages N,
-	 * --seed N, --csv.
+	 * Parse the command line: --sequential, --parallel, --random, --turns N, --trials N, --agents N, --pairs N,
+	 * --messages N, --seed N, --csv.
 	 * @param p_argc Argument count
 	 * @param p_argv Arguments
 	 * @param p_default_agents Default agent count of the benchmark
@@ -69,6 +71,8 @@ namespace bench {
 				l_options.m_sequential = true;
 			} else if (l_argument == "--parallel") {
 				l_options.m_parallel = true;
+			} else if (l_argument == "--random") {
+				l_options.m_random = true;
 			} else if (l_argument == "--turns") {
 				l_options.m_turns = l_value();
 			} else if (l_argument == "--trials") {
@@ -85,7 +89,7 @@ namespace bench {
 				l_options.m_csv = true;
 			} else {
 				std::cerr << "usage: " << p_argv[0]
-						  << " [--sequential|--parallel] [--turns N] [--trials N] [--agents N] [--pairs N]"
+						  << " [--sequential|--parallel|--random] [--turns N] [--trials N] [--agents N] [--pairs N]"
 						  << " [--messages N] [--seed N] [--csv]\n";
 				std::exit(2);
 			}

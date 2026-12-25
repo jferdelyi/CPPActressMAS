@@ -26,6 +26,8 @@ cam_add_bench(Wsg)
 cam_add_bench(Flockers)
 # Agents added and removed at every turn: the guard of their cost against a complexity regression (perf.scaling.Churn)
 cam_add_bench(Churn)
+# One kind of work per run: light or uneven agents, perception, random agents, births, broadcast
+cam_add_bench(Turns)
 # Micro-benchmark of the envelope codecs (encode, decode, bytes on the wire), linked to the core only.
 cam_add_bench(Envelope)
 
@@ -83,7 +85,23 @@ if (CAM_BUILD_TESTS)
 	# Churn ends with its spawners and the children of their last action
 	add_test(NAME perf.smoke.Churn COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Churn> --agents 100)
 	set_tests_properties(perf.smoke.Churn PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^200 agents\n" TIMEOUT 300)
-	cam_fail_on_sanitizer_report(perf.smoke.Skynet perf.smoke.Skynet.N1000 perf.smoke.Skynet.N50000 perf.smoke.SkynetNumeric perf.smoke.PingPong
+	# What the agents of Turns count does not depend on the mode. 100 agents on a grid of 10 by 10 have 684
+	# neighbours in all
+	foreach (l_case IN ITEMS "light 1900" "uneven 1900" "perception 12996" "random 1900" "births 100" "broadcast 1782")
+		separate_arguments(l_words UNIX_COMMAND "${l_case}")
+		list(GET l_words 0 l_work)
+		list(GET l_words 1 l_count)
+		foreach (l_option IN ITEMS sequential random)
+			add_test(NAME perf.smoke.Turns.${l_work}.${l_option}
+				COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Turns> ${l_work} --agents 100 --${l_option})
+			list(APPEND l_turns_smokes perf.smoke.Turns.${l_work}.${l_option})
+			set_tests_properties(perf.smoke.Turns.${l_work}.${l_option} PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^${l_count} counted\n" TIMEOUT 300)
+		endforeach()
+		add_test(NAME perf.smoke.Turns.${l_work} COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Turns> ${l_work} --agents 100)
+		list(APPEND l_turns_smokes perf.smoke.Turns.${l_work})
+		set_tests_properties(perf.smoke.Turns.${l_work} PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^${l_count} counted\n" TIMEOUT 300)
+	endforeach()
+	cam_fail_on_sanitizer_report(${l_turns_smokes} perf.smoke.Skynet perf.smoke.Skynet.N1000 perf.smoke.Skynet.N50000 perf.smoke.SkynetNumeric perf.smoke.PingPong
 		perf.smoke.PingPongPairs perf.smoke.PingPongPairs.Sequential perf.smoke.Wsg perf.smoke.Flockers perf.smoke.Churn ${l_transport_smokes}
 		perf.smoke.Envelope)
 
