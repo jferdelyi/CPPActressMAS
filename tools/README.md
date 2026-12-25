@@ -20,7 +20,7 @@ administer the C++ library and, later, a core in Rust.
 
 ## Build and test
 
-Rust 1.100 or later (edition 2024). The build goes to `tools/target/`, ignored by git.
+Rust 1.100 or later (edition 2024). The build goes to `tools/target/`, ignored by git; the tests that CTest runs use it too.
 ``` bash
 cargo build --release --manifest-path tools/Cargo.toml     # tools/target/release/cam, cam-console and cam-wanderers
 cargo clippy --manifest-path tools/Cargo.toml --all-targets

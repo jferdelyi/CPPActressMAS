@@ -11,7 +11,8 @@
 #             tests/README.md)
 #   --linux   runs the same in a Linux container of the Podman machine: connection CAM_PODMAN_CONNECTION (cam by
 #             default), image CAM_LINUX_IMAGE (localhost/cam-linux-dev:24.04-zenoh-gui by default, the one with the
-#             window packages of the examples), build folder build/linux-<compiler>-<preset>
+#             window packages of the examples), build folder build/linux-<compiler>-<preset>, that of cargo
+#             build/linux-<compiler>-cargo-target
 #   --quick   the checks that build nothing, in a few seconds, one line PASS, FAIL or NOT RUN each: line endings
 #             and modes, types of tests, ports, pins of the CI, the ratchet of tests/metrics.txt, the mutations of
 #             tests/mutations.toml (each still applies), the format of the C++ (clang-format 23.1.4, the version the
@@ -37,7 +38,7 @@ while [ $# -gt 0 ]; do
 		--linux) l_linux=1 ;;
 		--compiler) l_compiler="${2:?--compiler needs gcc or clang}"; shift ;;
 		--quick) l_quick=1 ;;
-		-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "unknown option: $1" >&2; exit 2 ;;
 		*) l_arguments+=("$1") ;;
 	esac
@@ -135,7 +136,8 @@ if [ "$l_linux" = 1 ]; then
 		l_reference=(-v "$CAM_BENCH_REFERENCE:/cam-bench-reference.txt:ro" -e CAM_BENCH_REFERENCE=/cam-bench-reference.txt)
 	fi
 	exec podman --connection "${CAM_PODMAN_CONNECTION:-cam}" run --rm --pull=never --network=host \
-		-e CC="$l_cc" -e CXX="$l_cxx" -e CAM_BUILD_PREFIX="linux-$l_compiler-" -e CAM_MQTT_HOST -e CAM_MQTT_PORT \
+		-e CC="$l_cc" -e CXX="$l_cxx" -e CAM_BUILD_PREFIX="linux-$l_compiler-" \
+		-e CARGO_TARGET_DIR="/src/build/linux-$l_compiler-cargo-target" -e CAM_MQTT_HOST -e CAM_MQTT_PORT \
 		${l_reference[@]+"${l_reference[@]}"} -v "$s_root:/src" -w /src "${CAM_LINUX_IMAGE:-localhost/cam-linux-dev:24.04-zenoh-gui}" \
 		bash tests/run.sh "$l_preset" ${l_selected[@]+"${l_selected[@]}"}
 fi

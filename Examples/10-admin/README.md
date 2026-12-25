@@ -19,7 +19,7 @@ cmake --build --preset debug --target Admin
 build/debug/Examples/Admin
 ```
 
-With the tool `cam`, built by the Rust tests in `build/debug/cargo-target/debug/cam`:
+With the tool `cam`, built by the Rust tests in `tools/target/debug/cam`:
 
 ``` bash
 build/debug/Examples/Admin serve

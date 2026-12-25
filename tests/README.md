@@ -54,12 +54,13 @@ The presets need CMake 3.25 or later.
 | `ctest --preset asan-iso` | One type on a preset already built: `<preset>-<type>` for `debug`, `release`, `core`, `asan`, `tsan`, `msvc` (no `examples` for `msvc`) |
 | `tests/run.sh [preset] [type...]` | macOS and Linux: configures, builds and runs the types given (all of them by default); without any type, the `debug` preset ends with clippy on `tools/` and clang-tidy 23 on the library, the transports and the examples, each PASS, FAIL or NOT RUN when it is not installed |
 | `tests/run.sh --quick` | macOS and Linux, in a few seconds and without a build: the checks of the structure that build nothing (line endings and modes, types of tests, ports, pins of the CI, the ratchet of `metrics.txt`, the mutations of `mutations.toml` (each still applies), the format of the C++ by clang-format 23.1.4 and of the Rust by rustfmt), one line `PASS`, `FAIL` or `NOT RUN` each; it fails if one fails. To run before each commit |
-| `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>` |
+| `tests/run.sh --linux [--compiler gcc\|clang] [preset] [type...]` | The same in a Linux container of the Podman machine, in `build/linux-<compiler>-<preset>`, the Rust tools in `build/linux-<compiler>-cargo-target` |
 | `tests\run.ps1 [-Preset msvc\|msvc-asan] [-Configuration Debug] [type...]` | Windows (MSVC, `msvc` preset, or `msvc-asan` under AddressSanitizer: the script puts the ASan runtime of MSVC on the `PATH`). Outside a developer environment of Visual Studio, the script opens that of the latest Visual Studio (`Launch-VsDevShell.ps1`), where the structure tests find MSVC for Ninja |
 
 The build folders are `build/<preset>`; `CAM_BUILD_PREFIX` in the environment puts a prefix before the preset name
-(`tests/run.sh --linux` uses it). The test presets run 8 tests at once, except `asan`, `tsan` and `msvc-asan`, whose timings are fragile:
-they run one test at a time (`-j` overrides both).
+(`tests/run.sh --linux` uses it). The Rust tools are built once for all the presets, in `tools/target`. The test
+presets run 8 tests at once, except `asan`, `tsan` and `msvc-asan`, whose timings are fragile: they run one test at a
+time (`-j` overrides both).
 
 The mutations (`mutations.toml`), at each milestone: each one breaks a line of the code on purpose, and the test it
 names must fail on it. `python3 -I tests/tools/mutate.py --work <new folder> . tests/mutations.toml` copies the
