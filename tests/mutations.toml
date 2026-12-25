@@ -533,6 +533,22 @@ old = '''m_connected_once.store(false);'''
 new = '''(void) m_connected_once.load();'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
 
+# The default rendezvous folder may be a link, which its maker can point elsewhere
+[[mutation]]
+id = "M63"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''if ((p_place == Place::GivenParent ?'''
+new = '''if ((l_parent ?'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 200 --output-on-failure'''
+
+# The tools take a link for the default rendezvous folder
+[[mutation]]
+id = "M64"
+file = "tools/cam-protocol/src/machine_bus.rs"
+old = '''let found = if place == Place::GivenParent {'''
+new = '''let found = if parent {'''
+test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
 # A publication of the tools waits for room in the queue while the broker is away
 [[mutation]]
 id = "M65"

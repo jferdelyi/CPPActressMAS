@@ -364,11 +364,12 @@ fn remove_file(path: &Path) {
 fn keep_to_the_user(folder: &Path) -> Result<()> {
     let uid = user_id().map_err(|error| Error::io("cannot read the user id", &error))?;
     let parent = folder.parent().unwrap_or(folder);
-    if parent == default_base_of(uid) {
+    let parent_place = if parent == default_base_of(uid) { Place::DefaultParent } else { Place::GivenParent };
+    if parent_place == Place::DefaultParent {
         close_to_the_others(parent);
     }
     close_to_the_others(folder);
-    for (path, place) in [(parent, Place::Parent), (folder, Place::Namespace)] {
+    for (path, place) in [(parent, parent_place), (folder, Place::Namespace)] {
         if let Some(why) = unsafe_folder(path, place, uid) {
             return Err(Error::new(ErrorKind::InvalidConfiguration, format!("the rendezvous folder {} is refused: {why}", path.display())));
         }
@@ -385,22 +386,24 @@ fn close_to_the_others(folder: &Path) {
     }
 }
 
-/// What a folder is to the bus: the one of the namespace, or the one that holds it.
+/// What a folder is to the bus: the one of the namespace, or the one that holds it, the default one or a folder that
+/// was given, which may be a link.
 #[cfg(unix)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
-    Parent,
+    DefaultParent,
+    GivenParent,
     Namespace,
 }
 
 /// Why other users could reach the rendezvous folder or put their own in its place, None when they cannot: the folder of
 /// the namespace is the user's and closed to the others; its parent is the user's, or root's and sticky (/tmp), and no
-/// one else writes in it (`unsafe_folder` of the C++).
+/// one else writes in it (`MachineBus::why_unsafe` of the C++).
 #[cfg(unix)]
 fn unsafe_folder(folder: &Path, place: Place, uid: u32) -> Option<String> {
-    let parent = place == Place::Parent;
-    // The parent may be reached through a link (/tmp under macOS), not the folder of the namespace
-    let found = if parent { std::fs::metadata(folder) } else { std::fs::symlink_metadata(folder) };
+    let parent = place != Place::Namespace;
+    // Only a parent that was given may be reached through a link: whoever made another one could point it elsewhere
+    let found = if place == Place::GivenParent { std::fs::metadata(folder) } else { std::fs::symlink_metadata(folder) };
     let metadata = match found {
         Ok(metadata) => metadata,
         Err(error) => return Some(error.to_string()),
@@ -679,11 +682,20 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
         let uid = user_id().unwrap();
-        for place in [Place::Parent, Place::Namespace] {
+        for place in [Place::DefaultParent, Place::GivenParent, Place::Namespace] {
             assert_eq!(unsafe_folder(&folder, place, uid), None);
             assert_eq!(unsafe_folder(&folder, place, uid + 1).as_deref(), Some("owned by another user"));
         }
-        assert_eq!(unsafe_folder(Path::new("/tmp"), Place::Parent, uid), None);
+        assert_eq!(unsafe_folder(Path::new("/tmp"), Place::GivenParent, uid), None);
+        // A link to a folder of the user: followed when the user gave it, refused as the default parent
+        let link = folder.with_extension("link");
+        remove_file(&link);
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        assert_eq!(unsafe_folder(&link, Place::GivenParent, uid), None);
+        for place in [Place::DefaultParent, Place::Namespace] {
+            assert_eq!(unsafe_folder(&link, place, uid).as_deref(), Some("a symbolic link"));
+        }
+        remove_file(&link);
         let file = folder.join("file");
         std::fs::write(&file, "").unwrap();
         assert_eq!(unsafe_folder(&file, Place::Namespace, uid).as_deref(), Some("not a folder"));

@@ -120,6 +120,26 @@ namespace cam::transport {
 		 **/
 		[[nodiscard]] static std::filesystem::path rendezvous_folder(const std::string& p_namespace);
 
+#if !defined(_WIN32)
+		/**
+		 * What a folder is to the bus.
+		 **/
+		enum class Place : std::uint8_t {
+			DefaultParent,  // /tmp/cam-<user id>
+			GivenParent,    // CAM_LOCAL_DIR, the choice of the user, which may be a link
+			Namespace       // the folder of the namespace, in one of the two
+		};
+
+		/**
+		 * Why a folder of the rendezvous could be changed by another user. The folder of the namespace is a folder of the
+		 * user, closed to the others; its parent is the user's, or root's and sticky (/tmp), and no one else writes in it.
+		 * @param p_folder The folder
+		 * @param p_place What it is to the bus
+		 * @return The reason, empty when no other user can change it
+		 **/
+		[[nodiscard]] static std::string why_unsafe(const std::filesystem::path& p_folder, Place p_place);
+#endif
+
 		/**
 		 * The node ids of the processes linked now.
 		 * @return The node ids, one per process (a link without its hello yet is left out)

@@ -122,37 +122,13 @@ namespace cam::transport {
 
 #if !defined(_WIN32)
 		// Closes a folder to the other users of the machine; a link keeps the rights of what it names. A folder that stays
-		// open is refused right after (unsafe_folder), which says why
+		// open is refused right after (why_unsafe), which says why
 		void close_to_the_others(const std::filesystem::path& p_folder) {
 			std::error_code l_error;
 			if (!std::filesystem::is_symlink(p_folder, l_error)) {
 				std::filesystem::permissions(p_folder, std::filesystem::perms::owner_all,
 											 std::filesystem::perm_options::replace, l_error);
 			}
-		}
-
-		// Why a folder of the rendezvous could be changed by another user; empty when it cannot. The folder of the
-		// namespace is a folder of the user, closed to the others; its parent is the user's, or root's and sticky (/tmp),
-		// and no one else writes in it
-		std::string unsafe_folder(const std::filesystem::path& p_folder, const bool p_parent) {
-			struct stat l_stat{};
-			// The parent may be reached through a link (/tmp under macOS), not the folder of the namespace
-			if ((p_parent ? ::stat(p_folder.c_str(), &l_stat) : ::lstat(p_folder.c_str(), &l_stat)) != 0) {
-				return std::strerror(errno);
-			}
-			if (!S_ISDIR(l_stat.st_mode)) {
-				return S_ISLNK(l_stat.st_mode) ? "a symbolic link" : "not a folder";
-			}
-			if (l_stat.st_uid != ::getuid() && !(p_parent && l_stat.st_uid == 0)) {
-				return "owned by another user";
-			}
-			if (p_parent) {
-				// NOLINTNEXTLINE(bugprone-signed-bitwise): the modes of a file are signed constants
-				const bool l_others_write = (l_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0;
-				return l_others_write && (l_stat.st_mode & S_ISVTX) == 0 ? "other users may write in it" : "";
-			}
-			// NOLINTNEXTLINE(bugprone-signed-bitwise): the modes of a file are signed constants
-			return (l_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0 ? "open to other users" : "";
 		}
 #endif
 
@@ -284,6 +260,31 @@ namespace cam::transport {
 #endif
 	}
 
+#if !defined(_WIN32)
+	std::string MachineBus::why_unsafe(const std::filesystem::path& p_folder, const Place p_place) {
+		const bool l_parent = p_place != Place::Namespace;
+		struct stat l_stat{};
+		// Only a parent that was given may be reached through a link: whoever made another one could point it elsewhere
+		if ((p_place == Place::GivenParent ? ::stat(p_folder.c_str(), &l_stat) : ::lstat(p_folder.c_str(), &l_stat)) !=
+			0) {
+			return std::strerror(errno);
+		}
+		if (!S_ISDIR(l_stat.st_mode)) {
+			return S_ISLNK(l_stat.st_mode) ? "a symbolic link" : "not a folder";
+		}
+		if (l_stat.st_uid != ::getuid() && !(l_parent && l_stat.st_uid == 0)) {
+			return "owned by another user";
+		}
+		if (l_parent) {
+			// NOLINTNEXTLINE(bugprone-signed-bitwise): the modes of a file are signed constants
+			const bool l_others_write = (l_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0;
+			return l_others_write && (l_stat.st_mode & S_ISVTX) == 0 ? "other users may write in it" : "";
+		}
+		// NOLINTNEXTLINE(bugprone-signed-bitwise): the modes of a file are signed constants
+		return (l_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0 ? "open to other users" : "";
+	}
+#endif
+
 	Result<void> MachineBus::open() {
 		if (m_open) {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "machine bus already open");
@@ -303,12 +304,14 @@ namespace cam::transport {
 		// The folder is the user's alone, and no one else can replace it: the machine acts in the administration channel
 		// because only its user reaches this folder. The default parent is closed too; one given by CAM_LOCAL_DIR is
 		// checked, not changed
-		if (given_local_dir().empty()) {
+		const Place l_parent_place = given_local_dir().empty() ? Place::DefaultParent : Place::GivenParent;
+		if (l_parent_place == Place::DefaultParent) {
 			close_to_the_others(l_folder.parent_path());
 		}
 		close_to_the_others(l_folder);
-		for (const auto& [l_path, l_parent]: {std::pair{l_folder.parent_path(), true}, std::pair{l_folder, false}}) {
-			if (const std::string l_why = unsafe_folder(l_path, l_parent); !l_why.empty()) {
+		for (const auto& [l_path, l_place]:
+			 {std::pair{l_folder.parent_path(), l_parent_place}, std::pair{l_folder, Place::Namespace}}) {
+			if (const std::string l_why = why_unsafe(l_path, l_place); !l_why.empty()) {
 				return invalid_configuration("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
 			}
 		}

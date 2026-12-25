@@ -948,6 +948,17 @@ TEST_SUITE("machine") {
 			std::filesystem::remove_all(l_default_folder, l_ignored);
 		}
 		{
+			// The default parent as a link: whoever made it could point it elsewhere later
+			const auto l_named = l_parent / "elsewhere";
+			const auto l_link = l_parent / "default";
+			std::filesystem::create_directory_symlink(l_named, l_link);
+			CHECK(cam::transport::MachineBus::why_unsafe(l_link, cam::transport::MachineBus::Place::DefaultParent) ==
+				  "a symbolic link");
+			// Given by CAM_LOCAL_DIR, the link is the choice of the user: followed
+			const ScopedVariable l_local("CAM_LOCAL_DIR", l_link.string());
+			CHECK_FALSE(l_machine_error("cam-test-open"));
+		}
+		{
 			// A parent of root that anyone writes in but no one can empty of the folders of others (sticky, as /tmp)
 			const ScopedVariable l_tmp("CAM_LOCAL_DIR", "/tmp");
 			const std::string l_namespace = "cam-test-sticky-" + std::to_string(::getpid());
