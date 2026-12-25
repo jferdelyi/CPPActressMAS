@@ -28,6 +28,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <httplib.h>
 
@@ -174,6 +175,127 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 		l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "environment"})", "application/json");
 	REQUIRE(l_environment);
 	CHECK(json::parse(l_environment->body)["id"] == l_site.get_id());
+}
+
+TEST_CASE("with a token, a request without it or with another one gets 401 and reaches no agent") {
+	g_recorder.clear();
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	cam::RestAdapterConfig l_config = web();
+	l_config.m_token = "s3cret-token";
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	const auto l_push = [&l_client](const httplib::Headers& p_headers, const std::string& p_body = "12") {
+		const auto l_answer = l_client.Post("/v1/stations/07/power", p_headers, p_body, "application/json");
+		REQUIRE(l_answer);
+		CHECK(l_answer->get_header_value("WWW-Authenticate") == (l_answer->status == 401 ? "Bearer" : ""));
+		return l_answer->status;
+	};
+	CHECK(l_push({}) == 401);
+	// One character wrong, at each place; too short, too long; the scheme alone, another one, none
+	for (std::size_t i = 0; i < l_config.m_token.size(); i++) {
+		std::string l_wrong = l_config.m_token;
+		l_wrong[i] = '#';
+		CHECK(l_push({{"Authorization", "Bearer " + l_wrong}}) == 401);
+	}
+	for (const char* l_header: {"Bearer s3cret-toke", "Bearer s3cret-tokens", "Bearer", "Basic s3cret-token",
+								"Basics s3cret-token", "s3cret-token"}) {
+		CAPTURE(l_header);
+		CHECK(l_push({{"Authorization", l_header}}) == 401);
+	}
+	// Refused without its body being read: 401, not 413
+	CHECK(l_push({}, std::string(l_config.m_max_body + 1, ' ')) == 401);
+	// Any path: a value, the administration channel, a path that is nothing
+	for (const char* l_path: {"/v1/stations/07/setpoint", "/v1/cam-admin", "/v1/nothing"}) {
+		const auto l_read = l_client.Get(l_path);
+		REQUIRE(l_read);
+		CHECK(l_read->status == 401);
+	}
+	const std::uint64_t l_refused = l_web->statistics().m_refused;
+	CHECK(l_refused == 1 + l_config.m_token.size() + 6 + 1 + 3);
+	CHECK(l_web->statistics().m_pushed == 0);
+	CHECK(l_push({{"Authorization", "Bearer s3cret-token"}}) == 202);
+	CHECK(l_push({{"Authorization", "bearer s3cret-token"}}) == 202);  // the scheme has no case
+	// The token is enough: a page of another site that has it is served
+	CHECK(l_push({{"Authorization", "Bearer s3cret-token"}, {"Origin", "https://example.org"}}) == 202);
+	CHECK(l_web->statistics().m_refused == l_refused);
+	CHECK(cam::test::wait_until([] { return g_recorder.entries().size() == 3; }, 5s));
+}
+
+TEST_CASE("without a token, listening beyond the machine is refused, unless anyone is allowed") {
+	for (const char* l_host: {"0.0.0.0", "", "::", "127.example.org", "192.0.2.1"}) {
+		CAPTURE(l_host);
+		cam::Environment l_site(site());
+		cam::RestAdapterConfig l_config = web();
+		l_config.m_host = l_host;
+		const auto l_attached = l_site.attach(std::make_shared<cam::RestAdapter>("web", l_config));
+		REQUIRE_FALSE(l_attached);
+		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+	}
+	for (const char* l_host: {"localhost", "127.0.0.1"}) {
+		CAPTURE(l_host);
+		cam::Environment l_site(site());
+		cam::RestAdapterConfig l_config = web();
+		l_config.m_host = l_host;
+		CHECK(l_site.attach(std::make_shared<cam::RestAdapter>("web", l_config)));
+	}
+	for (const bool l_token: {true, false}) {
+		cam::Environment l_site(site());
+		cam::RestAdapterConfig l_config = web();
+		l_config.m_host = "0.0.0.0";
+		l_config.m_token = l_token ? "s3cret-token" : "";
+		l_config.m_allow_anonymous = !l_token;
+		const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
+		REQUIRE(l_site.attach(l_web));
+		httplib::Client l_client("127.0.0.1", l_web->port());
+		const auto l_read = l_client.Get("/v1/anything", httplib::Headers{{"Host", "site.example.org"}});
+		REQUIRE(l_read);
+		CHECK(l_read->status == (l_token ? 401 : 404));
+	}
+}
+
+TEST_CASE("without a token, the page of another site gets 403, a program and a page of the machine are served") {
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("supervisor");
+	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
+	REQUIRE(l_site.attach(l_web));
+	const Started l_started(l_site);
+	httplib::Client l_client("127.0.0.1", l_web->port());
+	const auto l_push = [&l_client](const httplib::Headers& p_headers) {
+		const auto l_answer = l_client.Post("/v1/notes", p_headers, "hello", "text/plain");
+		REQUIRE(l_answer);
+		return l_answer->status;
+	};
+	const std::vector<httplib::Headers> l_elsewhere{
+		{{"Origin", "https://example.org"}},
+		{{"Origin", "https://localhost.example.org:8080"}},
+		{{"Origin", "http://127.example.org"}},
+		{{"Origin", "null"}},  // a page without an origin: a file, a frame kept apart
+		{{"Host", "example.org"}},  // a name of another site, pointed to this machine
+		{{"Host", "127.0.0.1.example.org:8080"}},
+		{{"Sec-Fetch-Site", "cross-site"}}};
+	for (const auto& l_headers: l_elsewhere) {
+		CAPTURE(l_headers.begin()->first);
+		CAPTURE(l_headers.begin()->second);
+		CHECK(l_push(l_headers) == 403);
+	}
+	CHECK(l_web->statistics().m_refused == l_elsewhere.size());
+	CHECK(l_web->statistics().m_pushed == 0);
+	const std::vector<httplib::Headers> l_here{{},
+											   {{"Origin", "http://localhost:3000"}, {"Sec-Fetch-Site", "cross-site"}},
+											   {{"Origin", "http://127.0.0.1:8080"}},
+											   {{"Origin", "http://[::1]:8080"}},
+											   {{"Host", "LOCALHOST:8080"}},
+											   {{"Host", "[::1]:8080"}},
+											   {{"Host", "[::1]"}},
+											   {{"Sec-Fetch-Site", "same-origin"}},
+											   {{"Sec-Fetch-Site", "none"}}};
+	for (const auto& l_headers: l_here) {
+		CHECK(l_push(l_headers) == 202);
+	}
+	CHECK(l_web->statistics().m_refused == l_elsewhere.size());
 }
 
 TEST_CASE("a question without a reply, to no agent, or too large, and a path without route, get their status") {

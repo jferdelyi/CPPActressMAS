@@ -38,7 +38,7 @@ namespace cam {
 	 **/
 	struct RestAdapterConfig {
 		/**
-		 * Address it listens on: the machine only by default.
+		 * Address it listens on: the machine only by default. Any other one needs m_token, or m_allow_anonymous.
 		 **/
 		std::string m_host = "127.0.0.1";
 
@@ -46,6 +46,17 @@ namespace cam {
 		 * Port it listens on; 0: a free port, read by RestAdapter::port().
 		 **/
 		std::uint16_t m_port = 8080;
+
+		/**
+		 * Token that each request carries (Authorization: Bearer <token>), answered 401 otherwise. Empty: none is asked,
+		 * and the pages of other sites, which a browser of the machine may show, are answered 403.
+		 **/
+		std::string m_token{};
+
+		/**
+		 * Without a token, serve anyone: listen beyond the machine, and answer the pages of any site.
+		 **/
+		bool m_allow_anonymous = false;
 
 		/**
 		 * The bus pushes: a POST on the path of the route goes to the agent of the name, as {"path": ..., "payload": ...},
@@ -118,7 +129,7 @@ namespace cam {
 
 		/**
 		 * What could not go through: a message of an agent that is not {"path": "/...", "payload": ...}, a request of the
-		 * bus no agent could take, a request beyond m_max_queued.
+		 * bus no agent could take, without the token or from the page of another site, a request beyond m_max_queued.
 		 **/
 		std::uint64_t m_refused = 0;
 	};
@@ -152,7 +163,8 @@ namespace cam {
 		/**
 		 * Listen on m_host:m_port, a port no other server holds.
 		 * @param p_context What the adapter may do in its environment
-		 * @return Success, or TransportFailure when the address cannot be listened on
+		 * @return Success, InvalidConfiguration when it would listen beyond the machine without a token, or
+		 * TransportFailure when the address cannot be listened on
 		 **/
 		transport::Result<void> open(AdapterContext& p_context) override;
 

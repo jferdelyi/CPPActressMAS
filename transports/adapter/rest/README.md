@@ -20,7 +20,8 @@ curl http://127.0.0.1:8080/v1/site/state
 |---|---|
 | `RestAdapter.h` | the adapter, its settings and its counters |
 
-- **It checks no identity**, and listens on this machine only by default: [SECURITY.md](../../../SECURITY.md).
+- **Who may ask**: with `m_token`, whoever has the token; without it, the programs of this machine only.
+- **It speaks HTTP**: put a server that brings HTTPS in front of it ([SECURITY.md](../../../SECURITY.md)).
 - CMake fetches cpp-httplib, one header.
 - The whole contract, with each HTTP status: [docs/ADAPTERS.md](../../../docs/ADAPTERS.md#the-rest-adapter). An example:
   [11-adapter](../../../Examples/11-adapter/README.md), program `Adapter`.

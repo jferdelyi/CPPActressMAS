@@ -135,11 +135,12 @@ The example `11-adapter` plays a site of charging stations behind an MQTT adapte
 `cam::RestAdapter` ([`adapter/rest/RestAdapter.h`](../transports/adapter/rest/RestAdapter.h)), built with the option
 `CAM_ADAPTER_REST` (cpp-httplib 0.71.0, one header, fetched by CMake), the library `CPPActressMAS_rest_adapter`, serves
 HTTP/1.1. It listens on `127.0.0.1` by
-default: the machine only, since version 1 checks no identity.
+default: the machine only.
 
 ``` cpp
 auto l_web = std::make_shared<cam::RestAdapter>("web", cam::RestAdapterConfig{
 	.m_port = 8080,                                          // 0: a free port, read by port()
+	.m_token = l_token,                                      // asked of each request
 	.m_push = {{"/v1/stations/:id/power", "supervisor"}},    // the bus pushes to the agent "supervisor"
 	.m_ask = {{"/v1/site/state", "supervisor"},              // the bus asks it
 			  {"/v1/cam-admin", "cam-admin", true}}});       // and the administration service
@@ -160,6 +161,8 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
 
 | Status | When |
 |---|---|
+| 401 | the token is missing or wrong |
+| 403 | without a token, a request from the page of another site, or for another name than the machine |
 | 404 | a path without route nor value; a push or a question to a name no agent has, when the environment knows every agent (offline) |
 | 405 | a method that the path does not take, on a route or a path holding a value: `Allow` gives the ones it takes (`GET, POST` on a question; `POST` on a push, with `GET` once it holds a value; `GET` on a value) |
 | 413 | a body larger than `m_max_body` (1 MiB) |
@@ -167,6 +170,10 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
 | 503 | the environment ended, or the adapter closes while the question waits |
 | 504 | no reply within `m_ask_timeout` (an online environment cannot tell at once that a name is unknown: it waits too) |
 
+- **Who may ask.** With `m_token`, each request carries it (`Authorization: Bearer <token>`), on any path. Without one,
+  the adapter serves the programs of the machine and refuses the pages of other sites, that a browser of the machine
+  shows (their `Origin`, `Sec-Fetch-Site` and `Host` tell them). Listening on another address than the machine's then
+  fails `attach` (`InvalidConfiguration`). `m_allow_anonymous` lifts both: anyone is served.
 - **Threads.** The server has its own thread and `m_threads` workers (4); a question holds one until its reply or its
   deadline. At most `m_max_queued` requests (1024, 0 for no bound) wait for a worker: one more is turned away, its
   connection closed without an answer (cpp-httplib does so), and counted refused. `receive` only keeps the value and
@@ -176,14 +183,13 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
   paths of CPPActressMAS protect their own sockets and do not depend on it.
 
 `statistics()` counts pushed, asked, answered, unanswered, values set, values read, and refused (a message of an agent
-that is not an order, a request no agent could take, a request beyond `m_max_queued`). The example `Adapter`
+that is not an order, a request no agent could take, one answered 401 or 403, one beyond `m_max_queued`). The example `Adapter`
 (`Examples/11-adapter`) plays a site of charging stations, an operator and a tool over HTTP.
 
 ## Rights
 
-Version 1 checks no identity: the REST adapter listens on the machine only by default, and the administration service
-reads through an adapter unless the adapter is attached with the role `act` ([`ADMIN.md`](ADMIN.md), Who can read and
-act). When identities come, an adapter authenticates at the edge with the means of its bus (a token over
-HTTPS, the users and ACLs of an MQTT broker, the users of OPC UA) and may filter its routes; the environment authorises,
-because a client of the protocol passes through no adapter. A message from an adapter already carries the id of the
+An adapter checks who asks with the means of its bus: a token for REST, the users and the certificates of the broker for
+MQTT. All those it lets in have the same rights: the administration service reads through an adapter, unless the adapter
+is attached with the role `act` ([`ADMIN.md`](ADMIN.md), Who can read and act). [SECURITY.md](../SECURITY.md) gives the
+safe settings. A message from an adapter already carries the id of the
 adapter as sender.

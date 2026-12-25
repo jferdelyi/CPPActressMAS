@@ -18,7 +18,7 @@ No version is released yet. This page says what the first one will hold.
 
 **Around a running system**
 - An administration channel: read a system, pause it, add, move and remove agents.
-- Adapters for REST, and for MQTT, over TLS.
+- Adapters for REST, with a token, and MQTT, over TLS.
 - In Rust: `cam`, a command line; `cam-console`, a window; `cam-wanderers`, the window of an example.
 
 **The examples**

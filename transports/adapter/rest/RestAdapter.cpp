@@ -17,6 +17,8 @@
 
 #include "RestAdapter.h"
 
+#include <algorithm>
+#include <cctype>
 #include <future>
 #include <map>
 #include <mutex>
@@ -100,6 +102,57 @@ namespace {
 		}
 	}
 
+	// True for a name or an address that only the machine has: localhost, 127.x.x.x, ::1, with or without brackets
+	bool is_local(std::string p_host) {
+		std::transform(p_host.begin(), p_host.end(), p_host.begin(),
+					   [](const unsigned char p_char) { return static_cast<char>(std::tolower(p_char)); });
+		// 127.example.org is a name, which anyone may own: digits and dots only
+		return p_host == "localhost" || p_host == "::1" || p_host == "[::1]" ||
+			   (p_host.starts_with("127.") && p_host.find_first_not_of("0123456789.") == std::string::npos);
+	}
+
+	// The host of a Host header, or of an origin once its scheme is off: "name:port", "[address]:port"
+	std::string host_of(const std::string& p_authority) {
+		const auto l_colon = p_authority.rfind(':');
+		const auto l_bracket = p_authority.rfind(']');
+		const bool l_port = l_colon != std::string::npos && (l_bracket == std::string::npos || l_bracket < l_colon);
+		return l_port ? p_authority.substr(0, l_colon) : p_authority;
+	}
+
+	// True for a request that the page of another site makes in a browser of the machine: its origin is not of the
+	// machine; or the browser says it comes from another site; or it asks for a name that is not of the machine, which
+	// another site may have pointed to it. A program sends none of the three
+	bool is_from_another_site(const httplib::Request& p_request) {
+		if (p_request.has_header("Host") && !is_local(host_of(p_request.get_header_value("Host")))) {
+			return true;
+		}
+		if (p_request.has_header("Origin")) {
+			const std::string l_origin = p_request.get_header_value("Origin");
+			const auto l_scheme = l_origin.find("://");
+			return l_scheme == std::string::npos || !is_local(host_of(l_origin.substr(l_scheme + 3)));
+		}
+		return p_request.get_header_value("Sec-Fetch-Site") == "cross-site";
+	}
+
+	// True if a request carries the token; the time taken does not tell how much of it is right
+	bool has_token(const httplib::Request& p_request, const std::string& p_token) {
+		const std::string l_header = p_request.get_header_value("Authorization");
+		constexpr std::string_view l_scheme = "bearer ";
+		if (l_header.size() != l_scheme.size() + p_token.size()) {
+			return false;
+		}
+		const bool l_bearer =
+			std::equal(l_scheme.begin(), l_scheme.end(), l_header.begin(), [](const char p_left, const char p_right) {
+				return p_left == static_cast<char>(std::tolower(static_cast<unsigned char>(p_right)));
+			});
+		unsigned int l_difference = 0;
+		for (std::size_t i = 0; i < p_token.size(); i++) {
+			l_difference |= static_cast<unsigned int>(static_cast<unsigned char>(p_token[i])) ^
+							static_cast<unsigned int>(static_cast<unsigned char>(l_header[l_scheme.size() + i]));
+		}
+		return l_bearer && l_difference == 0;
+	}
+
 } // namespace
 
 struct cam::RestAdapter::Server {
@@ -133,6 +186,28 @@ struct cam::RestAdapter::Server {
 			if (p_error == httplib::Error::ResourceExhaustion) {
 				m_adapter.m_refused.fetch_add(1);
 			}
+		});
+	}
+
+	// Who may ask, before any route and before the body is read
+	void guard() {
+		m_http.set_pre_routing_handler([this](const httplib::Request& p_request, httplib::Response& p_response) {
+			const RestAdapterConfig& l_config = m_adapter.m_config;
+			if (!l_config.m_token.empty()) {
+				if (has_token(p_request, l_config.m_token)) {
+					return httplib::Server::HandlerResponse::Unhandled;
+				}
+				p_response.set_header("WWW-Authenticate", "Bearer");
+				set_error(p_response, 401, "the token is missing or wrong (Authorization: Bearer <token>)");
+			} else if (!l_config.m_allow_anonymous && is_from_another_site(p_request)) {
+				set_error(p_response, 403,
+						  "a request from the page of another site, or for another name than this machine: "
+						  "set m_token, or m_allow_anonymous");
+			} else {
+				return httplib::Server::HandlerResponse::Unhandled;
+			}
+			m_adapter.m_refused.fetch_add(1);
+			return httplib::Server::HandlerResponse::Handled;
 		});
 	}
 
@@ -292,10 +367,16 @@ cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	if (m_server) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "REST adapter already open");
 	}
+	if (m_config.m_token.empty() && !m_config.m_allow_anonymous && !is_local(m_config.m_host)) {
+		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+						  "listening on " + m_config.m_host +
+							  " opens the adapter beyond this machine: set m_token, or m_allow_anonymous");
+	}
 	m_server = std::make_unique<Server>(*this);
 	Server& l_server = *m_server;
 	httplib::Server& l_http = l_server.m_http;
 	l_server.configure();
+	l_server.guard();
 	l_server.serve();
 	l_server.refuse_the_rest();
 

@@ -147,7 +147,7 @@ It is written in JSON as a string (`to_json`, `from_json`).
 
 | Class | What it is |
 |---|---|
-| [`RestAdapter`](transports/adapter/rest/RestAdapter.h) | HTTP paths; its settings `RestAdapterConfig`; `port()`, `statistics()` |
+| [`RestAdapter`](transports/adapter/rest/RestAdapter.h) | HTTP paths, with a token (`m_token`); its settings `RestAdapterConfig`; `port()`, `statistics()` |
 | [`MqttAdapter`](transports/adapter/mqtt/MqttAdapter.h) | MQTT topics, over TLS with `m_tls`; its settings `MqttAdapterConfig`; `statistics()` |
 | `AdapterRoute` | from a path or a topic (`m_pattern`) to an agent (`m_agent`) |
 | `Adapter` | to write your own: `name()`, `open(context)`, `close()`, `receive(message)` |

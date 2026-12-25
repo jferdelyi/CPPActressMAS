@@ -500,3 +500,27 @@ file = "transports/adapter/mqtt/MqttAdapter.cpp"
 old = '''l_client.m_lost = true;'''
 new = '''l_client.m_lost = false;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# A REST adapter with a token serves a request with another token of the same length
+[[mutation]]
+id = "M59"
+file = "transports/adapter/rest/RestAdapter.cpp"
+old = '''return l_bearer && l_difference == 0;'''
+new = '''return l_bearer;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmake --build --preset core --target cam_rest_adapter_tests && ctest --preset core -R '^integration[.]rest_adapter$' --timeout 200 --output-on-failure'''
+
+# A REST adapter without a token listens beyond the machine
+[[mutation]]
+id = "M60"
+file = "transports/adapter/rest/RestAdapter.cpp"
+old = '''!m_config.m_allow_anonymous && !is_local(m_config.m_host)'''
+new = '''!m_config.m_allow_anonymous && m_config.m_host.empty()'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmake --build --preset core --target cam_rest_adapter_tests && ctest --preset core -R '^integration[.]rest_adapter$' --timeout 200 --output-on-failure'''
+
+# A REST adapter without a token serves the page of another site
+[[mutation]]
+id = "M61"
+file = "transports/adapter/rest/RestAdapter.cpp"
+old = '''!l_config.m_allow_anonymous && is_from_another_site(p_request)'''
+new = '''!l_config.m_allow_anonymous && p_request.path.empty()'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmake --build --preset core --target cam_rest_adapter_tests && ctest --preset core -R '^integration[.]rest_adapter$' --timeout 200 --output-on-failure'''
