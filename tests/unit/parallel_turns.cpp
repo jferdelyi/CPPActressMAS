@@ -123,6 +123,23 @@ namespace {
 		int m_actions = 0;
 	};
 
+	// Between two turns, adds an agent, stops one, then removes one.
+	struct ChangingEnvironment final : cam::Environment {
+		using cam::Environment::Environment;
+		void turn_finished(const int p_turn) override {
+			if (p_turn == BIRTH_TURN) {
+				add(m_newcomer);
+			} else if (p_turn == DEATH_TURN) {
+				m_stopped->stop();
+			} else if (p_turn == DEATH_TURN + 1) {
+				remove(m_removed);
+			}
+		}
+		std::shared_ptr<Counter> m_newcomer = std::make_shared<Counter>("newcomer");
+		std::shared_ptr<Counter> m_stopped = std::make_shared<Counter>("stopped");
+		std::shared_ptr<Counter> m_removed = std::make_shared<Counter>("removed");
+	};
+
 	// The turns from p_first to p_last
 	std::vector<int> turns_between(const int p_first, const int p_last) {
 		std::vector<int> l_turns(static_cast<std::size_t>(p_last - p_first + 1));
@@ -177,6 +194,35 @@ TEST_SUITE("parallel_turns") {
 				CHECK(l_agent->m_actions == SHORT_TURNS - 1);  // the first turn is the one of the setups
 			}
 		}
+	}
+
+	TEST_CASE("an agent added, stopped or removed between two turns changes the next one") {
+		ChangingEnvironment l_env(TURNS, Mode::Parallel);
+		const auto l_resident = std::make_shared<Counter>("resident");
+		l_env.add(l_resident);
+		l_env.add(l_env.m_stopped);
+		l_env.add(l_env.m_removed);
+		l_env.start();
+		CHECK(l_resident->m_actions == TURNS - 1);
+		CHECK(l_env.m_newcomer->m_actions == TURNS - BIRTH_TURN - 2);  // its setup, then its actions
+		CHECK(l_env.m_stopped->m_actions == DEATH_TURN);
+		CHECK(l_env.m_removed->m_actions == DEATH_TURN + 1);
+	}
+
+	TEST_CASE("an agent added or removed between two simulations changes the next one") {
+		cam::Environment l_env(2, Mode::Parallel);
+		const auto l_resident = std::make_shared<Counter>("resident");
+		const auto l_removed = std::make_shared<Counter>("removed");
+		const auto l_newcomer = std::make_shared<Counter>("newcomer");
+		l_env.add(l_resident);
+		l_env.add(l_removed);
+		l_env.start();
+		l_env.remove(l_removed->get_id());
+		l_env.add(l_newcomer);
+		l_env.continue_simulation(3);
+		CHECK(l_resident->m_actions == 4);
+		CHECK(l_removed->m_actions == 1);
+		CHECK(l_newcomer->m_actions == 2);
 	}
 
 	TEST_CASE("a slow agent holds back no other: the threads that have finished take what is left beside it") {

@@ -87,6 +87,13 @@ namespace {
 		std::string m_label;
 	};
 
+	// Runs one turn of another environment after each of its own.
+	struct LeadingEnvironment final : cam::Environment {
+		using cam::Environment::Environment;
+		void turn_finished(const int) override { m_other->start(); }
+		cam::Environment* m_other = nullptr;
+	};
+
 	std::string label_of(const cam::Environment* p_environment) {
 		return g_labels.at(p_environment->get_id());
 	}
@@ -343,6 +350,13 @@ namespace {
 			l_names.push_back(p_environment.get_agent_name(l_id).value_or("?"));
 		}
 		return l_names;
+	}
+
+	// The entries of the recorder that start with a prefix, in their order
+	std::vector<std::string> entries_with(const std::string& p_prefix) {
+		std::vector<std::string> l_entries = g_recorder.entries();
+		std::erase_if(l_entries, [&p_prefix](const std::string& p_entry) { return !p_entry.starts_with(p_prefix); });
+		return l_entries;
 	}
 
 	// How many times a MovingReceiver named p_name handled p_text, wherever it was.
@@ -850,6 +864,30 @@ TEST_SUITE("migration") {
 		}
 		CHECK(l_a.statistics().m_migrations_completed == l_count);
 		CHECK(l_b.statistics().m_migrations_completed == l_count);
+		REQUIRE(l_a.disconnect());
+		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("parallel mode: an agent leaves and comes back while the simulation of its origin runs") {
+		g_recorder.clear();
+		auto l_transport = open_loopback();
+		LeadingEnvironment l_a(20, Mode::Parallel);
+		TestEnvironment l_b("B", Mode::Parallel);
+		g_labels[l_a.get_id()] = "A";
+		l_a.m_other = &l_b;
+		l_a.register_agent_type<Traveler>("Traveler");
+		l_b.register_agent_type<Traveler>("Traveler");
+		REQUIRE(l_b.connect(l_transport, config("B")));
+		REQUIRE(l_a.connect(l_transport, config("A")));
+		l_a.add<Resident>("resident");  // the environments are never empty
+		l_b.add<Resident>("resident");
+		l_a.add<Traveler>("t", l_a.get_id(), l_b.get_id());
+		l_a.start();
+		CHECK(entries_with("t:") == std::vector<std::string>{"t:setup@A counter=0", "t:move:ok", "t:setup@B counter=1",
+															 "t:move:ok", "t:setup@A counter=2",
+															 "t:done@A counter=3 hops=2"});
+		CHECK(l_a.agents_count() == 1);
+		CHECK(l_b.agents_count() == 1);
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 	}

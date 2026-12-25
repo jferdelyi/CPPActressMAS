@@ -136,6 +136,27 @@ namespace {
 		}
 	};
 
+	// Begins to use observables at its second action, then records the tick it sees.
+	struct LateWatcher final : cam::Agent {
+		explicit LateWatcher(const std::string& p_name) : Agent(p_name) {}
+		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
+			return p_observed->contains("Tick");
+		}
+		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
+			for (const auto& l_observed: p_observable_agents) {
+				g_recorder.record(get_name() + ":tick=" + l_observed->at("Tick").dump());
+			}
+		}
+		void default_action() override {
+			if (++m_actions == 2) {
+				m_is_using_observables = true;
+			}
+		}
+
+	private:
+		int m_actions = 0;
+	};
+
 	// Writes the same number under two keys, many times in each action.
 	struct Pair final : cam::Agent {
 		explicit Pair(const std::string& p_name) : Agent(p_name) {}
@@ -299,6 +320,25 @@ TEST_SUITE("observables") {
 			}
 		}
 		CHECK(g_recorder.count() == static_cast<std::size_t>(WATCHERS * (TURNS - 1)));
+	}
+
+	TEST_CASE("an agent that begins to use observables during a Parallel run observes the turns that follow") {
+		constexpr int WATCHERS = 30;
+		constexpr int TURNS = 20;
+		g_recorder.clear();
+		cam::Environment l_env(TURNS, Mode::Parallel);
+		l_env.add<Ticker>("ticker");
+		for (int i = 0; i < WATCHERS; ++i) {
+			l_env.add<LateWatcher>("late" + std::to_string(i));
+		}
+		l_env.start();
+		for (int l_turn = 3; l_turn < TURNS; ++l_turn) {
+			// As the ticker was when each turn began, once
+			for (int i = 0; i < WATCHERS; ++i) {
+				CHECK(g_recorder.count_of("late" + std::to_string(i) + ":tick=" + std::to_string(l_turn - 1)) == 1);
+			}
+		}
+		CHECK(g_recorder.count() == static_cast<std::size_t>(WATCHERS * (TURNS - 3)));
 	}
 
 	TEST_CASE("an agent added during a turn is observable in that turn, as the C#") {

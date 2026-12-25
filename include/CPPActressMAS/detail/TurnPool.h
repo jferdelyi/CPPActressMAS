@@ -135,6 +135,11 @@ namespace cam {
 		std::atomic<bool> m_stop{false};
 
 		/**
+		 * True once an agent of the current turn has ended its turn using observables.
+		 **/
+		std::atomic<bool> m_has_observer{false};
+
+		/**
 		 * Guards m_exceptions.
 		 **/
 		std::mutex m_exceptions_mutex;
@@ -220,8 +225,9 @@ namespace cam {
 		 * an AggregateException, in the order of the agents.
 		 * @param p_agents The agents of the turn
 		 * @param p_run_setup_separately True if setup() runs alone at the first turn of an agent
+		 * @return True if an agent uses observables at the end of its turn: it will observe the next one
 		 **/
-		void run(const std::vector<Agent*>& p_agents, bool p_run_setup_separately);
+		bool run(const std::vector<Agent*>& p_agents, bool p_run_setup_separately);
 	};
 
 } // namespace cam

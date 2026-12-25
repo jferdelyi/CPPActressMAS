@@ -197,6 +197,17 @@ namespace cam {
 		std::vector<Agent*> m_turn_agents;
 
 		/**
+		 * True while m_turn_agents is still the list of a Parallel turn: no agent came in or left since it was made.
+		 **/
+		bool m_is_turn_kept = false;
+
+		/**
+		 * True if an agent of the Parallel turns uses observables: seen when their list is made, or after a turn during
+		 * which an agent began to use them.
+		 **/
+		bool m_has_observer = false;
+
+		/**
 		 * What the agents of the current Parallel turn observe: the observables published by each agent when the turn
 		 * began, in the order of the turn; read without a lock by every thread. Filled only when an agent of the turn
 		 * uses observables (m_is_observed).
@@ -286,6 +297,11 @@ namespace cam {
 		 * @param p_agent The agent
 		 **/
 		void mark_removed(Agent& p_agent);
+
+		/**
+		 * Make the list of the living agents, in the order of their addition.
+		 **/
+		void list_turn_agents();
 
 		/**
 		 * Take the observables of the agents of the Parallel turn that begins, if one of them uses observables.

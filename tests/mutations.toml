@@ -652,3 +652,57 @@ file = "src/CPPActressMAS/detail/TurnPool.cpp"
 old = '''m_busy.fetch_sub(1, std::memory_order_acq_rel);'''
 new = '''static_cast<void>(0);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 60 --output-on-failure'''
+
+# An agent that comes in is not in the list of the turns that follow
+[[mutation]]
+id = "M78"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''p_agent) {
+	m_is_turn_kept = false;
+	// Stopped'''
+new = '''p_agent) {
+	// Stopped'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
+
+# An agent that left is still in the list of the turns that follow
+[[mutation]]
+id = "M79"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''p_agent) {
+	m_is_turn_kept = false;
+	// A dead'''
+new = '''p_agent) {
+	// A dead'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
+
+# An agent that begins to use observables does not observe the turns that follow as they began
+[[mutation]]
+id = "M80"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''			m_has_observer = true;'''
+new = '''			static_cast<void>(0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''
+
+# An agent removed outside a simulation waits for the next one to leave
+[[mutation]]
+id = "M81"
+file = "include/CPPActressMAS/detail/AgentCollection.h"
+old = '''return m_simulation_running.load(std::memory_order_acquire);'''
+new = '''return true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 200 --output-on-failure'''
+
+# The agents that wait for the proof of their start elsewhere are not counted
+[[mutation]]
+id = "M82"
+file = "include/CPPActressMAS/detail/AgentCollection.h"
+old = '''return m_frozen.size();'''
+new = '''return 0;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''
+
+# An agent that nobody stopped is counted as stopped
+[[mutation]]
+id = "M83"
+file = "include/CPPActressMAS/detail/AgentCollection.h"
+old = '''std::atomic<size_t> m_retired{0};'''
+new = '''std::atomic<size_t> m_retired{1};'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 200 --output-on-failure'''

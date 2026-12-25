@@ -198,6 +198,7 @@ cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {
 void cam::AgentCollection::set_simulation_running(const bool p_running) {
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
 	m_simulation_running.store(p_running, std::memory_order_release);
+	m_is_turn_kept = false;  // an agent may have been changed between two simulations
 }
 
 bool cam::AgentCollection::remove_unless_running(const AgentId& p_id) {
@@ -378,6 +379,7 @@ cam::AgentPointer cam::AgentCollection::drop_frozen(const AgentId& p_id) {
 }
 
 void cam::AgentCollection::mark_inserted(Agent& p_agent) {
+	m_is_turn_kept = false;
 	// Stopped before its insertion: counted now, the stop did not see it inserted
 	if (const std::uint8_t l_old = p_agent.m_state.fetch_or(Agent::INSERTED, std::memory_order_relaxed);
 		(l_old & Agent::DEAD) != 0 && (l_old & Agent::INSERTED) == 0) {
@@ -386,6 +388,7 @@ void cam::AgentCollection::mark_inserted(Agent& p_agent) {
 }
 
 void cam::AgentCollection::mark_removed(Agent& p_agent) {
+	m_is_turn_kept = false;
 	// A dead agent in the collection was counted, by its stop or by its insertion
 	constexpr auto l_keep = static_cast<std::uint8_t>(~Agent::INSERTED);
 	if (const std::uint8_t l_old = p_agent.m_state.fetch_and(l_keep, std::memory_order_relaxed);
@@ -394,10 +397,18 @@ void cam::AgentCollection::mark_removed(Agent& p_agent) {
 	}
 }
 
+void cam::AgentCollection::list_turn_agents() {
+	m_turn_agents.clear();
+	for (const auto& [l_id, l_agent]: m_agents) {
+		if (!l_agent->is_dead()) {
+			m_turn_agents.push_back(l_agent.get());
+		}
+	}
+}
+
 void cam::AgentCollection::observe_turn() {
 	m_observed.clear();
-	m_is_observed = std::any_of(m_turn_agents.begin(), m_turn_agents.end(),
-								[](const Agent* p_agent) { return p_agent->is_using_observables(); });
+	m_is_observed = m_has_observer;
 	if (!m_is_observed) {
 		return;
 	}
@@ -422,25 +433,23 @@ void cam::AgentCollection::run_turn() {
 		// order; an agent added and not inserted yet runs from the next turn; an agent of this snapshot runs even if it is
 		// removed meanwhile, as in the C#
 	} else if (m_environment_mas_mode == EnvironmentMasMode::Parallel) {
-		m_turn_agents.clear();
-		for (const auto& [l_id, l_agent]: m_agents) {
-			if (!l_agent->is_dead()) {
-				m_turn_agents.push_back(l_agent.get());
-			}
+		// The list is kept while no agent comes in, leaves or stops: making it reads every agent, one after the other
+		if (!m_is_turn_kept || m_retired.load(std::memory_order_relaxed) != 0) {
+			list_turn_agents();
+			m_has_observer = std::any_of(m_turn_agents.begin(), m_turn_agents.end(),
+										 [](const Agent* p_agent) { return p_agent->is_using_observables(); });
+			m_is_turn_kept = true;
 		}
 		observe_turn();
-		m_turn_pool->run(m_turn_agents, m_run_setup_separately);
+		if (m_turn_pool->run(m_turn_agents, m_run_setup_separately)) {
+			m_has_observer = true;
+		}
 
 		// Sequential, in a random order drawn each turn
 	} else {
 		// Agents kept in a member: no large allocation per turn. The collection keeps every agent until the turn
 		// boundary; an agent removed during the turn is skipped by run_turn(), as the C# (ContainsKey).
-		m_turn_agents.clear();
-		for (auto& [l_id, l_agent]: m_agents) {
-			if (!l_agent->is_dead()) {
-				m_turn_agents.push_back(l_agent.get());
-			}
-		}
+		list_turn_agents();
 		shuffle(m_turn_agents);
 		const auto l_count = m_turn_agents.size();
 		for (size_t l_index = 0; l_index < l_count; l_index++) {
