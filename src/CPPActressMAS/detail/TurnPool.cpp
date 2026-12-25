@@ -31,6 +31,17 @@ namespace {
 	// Iterations of the short busy wait before sleeping: turns follow each other within microseconds
 	constexpr int SPIN_COUNT = 1 << 12;
 
+	// The two indexes of a share in one value
+	constexpr std::uint64_t range_of(const std::uint64_t p_first, const std::uint64_t p_end) {
+		return p_first << 32U | p_end;
+	}
+	constexpr std::uint64_t first_of(const std::uint64_t p_range) {
+		return p_range >> 32U;
+	}
+	constexpr std::uint64_t end_of(const std::uint64_t p_range) {
+		return p_range & 0xFFFFFFFFU;
+	}
+
 	// Tell the processor this is a busy wait (cheaper for the sibling hyper-thread, less power)
 	void relax() {
 #if defined(__x86_64__) || defined(_M_X64)
@@ -56,10 +67,10 @@ namespace {
 
 } // namespace
 
-cam::TurnPool::TurnPool(const std::size_t p_threads) {
+cam::TurnPool::TurnPool(const std::size_t p_threads) : m_shares(p_threads + 1) {
 	m_threads.reserve(p_threads);
 	for (std::size_t i = 0; i < p_threads; i++) {
-		m_threads.emplace_back([this] { work(); });
+		m_threads.emplace_back([this, i] { work(i); });
 	}
 }
 
@@ -76,11 +87,15 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 	// Published to the workers by the release of the generation
 	m_agents = &p_agents;
 	m_run_setup_separately = p_run_setup_separately;
-	m_next.store(0, std::memory_order_relaxed);
+	for (std::size_t i = 0; i < m_shares.size(); i++) {
+		m_shares[i].m_range.store(
+			range_of(p_agents.size() * i / m_shares.size(), p_agents.size() * (i + 1) / m_shares.size()),
+			std::memory_order_relaxed);
+	}
 	m_busy.store(m_threads.size(), std::memory_order_relaxed);
 	m_generation.fetch_add(1, std::memory_order_release);
 	m_generation.notify_all();
-	run_agents();
+	run_agents(m_threads.size());
 	for (std::size_t l_busy = m_busy.load(std::memory_order_acquire); l_busy != 0;) {
 		l_busy = wait_change(m_busy, l_busy);
 	}
@@ -104,31 +119,64 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 	}
 }
 
-void cam::TurnPool::work() {
+void cam::TurnPool::work(const std::size_t p_thread) {
 	std::uint64_t l_seen = 0;
 	while (true) {
 		l_seen = wait_change(m_generation, l_seen);
 		if (m_stop.load(std::memory_order_acquire)) {
 			return;
 		}
-		run_agents();
+		run_agents(p_thread);
 		if (m_busy.fetch_sub(1, std::memory_order_acq_rel) == 1) {
 			m_busy.notify_one();
 		}
 	}
 }
 
-void cam::TurnPool::run_agents() {
-	const std::vector<Agent*>& l_agents = *m_agents;
-	for (std::size_t l_index = m_next.fetch_add(1, std::memory_order_relaxed); l_index < l_agents.size();
-		 l_index = m_next.fetch_add(1, std::memory_order_relaxed)) {
-		try {
-			l_agents[l_index]->run_parallel_turn(
-				m_run_setup_separately);  // even if removed since the turn began, as in the C#
-		} catch (...) {
-			// Kept: the exceptions of the turn leave run() together once every agent has run
-			const std::lock_guard<std::mutex> l_lock(m_exceptions_mutex);
-			m_exceptions.emplace_back(l_index, std::current_exception());
+
+void cam::TurnPool::run_agents(const std::size_t p_thread) {
+	do {
+		while (const auto l_index = take_one(m_shares[p_thread])) {
+			run_agent(*l_index);
+		}
+	} while (take_half(p_thread));
+}
+
+void cam::TurnPool::run_agent(const std::size_t p_index) {
+	try {
+		// Even if removed since the turn began, as in the C#
+		(*m_agents)[p_index]->run_parallel_turn(m_run_setup_separately);
+	} catch (...) {
+		// Kept: the exceptions of the turn leave run() together once every agent has run
+		const std::lock_guard<std::mutex> l_lock(m_exceptions_mutex);
+		m_exceptions.emplace_back(p_index, std::current_exception());
+	}
+}
+
+std::optional<std::size_t> cam::TurnPool::take_one(Share& p_share) {
+	std::uint64_t l_range = p_share.m_range.load(std::memory_order_relaxed);
+	while (first_of(l_range) < end_of(l_range)) {
+		if (p_share.m_range.compare_exchange_weak(l_range, range_of(first_of(l_range) + 1, end_of(l_range)),
+												  std::memory_order_relaxed)) {
+			return static_cast<std::size_t>(first_of(l_range));
 		}
 	}
+	return std::nullopt;
+}
+
+bool cam::TurnPool::take_half(const std::size_t p_thread) {
+	for (std::size_t i = 1; i < m_shares.size(); i++) {
+		Share& l_other = m_shares[(p_thread + i) % m_shares.size()];
+		std::uint64_t l_range = l_other.m_range.load(std::memory_order_relaxed);
+		while (first_of(l_range) < end_of(l_range)) {
+			// The larger half: a single agent left is taken too, its thread may be busy with a slow one
+			const std::uint64_t l_middle = first_of(l_range) + (end_of(l_range) - first_of(l_range)) / 2;
+			if (l_other.m_range.compare_exchange_weak(l_range, range_of(first_of(l_range), l_middle),
+													  std::memory_order_relaxed)) {
+				m_shares[p_thread].m_range.store(range_of(l_middle, end_of(l_range)), std::memory_order_relaxed);
+				return true;
+			}
+		}
+	}
+	return false;
 }

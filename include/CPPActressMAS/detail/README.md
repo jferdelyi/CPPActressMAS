@@ -7,7 +7,6 @@ objects by value.
 |---|---|
 | `AgentCollection.h` | the agents of an environment, and how a turn runs them |
 | `TurnPool.h` | the threads of the `Parallel` mode |
-| `DotnetConcurrentOrder.h` | the order in which the C# goes through the agents of a parallel environment |
 | `MPSCQueue.hpp` | the mailbox of an agent: many threads write, one reads, without a lock |
 | `RecyclingAllocator.hpp` | memory blocks used again, so that a message allocates nothing once warm |
 | `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence |

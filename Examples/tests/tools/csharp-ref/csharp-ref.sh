@@ -7,14 +7,12 @@
 #   WORKDIR : work folder outside the repository; ref/ (next to this script) is copied into WORKDIR/ref at each run,
 #             builds stay there. ActressMas/ and ABM_Comparison/ (ref/Abm) are cloned there if missing, then only read.
 #             Must live under $HOME or /private/tmp: plain /tmp is NOT shared with the VM (podman: "statfs ...: no such file").
-#   ACTION  : build | rng | trace | order | format | bench | benchref | e00 | probe | mono | shimcheck | oracles | distrib | all
+#   ACTION  : build | rng | trace | format | bench | benchref | e00 | probe | mono | shimcheck | oracles | distrib | all
 #             benchref : runs Skynet, SkynetNumeric, PingPong, PingPong.Seq, PingPong.Pairs (parallel and sequential),
 #                        Abm/Wsg and Abm/Flockers CAM_BENCH_RUNS times (10 by default) and writes their medians into
 #                        WORKDIR/logs/bench-reference-<flavor>.txt, the C# reference of the perf.vs_csharp tests on this
 #                        machine (CAM_BENCH_REFERENCE)
 #             format   : FormatVectors (number formatting and parsing of .NET), for tests/iso/vectors/format.txt
-#             order    : OrderVectors at DOTNET_PROCESSOR_COUNT 1, 4, 8 and 16 (order of a parallel EnvironmentMas), for
-#                        tests/unit/vectors/order/concurrent-dictionary.txt of the core
 #             shimcheck: RngVectors through the seed shim, must equal ref/expected/rng-vectors.txt
 #             oracles  : runs every project of ref/Oracles (seed shim, CAM_SEED or 0) from its output folder into
 #                        WORKDIR/logs/oracles/<Name>.txt, the raw outputs to version in tests/iso/oracles/
@@ -118,10 +116,6 @@ do_build() {
 }
 do_rng()   { dn dotnet "RngVectors/bin/Release/$TFM/RngVectors.dll" | tee "$W/logs/rng-$FLAVOR.txt"; }
 do_trace() { dn dotnet "TraceOrder/bin/Release/$TFM/TraceOrder.dll" | tee "$W/logs/trace-$FLAVOR.txt"; }
-do_order() {  # one run per processor count: the locks of the ConcurrentDictionary follow it
-  dn bash -c "for p in 1 4 8 16; do DOTNET_PROCESSOR_COUNT=\$p dotnet OrderVectors/bin/Release/$TFM/OrderVectors.dll; done" \
-    | tr -d '\r' > "$W/logs/order-$FLAVOR.txt"; grep -c '^scenario' "$W/logs/order-$FLAVOR.txt"
-}
 do_format() { dn dotnet "FormatVectors/bin/Release/$TFM/FormatVectors.dll" | tr -d '\r' > "$W/logs/format-$FLAVOR.txt"; wc -l "$W/logs/format-$FLAVOR.txt"; }
 do_bench() {
   dn bash -c "TIMEFORMAT='process wall=%Rs user=%Us sys=%Ss'; echo nproc=\$(nproc);
@@ -366,9 +360,9 @@ do_distrib() {  # outputs of some oracle projects at many seeds, for the distrib
 }
 
 case "$ACTION" in
-  build) do_build ;; rng) do_rng ;; trace) do_trace ;; order) do_order ;; format) do_format ;; bench) do_bench ;; benchref) do_benchref ;; e00) do_e00 ;; probe) do_probe ;; mono) do_mono ;;
+  build) do_build ;; rng) do_rng ;; trace) do_trace ;; format) do_format ;; bench) do_bench ;; benchref) do_benchref ;; e00) do_e00 ;; probe) do_probe ;; mono) do_mono ;;
   shimcheck) do_shimcheck ;; oracles) do_oracles ;; distrib) do_distrib ;;
   e20build) do_e20build ;; capture) do_capture ;; e20) do_e20 ;; e20cpp) do_e20cpp ;; e20mono) do_e20mono ;; e20gui) do_e20gui ;; e20guimono) do_e20guimono ;; e20oracles) do_e20oracles ;;
-  all) do_build; do_rng; do_trace; do_order; do_format; do_bench; do_e00; do_probe; do_shimcheck; do_oracles ;;
+  all) do_build; do_rng; do_trace; do_format; do_bench; do_e00; do_probe; do_shimcheck; do_oracles ;;
   *) echo "unknown action $ACTION" >&2; exit 2 ;;
 esac

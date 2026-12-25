@@ -17,11 +17,13 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -35,10 +37,10 @@ namespace cam {
 
 	/**
 	 * Persistent threads that run the agents of a Parallel turn. Each turn wakes the threads once; they and
-	 * the calling thread take the agents one by one through an atomic index, so no task, future or allocation is
-	 * made per agent. Between turns a thread spins briefly, turns being close to each other, then sleeps on an
-	 * atomic wait. The exceptions thrown by the agents are kept, and leave run() together once every agent of the turn
-	 * has run (AggregateException), as Parallel.Invoke in the C#.
+	 * the calling thread each start with a share of the agents, and one that has finished takes half of what another
+	 * has left; no task, future or allocation is made per agent. Between turns a thread spins briefly, turns being close
+	 * to each other, then sleeps on an atomic wait. The exceptions thrown by the agents are kept, and leave run()
+	 * together once every agent of the turn has run (AggregateException), as Parallel.Invoke in the C#.
 	 **/
 	class TurnPool final {
 	private:
@@ -58,9 +60,26 @@ namespace cam {
 		bool m_run_setup_separately = true;
 
 		/**
-		 * Index of the next agent to run.
+		 * The agents a thread has still to run in the current turn: the index of the first one and the index after the
+		 * last one, in one atomic value. Its thread takes them one by one from the front; a thread that has none left
+		 * takes half of them from the back. Padded: two threads never write to the same cache line.
 		 **/
-		std::atomic<std::size_t> m_next{0};
+		struct Share {
+			/**
+			 * First index in the high 32 bits, index after the last one in the low 32 bits.
+			 **/
+			std::atomic<std::uint64_t> m_range{0};
+
+			/**
+			 * Up to the size of a pair of cache lines.
+			 **/
+			std::array<std::byte, 120> m_padding{};
+		};
+
+		/**
+		 * The shares of the current turn, one per thread, the calling thread last.
+		 **/
+		std::vector<Share> m_shares;
 
 		/**
 		 * Worker threads still busy with the current turn.
@@ -89,13 +108,35 @@ namespace cam {
 
 		/**
 		 * Loop of a worker thread.
+		 * @param p_thread Index of the thread
 		 **/
-		void work();
+		void work(std::size_t p_thread);
 
 		/**
 		 * Run agents of the current turn until none is left.
+		 * @param p_thread Index of the thread
 		 **/
-		void run_agents();
+		void run_agents(std::size_t p_thread);
+
+		/**
+		 * Run one agent of the current turn, and keep its exception.
+		 * @param p_index Index of the agent
+		 **/
+		void run_agent(std::size_t p_index);
+
+		/**
+		 * Take the next agent of the share of a thread.
+		 * @param p_share The share
+		 * @return Its index, or nothing when the share is empty
+		 **/
+		static std::optional<std::size_t> take_one(Share& p_share);
+
+		/**
+		 * Give a thread that has no agent left half of the agents left to another one.
+		 * @param p_thread Index of the thread
+		 * @return False if no thread has any left
+		 **/
+		bool take_half(std::size_t p_thread);
 
 	public:
 		/**

@@ -66,8 +66,8 @@ namespace {
 	using cam::transport::ErrorCode;
 	using cam::transport::make_error;
 
-	// Characters from which a text sent to several agents is shared by them; a shorter one fits in its std::string without
-	// any allocation, and is copied
+	// Characters from which a text sent to several agents is shared by them; a shorter one fits in its std::string
+	// without any allocation, and is copied
 	constexpr std::size_t SHARED_TEXT = 23;
 
 	// Make a text that does not fit in its std::string one text shared by its receivers
@@ -170,8 +170,6 @@ void cam::Environment::retire(Agent& p_agent) {
 	if ((l_old & Agent::DEAD) != 0) {
 		return;
 	}
-	// Out of the order of a Parallel environment at once, as Stop removes the agent from the dictionary of the C#
-	m_agent_collection.leave_parallel_order(p_agent);
 	// Counted once, and only while the agent is in the collection (an agent not yet inserted is counted at insertion)
 	if ((l_old & Agent::INSERTED) != 0) {
 		m_agent_collection.m_retired.fetch_add(1, std::memory_order_relaxed);
@@ -274,12 +272,9 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 										 const std::string& p_sender_environment,
 										 const std::unordered_set<AgentId>* p_skip) const {
 	share_text(p_content);
-	// Each receiver is served once the next one is known: the last one takes the content without a copy. In Parallel mode
-	// the order of the dictionary of the C# (AllAgents), the agents added included; otherwise the agents added and not
-	// inserted yet come last, as in the order of addition of the C#
-	const auto l_order = m_agent_collection.has_parallel_order() ? m_agent_collection.parallel_order() : nullptr;
-	const std::vector<AgentPointer> l_pending =
-		l_order ? std::vector<AgentPointer>{} : m_agent_collection.pending_agents();
+	// Each receiver is served once the next one is known: the last one takes the content without a copy; the agents added
+	// and not inserted yet come last, as in the order of addition of the C#
+	const std::vector<AgentPointer> l_pending = m_agent_collection.pending_agents();
 	const AgentId* l_last_id = nullptr;
 	const AgentPointer* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, const AgentPointer& p_agent) {
@@ -293,17 +288,11 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 			l_last_agent = &p_agent;
 		}
 	};
-	if (l_order) {
-		for (const auto& l_agent: *l_order) {
-			l_visit(l_agent->get_id(), l_agent);
-		}
-	} else {
-		for (auto& [l_id, l_agent]: m_agent_collection.m_agents) {
-			l_visit(l_id, l_agent);
-		}
-		for (const auto& l_agent: l_pending) {
-			l_visit(l_agent->get_id(), l_agent);
-		}
+	for (auto& [l_id, l_agent]: m_agent_collection.m_agents) {
+		l_visit(l_id, l_agent);
+	}
+	for (const auto& l_agent: l_pending) {
+		l_visit(l_agent->get_id(), l_agent);
 	}
 	if (l_last_agent) {
 		(*l_last_agent)
@@ -922,18 +911,8 @@ std::vector<cam::AgentId> cam::Environment::all_agents() const {
 }
 
 std::vector<cam::AgentId> cam::Environment::list_agents() const {
-	// In Parallel mode the order of the dictionary of the C# (AllAgents: its Keys), the agents added included
 	std::vector<AgentId> l_agents;
 	l_agents.reserve(m_agent_collection.m_agents.size());
-	if (m_agent_collection.has_parallel_order()) {
-		const auto l_order = m_agent_collection.parallel_order();  // kept: another thread may replace the cached copy
-		for (const auto& l_agent: *l_order) {
-			if (!l_agent->is_dead()) {
-				l_agents.push_back(l_agent->get_id());
-			}
-		}
-		return l_agents;
-	}
 	for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
 		if (!l_agent->is_dead()) {
 			l_agents.push_back(l_id);
@@ -996,23 +975,12 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 		const Agent* const l_first = find_first_agent(p_name, p_is_fragment, l_hold);
 		return l_first ? std::vector<AgentId>{l_first->get_id()} : std::vector<AgentId>{};
 	}
-	// The living agents whose name matches, in their order; the agents added and not inserted yet come last. A fragment
-	// in Parallel mode: the order of the dictionary of the C# (FilteredAgents filters AllAgents); an exact name has no
-	// order in the C#, where names are unique
+	// The living agents whose name matches, in their order; the agents added and not inserted yet come last
 	std::vector<AgentId> l_found;
 	const auto l_matches = [&](const Agent& p_agent) {
 		const std::string& l_name = p_agent.get_name();
 		return !p_agent.is_dead() && (p_is_fragment ? l_name.find(p_name) != std::string::npos : l_name == p_name);
 	};
-	if (p_is_fragment && m_agent_collection.has_parallel_order()) {
-		const auto l_order = m_agent_collection.parallel_order();  // kept: another thread may replace the cached copy
-		for (const auto& l_agent: *l_order) {
-			if (l_matches(*l_agent)) {
-				l_found.push_back(l_agent->get_id());
-			}
-		}
-		return l_found;
-	}
 	for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
 		if (l_matches(*l_agent)) {
 			l_found.push_back(l_id);
@@ -1029,11 +997,6 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 
 cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const bool p_is_fragment,
 											   AgentPointer& p_hold, const std::unordered_set<AgentId>* p_skip) const {
-	if (p_is_fragment && m_agent_collection.has_parallel_order()) {
-		// The first of FilteredAgents in the order of the dictionary of the C#, the agents added included: p_hold keeps it
-		p_hold = m_agent_collection.first_in_parallel_order(p_name, p_skip);
-		return p_hold.get();
-	}
 	// The collection holds its agents under the lock of the caller: a raw pointer, without a count of references
 	Agent* const l_inserted =
 		p_is_fragment ? m_agent_collection.first_like(p_name, p_skip)
@@ -1073,8 +1036,9 @@ cam::Environment::get_list_of_observable_agents(const Agent* p_perceiving_agent)
 		}
 		return l_observable_agent_list;
 	}
-	// In a sequential turn one thread runs and publishes: the copies are read in place. An agent sees what the agents that
-	// ran before it wrote in this turn; the agents added and not inserted yet are observable too and come last, as in the C#
+	// In a sequential turn one thread runs and publishes: the copies are read in place. An agent sees what the agents
+	// that ran before it wrote in this turn; the agents added and not inserted yet are observable too and come last, as
+	// in the C#
 	for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
 		if (!l_agent->is_dead()) {
 			l_visit(l_agent.get(), l_agent->m_published);

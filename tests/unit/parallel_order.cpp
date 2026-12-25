@@ -15,12 +15,10 @@
  *                                                                        *
  **************************************************************************/
 
-// Order of the agents of a Parallel environment, as the C#: its agents live in a ConcurrentDictionary<string, Agent>
-// whose order (tests/unit/dotnet_concurrent_order.cpp) is followed by all_agents (AllAgents), get_filtered_agents
-// (FilteredAgents), random_agent (RandomAgent, ElementAt), the perception (GetListOfObservableAgents) and the start of the
-// agents of a turn (Parallel.Invoke on Values, whose exceptions keep that order). The agents of the example E01 give
-// explorer5 explorer4 planet explorer3 explorer2 explorer1 in the C# (OrderVectors), at any processor count. The
-// Sequential modes keep the order of addition (Dictionary). Agents record into a Recorder and never assert.
+// Order of the agents of an environment, the one of their addition, in Parallel mode as in the Sequential ones:
+// all_agents (AllAgents), get_filtered_agents (FilteredAgents), random_agent (RandomAgent), the perception
+// (GetListOfObservableAgents) and the exceptions of a turn. The Parallel mode of the C# follows its
+// ConcurrentDictionary, whose order .NET does not guarantee. Agents record into a Recorder and never assert.
 
 #include <doctest/doctest.h>
 
@@ -42,8 +40,6 @@ namespace {
 	cam::test::Recorder g_recorder;
 
 	const std::vector<std::string> s_added{"planet", "explorer1", "explorer2", "explorer3", "explorer4", "explorer5"};
-	const std::vector<std::string> s_csharp_order{"explorer5", "explorer4", "planet",
-												  "explorer3", "explorer2", "explorer1"};
 
 	// Shows its name; the planet looks at every other agent and records the names it sees, in their order.
 	struct Named final : cam::Agent {
@@ -110,30 +106,30 @@ namespace {
 
 TEST_SUITE("parallel order") {
 
-	TEST_CASE("all_agents and get_filtered_agents follow the dictionary of the C#, before and after the first turn") {
+	TEST_CASE("all_agents and get_filtered_agents follow the addition, before and after the first turn") {
 		cam::Environment l_environment(1, Mode::Parallel);
 		add_all<Named>(l_environment);
-		CHECK(names_of(l_environment, l_environment.all_agents()) == s_csharp_order);  // added, not inserted yet
+		CHECK(names_of(l_environment, l_environment.all_agents()) == s_added);  // added, not inserted yet
 		l_environment.start();
-		CHECK(names_of(l_environment, l_environment.all_agents()) == s_csharp_order);
+		CHECK(names_of(l_environment, l_environment.all_agents()) == s_added);
 		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer")) ==
-			  std::vector<std::string>{"explorer5", "explorer4", "explorer3", "explorer2", "explorer1"});
+			  std::vector<std::string>{"explorer1", "explorer2", "explorer3", "explorer4", "explorer5"});
 		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer", true)) ==
-			  std::vector<std::string>{"explorer5"});
+			  std::vector<std::string>{"explorer1"});
 	}
 
-	TEST_CASE("a removed agent leaves the order and an agent added again takes the place the C# gives it") {
+	TEST_CASE("a removed agent leaves the order and an agent added again comes last") {
 		cam::Environment l_environment(0, Mode::Parallel);
 		add_all<Named>(l_environment);
 		l_environment.remove(l_environment.get_first_agent_by_name("explorer4").value());
 		CHECK(names_of(l_environment, l_environment.all_agents()) ==
-			  std::vector<std::string>{"explorer5", "planet", "explorer3", "explorer2", "explorer1"});
-		l_environment.add<Named>("explorer4");  // same bucket as explorer5 (C#: 1), and now its head
+			  std::vector<std::string>{"planet", "explorer1", "explorer2", "explorer3", "explorer5"});
+		l_environment.add<Named>("explorer4");
 		CHECK(names_of(l_environment, l_environment.all_agents()) ==
-			  std::vector<std::string>{"explorer4", "explorer5", "planet", "explorer3", "explorer2", "explorer1"});
+			  std::vector<std::string>{"planet", "explorer1", "explorer2", "explorer3", "explorer5", "explorer4"});
 	}
 
-	TEST_CASE("random_agent draws an index in the order of the C#") {
+	TEST_CASE("random_agent draws an index in the order of the agents, with the generator of .NET") {
 		cam::EnvironmentConfig l_config;
 		l_config.m_mode = Mode::Parallel;
 		l_config.m_seed = 42;
@@ -143,19 +139,19 @@ TEST_SUITE("parallel order") {
 		cam::DotnetRandom l_random(42);
 		for (int i = 0; i < 12; i++) {
 			const auto l_index = static_cast<std::size_t>(l_random.next(6));
-			CHECK(l_environment.get_agent_name(l_environment.random_agent().value()) == s_csharp_order[l_index]);
+			CHECK(l_environment.get_agent_name(l_environment.random_agent().value()) == s_added[l_index]);
 		}
 	}
 
-	TEST_CASE("the perception lists the observed agents in the order of the C#") {
+	TEST_CASE("the perception lists the observed agents in their order") {
 		g_recorder.clear();
 		cam::Environment l_environment(2, Mode::Parallel);
 		add_all<Named>(l_environment);
 		l_environment.start();
-		CHECK(g_recorder.count_of("saw:explorer5 explorer4 explorer3 explorer2 explorer1") == 1);
+		CHECK(g_recorder.count_of("saw:explorer1 explorer2 explorer3 explorer4 explorer5") == 1);
 	}
 
-	TEST_CASE("the agents of a turn start in the order of the C#, which their exceptions keep") {
+	TEST_CASE("the exceptions of a turn keep the order of the agents") {
 		cam::Environment l_environment(2, Mode::Parallel);
 		add_all<Thrower>(l_environment);
 		std::vector<std::string> l_messages;
@@ -168,7 +164,7 @@ TEST_SUITE("parallel order") {
 				} catch (const std::exception& p_exception) { l_messages.emplace_back(p_exception.what()); }
 			}
 		}
-		CHECK(l_messages == s_csharp_order);
+		CHECK(l_messages == s_added);
 	}
 
 	TEST_CASE(

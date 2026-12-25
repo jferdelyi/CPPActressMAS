@@ -620,3 +620,27 @@ file = "src/CPPActressMAS/Environment.cpp"
 old = '''p_content = cam::Text(std::move(*l_text));'''
 new = '''p_content = std::string(*l_text);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 200 --output-on-failure'''
+
+# A thread that takes half of the agents of another one forgets the first
+[[mutation]]
+id = "M74"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''range_of(l_middle, end_of(l_range))'''
+new = '''range_of(l_middle + 1, end_of(l_range))'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
+
+# A thread that takes half of the agents of another one leaves it one of them too
+[[mutation]]
+id = "M75"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''range_of(first_of(l_range), l_middle)'''
+new = '''range_of(first_of(l_range), l_middle + 1)'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
+
+# A thread that has finished leaves the agents of the others to them
+[[mutation]]
+id = "M76"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''while (take_half(p_thread));'''
+new = '''while (false);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''

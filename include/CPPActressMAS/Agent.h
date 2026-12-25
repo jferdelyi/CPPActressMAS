@@ -565,8 +565,8 @@ namespace cam {
 															   bool p_first_only = false) const;
 
 		/**
-		 * Get all the agents of the environment, as AllAgents of the C# gives their names: in their order, the agents
-		 * added and not inserted yet last, the stopped or removed ones excluded; this agent included.
+		 * Get all the agents of the environment, as AllAgents of the C# gives their names: in the order of
+		 * Environment::all_agents(), the stopped or removed ones excluded; this agent included.
 		 * @return Their ids
 		 * @snippet usages/agent.cpp others
 		 **/

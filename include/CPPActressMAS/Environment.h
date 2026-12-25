@@ -67,9 +67,9 @@ namespace cam {
 	/**
 	 * An abstract base class for the multiagent environment, where all the agents are executed.
 	 * Threads: the public functions that add, remove, send or search may be called from any thread, even while start()
-	 * or continue_simulation() runs in another one (a service fed from outside); they read the agents under a shared lock,
-	 * which the turn boundaries take exclusively, as the ConcurrentDictionary of the C# in Parallel mode. The agents call
-	 * them during their turn without that lock.
+	 * or continue_simulation() runs in another one (a service fed from outside); they read the agents under a shared
+	 * lock, which the turn boundaries take exclusively, as the ConcurrentDictionary of the C# lets them in Parallel
+	 * mode. The agents call them during their turn without that lock.
 	 **/
 	class Environment {
 		friend Agent;
@@ -583,10 +583,9 @@ namespace cam {
 															  bool p_first_only = false) const;
 
 		/**
-		 * Get all the agents, as AllAgents of the C# gives their names, the stopped or removed ones excluded. In Parallel
-		 * mode, the order of the ConcurrentDictionary of the C# (a hash of the names, then the number of processors as the
-		 * table grows), the agents added and not inserted yet among them; in the Sequential modes, the order of addition,
-		 * the agents added and not inserted yet last.
+		 * Get all the agents, as AllAgents of the C# gives their names, the stopped or removed ones excluded, in
+		 * their order of addition, the agents added and not inserted yet last. In Parallel mode the C# gives them in the
+		 * order of its ConcurrentDictionary, which .NET does not guarantee.
 		 * @return Their ids
 		 * @snippet usages/environment.cpp find
 		 **/
@@ -932,8 +931,9 @@ namespace cam {
 
 	private:
 		/**
-		 * The published observables of the other agents that pass the perception filter of an agent, the agents added
-		 * and not inserted yet last (Agent::internal_see).
+		 * The published observables of the other agents that pass the perception filter of an agent
+		 * (Agent::internal_see): in a Parallel turn, those of its agents when it began; in a sequential one, those of
+		 * this moment, the agents added and not inserted yet last.
 		 * @param p_perceiving_agent Perceiving agent
 		 * @return The copies, in the order of the agents
 		 **/

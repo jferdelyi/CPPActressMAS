@@ -8,6 +8,8 @@ No version is released yet. This page says what the first one will hold.
 - The port of ActressMAS v3.1: environments, agents, messages, observables, three ways to run a turn.
 - Messages that carry a text, a JSON value or bytes.
 - Pause, one turn at a time, resume, from any thread.
+- In parallel, the agents follow the order of their addition, no longer the one of the C#, which .NET does not guarantee.
+  All the agents of a parallel turn see the others as they were when it began.
 - A question asked from outside, with its answer or its deadline.
 
 **Between programs**

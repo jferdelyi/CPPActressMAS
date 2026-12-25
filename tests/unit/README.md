@@ -11,7 +11,8 @@ ctest --preset debug-unit
 | Test | What it checks |
 |---|---|
 | `unit.smoke` | the public API, in one environment |
-| `unit.turns`, `unit.random_order`, `unit.parallel_order` | the turns, and the order of the agents, those of the C# |
+| `unit.turns`, `unit.random_order`, `unit.parallel_order` | the turns, and the order of the agents |
+| `unit.parallel_turns` | in parallel, every agent runs once per turn, and a slow one holds back no other |
 | `unit.agent_search` | the shortcuts of the searches give what a plain search gives |
 | `unit.delivery`, `unit.message_parse` | a message reaches who it should, in order, and reads as in the C# |
 | `unit.observables` | what an agent sees of the others |
@@ -42,7 +43,7 @@ ctest --preset debug-unit
 |---|---|
 | `unit.mpsc_queue`, `unit.recycling_allocator`, `unit.message_pointer` | the mailbox and the memory, with several threads |
 | `unit.agent_id`, `unit.identifier`, `unit.shared_helpers` | identifiers, errors, clock |
-| `unit.dotnet_random`, `unit.dotnet_concurrent_order` | the random numbers and the dictionary of .NET |
+| `unit.dotnet_random` | the random numbers of .NET |
 | `unit.run_checked_passes`, `unit.run_checked_reports_exit_code` | the launcher `support/run_checked.cmake` |
 
 ## The vectors
@@ -52,4 +53,4 @@ ctest --preset debug-unit
 | Folder | What it holds |
 |---|---|
 | `envelope/<codec>/v1/` | envelopes, as bytes (`.bin`) and as text (`.json`); a new format is a new folder, `v1` never changes |
-| `rng/`, `order/` | random numbers, turns and orders of the C#, made by [`csharp-ref`](../../Examples/tests/tools/csharp-ref/README.md) |
+| `rng/` | random numbers and turns of the C#, made by [`csharp-ref`](../../Examples/tests/tools/csharp-ref/README.md) |
