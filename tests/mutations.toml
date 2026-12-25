@@ -577,6 +577,22 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M68"
 file = "src/CPPActressMAS/detail/AgentCollection.cpp"
-old = '''l_drawn(l_index)->run_turn(m_run_setup_separately);'''
-new = '''l_drawn(l_index)->run_parallel_turn(m_run_setup_separately);'''
+old = '''m_turn_agents[l_index]->run_turn(m_run_setup_separately);'''
+new = '''m_turn_agents[l_index]->run_parallel_turn(m_run_setup_separately);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 200 --output-on-failure'''
+
+# An agent removed before its insertion stays in the index of the agents added
+[[mutation]]
+id = "M69"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''m_index.erase(p_id);'''
+new = '''(void) p_id;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_search_tests && ctest --preset core -R '^unit[.]agent_search$' --timeout 200 --output-on-failure'''
+
+# An agent added after the first search by name never enters the index of the names
+[[mutation]]
+id = "M70"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''m_agents_by_name.emplace(p_name, p_id);'''
+new = '''(void) p_name, (void) p_id;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_search_tests && ctest --preset core -R '^unit[.]agent_search$' --timeout 200 --output-on-failure'''

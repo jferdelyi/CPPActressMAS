@@ -35,6 +35,9 @@ namespace {
 	constexpr std::size_t READ_AHEAD_AGENTS = 4;
 	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 64;
 
+	// A search scans a part of the agents added and not inserted yet up to this length, and indexes a longer one
+	constexpr std::size_t SCANNED_AGENTS = 32;
+
 	// Worker threads of a Parallel environment: one per core but the calling thread, which works too
 	std::size_t worker_count() {
 		const unsigned int l_cores = std::thread::hardware_concurrency();
@@ -110,16 +113,42 @@ void cam::AgentCollection::add(AgentPointer p_agent) {
 	enter_parallel_order(l_shard.m_agents.back());
 }
 
+cam::AgentPointer cam::AgentCollection::PendingShard::find(const AgentId& p_id) {
+	if (m_agents.size() <= SCANNED_AGENTS) {
+		const auto l_it = std::find_if(m_agents.begin(), m_agents.end(),
+									   [&p_id](const AgentPointer& p_agent) { return p_agent->get_id() == p_id; });
+		return l_it == m_agents.end() ? nullptr : *l_it;
+	}
+	for (; m_indexed < m_agents.size(); m_indexed++) {
+		m_index.emplace(m_agents[m_indexed]->get_id(), m_agents[m_indexed]);
+	}
+	const auto l_it = m_index.find(p_id);
+	return l_it == m_index.end() ? nullptr : l_it->second;
+}
+
+cam::AgentPointer cam::AgentCollection::PendingShard::take(const AgentId& p_id) {
+	AgentPointer l_agent = find(p_id);
+	if (!l_agent) {
+		return nullptr;
+	}
+	const auto l_it = std::find(m_agents.begin(), m_agents.end(), l_agent);
+	if (static_cast<std::size_t>(l_it - m_agents.begin()) < m_indexed) {
+		m_index.erase(p_id);
+		m_indexed--;
+	}
+	m_agents.erase(l_it);
+	m_size.store(m_agents.size(), std::memory_order_release);
+	return l_agent;
+}
+
 cam::AgentPointer cam::AgentCollection::get_pending(const AgentId& p_id) const {
 	if (pending_count() == 0) {
 		return nullptr;
 	}
-	for (const PendingShard& l_shard: m_pending_shards) {
+	for (PendingShard& l_shard: m_pending_shards) {
 		const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
-		for (const AgentPointer& l_agent: l_shard.m_agents) {
-			if (l_agent->get_id() == p_id) {
-				return l_agent;
-			}
+		if (AgentPointer l_agent = l_shard.find(p_id)) {
+			return l_agent;
 		}
 	}
 	return nullptr;
@@ -172,12 +201,8 @@ cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {
 	AgentPointer l_removed;  // returned, destroyed outside the locks by its last holder
 	for (PendingShard& l_shard: m_pending_shards) {
 		const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
-		const auto l_it = std::find_if(l_shard.m_agents.begin(), l_shard.m_agents.end(),
-									   [&p_id](const AgentPointer& p_agent) { return p_agent->get_id() == p_id; });
-		if (l_it != l_shard.m_agents.end()) {
-			l_removed = std::move(*l_it);
-			l_shard.m_agents.erase(l_it);
-			l_shard.m_size.store(l_shard.m_agents.size(), std::memory_order_release);
+		l_removed = l_shard.take(p_id);
+		if (l_removed) {
 			break;
 		}
 	}
@@ -207,13 +232,28 @@ bool cam::AgentCollection::remove_unless_running(const AgentId& p_id) {
 void cam::AgentCollection::insert(const AgentPointer& p_agent) {
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
 	m_agents.insert(std::make_pair(p_agent->get_id(), p_agent));
-	m_agents_by_name.insert(std::make_pair(p_agent->get_name(), p_agent->get_id()));
+	add_name(p_agent->get_name(), p_agent->get_id());
 	mark_inserted(*p_agent);
 	p_agent->publish_observables();  // an agent arrived by migration brings its observables
 	enter_parallel_order(p_agent);
 }
 
 std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
+	const auto l_draw = [this](const std::size_t p_count) {
+		const std::lock_guard<std::mutex> l_lock(m_random_mutex);
+		return next_index(p_count);
+	};
+	// No agent stopped since the last boundary: the draw is the place of the agent, nothing is copied
+	if (m_retired.load(std::memory_order_relaxed) == 0) {
+		if (has_parallel_order()) {
+			const auto l_order = parallel_order();
+			if (!l_order->empty()) {
+				return (*l_order)[l_draw(l_order->size())]->get_id();
+			}
+		} else if (!m_agents.empty() && pending_count() == 0) {
+			return m_agents.nth(l_draw(m_agents.size()))->first;
+		}
+	}
 	// The living agents are copied first: a Parallel turn may stop one between the count and the pick; the agents added
 	// and not inserted yet come last, as in the order of addition of the C#
 	// In Parallel mode, ElementAt of the dictionary of the C#: its order, the agents added included
@@ -238,8 +278,8 @@ std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
 			}
 		}
 	}
-	const std::lock_guard<std::mutex> l_lock(m_random_mutex);
 	if (l_alive.empty()) {
+		const std::lock_guard<std::mutex> l_lock(m_random_mutex);
 		// The C# draws Next(0) then throws: the draw is kept, the exception is not
 		if (m_random_engine == RandomEngine::DotNet) {
 			m_dotnet_random.next(0);
@@ -248,7 +288,7 @@ std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
 		}
 		return {};
 	}
-	return l_alive[next_index(l_alive.size())];
+	return l_alive[l_draw(l_alive.size())];
 }
 
 bool cam::AgentCollection::contains(const AgentId& p_id) const {
@@ -277,7 +317,30 @@ void cam::AgentCollection::remove_locked(const AgentId& p_id) {
 	m_agents.erase(l_it);
 }
 
+const cam::AgentCollection::NameIndex& cam::AgentCollection::agents_by_name() const {
+	if (!m_names_indexed.load(std::memory_order_acquire)) {
+		const std::lock_guard<std::mutex> l_lock(m_names_mutex);
+		if (!m_names_indexed.load(std::memory_order_relaxed)) {
+			m_agents_by_name.reserve(m_agents.size());
+			for (const auto& [l_id, l_agent]: m_agents) {
+				m_agents_by_name.emplace(l_agent->get_name(), l_id);
+			}
+			m_names_indexed.store(true, std::memory_order_release);
+		}
+	}
+	return m_agents_by_name;
+}
+
+void cam::AgentCollection::add_name(const std::string& p_name, const AgentId& p_id) {
+	if (m_names_indexed.load(std::memory_order_relaxed)) {
+		m_agents_by_name.emplace(p_name, p_id);
+	}
+}
+
 void cam::AgentCollection::remove_name(const std::string& p_name, const AgentId& p_id) {
+	if (!m_names_indexed.load(std::memory_order_relaxed)) {
+		return;
+	}
 	const auto [l_start, l_end] = m_agents_by_name.equal_range(p_name);
 	for (auto l_name_it = l_start; l_name_it != l_end; ++l_name_it) {
 		if (l_name_it->second == p_id) {
@@ -339,7 +402,7 @@ cam::AgentPointer cam::AgentCollection::thaw(const AgentId& p_id) {
 	}
 	const AgentPointer& l_agent = l_frozen.m_agent;
 	m_agents.insert_at_position(l_position, std::make_pair(p_id, l_agent));
-	m_agents_by_name.insert(std::make_pair(l_agent->get_name(), p_id));
+	add_name(l_agent->get_name(), p_id);
 	mark_inserted(*l_agent);
 	l_agent->publish_observables();
 	if (has_parallel_order()) {
@@ -523,24 +586,21 @@ void cam::AgentCollection::run_turn() {
 
 		// Sequential, in a random order drawn each turn
 	} else {
-		// Agents and order kept in members: no large allocation per turn. The collection keeps every agent until the
-		// turn boundary; an agent removed during the turn is skipped by run_turn(), as the C# (ContainsKey).
+		// Agents kept in a member: no large allocation per turn. The collection keeps every agent until the turn
+		// boundary; an agent removed during the turn is skipped by run_turn(), as the C# (ContainsKey).
 		m_turn_agents.clear();
 		for (auto& [l_id, l_agent]: m_agents) {
 			if (!l_agent->is_dead()) {
 				m_turn_agents.push_back(l_agent.get());
 			}
 		}
+		shuffle(m_turn_agents);
 		const auto l_count = m_turn_agents.size();
-		random_permutation(l_count, m_turn_order);
-		const auto l_drawn = [this](const size_t p_index) {
-			return m_turn_agents[static_cast<size_t>(m_turn_order[p_index])];
-		};
 		for (size_t l_index = 0; l_index < l_count; l_index++) {
 			if (l_index + READ_AHEAD_AGENTS < l_count) {
-				read_ahead(l_drawn(l_index + READ_AHEAD_AGENTS), READ_AHEAD_BYTES);
+				read_ahead(m_turn_agents[l_index + READ_AHEAD_AGENTS], READ_AHEAD_BYTES);
 			}
-			l_drawn(l_index)->run_turn(m_run_setup_separately);
+			m_turn_agents[l_index]->run_turn(m_run_setup_separately);
 		}
 	}
 }
@@ -583,11 +643,13 @@ void cam::AgentCollection::insert_pending(BufferChanges& p_changes, const bool p
 		const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
 		std::move(l_shard.m_agents.begin(), l_shard.m_agents.end(), std::back_inserter(l_added));
 		l_shard.m_agents.clear();
+		l_shard.m_index.clear();
+		l_shard.m_indexed = 0;
 		l_shard.m_size.store(0, std::memory_order_release);
 	}
 	for (const AgentPointer& l_agent: l_added) {
 		m_agents.insert(std::make_pair(l_agent->get_id(), l_agent));
-		m_agents_by_name.insert(std::make_pair(l_agent->get_name(), l_agent->get_id()));
+		add_name(l_agent->get_name(), l_agent->get_id());
 		mark_inserted(*l_agent);
 		l_agent->publish_observables();  // what was written since its addition, before it runs
 		if (p_track_changes) {
@@ -606,19 +668,14 @@ cam::Agent* cam::AgentCollection::find(const AgentId& p_id) const {
 	return l_it == m_agents.end() ? nullptr : l_it->second.get();
 }
 
-void cam::AgentCollection::random_permutation(const size_t p_number, std::vector<int>& p_numbers) const {
-	p_numbers.resize(p_number);
-	for (size_t l_index = 0; l_index < p_number; l_index++) {
-		p_numbers[l_index] = static_cast<int>(l_index);
-	}
-
+void cam::AgentCollection::shuffle(std::vector<Agent*>& p_agents) const {
 	// Fisher-Yates of the C# (EnvironmentMas.RandomPermutation): a draw in [0, n) for n from the count down to 2, then a
 	// swap with the last of the n; no draw with fewer than two elements
 	const std::lock_guard<std::mutex> l_lock(m_random_mutex);
-	for (size_t l_count = p_number; l_count > 1;) {
+	for (size_t l_count = p_agents.size(); l_count > 1;) {
 		const size_t l_k = next_index(l_count);
 		--l_count;
-		std::swap(p_numbers[l_count], p_numbers[l_k]);
+		std::swap(p_agents[l_count], p_agents[l_k]);
 	}
 }
 

@@ -12,6 +12,7 @@ ctest --preset debug-unit
 |---|---|
 | `unit.smoke` | the public API, in one environment |
 | `unit.turns`, `unit.random_order`, `unit.parallel_order` | the turns, and the order of the agents, those of the C# |
+| `unit.agent_search` | the shortcuts of the searches give what a plain search gives |
 | `unit.delivery`, `unit.message_parse` | a message reaches who it should, in order, and reads as in the C# |
 | `unit.observables` | what an agent sees of the others |
 | `unit.removal`, `unit.idle`, `unit.pause` | agents that leave, an environment without agents, a pause |

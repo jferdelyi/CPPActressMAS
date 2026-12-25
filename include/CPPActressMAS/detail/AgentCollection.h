@@ -66,11 +66,27 @@ namespace cam {
 		tsl::ordered_map<AgentId, AgentPointer> m_agents;
 
 		/**
-		 * Agents: name, id.
+		 * Agents by name: name, id.
 		 **/
-		std::unordered_multimap<std::string, AgentId, std::hash<std::string>, std::equal_to<std::string>,
-								RecyclingAllocator<std::pair<const std::string, AgentId>>>
-			m_agents_by_name;
+		using NameIndex =
+			std::unordered_multimap<std::string, AgentId, std::hash<std::string>, std::equal_to<std::string>,
+									RecyclingAllocator<std::pair<const std::string, AgentId>>>;
+
+		/**
+		 * The index of the names, read by agents_by_name(): made at the first search by name, up to date from then on. A
+		 * model that never searches by name does not pay for it.
+		 **/
+		mutable NameIndex m_agents_by_name;
+
+		/**
+		 * True once the index of the names is made.
+		 **/
+		mutable std::atomic<bool> m_names_indexed{false};
+
+		/**
+		 * Guards the making of the index of the names: several agents of a Parallel turn may ask for it at once.
+		 **/
+		mutable std::mutex m_names_mutex;
 
 		/**
 		 * Guards m_agents and m_agents_by_name against the calls of other threads: the simulation thread writes under the
@@ -96,9 +112,33 @@ namespace cam {
 			std::vector<AgentPointer> m_agents;
 
 			/**
+			 * The first m_indexed agents by id, for the searches of a long part (find()).
+			 **/
+			std::unordered_map<AgentId, AgentPointer> m_index;
+
+			/**
+			 * Number of agents in the index: a search adds those that came since the last one.
+			 **/
+			std::size_t m_indexed = 0;
+
+			/**
 			 * Their number, read without the lock.
 			 **/
 			std::atomic<std::size_t> m_size{0};
+
+			/**
+			 * An agent of this part (the caller holds the lock).
+			 * @param p_id The agent id
+			 * @return The agent, or nullptr
+			 **/
+			AgentPointer find(const AgentId& p_id);
+
+			/**
+			 * Take an agent out of this part (the caller holds the lock).
+			 * @param p_id The agent id
+			 * @return The agent, or nullptr
+			 **/
+			AgentPointer take(const AgentId& p_id);
 		};
 
 		/**
@@ -258,11 +298,6 @@ namespace cam {
 		mutable std::unordered_map<const Agent*, DotnetConcurrentOrder<AgentPointer>::Place> m_parallel_places;
 
 		/**
-		 * Drawn order of m_turn_agents in a SequentialRandom turn (capacity kept from turn to turn).
-		 **/
-		std::vector<int> m_turn_order;
-
-		/**
 		 * Dead agents still in m_agents (stopped or removed during a turn, erased at the next boundary): not counted.
 		 **/
 		std::atomic<size_t> m_retired{0};
@@ -310,6 +345,19 @@ namespace cam {
 
 	private:
 		/**
+		 * The index of the names, made by the first call (the caller holds the lock, or calls during a turn).
+		 * @return The index
+		 **/
+		[[nodiscard]] const NameIndex& agents_by_name() const;
+
+		/**
+		 * Add the (name, id) entry of an agent to the name index, once it is made.
+		 * @param p_name The agent name
+		 * @param p_id The agent id
+		 **/
+		void add_name(const std::string& p_name, const AgentId& p_id);
+
+		/**
 		 * Remove the (name, id) entry of an agent from the name index.
 		 * @param p_name The agent name
 		 * @param p_id The agent id
@@ -329,11 +377,10 @@ namespace cam {
 		void mark_removed(Agent& p_agent);
 
 		/**
-		 * Fill a vector with a random permutation of 0 to p_number - 1 (Fisher-Yates shuffle), reusing its capacity.
-		 * @param p_number Number of values
-		 * @param p_numbers Receives the permutation
+		 * Put agents in a random order (Fisher-Yates shuffle).
+		 * @param p_agents The agents
 		 **/
-		void random_permutation(size_t p_number, std::vector<int>& p_numbers) const;
+		void shuffle(std::vector<Agent*>& p_agents) const;
 
 		/**
 		 * Uniform index in [0, p_bound) from the generator of this environment; the caller holds m_random_mutex.

@@ -345,15 +345,16 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		l_last_id = &p_id;
 		l_last_agent = p_agent;
 	};
+	const auto& l_names = m_agent_collection.agents_by_name();
 	if (p_is_fragment) {
-		for (const auto& [l_name, l_id]: m_agent_collection.m_agents_by_name) {
+		for (const auto& [l_name, l_id]: l_names) {
 			if (l_name.find(p_receiver_name) != std::string::npos) {
 				l_visit(l_id, m_agent_collection.find(l_id));
 			}
 		}
 	} else {
 		// A name is a key of the index: no scan of every agent
-		const auto [l_begin, l_end] = m_agent_collection.m_agents_by_name.equal_range(p_receiver_name);
+		const auto [l_begin, l_end] = l_names.equal_range(p_receiver_name);
 		for (auto l_it = l_begin; l_it != l_end; ++l_it) {
 			l_visit(l_it->second, m_agent_collection.find(l_it->second));
 		}
@@ -1023,7 +1024,7 @@ cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const 
 	// The collection holds its agents under the lock of the caller: a raw pointer, without a count of references
 	Agent* const l_inserted =
 		p_is_fragment ? m_agent_collection.first_like(p_name, p_skip)
-					  : first_named(m_agent_collection.m_agents, m_agent_collection.m_agents_by_name, p_name, p_skip);
+					  : first_named(m_agent_collection.m_agents, m_agent_collection.agents_by_name(), p_name, p_skip);
 	if (l_inserted) {
 		return l_inserted;
 	}

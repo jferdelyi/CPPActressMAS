@@ -39,6 +39,9 @@ cam_add_doctest(agent_id cam_agent_id_tests agent_id.cpp)
 # Removal of agents: deferred to the turn boundary during a turn, at once outside a turn.
 cam_add_doctest(removal cam_removal_tests removal.cpp)
 
+# The searches that keep an index or skip a copy: the agents added in the turn, the names, random_agent.
+cam_add_doctest(agent_search cam_agent_search_tests agent_search.cpp)
+
 # Observables: what an agent sees of the others before each action, as the C#.
 cam_add_doctest(observables cam_observables_tests observables.cpp)
 
