@@ -18,6 +18,6 @@ An agent writes to the bus by sending to `stations` a JSON value with a `topic` 
 |---|---|
 | `MqttAdapter.h` | the adapter, its settings and its counters |
 
-- **Its connection is not encrypted**, whatever the transport does: [SECURITY.md](../../../SECURITY.md).
+- **Encrypted with `m_tls`**, off by default: [SECURITY.md](../../../SECURITY.md).
 - The whole contract: [docs/ADAPTERS.md](../../../docs/ADAPTERS.md#the-mqtt-adapter). An example:
   [11-adapter](../../../Examples/11-adapter/README.md), program `AdapterMqtt`.

@@ -24,6 +24,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -297,6 +298,66 @@ TEST_SUITE("mqtt_silent") {
 	}
 
 #if CAM_ADAPTER_MQTT
+	TEST_CASE("a certificate given to the adapter without TLS is refused before it connects") {
+		const SmallBroker l_broker(Mood::Answers);
+		for (const auto l_file: {&cam::MqttAdapterConfig::m_ca_file, &cam::MqttAdapterConfig::m_certificate_file,
+								 &cam::MqttAdapterConfig::m_key_file}) {
+			cam::Environment l_environment;
+			cam::MqttAdapterConfig l_config;
+			l_config.m_port = l_broker.port();
+			l_config.*l_file = "some.pem";
+			const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+			REQUIRE_FALSE(l_attached);
+			CHECK(l_attached.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		}
+		CHECK(l_broker.connections().empty());
+	}
+
+	TEST_CASE("over TLS, the adapter refuses a certificate without its authority and a file that is not there") {
+		cam::MqttAdapterConfig l_config;
+		l_config.m_port = 1;  // refused before any connection: nothing listens there
+		l_config.m_tls = true;
+		l_config.m_certificate_file = "client.crt";
+		l_config.m_key_file = "client.key";
+		cam::Environment l_environment;
+		const auto l_alone = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+		REQUIRE_FALSE(l_alone);
+		CHECK(l_alone.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		l_config.m_ca_file = "no-such-authority.crt";
+		const auto l_absent = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+		REQUIRE_FALSE(l_absent);
+		CHECK(l_absent.error().m_message.starts_with("TLS configuration failed: "));
+	}
+
+	TEST_CASE("the default port of the adapter is the one of MQTT, or of MQTT over TLS") {
+		// An address of the documentation, which nobody has: the error names the port
+		for (const bool l_tls: {false, true}) {
+			cam::Environment l_environment;
+			cam::MqttAdapterConfig l_config;
+			l_config.m_host = "192.0.2.1";
+			l_config.m_tls = l_tls;
+			l_config.m_connect_timeout = 50ms;
+			const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+			REQUIRE_FALSE(l_attached);
+			INFO(l_attached.error().m_message);
+			CHECK(l_attached.error().m_message.find(l_tls ? "192.0.2.1:8883" : "192.0.2.1:1883") != std::string::npos);
+		}
+	}
+
+	TEST_CASE("a broker that cuts the connection before it answers fails the opening of the adapter at once") {
+		const SmallBroker l_broker(Mood::Cuts);
+		cam::Environment l_environment;
+		cam::MqttAdapterConfig l_config;
+		l_config.m_port = l_broker.port();
+		l_config.m_connect_timeout = 20s;
+		const auto l_start = Clock::now();
+		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
+		CHECK(Clock::now() - l_start < s_bound);
+		REQUIRE_FALSE(l_attached);
+		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_broker.connections().size() == 1);
+	}
+
 	TEST_CASE("a broker that refuses the connection fails the opening of the adapter at once") {
 		const SmallBroker l_broker(Mood::Refuses);
 		cam::Environment l_environment;

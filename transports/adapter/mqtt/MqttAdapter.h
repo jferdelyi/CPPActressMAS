@@ -44,9 +44,9 @@ namespace cam {
 		std::string m_host = "127.0.0.1";
 
 		/**
-		 * Port of the broker.
+		 * Port of the broker; 0: 1883, or 8883 over TLS.
 		 **/
-		std::uint16_t m_port = 1883;
+		std::uint16_t m_port = 0;
 
 		/**
 		 * User name for the broker; empty: none.
@@ -54,9 +54,35 @@ namespace cam {
 		std::string m_username{};
 
 		/**
-		 * Password for the broker; empty: none.
+		 * Password for the broker; empty: none. Sent in clear without m_tls.
 		 **/
 		std::string m_password{};
+
+		/**
+		 * Encrypt the connection and check the broker (TLS).
+		 **/
+		bool m_tls = false;
+
+		/**
+		 * File of the authority that signed the certificate of the broker (PEM); empty: the authorities of the system.
+		 * A file given without m_tls is refused, this one or the two below.
+		 **/
+		std::string m_ca_file{};
+
+		/**
+		 * Certificate of the client, for a broker that asks for one (PEM); it needs m_ca_file. Empty: none.
+		 **/
+		std::string m_certificate_file{};
+
+		/**
+		 * Key of that certificate (PEM); empty: none.
+		 **/
+		std::string m_key_file{};
+
+		/**
+		 * Check the certificate of the broker and its name; false trusts any broker, for a trial only.
+		 **/
+		bool m_verify_peer = true;
 
 		/**
 		 * The bus pushes: each message on a topic of the filter (the pattern of the route, MQTT wildcards) goes to the
@@ -158,7 +184,7 @@ namespace cam {
 		/**
 		 * Connect to the broker and subscribe to the topics of m_push and m_ask.
 		 * @param p_context What the adapter may do in its environment
-		 * @return Success, or the error of the broker (refused, no answer in m_connect_timeout)
+		 * @return Success, or the error of the settings or of the broker (refused, no answer in m_connect_timeout)
 		 **/
 		transport::Result<void> open(AdapterContext& p_context) override;
 
@@ -181,6 +207,21 @@ namespace cam {
 		 * The client of libmosquitto and its threads, in the source.
 		 **/
 		struct Client;
+
+		/**
+		 * Make the client, with its callbacks, its credentials and its certificates.
+		 * @return Success, or why it cannot be made
+		 **/
+		transport::Result<void> make_client();
+
+		/**
+		 * Wait until the broker accepts the client and its subscriptions.
+		 * @param p_broker The broker, as an error names it
+		 * @param p_deadline When to wait no longer
+		 * @return Success, or why the broker is not there
+		 **/
+		transport::Result<void> wait_ready(const std::string& p_broker,
+										   std::chrono::steady_clock::time_point p_deadline);
 
 		/**
 		 * A message of the bus, on the thread of libmosquitto.

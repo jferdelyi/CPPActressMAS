@@ -49,6 +49,9 @@ namespace {
 
 	std::string g_host;
 	std::uint16_t g_port = 0;
+	int g_tls_port = 0;  // 0: the broker is not reached over TLS
+	std::string g_ca_file;
+	std::string g_other_ca_file;
 	std::string g_prefix;  // the topics of this process, a random suffix: two runs may share the broker
 	cam::test::Recorder g_recorder;
 
@@ -385,6 +388,43 @@ TEST_CASE("an adapter whose broker does not answer is not attached") {
 	CHECK(l_attached.error().m_category == cam::transport::ErrorCategory::Transport);
 }
 
+TEST_CASE("over TLS, the adapter checks the certificate of the broker against the authority given") {
+	if (g_tls_port == 0) {
+		MESSAGE("skipped: CAM_MQTT_TLS_PORT, CAM_MQTT_CA_FILE and CAM_MQTT_OTHER_CA_FILE not set");
+		return;
+	}
+	g_recorder.clear();
+	cam::Environment l_site(site());
+	l_site.add<Supervisor>("superviseur");
+	cam::MqttAdapterConfig l_config = bornes();
+	l_config.m_port = static_cast<std::uint16_t>(g_tls_port);
+	l_config.m_tls = true;
+	SUBCASE("the authority that signed it: the bus pushes") {
+		l_config.m_ca_file = g_ca_file;
+		Bus l_bus;
+		REQUIRE(l_bus.connected());
+		REQUIRE(l_site.attach(std::make_shared<cam::MqttAdapter>("bornes", l_config)));
+		const Started l_started(l_site);
+		REQUIRE(l_bus.publish(g_prefix + "/bornes/07/puissance", "42"));
+		CHECK(cam::test::wait_until([] { return g_recorder.entries().size() == 1; }, 5s));
+	}
+	SUBCASE("another authority: refused at once, which says why") {
+		l_config.m_ca_file = g_other_ca_file;
+		l_config.m_connect_timeout = 20s;
+		const auto l_start = std::chrono::steady_clock::now();
+		const auto l_attached = l_site.attach(std::make_shared<cam::MqttAdapter>("bornes", l_config));
+		CHECK(std::chrono::steady_clock::now() - l_start < 5s);
+		REQUIRE_FALSE(l_attached);
+		INFO(l_attached.error().m_message);
+		CHECK(l_attached.error().m_message.find("certificate") != std::string::npos);
+	}
+	SUBCASE("the check off: accepted, encrypted but trusting anyone") {
+		l_config.m_ca_file = g_other_ca_file;
+		l_config.m_verify_peer = false;
+		CHECK(l_site.attach(std::make_shared<cam::MqttAdapter>("bornes", l_config)));
+	}
+}
+
 int main(int argc, char** argv) {
 	const auto l_host = cam::test::environment_variable("CAM_MQTT_HOST");
 	const auto l_port = cam::test::environment_variable("CAM_MQTT_PORT");
@@ -398,6 +438,14 @@ int main(int argc, char** argv) {
 	}
 	g_host = *l_host;
 	g_port = static_cast<std::uint16_t>(std::atoi(l_port->c_str()));
+	const auto l_tls_port = cam::test::environment_variable("CAM_MQTT_TLS_PORT");
+	const auto l_ca_file = cam::test::environment_variable("CAM_MQTT_CA_FILE");
+	const auto l_other_ca_file = cam::test::environment_variable("CAM_MQTT_OTHER_CA_FILE");
+	if (l_tls_port && l_ca_file && l_other_ca_file) {
+		g_tls_port = std::atoi(l_tls_port->c_str());
+		g_ca_file = *l_ca_file;
+		g_other_ca_file = *l_other_ca_file;
+	}
 	std::random_device l_device;
 	g_prefix = "cam-test-adapter-" + std::to_string(l_device() % 1000000);
 	doctest::Context l_context(argc, argv);

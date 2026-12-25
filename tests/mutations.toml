@@ -484,3 +484,19 @@ file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
 old = '''if (!std::filesystem::is_symlink(p_folder, l_error)) {'''
 new = '''if (!p_folder.empty()) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 200 --output-on-failure'''
+
+# The MQTT adapter connects in clear although a certificate was given
+[[mutation]]
+id = "M57"
+file = "transports/adapter/mqtt/MqttAdapter.cpp"
+old = '''if (!m_config.m_tls &&'''
+new = '''if (m_config.m_tls &&'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''
+
+# The MQTT adapter awaits until its timeout a broker that cut the connection, as on a refused certificate
+[[mutation]]
+id = "M58"
+file = "transports/adapter/mqtt/MqttAdapter.cpp"
+old = '''l_client.m_lost = true;'''
+new = '''l_client.m_lost = false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_TRANSPORT_MQTT=ON -DCAM_ADAPTER_MQTT=ON && cmake --build --preset core --target cam_mqtt_silent_tests && ctest --preset core -R '^network[.]mqtt_silent$' --timeout 200 --output-on-failure'''

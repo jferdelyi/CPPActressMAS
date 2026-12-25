@@ -7,6 +7,7 @@ Links environments through an MQTT broker. Option `CAM_TRANSPORT_MQTT`, library 
 |---|---|
 | `MqttTransport.h` | the transport, over the C client libmosquitto: one connection per program, MQTT 5 or 3.1.1 |
 | `MosquittoLoop.h` | the network thread of a client: it connects again after a loss, and ends in bounded time |
+| `MosquittoTls.h` | the certificates and the checks of a connection over TLS |
 | `MosquittoLibrary.h` | starts libmosquitto once for the whole program |
 
 The last two serve the [MQTT adapter](../../adapter/mqtt/README.md) too.

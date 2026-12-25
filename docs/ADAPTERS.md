@@ -107,6 +107,18 @@ send_by_name("stations", json{{"topic", "site/stations/07/setpoint"}, {"payload"
 | ask | a message on a topic of a filter of `m_ask` is asked to the agent of the name, with the same content; its reply is published on the response topic of the question (MQTT 5), with its correlation data; a question without a response topic is counted and left; a topic of both lists is asked |
 | act | a message of an agent to the adapter, `{"topic": "...", "payload": ..., "retain": false}` (a JSON value or a JSON text), is published |
 
+**TLS.** `m_tls` encrypts the connection and checks the certificate of the broker, as `Protocol::Mqtts` does for the
+transport:
+
+| Setting | Role |
+|---|---|
+| `m_port` | 0 by default: 1883, or 8883 over TLS |
+| `m_ca_file` | the authority that signed the broker (PEM); empty: the authorities of the system |
+| `m_certificate_file`, `m_key_file` | the certificate of the client and its key, for a broker that asks for one; they need `m_ca_file` |
+| `m_verify_peer` | false trusts any broker: for a trial only |
+
+A certificate given without `m_tls` is refused, and `attach` says why a certificate of the broker is not accepted.
+
 A payload of the bus is read as JSON when it is JSON (`42`, `{"q": "state"}`), as a text otherwise (`hello`). A
 payload published is the string itself for a string, compact JSON for any other value. The quality of service is 1.
 

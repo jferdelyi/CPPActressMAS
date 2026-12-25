@@ -21,15 +21,10 @@
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
-#include <cstring>
 #include <limits>
 #include <map>
 #include <mutex>
 #include <set>
-
-#if !defined(_WIN32)
-#include <signal.h>
-#endif
 
 #include <mosquitto.h>
 
@@ -39,6 +34,7 @@
 #include <CPPActressMAS/transport/codec/ProtobufCodec.h>
 #include "MosquittoLibrary.h"
 #include "MosquittoLoop.h"
+#include "MosquittoTls.h"
 
 namespace cam::transport {
 
@@ -52,34 +48,6 @@ namespace cam::transport {
 
 		// The longest id of an environment or of a node (is_valid_identifier)
 		constexpr std::size_t LONGEST_IDENTIFIER = 128;
-
-		// Over TLS, OpenSSL writes to the socket of libmosquitto without MSG_NOSIGNAL: once libmosquitto shut it for
-		// writing after a DISCONNECT, the closing alert that answers the one of the broker raises SIGPIPE. Its default
-		// action, which ends the process, becomes "ignored", so that the write fails with EPIPE as libmosquitto
-		// expects; a handler of the application stays. zenoh-c ignores SIGPIPE for the whole process when it loads.
-		void ignore_sigpipe_if_default() {
-#if !defined(_WIN32)
-			struct sigaction l_current{};
-			// NOLINTNEXTLINE(bugprone-signed-bitwise): the flags of sigaction are an int
-			if (sigaction(SIGPIPE, nullptr, &l_current) != 0 || (l_current.sa_flags & SA_SIGINFO) != 0 ||
-				l_current.sa_handler != SIG_DFL) {
-				return;
-			}
-			struct sigaction l_ignore{};
-			l_ignore.sa_handler = SIG_IGN;
-			sigemptyset(&l_ignore.sa_mask);
-			(void) sigaction(SIGPIPE, &l_ignore, nullptr);
-#endif
-		}
-
-		// A libmosquitto return code, with the system error when the library only says "errno".
-		Error library_error(const std::string& p_what, const int p_rc) {
-			std::string l_message = p_what + ": " + mosquitto_strerror(p_rc);
-			if (p_rc == MOSQ_ERR_ERRNO) {
-				l_message += std::string(" (") + std::strerror(errno) + ")";
-			}
-			return transport_failure(l_message, p_rc);
-		}
 
 		// "tcp://host:port" or "ssl://host:port", as the facade builds it; a bracketed IPv6 host is accepted.
 		bool split_endpoint(const std::string& p_endpoint, std::string& p_host, int& p_port) {
@@ -102,31 +70,6 @@ namespace cam::transport {
 				p_host = p_host.substr(1, p_host.size() - 2);
 			}
 			return !p_host.empty() && p_port > 0 && p_port < 65536;
-		}
-
-		// The authorities, the certificate of the client and the checks of a connection over TLS
-		Result<void> configure_tls(struct mosquitto* p_handle, const TransportConfig& p_config) {
-			if (p_config.m_ca_file.empty()) {
-				// No file of the authority: those of the system, the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR).
-				// libmosquitto takes a certificate of the client only with a file of the authority.
-				if (!p_config.m_certificate_file.empty() || !p_config.m_key_file.empty()) {
-					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-									  "a certificate of the client needs the file of the authority (ca=)");
-				}
-				mosquitto_int_option(p_handle, MOSQ_OPT_TLS_USE_OS_CERTS, 1);
-			} else {
-				const int l_rc = mosquitto_tls_set(
-					p_handle, p_config.m_ca_file.c_str(), nullptr,
-					p_config.m_certificate_file.empty() ? nullptr : p_config.m_certificate_file.c_str(),
-					p_config.m_key_file.empty() ? nullptr : p_config.m_key_file.c_str(), nullptr);
-				if (l_rc != MOSQ_ERR_SUCCESS) {
-					return library_error("TLS configuration failed", l_rc);
-				}
-			}
-			ignore_sigpipe_if_default();
-			mosquitto_tls_opts_set(p_handle, p_config.m_verify_peer ? 1 : 0, nullptr, nullptr);
-			mosquitto_tls_insecure_set(p_handle, !p_config.m_verify_peer);
-			return {};
 		}
 
 		// What an MQTT 5 client asks of the broker when it connects
@@ -310,7 +253,7 @@ namespace cam::transport {
 			const int l_rc = mosquitto_subscribe_v5(m_client->m_handle, &l_mid, l_key.c_str(), QOS,
 													m_options.m_mqtt5 ? MQTT_SUB_OPT_NO_LOCAL : 0, nullptr);
 			if (l_rc != MOSQ_ERR_SUCCESS) {
-				return library_error("subscribe failed", l_rc);
+				return detail::library_error("subscribe failed", l_rc);
 			}
 			l_mids.push_back(l_mid);
 		}
@@ -346,7 +289,7 @@ namespace cam::transport {
 		for (const auto& l_key: p_keys) {
 			if (const int l_rc = mosquitto_unsubscribe_v5(m_client->m_handle, nullptr, l_key.c_str(), nullptr);
 				l_rc != MOSQ_ERR_SUCCESS) {
-				return library_error("unsubscribe failed", l_rc);
+				return detail::library_error("unsubscribe failed", l_rc);
 			}
 		}
 		return {};
@@ -361,7 +304,7 @@ namespace cam::transport {
 			mosquitto_publish_v5(m_client->m_handle, nullptr, p_key.c_str(), static_cast<int>(p_bytes.size()),
 								 p_bytes.empty() ? nullptr : p_bytes.data(), QOS, p_retained, nullptr);
 		if (l_rc != MOSQ_ERR_SUCCESS) {
-			return library_error("publish failed", l_rc);
+			return detail::library_error("publish failed", l_rc);
 		}
 		return {};
 	}
@@ -512,14 +455,18 @@ namespace cam::transport {
 												   static_cast<int>(l_will.value().size()), l_will.value().data(), QOS,
 												   true, nullptr);
 			if (l_rc != MOSQ_ERR_SUCCESS) {
-				return library_error("will registration failed", l_rc);
+				return detail::library_error("will registration failed", l_rc);
 			}
 		}
 		if (!m_config.m_username.empty()) {
 			mosquitto_username_pw_set(l_handle, m_config.m_username.c_str(),
 									  m_config.m_password.empty() ? nullptr : m_config.m_password.c_str());
 		}
-		return m_config.m_tls ? configure_tls(l_handle, m_config) : Result<void>{};
+		return m_config.m_tls ? detail::configure_tls(l_handle, {.m_ca_file = m_config.m_ca_file,
+																 .m_certificate_file = m_config.m_certificate_file,
+																 .m_key_file = m_config.m_key_file,
+																 .m_verify_peer = m_config.m_verify_peer})
+							  : Result<void>{};
 	}
 
 	Result<void> MqttTransport::wait_connected() {
@@ -587,7 +534,7 @@ namespace cam::transport {
 													.m_longest = m_options.m_reconnect_max},
 												   l_properties, m_client->m_deadline);
 		if (l_rc && *l_rc != MOSQ_ERR_SUCCESS) {
-			auto l_error = library_error("connection to " + m_config.m_endpoint + " failed", *l_rc);
+			auto l_error = detail::library_error("connection to " + m_config.m_endpoint + " failed", *l_rc);
 			shutdown();
 			return l_error;
 		}

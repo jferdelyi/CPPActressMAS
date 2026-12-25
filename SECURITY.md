@@ -27,7 +27,7 @@ A namespace keeps systems apart. **It is not a password.**
 | MQTT transport | yes with `Protocol::Mqtts` | the broker, by its certificate; the client, by a password or a certificate |
 | Zenoh transport | **no** | **no** |
 | ActressMAS transport | **no** | **no** |
-| MQTT adapter | **no** | the client, by a password sent in clear |
+| MQTT adapter | yes with `m_tls` | the broker, by its certificate; the client, by a password or a certificate |
 | REST adapter | **no**: HTTP only | **no**: it listens on 127.0.0.1 by default |
 
 ## Safe settings
@@ -35,6 +35,8 @@ A namespace keeps systems apart. **It is not a password.**
 - **One machine**: the defaults are enough, no network opens.
 - **Several machines**: `Protocol::Mqtts`, with the certificate and the accounts of your broker. For Zenoh, use a private
   network or a VPN.
+- **MQTT adapter**: `m_tls = true`, with `m_ca_file` when your own authority signed the broker. Without TLS, the password
+  crosses the network in clear.
 - **REST adapter**: leave it on 127.0.0.1, behind a server that brings HTTPS and checks who asks.
 - **Agents that arrive**: list the types you accept in `EnvironmentConfig::m_accepted_agent_types`.
 - **Nothing to administrate**: `EnvironmentConfig::m_admin = false`.
