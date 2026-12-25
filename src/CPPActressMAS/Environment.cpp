@@ -196,7 +196,7 @@ cam::transport::Result<void> cam::Environment::send_content(const AgentId& p_sen
 
 cam::transport::Result<void> cam::Environment::send_content(const AgentId& p_sender_id,
 															const std::string& p_sender_name,
-															const AgentId& p_receiver_id, MessageContent p_content,
+															const AgentId& p_receiver_id, MessageContent&& p_content,
 															const transport::SendOptions& p_options) const {
 	// A local receiver takes the content without a copy; the transport needs it otherwise
 	if (Agent* const l_agent = m_agent_collection.find(p_receiver_id)) {
@@ -387,8 +387,8 @@ cam::transport::Result<void> cam::Environment::send_content_by_name(const AgentI
 cam::transport::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender_id,
 																	const std::string& p_sender_name,
 																	const std::string& p_receiver_name,
-																	MessageContent p_content, const bool p_is_fragment,
-																	const bool p_first_only,
+																	MessageContent&& p_content,
+																	const bool p_is_fragment, const bool p_first_only,
 																	const transport::SendOptions& p_options) const {
 	if (p_options.m_scope != transport::Scope::Network) {
 		deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, std::move(p_content), p_is_fragment, p_first_only);
@@ -416,7 +416,7 @@ cam::transport::Result<void> cam::Environment::broadcast_content(const AgentId& 
 
 cam::transport::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id,
 																 const std::string& p_sender_name,
-																 MessageContent p_content,
+																 MessageContent&& p_content,
 																 const transport::SendOptions& p_options) const {
 	if (p_options.m_scope != transport::Scope::Network) {
 		deliver_broadcast(p_sender_id, p_sender_name, std::move(p_content), p_options.m_include_sender);

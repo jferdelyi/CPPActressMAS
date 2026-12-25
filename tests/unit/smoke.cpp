@@ -152,6 +152,42 @@ namespace {
 		}
 	};
 
+	// The address of the characters of a text, as a line to record.
+	std::string characters_of(const std::string& p_text) {
+		return std::to_string(reinterpret_cast<std::uintptr_t>(p_text.data()));
+	}
+
+	// Records the address of the characters of every text it receives.
+	struct AddressReceiver final : cam::Agent {
+		explicit AddressReceiver(const std::string& p_name) : Agent(p_name) {}
+		void action(const cam::MessagePointer& p_message) override {
+			g_recorder.record("received:" + characters_of(p_message->as_text()));
+		}
+	};
+
+	// Gives away one long text at setup, by id, by name or by broadcast, and records the address of its characters.
+	struct TextGiver final : cam::Agent {
+		TextGiver(const std::string& p_name, std::string p_mode, cam::AgentId p_target_id) :
+				Agent(p_name),
+				m_mode(std::move(p_mode)),
+				m_target_id(p_target_id) {}
+		void setup() override {
+			std::string l_text(100, 'x');  // too long to be kept inside the string object
+			g_recorder.record("sent:" + characters_of(l_text));
+			if (m_mode == "id") {
+				send(m_target_id, std::move(l_text));
+			} else if (m_mode == "name") {
+				send_by_name("reader", std::move(l_text), true);
+			} else {
+				broadcast(std::move(l_text));
+			}
+		}
+
+	private:
+		std::string m_mode;
+		cam::AgentId m_target_id;
+	};
+
 	// Records "<sender>|<receiver>|<origin>|<content>" for every message it receives.
 	struct OriginReceiver final : cam::Agent {
 		explicit OriginReceiver(const std::string& p_name) : Agent(p_name) {}
@@ -450,6 +486,20 @@ TEST_SUITE("unit") {
 			CHECK(g_recorder.count_of("worker:json:\"" + l_mode + " json\"") == 3);
 		}
 		CHECK(g_recorder.count() == 18);
+	}
+
+	TEST_CASE("a text given away reaches its only receiver without a copy") {
+		for (const std::string l_mode: {"id", "name", "broadcast"}) {
+			CAPTURE(l_mode);
+			g_recorder.clear();
+			cam::Environment l_env(2, Mode::Sequential);
+			const auto l_reader = l_env.add<AddressReceiver>("reader");
+			l_env.add<TextGiver>("giver", l_mode, l_reader);
+			l_env.start();
+			const std::vector<std::string> l_entries = g_recorder.entries();
+			REQUIRE(l_entries.size() == 2);
+			CHECK(l_entries[0].substr(l_entries[0].find(':')) == l_entries[1].substr(l_entries[1].find(':')));
+		}
 	}
 
 	TEST_CASE("agents born and removed over the turns exchange JSON, and an over-aligned agent keeps its alignment") {

@@ -91,14 +91,14 @@ namespace cam {
 		explicit EnvironmentAgentRelay(Environment& p_environment) : m_environment(p_environment) {}
 
 		transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-											 const AgentId& p_receiver_id, MessageContent p_content,
+											 const AgentId& p_receiver_id, MessageContent&& p_content,
 											 const transport::SendOptions& p_options) const override;
 		transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-													 const std::string& p_receiver_name, MessageContent p_content,
+													 const std::string& p_receiver_name, MessageContent&& p_content,
 													 bool p_is_fragment, bool p_first_only,
 													 const transport::SendOptions& p_options) const override;
 		transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-												  MessageContent p_content,
+												  MessageContent&& p_content,
 												  const transport::SendOptions& p_options) const override;
 		transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
 											 const transport::SendOptions& p_options) override;

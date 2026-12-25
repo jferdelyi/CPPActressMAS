@@ -564,3 +564,11 @@ file = "tools/cam-protocol/src/mqtt_link.rs"
 old = '''connection.eventloop.pending = requests;'''
 new = '''if !lock(&shared.state).connected { connection.eventloop.pending = requests; }'''
 test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# A message is copied on its way from an agent to its environment
+[[mutation]]
+id = "M67"
+file = "src/CPPActressMAS/EnvironmentAgentRelay.cpp"
+old = '''return m_environment.send_content(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_options);'''
+new = '''return m_environment.send_content(p_sender_id, p_sender_name, p_receiver_id, MessageContent(p_content), p_options);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_tests && ctest --preset core -R '^unit[.]smoke$' --timeout 200 --output-on-failure'''

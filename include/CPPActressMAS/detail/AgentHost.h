@@ -65,7 +65,7 @@ namespace cam {
 		 * @return Success, or the error of the send
 		 **/
 		virtual transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-													 const AgentId& p_receiver_id, MessageContent p_content,
+													 const AgentId& p_receiver_id, MessageContent&& p_content,
 													 const transport::SendOptions& p_options) const = 0;
 
 		/**
@@ -81,7 +81,7 @@ namespace cam {
 		 **/
 		virtual transport::Result<void>
 		send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-							 const std::string& p_receiver_name, MessageContent p_content, bool p_is_fragment,
+							 const std::string& p_receiver_name, MessageContent&& p_content, bool p_is_fragment,
 							 bool p_first_only, const transport::SendOptions& p_options) const = 0;
 
 		/**
@@ -93,7 +93,7 @@ namespace cam {
 		 * @return Success, or the error of the send
 		 **/
 		virtual transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-														  MessageContent p_content,
+														  MessageContent&& p_content,
 														  const transport::SendOptions& p_options) const = 0;
 
 		/**
