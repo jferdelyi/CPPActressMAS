@@ -87,5 +87,6 @@ At every push ([`tests.yml`](../.github/workflows/tests.yml)), warnings as error
 
 Two more: the speed against the C# every Tuesday ([`bench.yml`](../.github/workflows/bench.yml)), and the known
 vulnerabilities of the Rust crates every Monday ([`audit.yml`](../.github/workflows/audit.yml)).
+[`reference.yml`](../.github/workflows/reference.yml) publishes the reference of the API once it is checked.
 
 A macOS job may be cancelled when no machine is free: start it again (`gh run rerun <run> --failed`).

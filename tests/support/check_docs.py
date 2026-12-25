@@ -5,9 +5,11 @@
 # marked @machinery, or members of a class marked so, run behind those: a comment is enough. A constructor, a destructor
 # and an operator need no usage; the overloads of a function share theirs. It also compares the reference with API.md, the
 # public API on one page: that page names every function a program calls, and no function that the headers do not have.
+# No page may show the source folder, a path of the machine that made it. With a folder of pages, a reference that passes
+# is kept there, in HTML, to be published.
 # Another version of Doxygen warns of other things: without this one, the check is skipped (exit code 77).
-# Usage: python3 -I check_docs.py <source folder> [doxygen]
-import os, re, subprocess, sys, tempfile
+# Usage: python3 -I check_docs.py <source folder> [doxygen] [folder of pages]
+import os, re, shutil, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
 
 VERSION = '1.18.0'
@@ -90,17 +92,29 @@ def place(entry):
     return f'{location.get("file")}:{location.get("line")}' if location is not None else '?'
 
 def generate(root, doxygen, output):
-    """The warnings of Doxygen, and the folder of its XML."""
+    """The warnings of Doxygen, the folder of its XML and the one of its pages."""
     with open(os.path.join(root, 'docs', 'Doxyfile.in'), encoding='utf-8') as f:
         settings = f.read().replace('@CAM_DOCS_ROOT@', root).replace('@CAM_DOCS_OUTPUT@', output)
     path = os.path.join(output, 'Doxyfile')
     with open(path, 'w', encoding='utf-8') as f:
-        f.write(settings + '\nGENERATE_HTML = NO\nGENERATE_XML = YES\n')
+        f.write(settings + '\nGENERATE_XML = YES\n')
     done = subprocess.run([doxygen, path], cwd=output, capture_output=True, text=True, encoding='utf-8')
     warnings = [line for line in done.stderr.splitlines() if 'warning:' in line or 'error:' in line]
     if done.returncode != 0 and not warnings:
         warnings.append(f'doxygen stopped with {done.returncode}')
-    return warnings, os.path.join(output, 'xml')
+    return warnings, os.path.join(output, 'xml'), os.path.join(output, 'html')
+
+def find_folder(pages, root):
+    """The pages that show the source folder, one line each."""
+    lines, read = [], 0
+    for folder, _, files in os.walk(pages):
+        for file in sorted(f for f in files if f.endswith(('.html', '.js'))):
+            read += 1
+            with open(os.path.join(folder, file), encoding='utf-8') as f:
+                if root in f.read():
+                    lines.append(f'FAIL {file} shows the folder {root}')
+    # The witness: pages that were not read hide nothing
+    return sorted(lines) if read else ['FAIL no page read in the reference']
 
 def report(warnings, bare, functions):
     """What is wrong, one line each."""
@@ -114,10 +128,14 @@ def report(warnings, bare, functions):
     return lines
 
 def main(arguments):
-    if not 1 <= len(arguments) <= 2:
-        print('usage: python3 -I check_docs.py <source folder> [doxygen]')
+    if not 1 <= len(arguments) <= 3:
+        print('usage: python3 -I check_docs.py <source folder> [doxygen] [folder of pages]')
         return 2
     root, doxygen = os.path.abspath(arguments[0]), (arguments[1:] or ['doxygen'])[0]
+    kept = arguments[2] if len(arguments) == 3 else None
+    if kept and os.path.exists(kept):
+        print(f'docs: {kept} exists already')
+        return 2
     try:
         found = subprocess.run([doxygen, '--version'], capture_output=True, text=True).stdout.split()[:1]
     except OSError:
@@ -126,12 +144,14 @@ def main(arguments):
         print(f'docs: skipped, Doxygen {VERSION} asked, {found[0] if found else "none"} found')
         return SKIPPED
     with tempfile.TemporaryDirectory() as output:
-        warnings, xml = generate(root, doxygen, output)
+        warnings, xml, pages = generate(root, doxygen, output)
         bare, functions = read_reference(xml)
         names = read_names(xml) | read_transports(root)
-    with open(os.path.join(root, 'API.md'), encoding='utf-8') as f:
-        page = f.read()
-    lines = report(warnings, bare, functions) + compare_page(page, functions, names)
+        with open(os.path.join(root, 'API.md'), encoding='utf-8') as f:
+            page = f.read()
+        lines = report(warnings, bare, functions) + compare_page(page, functions, names) + find_folder(pages, root)
+        if kept and not lines:
+            shutil.copytree(pages, kept)
     print('\n'.join(lines + [f'docs: {len(functions)} functions read, {"wrong" if lines else "all with a usage and on API.md"}']))
     return 1 if lines else 0
 

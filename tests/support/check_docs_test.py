@@ -81,6 +81,21 @@ class Reference(unittest.TestCase):
                 f.write(f'<doxygen>{GOOD}{function("run_turn", "")}{function("secret", "", prot="private")}</doxygen>')
             self.assertEqual(check_docs.read_names(folder), {'send', 'run_turn'})
 
+    def test_a_page_that_shows_the_source_folder_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(check_docs.find_folder(folder, '/home/me/cam'), ['FAIL no page read in the reference'])
+            for name, text in (('good.html', 'docs/examples.dox'), ('bad.html', '/home/me/cam/docs/examples.dox')):
+                with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
+                    f.write(text)
+            self.assertEqual(check_docs.find_folder(folder, '/home/me/cam'),
+                             ['FAIL bad.html shows the folder /home/me/cam'])
+
+    def test_a_folder_of_pages_that_exists_is_not_written_over(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, '-I', SCRIPT, '.', 'doxygen', folder], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 2)
+            self.assertEqual(os.listdir(folder), [])
+
     def test_without_its_doxygen_it_is_skipped(self):
         for other in (os.path.join(os.path.dirname(SCRIPT), 'no-doxygen'), sys.executable):
             done = subprocess.run([sys.executable, '-I', SCRIPT, '.', other], capture_output=True, text=True)

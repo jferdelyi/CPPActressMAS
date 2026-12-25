@@ -92,7 +92,8 @@ It prints:
 | join a REST or MQTT bus | [11-adapter](Examples/11-adapter/README.md), [docs/ADAPTERS.md](docs/ADAPTERS.md) |
 | see whole models, most of them in a window | [examples 12 to 17](Examples/README.md) |
 
-**[API.md](API.md) is the public API on one page**: every class and function a program calls.
+**[API.md](API.md) is the public API on one page**: every class and function a program calls. [The reference](https://jferdelyi.github.io/CPPActressMAS/)
+gives each one its parameters and a usage.
 
 ## Watch it run
 

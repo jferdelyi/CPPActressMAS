@@ -4,7 +4,8 @@ Every class and function a program calls, on one page. All of it is in the names
 <CPPActressMAS/Environment.h>` brings the environments, the agents and the messages.
 
 Each name links to its header, where every parameter is described. The same text, with a usage for each function, makes
-the reference: `cmake --build --preset core --target cam_docs`, then `build/core/docs/html/index.html` (Doxygen).
+[the reference](https://jferdelyi.github.io/CPPActressMAS/). To make it yourself, with Doxygen:
+`cmake --build --preset core --target cam_docs`, then `build/core/docs/html/index.html`.
 
 | Class | What it is |
 |---|---|

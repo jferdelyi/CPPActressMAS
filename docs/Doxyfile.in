@@ -11,7 +11,8 @@ FILE_PATTERNS          = *.h *.dox
 EXCLUDE                = @CAM_DOCS_ROOT@/include/CPPActressMAS/detail
 # The relay inside a client, private
 EXCLUDE_SYMBOLS        = cam::Client::Host
-STRIP_FROM_PATH        = @CAM_DOCS_ROOT@/include
+# No page shows the folder it was made in
+STRIP_FROM_PATH        = @CAM_DOCS_ROOT@/include @CAM_DOCS_ROOT@
 STRIP_FROM_INC_PATH    = @CAM_DOCS_ROOT@/include
 EXAMPLE_PATH           = @CAM_DOCS_ROOT@/Examples
 EXTRACT_ALL            = YES
@@ -25,6 +26,7 @@ EXTRACT_PRIVATE        = NO
 BUILTIN_STL_SUPPORT    = YES
 EXTRACT_STATIC         = YES
 GENERATE_HTML          = YES
+HTML_EXTRA_STYLESHEET  = @CAM_DOCS_ROOT@/docs/reference.css
 GENERATE_LATEX         = NO
 QUIET                  = YES
 WARNINGS               = YES

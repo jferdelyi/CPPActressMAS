@@ -1,0 +1,51 @@
+/* The reference on a narrow screen (docs/Doxyfile.in): the menu leads everywhere, so the tree on the left and the
+   outline on the right leave their room to the text; a long name goes to the next line, and a type above its function. */
+@media (max-width: 767px) {
+	#side-nav, #page-nav {
+		display: none !important;
+	}
+	#doc-content, #container {
+		margin-left: 0 !important;
+	}
+	#container {
+		grid-template-columns: 100% !important;
+	}
+	table.markdownTable td, .memItemLeft, .memItemRight {
+		overflow-wrap: anywhere;
+	}
+	.memItemLeft, .memItemRight, .mdescLeft, .mdescRight {
+		display: block;
+		box-sizing: border-box;
+		text-align: left;
+		white-space: normal;
+		padding-left: 10px;
+	}
+	.memItemLeft {
+		border-bottom: none;
+		border-right: 1px solid var(--memdecl-border-color);
+	}
+	.memItemRight {
+		border-left: 1px solid var(--memdecl-border-color);
+	}
+	table.memberdecls, table.memname, table.mlabels, table.params {
+		width: 100%;
+	}
+	table.memname td, table.memname tr, table.memname tbody {
+		display: inline;
+		white-space: normal;
+		padding: 0;
+	}
+	td.paramname {
+		overflow-wrap: normal;
+	}
+	div.memproto {
+		padding-top: 14px;
+		overflow-x: auto;
+	}
+	div.fragment, div.center {
+		overflow-x: auto;
+	}
+	.mdescLeft {
+		display: none;
+	}
+}

@@ -1,0 +1,66 @@
+# The reference of the API (docs/Doxyfile.in), on GitHub Pages: https://jferdelyi.github.io/CPPActressMAS/
+# Published from main only, and only when it passes the check of the tests (tests/support/check_docs.py). Apart from
+# tests.yml: a failure to publish is not a failure of the code, and leaves the former pages in place.
+name: reference
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'include/**'
+      - 'docs/**'
+      - 'Examples/**'
+      - 'transports/**/*.h'
+      - 'API.md'
+      - 'tests/support/check_docs.py'
+      - '.github/workflows/reference.yml'
+  workflow_dispatch:
+
+# One publication at a time; the one that runs goes to its end
+concurrency:
+  group: reference
+  cancel-in-progress: false
+
+# Read the repository, nothing more: only the job that publishes may write, and only to Pages
+permissions:
+  contents: read
+
+jobs:
+  make:
+    name: Make and check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      DOXYGEN_VERSION: 1.18.0
+      DOXYGEN_SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # From its release on GitHub, pinned by its SHA-256, as in tests.yml
+      - name: Doxygen
+        run: |
+          l_url=https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}
+          curl -fsSL -o "$RUNNER_TEMP/doxygen.tar.gz" "$l_url/doxygen-$DOXYGEN_VERSION.linux.bin.tar.gz"
+          echo "$DOXYGEN_SHA256  $RUNNER_TEMP/doxygen.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/doxygen.tar.gz" -C "$RUNNER_TEMP"
+      # Another Doxygen skips the check (exit code 77), which fails the job too: nothing unchecked is published
+      - name: Make and check the reference
+        run: >-
+          python3 -I tests/support/check_docs.py . "$RUNNER_TEMP/doxygen-$DOXYGEN_VERSION/bin/doxygen"
+          "$RUNNER_TEMP/reference"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/reference
+
+  publish:
+    name: Publish
+    needs: make
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
