@@ -67,7 +67,7 @@ namespace {
 
 } // namespace
 
-cam::TurnPool::TurnPool(const std::size_t p_threads) : m_shares(p_threads + 1) {
+cam::TurnPool::TurnPool(const std::size_t p_threads) : m_shares(p_threads + 1), m_workers(p_threads) {
 	m_threads.reserve(p_threads);
 	for (std::size_t i = 0; i < p_threads; i++) {
 		m_threads.emplace_back([this, i] { work(i); });
@@ -76,15 +76,17 @@ cam::TurnPool::TurnPool(const std::size_t p_threads) : m_shares(p_threads + 1) {
 
 cam::TurnPool::~TurnPool() {
 	m_stop.store(true, std::memory_order_release);
-	m_generation.fetch_add(1, std::memory_order_release);
-	m_generation.notify_all();
+	for (Worker& l_worker: m_workers) {
+		l_worker.m_activity.store(CALLED, std::memory_order_release);
+		l_worker.m_activity.notify_one();
+	}
 	for (auto& l_thread: m_threads) {
 		l_thread.join();
 	}
 }
 
 void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_setup_separately) {
-	// Published to the workers by the release of the generation
+	// Published to the workers by the release of their call
 	m_agents = &p_agents;
 	m_run_setup_separately = p_run_setup_separately;
 	for (std::size_t i = 0; i < m_shares.size(); i++) {
@@ -92,10 +94,12 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 			range_of(p_agents.size() * i / m_shares.size(), p_agents.size() * (i + 1) / m_shares.size()),
 			std::memory_order_relaxed);
 	}
-	m_busy.store(m_threads.size(), std::memory_order_relaxed);
-	m_generation.fetch_add(1, std::memory_order_release);
-	m_generation.notify_all();
+	// The calling thread runs the only agent of a turn
+	if (p_agents.size() > 1) {
+		call_two(0);
+	}
 	run_agents(m_threads.size());
+	take_back_calls();
 	for (std::size_t l_busy = m_busy.load(std::memory_order_acquire); l_busy != 0;) {
 		l_busy = wait_change(m_busy, l_busy);
 	}
@@ -119,20 +123,51 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 	}
 }
 
+void cam::TurnPool::call_two(const std::size_t p_first) {
+	for (std::size_t i = p_first; i < std::min(p_first + 2, m_workers.size()) && has_agents(); i++) {
+		// Counted before the call: the turn cannot end between the two
+		m_busy.fetch_add(1, std::memory_order_relaxed);
+		m_workers[i].m_activity.store(CALLED, std::memory_order_release);
+		m_workers[i].m_activity.notify_one();
+	}
+}
+
+void cam::TurnPool::take_back_calls() {
+	for (Worker& l_worker: m_workers) {
+		Activity l_called = CALLED;
+		if (l_worker.m_activity.compare_exchange_strong(l_called, WAITING, std::memory_order_acq_rel)) {
+			m_busy.fetch_sub(1, std::memory_order_acq_rel);
+		}
+	}
+}
+
+bool cam::TurnPool::has_agents() const {
+	return std::any_of(m_shares.begin(), m_shares.end(), [](const Share& p_share) {
+		const std::uint64_t l_range = p_share.m_range.load(std::memory_order_relaxed);
+		return first_of(l_range) < end_of(l_range);
+	});
+}
+
 void cam::TurnPool::work(const std::size_t p_thread) {
-	std::uint64_t l_seen = 0;
+	std::atomic<Activity>& l_activity = m_workers[p_thread].m_activity;
 	while (true) {
-		l_seen = wait_change(m_generation, l_seen);
+		wait_change(l_activity, WAITING);
 		if (m_stop.load(std::memory_order_acquire)) {
 			return;
 		}
+		Activity l_called = CALLED;
+		if (!l_activity.compare_exchange_strong(l_called, WORKING, std::memory_order_acq_rel)) {
+			continue;  // the call was taken back
+		}
+		call_two(2 * p_thread + 2);
 		run_agents(p_thread);
+		// Before it is no longer counted: the next turn may call it at once
+		l_activity.store(WAITING, std::memory_order_release);
 		if (m_busy.fetch_sub(1, std::memory_order_acq_rel) == 1) {
 			m_busy.notify_one();
 		}
 	}
 }
-
 
 void cam::TurnPool::run_agents(const std::size_t p_thread) {
 	do {

@@ -644,3 +644,11 @@ file = "src/CPPActressMAS/detail/TurnPool.cpp"
 old = '''while (take_half(p_thread));'''
 new = '''while (false);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
+
+# A call taken back is still waited for: the turn never ends
+[[mutation]]
+id = "M77"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''m_busy.fetch_sub(1, std::memory_order_acq_rel);'''
+new = '''static_cast<void>(0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 60 --output-on-failure'''

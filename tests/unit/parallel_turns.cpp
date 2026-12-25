@@ -116,6 +116,13 @@ namespace {
 		int m_awaited;
 	};
 
+	// Counts its actions.
+	struct Counter final : cam::Agent {
+		using cam::Agent::Agent;
+		void default_action() override { m_actions++; }
+		int m_actions = 0;
+	};
+
 	// The turns from p_first to p_last
 	std::vector<int> turns_between(const int p_first, const int p_last) {
 		std::vector<int> l_turns(static_cast<std::size_t>(p_last - p_first + 1));
@@ -152,6 +159,23 @@ TEST_SUITE("parallel_turns") {
 				l_wrong += l_child->m_turns == turns_between(BIRTH_TURN + 2, TURNS - 1) ? 0 : 1;
 			}
 			CHECK(l_wrong == 0);
+		}
+	}
+
+	TEST_CASE("every agent runs once in each of many short turns, whether the threads answer in time or not") {
+		constexpr int SHORT_TURNS = 5000;
+		for (const int l_count: {1, 2, 3, 20}) {
+			CAPTURE(l_count);
+			cam::Environment l_env(SHORT_TURNS, Mode::Parallel);
+			std::vector<std::shared_ptr<Counter>> l_agents;
+			for (int i = 0; i < l_count; i++) {
+				l_agents.push_back(std::make_shared<Counter>("agent" + std::to_string(i)));
+				l_env.add(l_agents.back());
+			}
+			l_env.start();
+			for (const auto& l_agent: l_agents) {
+				CHECK(l_agent->m_actions == SHORT_TURNS - 1);  // the first turn is the one of the setups
+			}
 		}
 	}
 

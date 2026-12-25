@@ -36,11 +36,13 @@ namespace cam {
 	class Agent;
 
 	/**
-	 * Persistent threads that run the agents of a Parallel turn. Each turn wakes the threads once; they and
-	 * the calling thread each start with a share of the agents, and one that has finished takes half of what another
-	 * has left; no task, future or allocation is made per agent. Between turns a thread spins briefly, turns being close
-	 * to each other, then sleeps on an atomic wait. The exceptions thrown by the agents are kept, and leave run()
-	 * together once every agent of the turn has run (AggregateException), as Parallel.Invoke in the C#.
+	 * Persistent threads that run the agents of a Parallel turn. They and the calling thread each have a share of the
+	 * agents, and one that has finished takes half of what another has left; no task, future or allocation is made per
+	 * agent. The threads are called in a chain: the calling thread calls two, and each one calls two more while agents
+	 * are left, so a short turn wakes few threads; at its end the calls that no thread has answered yet are taken back,
+	 * and the turn waits only for the threads at work. Between turns a thread spins briefly, turns being close to each
+	 * other, then sleeps on an atomic wait. The exceptions thrown by the agents are kept, and leave run() together once
+	 * every agent of the turn has run (AggregateException), as Parallel.Invoke in the C#.
 	 **/
 	class TurnPool final {
 	private:
@@ -82,14 +84,50 @@ namespace cam {
 		std::vector<Share> m_shares;
 
 		/**
-		 * Worker threads still busy with the current turn.
+		 * What a worker thread is doing, in the four bytes that Linux waits on directly.
 		 **/
-		std::atomic<std::size_t> m_busy{0};
+		using Activity = std::uint32_t;
 
 		/**
-		 * Incremented to start a turn (and once more to stop the threads).
+		 * It waits for a call.
 		 **/
-		std::atomic<std::uint64_t> m_generation{0};
+		static constexpr Activity WAITING = 0;
+
+		/**
+		 * It is called, and has not answered yet.
+		 **/
+		static constexpr Activity CALLED = 1;
+
+		/**
+		 * It runs agents.
+		 **/
+		static constexpr Activity WORKING = 2;
+
+		/**
+		 * The activity of a worker thread, on which it waits. Padded, as a share.
+		 **/
+		struct Worker {
+			/**
+			 * CALLED by another thread, WORKING and WAITING by its own; back from CALLED to WAITING by the calling thread
+			 * of run(), for a call that came too late.
+			 **/
+			std::atomic<Activity> m_activity{WAITING};
+
+			/**
+			 * Up to the size of a pair of cache lines.
+			 **/
+			std::array<std::byte, 124> m_padding{};
+		};
+
+		/**
+		 * The worker threads, in the order of m_threads.
+		 **/
+		std::vector<Worker> m_workers;
+
+		/**
+		 * Worker threads called and not done with the current turn.
+		 **/
+		std::atomic<std::size_t> m_busy{0};
 
 		/**
 		 * True once the threads must end.
@@ -111,6 +149,23 @@ namespace cam {
 		 * @param p_thread Index of the thread
 		 **/
 		void work(std::size_t p_thread);
+
+		/**
+		 * Call two worker threads to the current turn, those that exist, while it has agents left to take.
+		 * @param p_first Index of the first of the two
+		 **/
+		void call_two(std::size_t p_first);
+
+		/**
+		 * Take back the calls that no worker thread has answered: every agent of the turn is taken.
+		 **/
+		void take_back_calls();
+
+		/**
+		 * True if a share of the current turn has an agent left.
+		 * @return True if one has
+		 **/
+		[[nodiscard]] bool has_agents() const;
 
 		/**
 		 * Run agents of the current turn until none is left.

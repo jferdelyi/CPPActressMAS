@@ -12,7 +12,7 @@ ctest --preset debug-unit
 |---|---|
 | `unit.smoke` | the public API, in one environment |
 | `unit.turns`, `unit.random_order`, `unit.parallel_order` | the turns, and the order of the agents |
-| `unit.parallel_turns` | in parallel, every agent runs once per turn, and a slow one holds back no other |
+| `unit.parallel_turns` | in parallel, every agent runs once per turn, short turns included, and a slow one holds back no other |
 | `unit.agent_search` | the shortcuts of the searches give what a plain search gives |
 | `unit.delivery`, `unit.message_parse` | a message reaches who it should, in order, and reads as in the C# |
 | `unit.observables` | what an agent sees of the others |
