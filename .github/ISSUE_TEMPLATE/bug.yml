@@ -1,0 +1,48 @@
+name: Bug
+description: Something does not do what its documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A vulnerability goes to [a private report](https://github.com/jferdelyi/CPPActressMAS/security/advisories/new),
+        not here. Leave passwords, tokens and private addresses out of what you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: The shortest program or the commands that show it, and their output.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: "`git rev-parse --short HEAD`"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [macOS, Linux, Windows, Other]
+    validations:
+      required: true
+  - type: input
+    id: compiler
+    attributes:
+      label: Compiler, or Rust version for the tools
+      placeholder: gcc 13.3
+  - type: checkboxes
+    id: reference
+    attributes:
+      label: ActressMAS
+      options:
+        - label: ActressMAS v3.1, in C#, behaves otherwise in the same case

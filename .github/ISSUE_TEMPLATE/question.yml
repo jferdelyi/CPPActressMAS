@@ -1,0 +1,15 @@
+name: Question or idea
+description: How to do something, or what is missing
+labels: [question]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to do
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you read or tried
+      description: An example, a guide, a few lines of code.
