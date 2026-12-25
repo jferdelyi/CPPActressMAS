@@ -198,6 +198,18 @@ namespace cam {
 		std::vector<Agent*> m_turn_agents;
 
 		/**
+		 * What the agents of the current Parallel turn observe: the observables published by each agent when the turn
+		 * began, in the order of the turn; read without a lock by every thread. Filled only when an agent of the turn uses
+		 * observables (m_is_observed).
+		 **/
+		std::vector<std::pair<const Agent*, ObservablesPointer>> m_observed;
+
+		/**
+		 * True during a Parallel turn whose agents observe m_observed.
+		 **/
+		bool m_is_observed = false;
+
+		/**
 		 * Order of the agents of a Parallel environment, the one of the ConcurrentDictionary of the C# (null in the
 		 * Sequential modes): an agent enters it when it is added and leaves it when it stops or is removed, as the
 		 * dictionary of the C#; both are recorded as ranked events and applied, in the order of their ranks, by the next
@@ -375,6 +387,11 @@ namespace cam {
 		 * @param p_agent The agent
 		 **/
 		void mark_removed(Agent& p_agent);
+
+		/**
+		 * Take the observables of the agents of the Parallel turn that begins, if one of them uses observables.
+		 **/
+		void observe_turn();
 
 		/**
 		 * Put agents in a random order (Fisher-Yates shuffle).

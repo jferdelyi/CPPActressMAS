@@ -589,7 +589,8 @@ namespace cam {
 		virtual void setup();
 
 		/**
-		 * Compute see.
+		 * Look at the other agents, before each action. In Parallel mode, every agent of a turn sees the others as they
+		 * were when the turn began; in the Sequential modes, an agent sees what those that ran before it have written.
 		 * @param p_observable_agents The list of observable agents
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 * @snippet 05-observables/main.cpp see

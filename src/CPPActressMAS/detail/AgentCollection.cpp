@@ -567,7 +567,22 @@ void cam::AgentCollection::mark_removed(Agent& p_agent) {
 	}
 }
 
+void cam::AgentCollection::observe_turn() {
+	m_observed.clear();
+	m_is_observed = std::any_of(m_turn_agents.begin(), m_turn_agents.end(),
+								[](const Agent* p_agent) { return p_agent->is_using_observables(); });
+	if (!m_is_observed) {
+		return;
+	}
+	for (const Agent* const l_agent: m_turn_agents) {
+		if (ObservablesPointer l_observables = l_agent->published_observables()) {
+			m_observed.emplace_back(l_agent, std::move(l_observables));
+		}
+	}
+}
+
 void cam::AgentCollection::run_turn() {
+	m_is_observed = false;
 	// The collections do not change during the turn: a removal marks the agent and the boundary erases it
 
 	// Sequential: an agent removed earlier in the turn is skipped by run_turn(), as the C# (ContainsKey)
@@ -582,6 +597,7 @@ void cam::AgentCollection::run_turn() {
 	} else if (m_environment_mas_mode == EnvironmentMasMode::Parallel) {
 		m_turn_agents.clear();
 		parallel_turn_agents(m_turn_agents);
+		observe_turn();
 		m_turn_pool->run(m_turn_agents, m_run_setup_separately);
 
 		// Sequential, in a random order drawn each turn

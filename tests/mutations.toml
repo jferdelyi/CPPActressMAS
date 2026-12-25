@@ -596,3 +596,19 @@ file = "src/CPPActressMAS/detail/AgentCollection.cpp"
 old = '''m_agents_by_name.emplace(p_name, p_id);'''
 new = '''(void) p_name, (void) p_id;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_search_tests && ctest --preset core -R '^unit[.]agent_search$' --timeout 200 --output-on-failure'''
+
+# What a Parallel turn observes stays in the next one
+[[mutation]]
+id = "M71"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''m_observed.clear();'''
+new = '''static_cast<void>(0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''
+
+# The agents of a Parallel turn observe what the others write in the same turn
+[[mutation]]
+id = "M72"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''if (m_agent_collection.m_is_observed) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''

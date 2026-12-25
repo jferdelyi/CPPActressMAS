@@ -282,6 +282,25 @@ TEST_SUITE("observables") {
 		CHECK(g_recorder.count_of("pair:torn") == 0);
 	}
 
+	TEST_CASE("in a Parallel turn, every agent observes the others as they were when the turn began") {
+		constexpr int WATCHERS = 30;
+		constexpr int TURNS = 20;
+		g_recorder.clear();
+		cam::Environment l_env(TURNS, Mode::Parallel);
+		l_env.add<Ticker>("ticker");  // may run before, between or after the watchers
+		for (int i = 0; i < WATCHERS; ++i) {
+			l_env.add<TickWatcher>("watcher" + std::to_string(i));
+		}
+		l_env.start();
+		for (int l_turn = 1; l_turn < TURNS; ++l_turn) {
+			// Each watcher sees, in each turn, what the ticker showed at the end of the one before, once
+			for (int i = 0; i < WATCHERS; ++i) {
+				CHECK(g_recorder.count_of("watcher" + std::to_string(i) + ":tick=" + std::to_string(l_turn - 1)) == 1);
+			}
+		}
+		CHECK(g_recorder.count() == static_cast<std::size_t>(WATCHERS * (TURNS - 1)));
+	}
+
 	TEST_CASE("an agent added during a turn is observable in that turn, as the C#") {
 		g_recorder.clear();
 		cam::Environment l_env(3, Mode::Sequential);
