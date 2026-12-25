@@ -218,6 +218,32 @@ namespace cam::transport {
 #endif
 		}
 
+		// Closes the folder of a namespace to the other users: the machine acts in the administration channel because only
+		// its user reaches this folder; an error when another user could still change it
+		Result<void> close_rendezvous(const std::filesystem::path& p_folder) {
+#if defined(_WIN32)
+			// No effect under Windows, where the temporary folder of the user is already closed to the others
+			std::error_code l_ignored;
+			std::filesystem::permissions(p_folder, std::filesystem::perms::owner_all,
+										 std::filesystem::perm_options::replace, l_ignored);
+#else
+			// The default parent is closed too; one given by CAM_LOCAL_DIR is checked, not changed
+			using Place = MachineBus::Place;
+			const Place l_parent_place = given_local_dir().empty() ? Place::DefaultParent : Place::GivenParent;
+			if (l_parent_place == Place::DefaultParent) {
+				close_to_the_others(p_folder.parent_path());
+			}
+			close_to_the_others(p_folder);
+			for (const auto& [l_path, l_place]:
+				 {std::pair{p_folder.parent_path(), l_parent_place}, std::pair{p_folder, Place::Namespace}}) {
+				if (const std::string l_why = MachineBus::why_unsafe(l_path, l_place); !l_why.empty()) {
+					return invalid_configuration("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
+				}
+			}
+#endif
+			return {};
+		}
+
 	} // namespace
 
 	struct MachineBus::Link {
@@ -296,26 +322,9 @@ namespace cam::transport {
 			return invalid_configuration("cannot create the rendezvous folder " + l_folder.string() + ": " +
 										 l_error.message());
 		}
-#if defined(_WIN32)
-		// No effect under Windows, where the temporary folder of the user is already closed to the others
-		std::filesystem::permissions(l_folder, std::filesystem::perms::owner_all,
-									 std::filesystem::perm_options::replace, l_error);
-#else
-		// The folder is the user's alone, and no one else can replace it: the machine acts in the administration channel
-		// because only its user reaches this folder. The default parent is closed too; one given by CAM_LOCAL_DIR is
-		// checked, not changed
-		const Place l_parent_place = given_local_dir().empty() ? Place::DefaultParent : Place::GivenParent;
-		if (l_parent_place == Place::DefaultParent) {
-			close_to_the_others(l_folder.parent_path());
+		if (const auto l_closed = close_rendezvous(l_folder); !l_closed) {
+			return l_closed;
 		}
-		close_to_the_others(l_folder);
-		for (const auto& [l_path, l_place]:
-			 {std::pair{l_folder.parent_path(), l_parent_place}, std::pair{l_folder, Place::Namespace}}) {
-			if (const std::string l_why = why_unsafe(l_path, l_place); !l_why.empty()) {
-				return invalid_configuration("the rendezvous folder " + l_path.string() + " is refused: " + l_why);
-			}
-		}
-#endif
 		m_socket_path = l_folder / (m_node_id.substr(0, SOCKET_NAME_LENGTH) + ".sock");
 		sockaddr_un l_address{};
 		if (!make_address(m_socket_path, l_address)) {
