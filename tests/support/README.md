@@ -1,28 +1,39 @@
-# Support of the tests
+# What the tests share
 
-What the types of tests share; no test here. Its headers are the target `CPPActressMAS::test_support`, which the tests of every folder link (and the examples, for the .NET helpers of the harness).
+The headers here are the target `CPPActressMAS::test_support`.
 
-| File | Role |
+| File | What it holds |
 |---|---|
-| `CamTests.cmake` | What every folder of tests shares, included by the root `CMakeLists.txt` when the tests are built: `cam_doctest_main`, `cam_add_doctest`, the TSan suppressions, `CAM_RUN_CHECKED` and `cam_fail_on_sanitizer_report`, `cam_isolate_machine_bus` |
-| `doctest_main.cpp` | The `main` of every doctest program (`cam_doctest_main`) |
-| `Recorder.hpp` | A thread-safe recorder: agents never assert (the checks of doctest are not made for the threads of a Parallel turn, and an exception thrown by an agent stops the simulation), they record what happens and the test checks after `start()` |
-| `wait_until.hpp` | Bounded wait for a condition, for the tests that cross threads or the network |
-| `Peer.hpp` | The peer of the tests across two processes (`serve`): two environments of its process on one network (or on the loopback of the machine, without a protocol), the agents both sides use (`Echo`, `Listener`, `Caller`, `Waver`); `leave_machine_bus` gives the peer a rendezvous folder of its own, so that a network test meets it only through the network; a client of the peer joins first on demand; the peer ends when the environment "parent" leaves, or when a client of the test says bye (`say_bye`: a client is never seen leaving) |
-| `PeerProcess.hpp` | Another process started by a test (`popen`, `_popen` on Windows), most often the test program itself in a peer mode: its output read line by line in a thread, lines awaited with a deadline, its exit code; `kill` ends a process by its id as a crash would (not on Windows). Under Windows, the line given to `cmd.exe` goes in one more pair of quotes, which it drops. The network tests across two processes and `bench_Transport --peer` use it |
-| `tcp_probe.hpp` | Bounded TCP connection attempt: the network tests skip when their broker does not answer |
-| `environment.hpp` | The value of an environment variable (`_dupenv_s` with MSVC, which deprecates `std::getenv`), and a variable set for the time of a scope (`ScopedVariable`), given back its value or unset at its end |
-| `MemoryAdapter.hpp` | An adapter in memory, for the tests of the facade (`unit/client.cpp`, `unit/admin.cpp`, `unit/adapter.cpp`, `integration/machine.cpp`): it keeps what it receives, with the thread it received it on, and lends its context to the test, which plays the external bus |
-| `ActressMasRelay.hpp` | A relay with the rules of the ContainerServer of ActressMAS v3.1 (C#), on 127.0.0.1: the ActressMAS transport is tested against it in the process of the test, without .NET. It keeps the order of the messages of a container, unless asked to swap them as the thread pool of the C# server may do |
-| `actressmas_relay.cpp` | That relay as a program (`cam_actressmas_relay [--swap <ms>] -- <command>`, `{port}` replaced by its port): the iso tests of RemoteMessages run the port over it, in order and swapped |
-| `check_boundaries.cmake` | The test `structure.boundaries` (`cmake -DCAM_ROOT=<source folder> -P check_boundaries.cmake`): a CMake file of `transports/` or `Examples/` that names `CMAKE_SOURCE_DIR`, a path of theirs that climbs out of their folder (a CMake path, or a quoted `#include` with `..`, or one that names no file beside it), a `cmake_minimum_required`, which would reset the policies of the root `CMakeLists.txt` for its folder, or a mention of `cam_core_internal` (the internal headers of the core), fails it |
-| `check_headers.cmake` | The test `structure.headers`: the layout of the core (`include/CPPActressMAS` holds headers only, the envelope schema and READMEs, no header is in `src/CPPActressMAS` too), then the project of `header-check/` configured in a scratch folder with the core as a subproject, one source file per header that includes it alone, compiled without linking: a public header with the public include folder only, an internal one with `cam_core_internal` |
-| `check_install.cmake` | The test `structure.install`: the core built static and shared in a scratch folder, installed, found by `find_package` and added as a subproject, with the program of `install-consumer/` built and run against it each time; the installed headers must be those of `include/CPPActressMAS`, and its `forbidden_*.cpp` (a flat include, an include through the folder of the sources, an internal header) must not compile |
-| `check_openssl.cmake` | The test `structure.openssl`: the project configured in a scratch folder with the MQTT transport only, once per folder of `CAM_TEST_OPENSSL_ROOTS` given as `OPENSSL_ROOT_DIR`; the OpenSSL found must be the one given, and the example `AdapterMqtt` must build with the warnings as errors (`CMAKE_COMPILE_WARNING_AS_ERROR`, as `run.sh` and the CI), which the warnings of libmosquitto and cJSON never become; nothing is downloaded (`FETCHCONTENT_SOURCE_DIR_*` on the sources of the build running the test) |
-| `check_ci_pins.cmake` | The test `structure.ci_pins` (`cmake -DCAM_ROOT=<source folder> -P check_ci_pins.cmake`): an action of `.github/workflows/` not pinned by its commit (40 hexadecimal digits), or an image that a job starts (`docker run`, `image:`, `container:`) not pinned by its digest (`@sha256:`), fails it; finding no action or no image fails it too |
-| `check_ports.cmake` | The test `structure.ports` (`cmake -DCAM_ROOT=<source folder> -P check_ports.cmake`): a number of the band 17400 to 17599 named by two files of the C++ tests, of the tests of the examples or of the Rust tests and examples of the tools fails it; `tests/unit/network_config.cpp`, whose transport only records URLs, is left out |
-| `check_release_flags.cmake` | The test `structure.release_flags`: the core configured in a scratch folder, its Release command lines read through the CMake File API |
-| `check_test_types.cmake` | The test `structure.test_types` (`cmake -DCAM_ROOT=<source folder> -P check_test_types.cmake`): a type of the table of `tests/README.md` that `run.sh`, `run.ps1` or the test and workflow presets of `CMakePresets.json` do not know (all but `perf` for `run.ps1` and the presets), or a type they know and the table does not name, fails it |
-| `check_text_files.cmake` | The test `structure.text_files` (`cmake -DCAM_ROOT=<source folder> -P check_text_files.cmake`): a file stored with CRLF or mixed line endings, an executable file that is not a script, or a shell script of the tests (`tests/**/*.sh`, `Examples/tests/**/*.sh`, run by its path) that is not executable, fails it |
-| `run_checked.cmake` | Runs a command (`cmake -P run_checked.cmake -- <command>`, `CAM_RUN_CHECKED`) and prints `cam: exit code <code>` when it exits with an error: CTest ignores the exit code of a test that passes on a regular expression, and such a test fails on that line |
-| `tsan_suppressions.txt` | ThreadSanitizer suppressions of the races known inside the dependencies (zenoh-c, zenoh-cpp, libmosquitto), applied to the ordinary tests of a `tsan` build, never to the probes |
+| `CamTests.cmake` | the CMake functions that declare a test |
+| `Recorder.hpp` | where agents write what happens; the test reads it after `start()` |
+| `wait_until.hpp` | waits for a condition, with a deadline |
+| `Peer.hpp`, `PeerProcess.hpp` | a second process: its agents, and how to start and kill it |
+| `MemoryAdapter.hpp` | an adapter whose bus is the test itself |
+| `ActressMasRelay.hpp`, `actressmas_relay.cpp` | a server with the rules of the C# one, without .NET |
+| `tcp_probe.hpp`, `environment.hpp` | is a port open; environment variables |
+| `doctest_main.cpp` | the `main` of the doctest programs |
+| `run_checked.cmake` | makes a wrong exit code fail a test that passes on a regular expression |
+| `tsan_suppressions.txt` | the races inside Zenoh and libmosquitto, which are not ours |
+
+## The structure tests
+
+They check the repository, not the behaviour. Each is a script here, unless said otherwise; its top says how it works.
+
+| Test | What it refuses |
+|---|---|
+| `structure.boundaries` | a file of `transports/` or `Examples/` that reaches the core by a path instead of its targets |
+| `structure.headers` | a public header that does not compile alone, or that includes an internal one |
+| `structure.install` | an installed core that a program cannot use, or that shows an internal header |
+| `structure.openssl` | an MQTT transport that does not build against each OpenSSL given |
+| `structure.release_flags` | a Release made for this machine only, unless asked |
+| `structure.docs` | a public function without a comment or a usage, or missing from `API.md`; a warning of Doxygen |
+| `structure.readme` | a broken link, a main folder without a README, a line too long, a test that does not exist |
+| `structure.text_files` | CRLF line endings, a file executable for no reason |
+| `structure.test_types` | a type of test that a script or a preset does not know |
+| `structure.ports` | two programs that use the same port |
+| `structure.metrics` | a file too long, a new cycle, more repeated code than in `../metrics.txt` |
+| `structure.mutations` | a mutation that no longer applies (`../tools/mutate.py`) |
+| `structure.ci_pins` | an action or an image of the CI that is not pinned by its hash |
+| `structure.linux_image` | a Linux image without what the windows of the examples need |
+
+The tests named `..._check` test these scripts, on small folders made for each case.

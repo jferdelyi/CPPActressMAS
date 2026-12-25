@@ -26,14 +26,14 @@ Examples/tests/tools/csharp-ref/csharp-ref.sh WORKDIR ACTION [net10|net8]
 | `rng`, `trace` | `RngVectors` and `TraceOrder`, to compare with `ref/expected/` from line 2 |
 | `order` | `OrderVectors` at `DOTNET_PROCESSOR_COUNT` 1, 4, 8 and 16: the order of a parallel `EnvironmentMas` (its `ConcurrentDictionary`), the vectors of `tests/unit/vectors/order/` in the core |
 | `bench` | the E30 benchmarks |
-| `benchref` | runs the E30 benchmarks, the sequential PingPong (`ref/PingPong.Seq`) and the PingPong by pairs (`ref/PingPong.Pairs`, parallel and sequential) and the models of Antelmi et al. (`ref/Abm`, 1 000 agents) `CAM_BENCH_RUNS` times (10 by default) and writes their medians into `WORKDIR/logs/bench-reference-<flavor>.txt`, the C# reference of the `perf.vs_csharp` tests on this machine (`tests/bench/README.md`) |
+| `benchref` | runs every C# benchmark `CAM_BENCH_RUNS` times (10 by default) and writes their medians into `WORKDIR/logs/bench-reference-<flavor>.txt`, which the `perf.vs_csharp` tests read ([`tests/bench/`](../../../../tests/bench/README.md)) |
 | `e00` | the seven E00 examples |
 | `shimcheck` | `RngVectors` compiled through the seed shim: must equal `ref/expected/rng-vectors.txt` |
 | `oracles` | runs every project of `ref/Oracles/`, from its output folder, into `WORKDIR/logs/oracles/<Name>.txt` |
-| `distrib` | runs the projects of `CAM_DISTRIB` (PredatorPrey Reactive ContractNet Shapley by default) at the seeds 1 to `CAM_DISTRIB_SEEDS` (30) into `WORKDIR/logs/distrib/<Name>/seed<n>.txt`, the C# samples of the distribution tests (`tests/iso/iso_stats.cpp --extract`) |
+| `distrib` | runs the projects of `CAM_DISTRIB` at the seeds 1 to `CAM_DISTRIB_SEEDS` (30) into `WORKDIR/logs/distrib/<Name>/seed<n>.txt`, the samples of the distribution tests (`tests/iso/iso_stats.cpp --extract`) |
 | `e20build`, `capture`, `e20`, `e20mono` | the ContainerServer harness of E20 (.NET 8 and Mono) |
 | `e20gui` | MasMobileGui without WinForms, server and three containers (.NET 8: the agent cannot move, `Agent.Move` serializes a `System.Type`) |
-| `e20guimono` | the same MasMobileGui under Mono, where its agent moves (`ref/mono/e20gui-mono.sh`): the original agents and setup compiled by `mcs` against the shipped `ActressMas.dll`, the shipped `MyServerConsole` |
+| `e20guimono` | the same under Mono, where its agent moves (`ref/mono/e20gui-mono.sh`), against the `ActressMas.dll` that ActressMAS ships |
 | `e20oracles` | `logs/oracles/RemoteMessages.txt`, `MasMobileConsole.txt` and `MasMobileGui.txt` from the captures of `e20`, `e20mono` and `e20guimono`, the console of each container in turn |
 
 `CAM_DOTNET=native` runs the `dotnet` of the host instead of a container, from `WORKDIR/ref` as well: the CI uses it

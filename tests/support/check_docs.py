@@ -3,10 +3,11 @@
 # warning of Doxygen (a @snippet that no file holds, a @param that is not one, a tag it does not know), on a public or
 # protected entry without a comment, and on a function that a program calls without a usage (@snippet). The functions
 # marked @machinery, or members of a class marked so, run behind those: a comment is enough. A constructor, a destructor
-# and an operator need no usage; the overloads of a function share theirs.
+# and an operator need no usage; the overloads of a function share theirs. It also compares the reference with API.md, the
+# public API on one page: that page names every function a program calls, and no function that the headers do not have.
 # Another version of Doxygen warns of other things: without this one, the check is skipped (exit code 77).
 # Usage: python3 -I check_docs.py <source folder> [doxygen]
-import os, subprocess, sys, tempfile
+import os, re, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
 
 VERSION = '1.18.0'
@@ -55,6 +56,35 @@ def read_reference(folder):
                 functions[full] = (where, used or next(member.iter('programlisting'), None) is not None)
     return bare, functions
 
+def read_names(folder):
+    """The name of every function and macro of the reference, whoever calls it."""
+    names = set()
+    for file in sorted(f for f in os.listdir(folder) if f.endswith('.xml')):
+        for member in ET.parse(os.path.join(folder, file)).getroot().iter('memberdef'):
+            if member.get('kind') in ('function', 'define') and member.get('prot') != 'private':
+                names.add(text(member.find('name')))
+    return names
+
+def read_transports(root):
+    """The names that the headers of transports/ declare with a parenthesis: they are not in the reference."""
+    names = set()
+    for folder, _, files in os.walk(os.path.join(root, 'transports')):
+        for file in files:
+            if file.endswith('.h'):
+                with open(os.path.join(folder, file), encoding='utf-8') as f:
+                    names.update(re.findall(r'^\s[^*/]*?\b(\w+)\(', f.read(), flags=re.M))
+    return names
+
+def compare_page(page, functions, names):
+    """What API.md forgets, and what it names that does not exist: a function is named in code, as `send` or `send(id)`."""
+    page = re.sub(r'```.*?```', '', page, flags=re.S)
+    code = [c for c in re.findall(r'`([^`]+)`', page)]
+    words = set(word for c in code for word in re.findall(r'\w+', c))
+    called = set(name for c in code for name in re.findall(r'(\w+)(?:<\w+>)?\(', c))
+    lines = [f'FAIL {where}: {name} is not on API.md' for name, (where, _) in sorted(functions.items())
+             if name.split('::')[-1] not in words]
+    return lines + [f'FAIL API.md: no function {name} in the reference' for name in sorted(called - names)]
+
 def place(entry):
     location = entry.find('location')
     return f'{location.get("file")}:{location.get("line")}' if location is not None else '?'
@@ -98,8 +128,11 @@ def main(arguments):
     with tempfile.TemporaryDirectory() as output:
         warnings, xml = generate(root, doxygen, output)
         bare, functions = read_reference(xml)
-    lines = report(warnings, bare, functions)
-    print('\n'.join(lines + [f'docs: {len(functions)} functions read, {"wrong" if lines else "all with a usage"}']))
+        names = read_names(xml) | read_transports(root)
+    with open(os.path.join(root, 'API.md'), encoding='utf-8') as f:
+        page = f.read()
+    lines = report(warnings, bare, functions) + compare_page(page, functions, names)
+    print('\n'.join(lines + [f'docs: {len(functions)} functions read, {"wrong" if lines else "all with a usage and on API.md"}']))
     return 1 if lines else 0
 
 if __name__ == '__main__':

@@ -1,46 +1,53 @@
-# CPPActressMAS: examples
+# The examples
 
-Built with `-DBUILD_EXAMPLES=ON`, one executable each, in `build/<preset>/Examples/`.
+Seventeen programs, in the order they are read. Each shows one idea; its README says how to run it, what you see, and
+which functions it uses.
 
-## The examples, in the order they are read
+``` bash
+cmake --preset core && cmake --build --preset core
+build/core/Examples/Hello
+```
 
-Each shows one idea of CAM, in a program that reads from top to bottom; its README says how to run it, what it shows
-and which functions of CAM it uses.
+## Learn
 
-| Folder | Executable | The idea |
+| Example | Program | The idea |
 |---|---|---|
-| [`01-hello/`](01-hello/README.md) | `Hello` | One agent in an environment: its setup, its turns, its stop |
-| [`02-messages/`](02-messages/README.md) | `Messages` | Two agents write to each other by name, and answer their sender |
-| [`03-broadcast/`](03-broadcast/README.md) | `Broadcast` | A message to every agent, then to a group by a fragment of their names |
-| [`04-objects/`](04-objects/README.md) | `Objects` | A type of your own in a message, as a JSON value |
-| [`05-observables/`](05-observables/README.md) | `Observables` | Seeing the others through their observables, without a message |
-| [`06-ask/`](06-ask/README.md) | `Ask` | The world outside asks an agent and waits for its reply |
-| [`07-save-restore/`](07-save-restore/README.md) | `SaveRestore` | Saving the state of an agent and taking it back |
-| [`08-migration/`](08-migration/README.md) | `Migration` | An agent moves to another environment of the process, with its state |
-| [`09-network/`](09-network/README.md) | `Network` | Two processes talk, on the machine bus or through Zenoh or MQTT |
-| [`10-admin/`](10-admin/README.md) | `Admin` | A running system read from outside, through its administration channel |
-| [`11-adapter/`](11-adapter/README.md) | `Adapter`, `AdapterMqtt` | One agent joined to the world outside, through REST or MQTT, without knowing which |
-| [`12-contract-net/`](12-contract-net/README.md) | `ContractNet` | An interaction protocol: a call for proposals, the cheapest one accepted |
-| [`13-game-of-life/`](13-game-of-life/README.md) | `GameOfLife` | A window in the program: the game of life, one agent per cell, which sees its neighbours through their observables |
-| [`14-predator-prey/`](14-predator-prey/README.md) | `PredatorPrey` | Agents are born and die while the simulation runs; a window draws them and both populations over time |
-| [`15-explorers/`](15-explorers/README.md) | `Explorers` | Reactive agents: explorers without memory bring samples back to their base, by five rules |
-| [`16-fire-patrol/`](16-fire-patrol/README.md) | `FirePatrol` | A BDI agent: its beliefs, its desires, its intention and its plan, shown in a window |
-| [`17-wanderers/`](17-wanderers/README.md) | `Wanderers`, and the window `cam-wanderers` (Rust) | A window joined from outside: another program draws the agents of four environments, and moves them by drag and drop |
+| [01-hello](01-hello/README.md) | `Hello` | one agent: its setup, its turns, its stop |
+| [02-messages](02-messages/README.md) | `Messages` | two agents write to each other by name |
+| [03-broadcast](03-broadcast/README.md) | `Broadcast` | a message to everyone, then to a group |
+| [04-objects](04-objects/README.md) | `Objects` | a type of your own in a message |
+| [05-observables](05-observables/README.md) | `Observables` | seeing the others without a message |
+| [06-ask](06-ask/README.md) | `Ask` | the outside world asks an agent, and waits for its reply |
+| [07-save-restore](07-save-restore/README.md) | `SaveRestore` | the state of an agent, saved and taken back |
 
-## The usages
+## Link
 
-[`usages/`](usages/README.md) holds short usages of the functions that no example shows; the reference quotes them, and
-the examples (`cmake --build --preset debug --target cam_docs`).
+| Example | Program | The idea |
+|---|---|---|
+| [08-migration](08-migration/README.md) | `Migration` | an agent moves to another environment, with its state |
+| [09-network](09-network/README.md) | `Network` | two processes talk, on one machine or over Zenoh or MQTT |
+| [10-admin](10-admin/README.md) | `Admin` | a running system, read from outside |
+| [11-adapter](11-adapter/README.md) | `Adapter`, `AdapterMqtt` | an agent joined to a REST or MQTT bus |
 
-## The benchmarks
+## Model
 
-[`Benchmarks/`](Benchmarks/README.md) keeps `PingPong` and `Skynet`, the two benchmarks the C++ port was first measured
-with.
+| Example | Program | The idea |
+|---|---|---|
+| [12-contract-net](12-contract-net/README.md) | `ContractNet` | a call for proposals; the cheapest one wins |
+| [13-game-of-life](13-game-of-life/README.md) | `GameOfLife` | a window; one agent per cell |
+| [14-predator-prey](14-predator-prey/README.md) | `PredatorPrey` | agents are born and die |
+| [15-explorers](15-explorers/README.md) | `Explorers` | five rules, no memory, and the samples come home |
+| [16-fire-patrol](16-fire-patrol/README.md) | `FirePatrol` | an agent with beliefs, desires and intentions |
+| [17-wanderers](17-wanderers/README.md) | `Wanderers`, `cam-wanderers` | another program draws the agents, and moves them by hand |
 
-## Tests
+Those numbered 13 to 16 open a window, with raylib, which the build fetches; `-DCAM_EXAMPLES_GUI=OFF` leaves them out.
+All of them run offline: `09-network` goes over a network only when asked.
 
-The tests of the examples, and the tests that compare the ports of the C# examples with the C# originals, are in
-[`tests/`](tests/README.md).
+## The other folders
 
-The examples run offline. The two processes of `09-network` meet on the machine bus by default; a Zenoh or MQTT
-network can be given after the role (see its README).
+| Folder | What it holds |
+|---|---|
+| [`usages/`](usages/README.md) | short usages of the functions that no example shows, quoted by the reference |
+| [`window/`](window/README.md) | what the examples with a window share |
+| [`Benchmarks/`](Benchmarks/README.md) | the first two benchmarks of the port |
+| [`tests/`](tests/README.md) | the tests of the examples, and the comparison with the C# |

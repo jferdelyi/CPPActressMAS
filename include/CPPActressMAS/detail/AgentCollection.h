@@ -49,7 +49,12 @@ namespace cam {
 	enum class RandomEngine : std::uint8_t;
 
 	/**
-	 * A collection of agents.
+	 * The agents of one environment, in the order of their addition, and the turns that run them. During a turn its
+	 * collections never change: a stopped or removed agent is only marked, no longer counted, and leaves at the turn
+	 * boundary, where the agents added meanwhile come in. A Parallel environment also keeps the order of the C#
+	 * (DotnetConcurrentOrder), for its turns and its listings. An agent on the move is kept apart with its mailbox
+	 * (freeze), out of the turns, the counts and the searches, until its destination proves that it started
+	 * (drop_frozen) or releases it (thaw).
 	 **/
 	class AgentCollection final {
 		friend Environment;

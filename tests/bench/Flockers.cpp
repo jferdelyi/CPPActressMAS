@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // Flockers benchmark of Antelmi et al., "Experimenting with Agent-Based Model Simulation Tools", Applied Sciences
-// 13(1), 13, 2023 (https://github.com/isislab-unisa/ABM_Comparison, ActressMAS/flockers; licences: README.md, License),
+// 13(1), 13, 2023 (https://github.com/isislab-unisa/ABM_Comparison, ActressMAS/flockers; licences: docs/DEPENDENCIES.md),
 // ported from that C# with the driver and the corrections of its C# counterpart
 // (Examples/tests/tools/csharp-ref/ref/Abm/Flockers): one agent class (the C# names it AntAgent in World.cs and
 // Program.cs, FlockAgent in FlockAgent.cs), and the neighbourhood bounded by the side of the field instead of 1131,

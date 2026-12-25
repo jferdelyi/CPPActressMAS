@@ -21,8 +21,8 @@ on the command line:
 | Project | Change | Why |
 |---|---|---|
 | both | `Program.cs` replaced by `Bench.cs`, the same `Main` with the size from `--agents N` (field side `floor(sqrt(10 N))`, Table 8) and the elapsed time printed in ms | `Settings.cs` holds one size: 8 000 agents on 282 x 282 for `Wsg`, 10 million on 10 000 x 10 000 for `Flockers` |
-| `Wsg` | the 200 turns run through `Start()`, and the grass grows in `TurnFinished`, after the populations are written (`BenchEnvironment`) | the original calls `RunTurn(turn)` then `UpdateGrass()` from `Main`; `RunTurn` is private in v3.1. `Start()` also ends when no agent is left, where the original would run its remaining turns empty |
-| `Flockers` | `AntAgent`, in `Bench.cs`, is the `FlockAgent` of `FlockAgent.cs` under the name that `Program.cs` creates and `World.cs` recognizes | the published agent class was renamed without its users; the original project lists `FlocksAgent.cs`, which does not exist |
+| `Wsg` | the 200 turns run through `Start()`, and the grass grows in `TurnFinished` | `RunTurn`, which the original calls from `Main`, is private in v3.1. `Start()` also ends when no agent is left, where the original would run its remaining turns empty |
+| `Flockers` | `AntAgent`, in `Bench.cs`, is the `FlockAgent` under the name that `Program.cs` and `World.cs` use | the published agent class was renamed without its users; the original project lists `FlocksAgent.cs`, which does not exist |
 | `Flockers` | `GlobalUsings.cs` imports the namespaces `Flockers` and `PredatorPrey` | the agent classes and the world are in two namespaces that do not import each other |
 | `Flockers` | `Stubs/WinForms.cs`: empty `System.Windows.Forms` types | `InsectAgent.cs` imports two of them with `using static` and uses none; Windows Forms does not exist on Linux |
 | `Flockers` | `InsectAgent.cs.sed`: the neighbourhood is bounded by `Settings.GridSize` instead of 1131 | written by hand for the largest field ("works for any matrix as long as you change the lenght"): an index off any smaller field |

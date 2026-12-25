@@ -151,9 +151,12 @@ the one of 1.3, and the agent may get in B a message of network scope it had in 
 
 | Codec | The positions of a commit | A control without them |
 |---|---|---|
-| compact | after the hold (four bytes, even when 0), their count on four bytes, then for each the environment id (a string), the epoch (four bytes) and the sequence (eight bytes), low first; written only in a 1.4 envelope, and not when empty | none; a compact 1.3 decoder refuses a control with positions (bytes left over), which only a 1.4 destination receives |
+| compact | after the hold, as described below; written only in a 1.4 envelope, and not when empty | none; a compact 1.3 decoder refuses a control with positions (bytes left over), which only a 1.4 destination receives |
 | protobuf | field 6 of `AgentControl`, repeated `StreamPosition` (`environment_id` 1, `epoch` 2, `sequence` 3) | none; a 1.3 decoder skips the field |
 | json | key `"delivered"`: an array of objects with the keys `"environment_id"`, `"epoch"` and `"sequence"`; absent when empty | none; a 1.3 decoder ignores the key |
+
+In `compact`, the hold is written on its four bytes even when 0. Then come the count of the positions on four bytes and, for
+each, the environment id (a string), the epoch (four bytes) and the sequence (eight bytes), low first.
 
 ## The machine bus
 

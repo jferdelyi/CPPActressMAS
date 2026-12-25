@@ -51,7 +51,14 @@ show that most of the time goes to the code of the models themselves; the framew
 - the boundary of a turn sweeps the agents only when one of them died, in one pass: WSG at 128 000 agents went from
   21 210 ms (20 850 / 21 817) to 19 592 ms (19 371 / 20 117), −7.6 % (2026-10-30), with the same counts of wolves and
   sheep at every turn;
-- the other benchmarks did not move beyond their noise.
+- a `Parallel` environment runs its agents in the order of the C#: Skynet went from 7.1 to 9.3 ms, about 30 % slower
+  (macOS, 2026-12-14);
+- an agent reaches its environment through a relay: the sequential PingPong lost 3.7 % (2026-12-22);
+- the link between two processes of one machine gained safeguards: a round trip went from 15.8 to 16.5 µs (macOS,
+  2026-12-02).
+
+The table above has not been measured again since. The CI compares the C++ with the C# every Tuesday, on a shared machine:
+on 2026-12-22, the C++ was still faster on every benchmark.
 
 ## Transports (2026-10-04)
 

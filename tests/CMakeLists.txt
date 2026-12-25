@@ -64,6 +64,16 @@ if (Python3_Interpreter_FOUND)
 	add_test(NAME structure.docs_check
 		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_docs_test.py)
 	set_tests_properties(structure.docs_check PROPERTIES LABELS structure TIMEOUT 60)
+	# The pages of the repository (support/check_readmes.py): no broken link, no name of a file or a test that does not
+	# exist, no line too long to be read, a README in each main folder
+	add_test(NAME structure.readme
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_readmes.py
+			${CMAKE_CURRENT_LIST_DIR}/..)
+	set_tests_properties(structure.readme PROPERTIES LABELS structure TIMEOUT 60)
+	# The check itself, on small folders with one fault each (support/check_readmes_test.py)
+	add_test(NAME structure.readme_check
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_readmes_test.py)
+	set_tests_properties(structure.readme_check PROPERTIES LABELS structure TIMEOUT 60)
 else()
 	add_test(NAME structure.metrics COMMAND ${CMAKE_COMMAND} -E echo "metrics: skipped, no Python 3")
 	set_tests_properties(structure.metrics PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "metrics: skipped")
@@ -72,6 +82,10 @@ else()
 	foreach (l_name docs docs_check)
 		add_test(NAME structure.${l_name} COMMAND ${CMAKE_COMMAND} -E echo "docs: skipped, no Python 3")
 		set_tests_properties(structure.${l_name} PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "docs: skipped")
+	endforeach()
+	foreach (l_name readme readme_check)
+		add_test(NAME structure.${l_name} COMMAND ${CMAKE_COMMAND} -E echo "readmes: skipped, no Python 3")
+		set_tests_properties(structure.${l_name} PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION "readmes: skipped")
 	endforeach()
 endif()
 

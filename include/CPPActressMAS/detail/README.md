@@ -1,20 +1,21 @@
-# CPPActressMAS: internals
+# The machinery of the core
 
-The internals of the library, which the user does not handle: the agents of an environment and its turns, the threads of
-the `Parallel` mode, the queues and the memory of the messages. Namespace `cam`, no dependency. These headers are public
-because the classes of the user hold these objects by value (`Environment`, `Agent`, `Message`), not to be included by
-a program; `Admin.h` and `TestHooks.h`, which only the core and its tests include, are internal, in
-`src/CPPActressMAS/detail/`.
+A program does not include these headers. They are public only because `Environment`, `Agent` and `Message` hold their
+objects by value.
 
-| File | Role |
+| File | What it holds |
 |---|---|
-| `AgentCollection.{h,cpp}` | The agents of one environment, in insertion order (a `Parallel` environment also keeps the order of the C#, `DotnetConcurrentOrder`, for its turns and its listings: additions and stops are recorded as ranked events in parts per thread, without a common lock, and replayed by the next reader), with the name index and the agents added during a turn; runs one turn in the chosen mode (`Sequential`, `SequentialRandom`, `Parallel`) and removes the dead agents at the turn boundary: during a turn its collections never change, a stopped or removed agent is only marked, no longer counted. An agent on the move is kept apart with its mailbox (`freeze`), out of the turns, the counts and the searches, until its destination proves that it started (`drop_frozen`) or releases it (`thaw`). |
-| `DotnetConcurrentOrder.{h,cpp}` | The order of a `ConcurrentDictionary<string, ...>` of .NET, the one of the agents of a parallel environment in the C#: its table replayed without the values (the non-randomized string hash, 37 buckets, locks per processor and their budget, growth, fall back to the randomized hash after more than 100 collisions). |
-| `TurnPool.{h,cpp}` | Persistent threads of the `Parallel` mode: one wake-up per turn, agents taken one by one through an atomic index, the calling thread working too; the exceptions of the agents leave the turn together, in an `AggregateException`. |
-| `MPSCQueue.hpp` | Lock-free queue, several producers and one consumer: the messages of each agent, and the agents added during a turn. Its nodes come from `FreeBlocks`, so a warm queue allocates nothing. |
-| `RecyclingAllocator.hpp` | `FreeBlocks`: memory blocks of one size kept by each thread, reused at the next request, freed when the thread ends (the messages and the queue nodes take theirs from it); `RecyclingAllocator`, the allocator of the agents, the JSON contents and the name index. |
-| `Admin.{h,cpp}`, internal | The answers of the administration channel (`cam-admin`, `docs/ADMIN.md`): checks a request and the role of its sender (reading needs `read`, acting needs `act`), and builds the answer about an environment, its agents, one agent or its agent types from what the environment gathers or did at its turn boundary. |
-| `TestHooks.{h,cpp}`, internal | Points where a test acts in the middle of the work of the core, empty outside the tests: `set_before_serve` sets the function called on the serving thread before an adapter receives its messages (a test detaches the adapter there). |
-| `EnvironmentRecords.h` | The records an environment keeps of its migrations (a move asked, a transit, an arrival and its conclusion, an agent moved away) and of the requests to its administration service; `Environment` names each as its own. |
-| `AgentHost.h` | What an agent asks of the environment where it is during its turn (send, move, search the agents, perceive, stop), and the observables it perceives: an agent knows its environment only through it, so the agent depends on no environment. `Environment` answers through a relay it holds (`EnvironmentAgentRelay.cpp`), which a class derived from it cannot override. |
-| `Member.{h,cpp}` | The member of the space: what joins a space (its id, its endpoints and their connection, its requests and the routes of their replies, its adapters, its presence with its kind and the directory, its wait for work). An environment and a client each hold one; it asks its host, through `MemberHost`, for what differs: apply a message or a migration, list its agents, its handlers. Its directory keeps the clients to route to them; its list of environments and the handlers leave them out. |
+| `AgentCollection.h` | the agents of an environment, and how a turn runs them |
+| `TurnPool.h` | the threads of the `Parallel` mode |
+| `DotnetConcurrentOrder.h` | the order in which the C# goes through the agents of a parallel environment |
+| `MPSCQueue.hpp` | the mailbox of an agent: many threads write, one reads, without a lock |
+| `RecyclingAllocator.hpp` | memory blocks used again, so that a message allocates nothing once warm |
+| `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence |
+| `AgentHost.h` | what an agent may ask of its environment |
+| `EnvironmentRelays.h` | the two relays through which its agents and its member of the space call an environment |
+| `EnvironmentRecords.h` | what an environment remembers of the moves in progress and of the administration requests |
+
+An agent depends on `AgentHost`, never on `Environment`: there is no cycle between them.
+
+Two more headers are internal, in `src/CPPActressMAS/detail/`: `Admin.h` answers the administration channel, `TestHooks.h` lets a
+test act in the middle of the work of the core.

@@ -17,7 +17,7 @@
 
 // Wolf, Sheep and Grass benchmark of Antelmi et al., "Experimenting with Agent-Based Model Simulation Tools", Applied
 // Sciences 13(1), 13, 2023 (https://github.com/isislab-unisa/ABM_Comparison, ActressMAS/PredatorPreyConsole; licences:
-// README.md, License): the console Predator-Prey example of ActressMAS adapted by its authors, ported from that C# with
+// docs/DEPENDENCIES.md): the console Predator-Prey example of ActressMAS adapted by its authors, ported from that C# with
 // the driver of its C# counterpart (Examples/tests/tools/csharp-ref/ref/Abm/Wsg). The v3.1 has no public RunTurn, so
 // the 200 turns run through start() and the grass grows in turn_finished(), after the populations are written, as
 // between two RunTurn of the original. Wolves and sheep move at random and lose one energy per turn; a wolf eats an

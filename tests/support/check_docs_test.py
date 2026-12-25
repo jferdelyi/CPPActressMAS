@@ -61,6 +61,26 @@ class Reference(unittest.TestCase):
         self.assertEqual(check_docs.report(['Agent.h:7: warning: x'], [], {'send': ('Agent.h:7', True)}),
                          ['FAIL Agent.h:7: warning: x'])
 
+    def test_a_function_that_the_page_forgets_is_named(self):
+        functions = {'cam::Agent::send': ('Agent.h:7', True), 'cam::Agent::stop': ('Agent.h:9', True)}
+        names = {'send', 'stop'}
+        self.assertEqual(check_docs.compare_page('`send(id)`, `stop`', functions, names), [])
+        self.assertEqual(check_docs.compare_page('`send(id)`, and stop', functions, names),
+                         ['FAIL Agent.h:9: cam::Agent::stop is not on API.md'])
+        self.assertEqual(check_docs.compare_page('`send(id)`\n```\n`stop`\n```\n', functions, names),
+                         ['FAIL Agent.h:9: cam::Agent::stop is not on API.md'])
+
+    def test_a_function_that_only_the_page_knows_is_named(self):
+        functions = {'cam::Agent::send': ('Agent.h:7', True)}
+        self.assertEqual(check_docs.compare_page('`send(id)`, `leave()`, `add<T>(name)`', functions, {'send', 'add'}),
+                         ['FAIL API.md: no function leave in the reference'])
+
+    def test_the_names_of_the_reference_leave_out_what_is_private(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, 'class.xml'), 'w', encoding='utf-8') as f:
+                f.write(f'<doxygen>{GOOD}{function("run_turn", "")}{function("secret", "", prot="private")}</doxygen>')
+            self.assertEqual(check_docs.read_names(folder), {'send', 'run_turn'})
+
     def test_without_its_doxygen_it_is_skipped(self):
         for other in (os.path.join(os.path.dirname(SCRIPT), 'no-doxygen'), sys.executable):
             done = subprocess.run([sys.executable, '-I', SCRIPT, '.', other], capture_output=True, text=True)

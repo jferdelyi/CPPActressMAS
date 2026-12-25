@@ -17,7 +17,7 @@ These rules hold for every change, by hand or generated. The rules of the tests 
 Before a commit:
 
 ```sh
-tests/run.sh --quick      # builds nothing: line endings and modes, test types, ports, the ratchet, the format
+tests/run.sh --quick      # builds nothing: line endings and modes, READMEs, test types, ports, the ratchet, the format
 tests/run.sh              # the debug preset: build, every test, then clippy and clang-tidy
 ```
 
@@ -61,7 +61,7 @@ Green means that these checks passed, not that everything works. Known to be out
   Python 3.11 or Doxygen 1.18.0: read the skipped tests before calling a run complete.
 - clang-tidy reads the library, the transports and the examples, not the tests.
 - The gate checks that each mutation still applies, not that a test catches it: that is run at each milestone.
-- The speed is measured by hand; no figure of speed fails the CI.
+- The speed: the CI compares the C++ with the C# every Tuesday, not at each push, and on a shared machine.
 - The iOS and Android libraries are built, never run.
 - ThreadSanitizer does not see inside the libraries it did not build, zenoh-c first.
 
@@ -80,6 +80,13 @@ with such a test still has the defect.
   configured build. `Examples/.clang-tidy` leaves out the few that would hide the subject of an example, with why. A
   `NOLINTNEXTLINE` names its check and its reason; an exception dropped on purpose says why in its handler
   (`// ignored: …`).
+
+## Documentation
+
+- A README is short: what the folder is for, how to use it, one line per file. The test `structure.readme` refuses a line
+  over 300 characters, a README over 150 lines, a broken link, a main folder without a README.
+- What a file does in detail is written at the top of that file; what a function does, in its header.
+- A public function is on [`API.md`](API.md); the test `structure.docs` compares that page with the headers.
 
 ## Code
 
@@ -100,6 +107,6 @@ with such a test still has the defect.
 ## Not to be touched
 
 - `ThirdParty/`: the dependencies, updated only as such.
-- The line endings and the modes of existing files (`CMakeLists.txt` stays CRLF; only a script is executable).
+- The line endings and the modes of the files: LF everywhere, and only a script is executable.
 - The licence files and the licence headers.
 - The outputs of the reference (`Examples/tests/iso/oracles/`), produced by the C# originals, never by hand.

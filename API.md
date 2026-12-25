@@ -1,0 +1,223 @@
+# The public API
+
+Every class and function a program calls, on one page. All of it is in the namespace `cam`; `#include
+<CPPActressMAS/Environment.h>` brings the environments, the agents and the messages.
+
+Each name links to its header, where every parameter is described. The same text, with a usage for each function, makes
+the reference: `cmake --build --preset core --target cam_docs`, then `build/core/docs/html/index.html` (Doxygen).
+
+| Class | What it is |
+|---|---|
+| [`Agent`](#agent) | what you write: it receives messages, sends some, and stops |
+| [`Environment`](#environment) | runs the agents turn by turn, and links them to the other programs |
+| [`Message`](#message) | what an agent receives |
+| [`Client`](#client) | talks to agents without running any |
+| [`Adapter`](#adapter) | joins an environment to an external bus |
+| [The settings](#the-settings) | `EnvironmentConfig`, `NetworkConfig`, `SendOptions`... |
+| [The network](#the-network) | errors, counters, and what a new transport needs |
+
+## Agent
+
+[`Agent.h`](include/CPPActressMAS/Agent.h). Derive from it and override what you need. Start with
+[01-hello](Examples/01-hello/README.md).
+
+**What you override**
+
+| Function | When it is called |
+|---|---|
+| `setup()` | once, at the first turn of the agent, and again after a move |
+| `action(message)` | for each message received |
+| `default_action()` | at a turn without any message |
+| `see(agents)` | before the actions of each turn, with the observables of the others |
+| `perception_filter(observed)` | to choose which of the others `see` receives |
+| `save_state()`, `load_state(state)` | when the agent moves, or when you save it |
+
+**What you call**
+
+| Function | What it does |
+|---|---|
+| `send(id, content)` | sends to one agent |
+| `send_to_many(ids, content)` | sends to each agent of a list |
+| `send_by_name(name, content)` | sends to the first agent of that name, or to all of them |
+| `send_by_fragment_name(fragment, content)` | the same, for the names that hold a fragment |
+| `broadcast(content)` | sends to every other agent |
+| `stop()` | leaves the environment |
+| `move(environment_id)`, `can_move(environment_id)` | moves to another environment; says whether it may |
+| `get_id()`, `get_name()` | its identity |
+| `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find the others |
+| `get_agent_name(id)`, `agents_count()` | the name of another agent; how many there are |
+| `format(message)` | a message as `[sender -> receiver]: content` |
+| `get_environment()` | the environment it runs in |
+| `m_observables`, `get_observables()`, `is_using_observables()` | what it shows to the others |
+| `is_setup()`, `is_dead()`, `is_in_transit()` | its state |
+
+A content is a text, a JSON value, or bytes with their size.
+
+**Observables**: build the agent with `Agent(name, true)`, then write `(*m_observables)["key"] = value`. The others see a
+copy, made at the end of each of its turns ([05-observables](Examples/05-observables/README.md)).
+
+## Environment
+
+[`Environment.h`](include/CPPActressMAS/Environment.h). Built from an [`EnvironmentConfig`](#the-settings).
+
+**Run**
+
+| Function | What it does |
+|---|---|
+| `start()` | runs the turns, until the last one, `stop()`, or no agent left |
+| `continue_simulation(turns)` | runs further once it ended |
+| `stop()` | ends at the next turn boundary, from any thread |
+| `pause()`, `step(turns)`, `resume()`, `is_paused()` | hold the turns, play some, go on |
+| `turn_finished(turn)`, `simulation_finished()` | to override: called after each turn, and at the end |
+
+**Its agents**
+
+| Function | What it does |
+|---|---|
+| `add<T>(arguments...)`, `add(agent)` | adds an agent; gives its id |
+| `remove(id)`, `get(id)` | removes an agent; gives an agent, to a class derived from the environment |
+| `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find agents |
+| `get_agent_name(id)`, `agents_count()`, `random_agent()` | a name; how many; one at random |
+| `seed()`, `get_id()` | the seed of its random order; its id |
+| `set_global_data(key, value)`, `get_global_data(key)`, `remove_global_data(key)` | data every agent may read |
+
+**From outside the agents**
+
+| Function | What it does |
+|---|---|
+| `ask(id, content, timeout)`, `ask_by_name(name, content, timeout)` | asks an agent; a `std::future` of its reply ([06-ask](Examples/06-ask/README.md)) |
+| `ask_environment(id, request, timeout)` | asks another environment what it is, or to act ([docs/ADMIN.md](docs/ADMIN.md)) |
+| `send(...)`, `send_by_name(...)`, `broadcast(...)` | send bytes in the name of an agent |
+| `send_content(...)`, `send_content_by_name(...)`, `broadcast_content(...)` | the same, for any content |
+| `attach(adapter, role)`, `detach(name)` | joins an [adapter](#adapter), removes it |
+
+- **An `ask` fails** with `UnknownDestination` (nobody of that id or name), `Timeout`, or `Cancelled` (the environment ended
+  first). A reply that comes too late is dropped, and counted. Never wait for its future inside an agent: that holds the
+  simulation.
+- **With no agent left**, `start()` returns. With `m_stop_if_empty = false`, it sleeps until something arrives.
+- **An exception of an agent** leaves `start()`: at once in the sequential modes; in `Parallel`, at the end of the turn,
+  with those of the others, in an `AggregateException`.
+
+**With other programs** ([docs/NETWORK.md](docs/NETWORK.md))
+
+| Function | What it does |
+|---|---|
+| `connect()`, `connect(transport)`, `disconnect()`, `is_connected()` | joins its network, leaves it |
+| `set_network(network)`, `get_network()` | the network it uses |
+| `environments()` | the other environments it knows |
+| `statistics()` | what it sent, received, lost |
+| `register_agent_type<T>(name)`, `is_agent_type_registered(name)` | the types of agent that may arrive |
+| `set_transport_factory(factory)`, `set_environment_factory(factory)` | opens a transport of yours; creates an environment when a tool asks |
+| `on_environment_joined(...)`, `on_environment_left(...)`, `on_transport_event(...)`, `on_delivery_failure(...)` | to override: what happens on the network |
+
+## Message
+
+[`Message.h`](include/CPPActressMAS/Message.h). An agent receives a `MessagePointer`, used as a pointer (`reset()`, `swap(other)`).
+
+| Function | What it gives |
+|---|---|
+| `kind()` | what it carries: a text, a JSON value, bytes or nothing |
+| `as_text()`, `as_json()`, `as_bytes()` | the content, empty when it is of another kind |
+| `content()`, `get_content()` | the content as JSON whatever its kind; as it was given |
+| `get_sender()`, `get_sender_name()`, `get_receiver()` | who wrote it, to whom |
+| `get_sender_environment()` | the environment it came from, empty when it is local |
+| `parse()`, `parse_rest()`, `parse_one()` | a text cut into an action and its parameters |
+| `to_string()`, `format()` | to print it |
+
+`Text` is an immutable text that several messages share. [`AgentId`](include/CPPActressMAS/AgentId.h) is the id of an agent:
+at most 15 characters (`str()`, `view()`, `size()`, `empty()`, `hash()`, `AgentId::parse(text)`, `AgentId::generate()`).
+It is written in JSON as a string (`to_json`, `from_json`).
+
+## Client
+
+[`Client.h`](include/CPPActressMAS/Client.h). Joins a namespace when it is built, leaves it when it is destroyed
+([10-admin](Examples/10-admin/README.md)).
+
+| Function | What it does |
+|---|---|
+| `environments()` | the environments of the namespace |
+| `ask(...)`, `ask_by_name(...)`, `ask_environment(...)` | as those of the [environment](#environment) |
+| `attach(adapter)`, `detach(name)` | carries an adapter: a gateway |
+| `get_id()` | its id |
+
+## Adapter
+
+[`Adapter.h`](include/CPPActressMAS/Adapter.h). Use one that exists, or derive from `Adapter`
+([docs/ADAPTERS.md](docs/ADAPTERS.md), [11-adapter](Examples/11-adapter/README.md)).
+
+| Class | What it is |
+|---|---|
+| [`RestAdapter`](transports/adapter/rest/RestAdapter.h) | HTTP paths; its settings `RestAdapterConfig`; `port()`, `statistics()` |
+| [`MqttAdapter`](transports/adapter/mqtt/MqttAdapter.h) | MQTT topics; its settings `MqttAdapterConfig`; `statistics()` |
+| `AdapterRoute` | from a path or a topic (`m_pattern`) to an agent (`m_agent`) |
+| `Adapter` | to write your own: `name()`, `open(context)`, `close()`, `receive(message)` |
+| `AdapterContext` | what `open` receives: `id()`, `name()`, `send`, `send_by_name`, `ask`, `ask_by_name` |
+
+## The settings
+
+Structures written with designated initializers:
+
+``` cpp
+cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam::Protocol::Zenoh}});
+```
+
+**[`EnvironmentConfig`](include/CPPActressMAS/EnvironmentConfig.h)**
+
+| Field | Default | What it sets |
+|---|---|---|
+| `m_turns` | 0 | the last turn; 0: no limit |
+| `m_mode` | `Parallel` | `Parallel`: several threads; `Sequential`: in order; `SequentialRandom`: in a new order each turn |
+| `m_delay_after_turn` | 0 | a wait after each turn, in ms |
+| `m_seed`, `m_random` | drawn, `Mt19937` | the random order: its seed, its generator (`DotNet` follows the C#) |
+| `m_network`, `m_endpoint` | none | the network; the name and the limits of the environment on it |
+| `m_stop_if_empty` | true | false: goes on with no agent, and waits |
+| `m_run_setup_separately` | true | false: `setup()` and the first action in the same turn |
+| `m_accepted_agent_types` | all | the types of agent that may arrive |
+| `m_admin`, `m_admin_rights` | on; the machine acts, the network reads | the administration channel ([`AdminRights`](include/CPPActressMAS/AdminRights.h)) |
+
+**[`NetworkConfig`](include/CPPActressMAS/NetworkConfig.h)**
+
+| Field | Default | What it sets |
+|---|---|---|
+| `m_protocol` | `None` | `None`, `Loopback`, `Zenoh`, `Mqtt`, `Mqtts`, `ActressMas`; `protocol_of(name)` reads one from a text |
+| `m_host`, `m_port` | 127.0.0.1, that of the protocol | the meeting point |
+| `m_namespace` | `default` | who meets whom |
+| `m_codec` | `Protobuf` | the encoding on the wire: `Protobuf`, `Compact`, `Json` |
+| `m_username`, `m_password`, `m_mqtt_version` | none, `V5` | MQTT |
+| `m_ca_file`, `m_certificate_file`, `m_key_file`, `m_verify_peer` | the system, none, none, true | MQTT over TLS |
+| `m_container` | none | the name on an ActressMAS server |
+
+**[`SendOptions`](include/CPPActressMAS/transport/Types.h)**, the last parameter of every send: `m_scope`
+(`Scope::Network` to reach the other environments), `m_encoding`, `m_include_sender`, `m_priority` (reserved).
+
+## The network
+
+In the namespace `cam::transport`, for a program that handles its network itself.
+
+| Name | What it is |
+|---|---|
+| [`Result<T>`](include/CPPActressMAS/transport/Types.h) | a value or an `Error`: `has_value()`, `value()`, `error()`; an `if` tells them apart |
+| [`EnvironmentInfo`, `Statistics`](include/CPPActressMAS/transport/Types.h) | another environment; the counters |
+| [`TransportError`](include/CPPActressMAS/transport/Types.h) | thrown by `start()` when the network cannot be joined |
+| [`open(url)`, `open_unshared(url)`](include/CPPActressMAS/transport/Facade.h) | a transport opened by hand |
+| [`enable_all()`](transports/transport/all/Transports.h) | in `cam::transports`: to call once, before the first connection over a network |
+| [`Transport`](include/CPPActressMAS/transport/Transport.h), [`register_scheme(...)`](include/CPPActressMAS/transport/Facade.h) | to write a transport ([how](docs/NETWORK.md#adding-a-transport)) |
+
+**To write a transport**
+
+| Name | What it is |
+|---|---|
+| `Transport` | to override: `open()`, `close(timeout)`, `attach(endpoint)`, `detach(endpoint)`, `publish(sender, address, envelope)`, `capabilities()`, `config()`, `node_id()`, `codec()`, `name()` |
+| [`EndpointRegistry`](include/CPPActressMAS/transport/Transport.h) | the environments attached here: `add`, `remove`, `is_local`, `with`, `for_each`, `deliver_locally` |
+| [`PresenceCache`](include/CPPActressMAS/transport/network/PresenceCache.h) | the last presences, for a newcomer: `remember`, `forget`, `find`, `replay`, and `fold_directory(...)` |
+| [`Worker`](include/CPPActressMAS/transport/network/Worker.h) | a thread and its jobs: `start`, `stop`, `post` |
+| [`Facade.h`](include/CPPActressMAS/transport/Facade.h) | the URLs: `parse_url(url)`, `schemes()` |
+| [`Types.h`](include/CPPActressMAS/transport/Types.h) | `Address` (`to_key()`, `parse(key)`), `Capabilities`, `TransportConfig` |
+| [`Types.h`](include/CPPActressMAS/transport/Types.h), errors | `make_error(...)`, `transport_failure(...)`, `invalid_envelope(...)`, `to_string(...)` |
+| [`Envelope.h`](include/CPPActressMAS/transport/Envelope.h) | what travels: `Envelope` (`effective_sender_environment()`), `to_address_kind(...)`, `to_stream_kind(...)` |
+| Checks of a text | `is_valid_namespace(text)`, `is_valid_identifier(text)`, `is_canonical_uuid(text)` |
+
+**The types of agent that travel**: `CAM_AGENT_TYPE(T)` ([`AgentTypes.h`](include/CPPActressMAS/AgentTypes.h)) names one. The class
+`AgentTypes` holds those of the process: `add`, `add_automatic`, `catalogue`, `names`, `name_of`, `factory_of`.
+
+[`AggregateException`](include/CPPActressMAS/AggregateException.h) holds the exceptions of a parallel turn (`exceptions()`).

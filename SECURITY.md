@@ -1,0 +1,53 @@
+# Security
+
+CPPActressMAS is made for **a machine and a network you trust**. It is under development: no version is supported yet,
+fixes go to `main`.
+
+## Report a vulnerability
+
+Use **Report a vulnerability** in the Security tab of the repository on GitHub. The report stays private. Please do not
+open a public issue for it.
+
+## Who is trusted
+
+| Where a request comes from | What it may do by default | Change it with |
+|---|---|---|
+| Your own user, on the same machine | everything: messages, administration, moves | `EnvironmentConfig::m_admin_rights.m_machine` |
+| Another user of the machine | nothing, but through a REST adapter: any user may call 127.0.0.1 | |
+| Anyone who joins the namespace over the network | messages, agents that move in, reading the administration channel | `m_admin_rights.m_network`, `m_accepted_agent_types` |
+| An external bus, through an adapter | what its routes allow; the administration channel is read only | the role given to `Environment::attach()` |
+
+A namespace keeps systems apart. **It is not a password.**
+
+## What is encrypted, and who is checked
+
+| Path | Encrypted | Identity checked |
+|---|---|---|
+| Between the processes of a machine | no: local sockets | by the system: one user only |
+| MQTT transport | yes with `Protocol::Mqtts` | the broker, by its certificate; the client, by a password or a certificate |
+| Zenoh transport | **no** | **no** |
+| ActressMAS transport | **no** | **no** |
+| MQTT adapter | **no** | the client, by a password sent in clear |
+| REST adapter | **no**: HTTP only | **no**: it listens on 127.0.0.1 by default |
+
+## Safe settings
+
+- **One machine**: the defaults are enough, no network opens.
+- **Several machines**: `Protocol::Mqtts`, with the certificate and the accounts of your broker. For Zenoh, use a private
+  network or a VPN.
+- **REST adapter**: leave it on 127.0.0.1, behind a server that brings HTTPS and checks who asks.
+- **Agents that arrive**: list the types you accept in `EnvironmentConfig::m_accepted_agent_types`.
+- **Nothing to administrate**: `EnvironmentConfig::m_admin = false`.
+
+## Known limits
+
+- Two people of the same network cannot be told apart, and no log says who did what.
+- A member of a namespace may flood it: the boxes of the agents have no bound, as in ActressMAS.
+- `rustls-webpki` 0.102.8 comes with `rumqttc` 0.25.1, in the Rust tools. It has five advisories. `rumqttc` uses it for
+  an error type only; the certificates are checked by a corrected version. The weekly audit names these five, and fails
+  on any other.
+- Zenoh stays at 1.7.1: the versions from 1.9.0 to 1.10.2 bring `lz4_flex` 0.10.0 (RUSTSEC-2026-0041). The C library of 1.7.1 holds an
+  affected version too. It is used when the compression of Zenoh is on, which this project never turns on.
+
+More: the roles of the administration channel in [docs/ADMIN.md](docs/ADMIN.md), the adapters in
+[docs/ADAPTERS.md](docs/ADAPTERS.md).
