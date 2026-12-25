@@ -51,7 +51,7 @@ namespace cam {
 		};
 
 		/**
-		 * Padding of a cache line between the head and the tail.
+		 * Padding of a cache line between the head, that every sender writes, and the tail, that the receiver writes.
 		 **/
 		typedef char MPSCQueuePad[64];
 
@@ -73,7 +73,6 @@ namespace cam {
 		/**
 		 * Head of the queue.
 		 **/
-		[[maybe_unused]] MPSCQueuePad m_head_pad;
 		std::atomic<MPSCQueueNode*> m_head;
 
 		/**
@@ -86,11 +85,7 @@ namespace cam {
 		/**
 		 * MPSC (Multiple Producer Single Consumer) lock free queue constructor.
 		 **/
-		MPSCQueue() :
-				m_head_pad{},
-				m_head(acquire_node()),
-				m_tail_pad{},
-				m_tail(m_head.load(std::memory_order_relaxed)) {
+		MPSCQueue() : m_head(acquire_node()), m_tail_pad{}, m_tail(m_head.load(std::memory_order_relaxed)) {
 			MPSCQueueNode* l_front = m_head.load(std::memory_order_relaxed);
 			l_front->m_next.store(nullptr, std::memory_order_relaxed);
 		}
