@@ -145,6 +145,28 @@ namespace {
 		int m_done = 0;
 	};
 
+	std::atomic<int> g_duels{0};
+	std::atomic<int> g_destroyed_in_turn{0};
+
+	// One of two rivals: the first to run removes the other. Counts the ones that ran, and what was destroyed meanwhile.
+	struct Duelist final : cam::Agent {
+		explicit Duelist(const std::string& p_name) : Agent(p_name) {}
+		~Duelist() override { ++g_destroyed; }
+		void default_action() override {
+			if (!m_done) {
+				m_done = true;
+				++g_duels;
+				get_environment()->remove(m_rival);
+				g_destroyed_in_turn += g_destroyed.load();
+			}
+		}
+
+		cam::AgentId m_rival;
+
+	private:
+		bool m_done = false;
+	};
+
 	// Removes another agent from its destructor; counts its destruction.
 	struct Mourner final : cam::Agent {
 		Mourner(const std::string& p_name, const cam::AgentId p_friend) : Agent(p_name), m_friend(p_friend) {}
@@ -200,6 +222,27 @@ TEST_SUITE("removal") {
 			CHECK(g_recorder.count_of("victim:got:late") == 0);
 			CHECK(l_env.agents_count() == 1);
 		}
+	}
+
+	TEST_CASE("in SequentialRandom mode, of two agents that remove each other, only the first to run does") {
+		g_duels = 0;
+		g_destroyed = 0;
+		g_destroyed_in_turn = 0;
+		constexpr int l_pairs = 100;  // many agents: each is read ahead of its turn, the removed ones too
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::SequentialRandom, .m_seed = 5});
+		for (int i = 0; i < l_pairs; i++) {
+			const auto l_first = std::make_shared<Duelist>("first" + std::to_string(i));
+			const auto l_second = std::make_shared<Duelist>("second" + std::to_string(i));
+			l_first->m_rival = l_second->get_id();
+			l_second->m_rival = l_first->get_id();
+			l_env.add(l_first);
+			l_env.add(l_second);
+		}
+		l_env.start();
+		CHECK(g_duels == l_pairs);
+		CHECK(g_destroyed_in_turn == 0);  // the removed agents last until the end of the turn
+		CHECK(g_destroyed == l_pairs);
+		CHECK(l_env.agents_count() == l_pairs);
 	}
 
 	TEST_CASE("an agent that removes itself finishes its action, in every mode") {

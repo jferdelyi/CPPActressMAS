@@ -26,7 +26,14 @@
 
 #include <CPPActressMAS/EnvironmentConfig.h>
 
+#include "ReadAhead.h"
+
 namespace {
+
+	// The agent read ahead during a turn: how many places before its own turn, and how much of it, with the start of what
+	// its class adds to Agent
+	constexpr std::size_t READ_AHEAD_AGENTS = 4;
+	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 64;
 
 	// Worker threads of a Parallel environment: one per core but the calling thread, which works too
 	std::size_t worker_count() {
@@ -38,17 +45,6 @@ namespace {
 	bool is_candidate(const cam::Agent& p_agent, const std::unordered_set<cam::AgentId>* p_skip) {
 		return !p_agent.is_dead() && !(p_skip && p_skip->contains(p_agent.get_id()));
 	}
-
-	// Marks a turn as running for its lifetime, exceptions of the agents included
-	struct TurnGuard final {
-		std::atomic<bool>& m_running;
-		explicit TurnGuard(std::atomic<bool>& p_running) : m_running(p_running) {
-			m_running.store(true, std::memory_order_relaxed);
-		}
-		~TurnGuard() { m_running.store(false, std::memory_order_relaxed); }
-		TurnGuard(const TurnGuard&) = delete;
-		TurnGuard& operator=(const TurnGuard&) = delete;
-	};
 
 } // namespace
 
@@ -510,7 +506,6 @@ void cam::AgentCollection::mark_removed(Agent& p_agent) {
 
 void cam::AgentCollection::run_turn() {
 	// The collections do not change during the turn: a removal marks the agent and the boundary erases it
-	const TurnGuard l_guard(m_turn_running);
 
 	// Sequential: an agent removed earlier in the turn is skipped by run_turn(), as the C# (ContainsKey)
 	if (m_environment_mas_mode == EnvironmentMasMode::Sequential) {
@@ -528,20 +523,24 @@ void cam::AgentCollection::run_turn() {
 
 		// Sequential, in a random order drawn each turn
 	} else {
-		// Ids and order kept in members: no large allocation per turn. An agent removed during the turn is skipped by
-		// run_turn(), as the C# (ContainsKey).
-		m_turn_ids.clear();
+		// Agents and order kept in members: no large allocation per turn. The collection keeps every agent until the
+		// turn boundary; an agent removed during the turn is skipped by run_turn(), as the C# (ContainsKey).
+		m_turn_agents.clear();
 		for (auto& [l_id, l_agent]: m_agents) {
 			if (!l_agent->is_dead()) {
-				m_turn_ids.push_back(l_id);
+				m_turn_agents.push_back(l_agent.get());
 			}
 		}
-		const auto l_count = m_turn_ids.size();
+		const auto l_count = m_turn_agents.size();
 		random_permutation(l_count, m_turn_order);
+		const auto l_drawn = [this](const size_t p_index) {
+			return m_turn_agents[static_cast<size_t>(m_turn_order[p_index])];
+		};
 		for (size_t l_index = 0; l_index < l_count; l_index++) {
-			if (AgentPointer l_agent = get(m_turn_ids[static_cast<size_t>(m_turn_order[l_index])]); l_agent) {
-				l_agent->run_turn(m_run_setup_separately);
+			if (l_index + READ_AHEAD_AGENTS < l_count) {
+				read_ahead(l_drawn(l_index + READ_AHEAD_AGENTS), READ_AHEAD_BYTES);
 			}
+			l_drawn(l_index)->run_turn(m_run_setup_separately);
 		}
 	}
 }

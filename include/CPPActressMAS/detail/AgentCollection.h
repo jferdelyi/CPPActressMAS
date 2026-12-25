@@ -153,7 +153,7 @@ namespace cam {
 		std::unique_ptr<TurnPool> m_turn_pool;
 
 		/**
-		 * Agents of the current Parallel turn (capacity kept from turn to turn).
+		 * Agents of the current Parallel or SequentialRandom turn (capacity kept from turn to turn).
 		 **/
 		std::vector<Agent*> m_turn_agents;
 
@@ -258,12 +258,7 @@ namespace cam {
 		mutable std::unordered_map<const Agent*, DotnetConcurrentOrder<AgentPointer>::Place> m_parallel_places;
 
 		/**
-		 * Ids of the alive agents of the current SequentialRandom turn (capacity kept from turn to turn).
-		 **/
-		std::vector<AgentId> m_turn_ids;
-
-		/**
-		 * Their drawn order (capacity kept from turn to turn).
+		 * Drawn order of m_turn_agents in a SequentialRandom turn (capacity kept from turn to turn).
 		 **/
 		std::vector<int> m_turn_order;
 
@@ -271,11 +266,6 @@ namespace cam {
 		 * Dead agents still in m_agents (stopped or removed during a turn, erased at the next boundary): not counted.
 		 **/
 		std::atomic<size_t> m_retired{0};
-
-		/**
-		 * True while run_turn() runs the agents: a removal is then deferred to the turn boundary.
-		 **/
-		std::atomic<bool> m_turn_running{false};
 
 		/**
 		 * True while a start() or a continue_simulation() runs, turn boundaries included: a removal is then deferred to
@@ -557,12 +547,6 @@ namespace cam {
 		 * @param p_id The agent id
 		 **/
 		void remove(const AgentId& p_id);
-
-		/**
-		 * True while the agents of a turn run (removals are deferred to the turn boundary).
-		 * @return True during a turn
-		 **/
-		[[nodiscard]] bool is_turn_running() const { return m_turn_running.load(std::memory_order_relaxed); }
 
 		/**
 		 * Get agent by id.
