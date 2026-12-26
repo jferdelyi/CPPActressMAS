@@ -71,10 +71,13 @@ cam::Agent::~Agent() {
 std::uint8_t cam::Agent::mark_dead() {
 	// The state first, then the views; an agent that begins to show does the opposite (show): one of the two sees the other
 	const std::uint8_t l_old = m_state.fetch_or(DEAD);
+	const bool l_is_alone = m_commons && m_commons->is_acting_alone();
+	bool l_has_left = l_is_alone;
 	for (auto* l_shown = m_shown.load(); l_shown; l_shown = l_shown->m_next) {
 		l_shown->set_stopped(true);
+		l_has_left = l_is_alone && l_shown->leave_at_once() && l_has_left;
 	}
-	if (m_commons) {
+	if (m_commons && !l_has_left) {
 		m_commons->set_stopped(true);
 	}
 	return l_old;

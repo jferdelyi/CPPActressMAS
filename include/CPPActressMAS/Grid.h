@@ -235,6 +235,20 @@ namespace cam {
 			}
 
 			/**
+			 * Leave its cell when it stops, unless agents share cells: a loop may be going through those of this one.
+			 * @return False if it stays there
+			 **/
+			bool leave_at_once() override {
+				if (m_is_there && m_grid->m_is_sharing) {
+					return false;
+				}
+				if (m_is_there) {
+					m_grid->leave(*this);
+				}
+				return true;
+			}
+
+			/**
 			 * True once it had a cell.
 			 **/
 			bool m_had_cell = false;
@@ -307,6 +321,11 @@ namespace cam {
 		 * The agents of each cell, row after row: the first one, or null. Nothing changes it during a Parallel turn.
 		 **/
 		std::vector<Placed*> m_cells;
+
+		/**
+		 * True if an agent of a cell may be stopped: false most of the time, which spares a look at each agent.
+		 **/
+		std::atomic<bool> m_has_stopped{false};
 
 		/**
 		 * How many agents m_cells holds, those that stopped and did not leave yet included.
@@ -396,11 +415,17 @@ namespace cam {
 		 **/
 		[[nodiscard]] Placed* first_seen(Placed* p_placed, const Placed* const p_viewer = nullptr) const {
 			while (p_placed && (p_placed == p_viewer ||
-								(m_commons.has_stopped() && !m_commons.is_parallel_turn() && p_placed->is_stopped()))) {
+								(has_stopped() && !m_commons.is_parallel_turn() && p_placed->is_stopped()))) {
 				p_placed = p_placed->m_beside;
 			}
 			return p_placed;
 		}
+
+		/**
+		 * True if an agent of a cell may be stopped.
+		 * @return False if none is
+		 **/
+		[[nodiscard]] bool has_stopped() const { return m_has_stopped.load(std::memory_order_relaxed); }
 
 		/**
 		 * Put an agent in a cell, outside a Parallel turn.
@@ -477,7 +502,7 @@ namespace cam {
 			}
 			// One question for most moves, for a flock asks many times a turn: when no cell is shared and nobody stopped, an
 			// agent of the grid is alive and alone in its cell
-			if (m_commons.is_parallel_turn() || m_commons.has_stopped() || m_is_sharing || !p_placed.m_is_there) {
+			if (m_commons.is_parallel_turn() || has_stopped() || m_is_sharing || !p_placed.m_is_there) {
 				return move_with_care(p_placed, p_cell);
 			}
 			Placed*& l_first = m_cells[rank(p_cell)];
@@ -748,7 +773,7 @@ namespace cam {
 		 * @snippet usages/grid.cpp grid
 		 **/
 		[[nodiscard]] int size() const {
-			if (m_commons.is_parallel_turn() || !m_commons.has_stopped()) {
+			if (m_commons.is_parallel_turn() || !has_stopped()) {
 				return m_size;
 			}
 			return count([](const View&) { return true; });
@@ -1003,6 +1028,15 @@ namespace cam {
 			}
 			if (m_picture) {
 				paint();
+			}
+		}
+
+		/**
+		 * An agent stopped and stays in its cell for now, or those that did are about to leave.
+		 **/
+		void set_stopped(const bool p_has_stopped) override {
+			if (has_stopped() != p_has_stopped) {
+				m_has_stopped.store(p_has_stopped);
 			}
 		}
 

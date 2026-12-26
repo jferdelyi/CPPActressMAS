@@ -17,7 +17,10 @@
 
 #include <CPPActressMAS/Message.h>
 
+#include <algorithm>
 #include <stdexcept>
+#include <string_view>
+#include <utility>
 
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 
@@ -30,10 +33,10 @@ namespace {
 			   p_code == 0x202F || p_code == 0x205F || p_code == 0x3000;
 	}
 
-	// Words of a UTF-8 text split at every white space, empty words kept, as String.Split() (an invalid byte is one
-	// character, never a space)
-	std::vector<std::string> split_words(const std::string& p_text) {
-		std::vector<std::string> l_words(1);
+	// Gives each word of a UTF-8 text split at every white space, empty words kept, as String.Split() (an invalid byte
+	// is one character, never a space), until p_take answers false
+	template<typename Take> void split_words(const std::string_view p_text, const Take& p_take) {
+		std::size_t l_begin = 0;  // of the word
 		for (std::size_t i = 0; i < p_text.size();) {
 			const auto l_lead = static_cast<unsigned char>(p_text[i]);
 			std::size_t l_length = l_lead < 0x80           ? 1
@@ -49,13 +52,14 @@ namespace {
 				l_code = (l_code << 6) | (static_cast<unsigned char>(p_text[i + k]) & 0x3Fu);
 			}
 			if (is_white_space(l_code)) {
-				l_words.emplace_back();
-			} else {
-				l_words.back().append(p_text, i, l_length);
+				if (!p_take(p_text.substr(l_begin, i - l_begin))) {
+					return;
+				}
+				l_begin = i + l_length;
 			}
 			i += l_length;
 		}
-		return l_words;
+		(void) p_take(p_text.substr(l_begin));
 	}
 
 } // namespace
@@ -175,27 +179,55 @@ std::string cam::Message::to_string() const {
 }
 
 std::pair<std::string, std::vector<std::string>> cam::Message::parse() const {
-	std::vector<std::string> l_words = split_words(to_string());
-	std::string l_action = std::move(l_words.front());
-	l_words.erase(l_words.begin());
-	return {std::move(l_action), std::move(l_words)};
+	const std::string l_other = (kind() == ContentKind::Text) ? std::string() : to_string();
+	const std::string_view l_text = (kind() == ContentKind::Text) ? std::string_view(as_text()) : l_other;
+	std::pair<std::string, std::vector<std::string>> l_parsed;
+	auto& [l_action, l_parameters] = l_parsed;
+	l_parameters.reserve(static_cast<std::size_t>(std::count(l_text.begin(), l_text.end(), ' ')));
+	bool l_is_first = true;
+	split_words(l_text, [&](const std::string_view p_word) {
+		if (std::exchange(l_is_first, false)) {
+			l_action = p_word;
+		} else {
+			l_parameters.emplace_back(p_word);
+		}
+		return true;
+	});
+	return l_parsed;
 }
 
 std::pair<std::string, std::string> cam::Message::parse_rest() const {
-	const std::vector<std::string> l_words = split_words(to_string());
-	std::string l_rest;
-	for (std::size_t i = 1; i < l_words.size(); i++) {
-		l_rest += (i == 1 ? "" : " ") + l_words[i];
-	}
-	return {l_words.front(), std::move(l_rest)};
+	const std::string l_other = (kind() == ContentKind::Text) ? std::string() : to_string();
+	const std::string_view l_text = (kind() == ContentKind::Text) ? std::string_view(as_text()) : l_other;
+	std::pair<std::string, std::string> l_parsed;
+	auto& [l_action, l_rest] = l_parsed;
+	std::size_t l_count = 0;
+	split_words(l_text, [&](const std::string_view p_word) {
+		if (l_count == 0) {
+			l_action = p_word;
+			l_rest.reserve(l_text.size() - p_word.size());
+		} else {
+			l_rest.append(l_count == 1 ? "" : " ").append(p_word);
+		}
+		l_count++;
+		return true;
+	});
+	return l_parsed;
 }
 
 std::pair<std::string, std::string> cam::Message::parse_one() const {
-	const std::vector<std::string> l_words = split_words(to_string());
-	if (l_words.size() < 2) {
+	const std::string l_other = (kind() == ContentKind::Text) ? std::string() : to_string();
+	const std::string_view l_text = (kind() == ContentKind::Text) ? std::string_view(as_text()) : l_other;
+	std::pair<std::string, std::string> l_parsed;
+	std::size_t l_count = 0;
+	split_words(l_text, [&](const std::string_view p_word) {
+		(l_count == 0 ? l_parsed.first : l_parsed.second) = p_word;
+		return ++l_count < 2;
+	});
+	if (l_count < 2) {
 		throw std::out_of_range("Message::parse_one: a single word in \"" + to_string() + "\"");
 	}
-	return {l_words[0], l_words[1]};
+	return l_parsed;
 }
 
 std::string cam::Message::format() const {

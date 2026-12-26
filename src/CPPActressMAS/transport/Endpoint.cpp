@@ -25,6 +25,9 @@ namespace cam::transport {
 
 	namespace {
 
+		// A list of arrivals longer than that is not kept from one drain to the next
+		constexpr std::size_t READING_KEPT = 256;
+
 		/**
 		 * Namespace of a detached endpoint (ns() returns a reference to it).
 		 **/
@@ -373,6 +376,16 @@ namespace cam::transport {
 			}
 			return;
 		}
+		// The one expected, as nearly always: nothing waits, nothing to put in line
+		if (l_sequence == l_flow.m_next_expected && l_flow.m_pending.empty()) {
+			remember(l_flow, l_sequence);
+			if (is_state(p_envelope)) {
+				l_flow.m_last_state = l_sequence;
+			}
+			p_out.push_back(std::move(p_envelope));
+			++l_flow.m_next_expected;
+			return;
+		}
 		if (wait_in_line(l_flow, std::move(p_envelope))) {
 			deliver_flow(l_flow, p_out);
 		}
@@ -380,21 +393,20 @@ namespace cam::transport {
 
 	std::vector<Envelope> Endpoint::drain() {
 		++m_turn;
-		// Most turns receive nothing: no lock and no allocation for them (an empty deque makes one)
-		if (!m_has_incoming && m_flows.empty()) {
+		// Most turns receive nothing: no lock for them
+		if (!m_has_incoming && !m_has_gaps) {
 			return {};
 		}
-		std::deque<Incoming> l_incoming;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
-			l_incoming.swap(m_inbox);
+			m_reading.swap(m_inbox);
 			m_has_incoming = !m_events.empty();
 		}
 		std::vector<Envelope> l_ready;
 		const std::size_t l_max_bytes = m_transport ? m_transport->config().m_max_envelope_bytes : (1u << 20);
 		const auto l_codec = m_transport ? m_transport->codec() : nullptr;
 
-		for (auto& l_item: l_incoming) {
+		for (auto& l_item: m_reading) {
 			Envelope l_envelope;
 			if (!read_incoming(l_item, l_codec.get(), l_max_bytes, l_envelope)) {
 				++m_statistics.m_rejected;
@@ -405,6 +417,13 @@ namespace cam::transport {
 			}
 		}
 
+		if (m_reading.capacity() > READING_KEPT) {
+			m_reading = {};
+		} else {
+			m_reading.clear();
+		}
+
+		m_has_gaps = false;
 		for (auto& [l_key, l_flow]: m_flows) {
 			if (!l_flow.m_started) {
 				if (l_flow.m_pending.empty()) {
@@ -417,11 +436,14 @@ namespace cam::transport {
 			if (l_flow.m_has_gap && m_turn - l_flow.m_gap_since_turn >= m_config.m_reorder_turns) {
 				release_gap(l_flow, l_ready);
 			}
+			m_has_gaps |= l_flow.m_has_gap;
 		}
 
-		std::stable_sort(l_ready.begin(), l_ready.end(), [](const Envelope& p_left, const Envelope& p_right) {
-			return kind_rank(p_left.m_kind) < kind_rank(p_right.m_kind);
-		});
+		if (l_ready.size() > 1) {
+			std::stable_sort(l_ready.begin(), l_ready.end(), [](const Envelope& p_left, const Envelope& p_right) {
+				return kind_rank(p_left.m_kind) < kind_rank(p_right.m_kind);
+			});
+		}
 		m_statistics.m_delivered += l_ready.size();
 		return l_ready;
 	}

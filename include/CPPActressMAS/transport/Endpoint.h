@@ -156,7 +156,12 @@ namespace cam::transport {
 		/**
 		 * Arrivals since the last drain.
 		 **/
-		std::deque<Incoming> m_inbox;
+		std::vector<Incoming> m_inbox;
+
+		/**
+		 * The arrivals that drain() reads (its thread only): it changes place with m_inbox, so that a turn makes no list.
+		 **/
+		std::vector<Incoming> m_reading;
 
 		/**
 		 * Connection events since the last take_events().
@@ -197,6 +202,11 @@ namespace cam::transport {
 		 * Reception state, by (sender, epoch, stream).
 		 **/
 		std::unordered_map<std::string, FlowState> m_flows;
+
+		/**
+		 * True while a flow misses a sequence: a drain without arrival has it to wait for.
+		 **/
+		bool m_has_gaps = false;
 
 		/**
 		 * Guards m_directory, m_moved_from and m_environments: written at the turn boundary, read as well by the sends of

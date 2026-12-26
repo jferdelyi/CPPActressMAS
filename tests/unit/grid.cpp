@@ -29,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -217,6 +218,43 @@ TEST_CASE("an agent that stops leaves its cell at once, and moves no more") {
 	CHECK(l_entered);
 	CHECK(number_at(l_field, {0, 0}) == 2);
 	CHECK(l_field.size() == 1);
+}
+
+TEST_CASE("agents of a shared cell that stop in the middle of a loop do not hide the next one") {
+	cam::Environment l_environment({.m_turns = 2, .m_mode = Mode::Sequential});
+	Field& l_field = l_environment.create_space<Field>(2, 1);
+	l_field.share({1, 0});
+	std::set<int> l_seen;
+	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
+		for (const auto& l_other: p_walker.look(1)) {
+			l_seen.insert(l_other.m_view.m_number);
+			p_walker.get_environment()->remove(l_other.m_id);
+		}
+		CHECK(p_walker.space().size() == 1);
+	});
+	for (const int l_number: {2, 3, 4}) {
+		l_field.add<Walker>({1, 0}, l_number);
+	}
+	l_environment.start();
+	CHECK(l_seen == std::set<int>{2, 3, 4});
+	CHECK(l_field.size() == 1);
+}
+
+TEST_CASE("an agent stopped by another thread during a turn is seen no more, and leaves its cell") {
+	cam::Environment l_environment({.m_turns = 2, .m_mode = Mode::Sequential});
+	Field& l_field = l_environment.create_space<Field>(2, 1);
+	bool l_entered = false;
+	const auto l_other = l_field.add<Walker>({1, 0}, 2);
+	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
+		if (p_walker.turn() == 1) {
+			std::thread([&] { l_environment.remove(*l_other); }).join();
+			l_entered = p_walker.space().size() == 1 && p_walker.look(1).empty() && p_walker.move_to({1, 0});
+		}
+	});
+	l_environment.start();
+	CHECK(l_entered);
+	CHECK(l_field.size() == 1);
+	CHECK(number_at(l_field, {1, 0}) == 1);
 }
 
 TEST_CASE("an agent that stops before its first turn is not counted any more") {

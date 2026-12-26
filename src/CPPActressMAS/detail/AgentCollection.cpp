@@ -111,10 +111,15 @@ void cam::AgentCollection::add(AgentPointer p_agent) {
 }
 
 cam::AgentPointer cam::AgentCollection::PendingShard::find(const AgentId& p_id) {
+	// The last ones first, before any index: an agent often writes to the one it just added
+	const auto l_last = m_agents.rbegin() + static_cast<std::ptrdiff_t>(std::min(m_agents.size(), SCANNED_AGENTS));
+	const auto l_found = std::find_if(m_agents.rbegin(), l_last,
+									  [&p_id](const AgentPointer& p_agent) { return p_agent->get_id() == p_id; });
+	if (l_found != l_last) {
+		return *l_found;
+	}
 	if (m_agents.size() <= SCANNED_AGENTS) {
-		const auto l_it = std::find_if(m_agents.begin(), m_agents.end(),
-									   [&p_id](const AgentPointer& p_agent) { return p_agent->get_id() == p_id; });
-		return l_it == m_agents.end() ? nullptr : *l_it;
+		return nullptr;
 	}
 	for (; m_indexed < m_agents.size(); m_indexed++) {
 		m_index.emplace(m_agents[m_indexed]->get_id(), m_agents[m_indexed]);
@@ -143,6 +148,9 @@ cam::AgentPointer cam::AgentCollection::get_pending(const AgentId& p_id) const {
 		return nullptr;
 	}
 	for (PendingShard& l_shard: m_pending_shards) {
+		if (l_shard.m_size.load(std::memory_order_acquire) == 0) {
+			continue;
+		}
 		const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
 		if (AgentPointer l_agent = l_shard.find(p_id)) {
 			return l_agent;
@@ -532,7 +540,11 @@ void cam::AgentCollection::insert_pending(BufferChanges& p_changes, const bool p
 	// Taken from every part, part after part, each in the order of its thread; an agent added meanwhile waits for the next
 	// boundary
 	std::vector<AgentPointer> l_added;
+	l_added.reserve(pending_count());
 	for (PendingShard& l_shard: m_pending_shards) {
+		if (l_shard.m_size.load(std::memory_order_acquire) == 0) {
+			continue;
+		}
 		const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
 		std::move(l_shard.m_agents.begin(), l_shard.m_agents.end(), std::back_inserter(l_added));
 		l_shard.m_agents.clear();
@@ -540,12 +552,17 @@ void cam::AgentCollection::insert_pending(BufferChanges& p_changes, const bool p
 		l_shard.m_indexed = 0;
 		l_shard.m_size.store(0, std::memory_order_release);
 	}
-	for (const AgentPointer& l_agent: l_added) {
-		m_agents.insert(std::make_pair(l_agent->get_id(), l_agent));
-		add_name(l_agent->get_name(), l_agent->get_id());
-		mark_inserted(*l_agent);
+	// Room at once for a crowd; a few agents more grow the index as it goes
+	if (l_added.size() > m_agents.size()) {
+		m_agents.reserve(m_agents.size() + l_added.size());
+	}
+	for (AgentPointer& l_added_agent: l_added) {
+		Agent& l_agent = *l_added_agent;
+		m_agents.emplace(l_agent.get_id(), std::move(l_added_agent));
+		add_name(l_agent.get_name(), l_agent.get_id());
+		mark_inserted(l_agent);
 		if (p_track_changes) {
-			p_changes.m_added.emplace_back(l_agent->get_id(), l_agent->get_name());
+			p_changes.m_added.emplace_back(l_agent.get_id(), l_agent.get_name());
 		}
 	}
 }

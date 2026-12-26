@@ -135,8 +135,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M16"
 file = "src/CPPActressMAS/Message.cpp"
-old = '''if (l_words.size() < 2) {'''
-new = '''if (l_words.size() < 1) {'''
+old = '''	if (l_count < 2) {'''
+new = '''	if (l_count < 1) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_message_parse_tests && ctest --preset core -R '^unit[.]message_parse$' --timeout 120 --output-on-failure'''
 
 # A character cut at the end of a text is read past the end
@@ -830,8 +830,9 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M102"
 file = "include/CPPActressMAS/Grid.h"
-old = '''					m_grid->leave(*this);'''
-new = '''					static_cast<void>(0);'''
+old = '''					m_grid->leave(*this);
+					m_grid = nullptr;'''
+new = '''					m_grid = nullptr;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
 # Two agents that take over each other are both removed
@@ -958,7 +959,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M122"
 file = "include/CPPActressMAS/Grid.h"
-old = '''m_commons.is_parallel_turn() || m_commons.has_stopped() || m_is_sharing'''
+old = '''m_commons.is_parallel_turn() || has_stopped() || m_is_sharing'''
 new = '''m_commons.is_parallel_turn() || m_is_sharing'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
@@ -1008,3 +1009,36 @@ file = "src/CPPActressMAS/transport/Facade.cpp"
 old = '''					l_loopback->join_machine();'''
 new = '''					(void) l_loopback;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# The blocks that a thread has in excess serve nobody
+[[mutation]]
+id = "M128"
+file = "include/CPPActressMAS/detail/RecyclingAllocator.hpp"
+old = '''				l_batch = take();'''
+new = '''				static_cast<void>(take);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_recycling_allocator_tests && ctest --preset core -R '^unit[.]recycling_allocator$' --timeout 60 --output-on-failure'''
+
+# A missing message that nothing follows is waited for forever
+[[mutation]]
+id = "M129"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''			m_has_gaps |= l_flow.m_has_gap;
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 60 --output-on-failure'''
+
+# An agent that stops leaves a cell that a loop goes through
+[[mutation]]
+id = "M130"
+file = "include/CPPActressMAS/Grid.h"
+old = '''if (m_is_there && m_grid->m_is_sharing) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# An agent stopped by another thread is still seen in its cell
+[[mutation]]
+id = "M131"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''if (m_commons && !l_has_left) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''

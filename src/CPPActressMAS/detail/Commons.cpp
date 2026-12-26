@@ -32,7 +32,7 @@ cam::detail::Commons::~Commons() {
 void cam::detail::Commons::set_running(const bool p_is_running) {
 	m_is_running.store(p_is_running, std::memory_order_release);
 	if (!p_is_running) {
-		leave_parallel_turn();  // an exception may have left the turn
+		leave_turn();  // an exception may have left the turn
 		set_between(false);
 		for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
 			l_node->m_space->end_turn();
@@ -52,11 +52,13 @@ void cam::detail::Commons::begin_turn(const bool p_is_parallel) {
 	}
 	if (p_is_parallel) {
 		m_now.m_turns = Turns::AtOnce;
+	} else {
+		m_acting.store(std::this_thread::get_id(), std::memory_order_relaxed);
 	}
 }
 
 void cam::detail::Commons::end_turn() {
-	leave_parallel_turn();
+	leave_turn();
 	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
 		l_node->m_space->end_turn();
 	}

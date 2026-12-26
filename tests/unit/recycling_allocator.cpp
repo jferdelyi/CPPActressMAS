@@ -15,14 +15,15 @@
  *                                                                        *
  **************************************************************************/
 
-// Blocks recycled per thread, the memory of the messages: a thread hands out again the blocks it freed, blocks
-// may be freed by another thread than the one that took them, and the blocks kept by a thread are freed when it ends.
+// Blocks recycled per thread, the memory of the messages: a thread hands out again the blocks it freed, and those that it
+// has in excess serve the other threads.
 
 #include <doctest/doctest.h>
 
 #include <atomic>
 #include <memory>
 #include <numeric>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -40,7 +41,7 @@ namespace {
 		Probe& operator=(const Probe&) = delete;
 	};
 
-} // namespace
+}  // namespace
 
 TEST_SUITE("unit") {
 
@@ -62,12 +63,42 @@ TEST_SUITE("unit") {
 		CHECK(std::accumulate(l_values.begin(), l_values.end(), 0) == 500500);
 	}
 
-	TEST_CASE("a thread keeps about 1 MiB of free blocks per size, between 64 and 4096 blocks") {
-		static_assert(cam::FreeBlocks<200>::MAX_FREE_BLOCKS == 4096);
-		static_assert(cam::FreeBlocks<1024>::MAX_FREE_BLOCKS == 1024);
-		static_assert(cam::FreeBlocks<64 * 1024>::MAX_FREE_BLOCKS == 64);
-		static_assert(cam::FreeBlocks<1>::BLOCK_SIZE == sizeof(void*));
-		CHECK(cam::FreeBlocks<1024>::MAX_FREE_BLOCKS * cam::FreeBlocks<1024>::BLOCK_SIZE == std::size_t{1} << 20);
+	TEST_CASE("the store keeps about 4 MiB of free blocks per size, between 4 and 256 batches") {
+		using Small = cam::FreeBlocks<1>;
+		using Middle = cam::FreeBlocks<1024>;
+		using Large = cam::FreeBlocks<std::size_t{64} * 1024>;
+		static_assert(Small::BLOCK_SIZE == 2 * sizeof(void*));
+		static_assert(Small::MAX_BATCHES == 256);
+		static_assert(Small::BATCH_SIZE == 256);
+		static_assert(Large::MAX_BATCHES == 4);
+		static_assert(Large::BATCH_SIZE == 16);
+		CHECK(Middle::MAX_BATCHES * Middle::BATCH_SIZE * Middle::BLOCK_SIZE == std::size_t{4} << 20);
+	}
+
+	TEST_CASE("a thread that takes blocks is given those that another one frees") {
+		using Blocks = cam::FreeBlocks<232>;
+		constexpr std::size_t BATCHES = 4;
+		std::set<void*> l_freed;
+		for (std::size_t i = 0; i < BATCHES * Blocks::BATCH_SIZE; i++) {
+			l_freed.insert(Blocks::acquire());
+		}
+		CHECK(l_freed.size() == BATCHES * Blocks::BATCH_SIZE);
+		std::thread([&l_freed] {
+			for (void* const l_block: l_freed) {
+				Blocks::release(l_block);
+			}
+		}).join();
+		std::set<void*> l_taken;
+		for (std::size_t i = 0; i < l_freed.size(); i++) {
+			l_taken.insert(Blocks::acquire());
+		}
+		CHECK(l_taken.size() == l_freed.size());  // each one handed out once
+		if (cam::RECYCLE_BLOCKS) {
+			CHECK(l_taken == l_freed);
+		}
+		for (void* const l_block: l_taken) {
+			Blocks::release(l_block);
+		}
 	}
 
 	TEST_CASE("objects made through std::allocate_shared are built once and destroyed once") {
@@ -86,7 +117,8 @@ TEST_SUITE("unit") {
 	TEST_CASE("blocks taken by one thread and dropped by others, beyond what a thread keeps, are all freed once") {
 		using Object = Probe<216>;
 		constexpr int THREADS = 4;
-		constexpr int OBJECTS = 6000;  // more than a thread keeps: the surplus goes back to the allocator
+		constexpr int OBJECTS =
+			20000;  // more than the threads and the store keep: the surplus goes back to the allocator
 		std::vector<std::vector<std::shared_ptr<Object>>> l_slices(THREADS);
 		for (auto& l_slice: l_slices) {
 			for (int i = 0; i < OBJECTS; i++) {

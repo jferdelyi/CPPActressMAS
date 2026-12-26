@@ -146,6 +146,13 @@ namespace cam::detail {
 		 * @param p_is_stopped True if it is stopped or removed
 		 **/
 		void set_stopped(const bool p_is_stopped) { m_is_stopped.store(p_is_stopped, std::memory_order_relaxed); }
+
+		/**
+		 * The agent stops while its thread is the only one to look at the spaces (Commons::is_acting_alone): it leaves its
+		 * place now, so that no look has to ask whether it is still alive.
+		 * @return False if it stays there until the end of the turn
+		 **/
+		virtual bool leave_at_once() { return true; }
 	};
 
 	template<typename View> class Table;

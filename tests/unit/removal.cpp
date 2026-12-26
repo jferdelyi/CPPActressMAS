@@ -312,6 +312,30 @@ TEST_SUITE("removal") {
 		}
 	}
 
+	TEST_CASE("agents removed before their insertion while simulations begin and end are all destroyed") {
+		g_destroyed = 0;
+		constexpr int l_count = 2000;
+		{
+			cam::Environment l_env(1, Mode::Sequential);
+			l_env.add<Tracked>("friend");
+			std::atomic<bool> l_done{false};
+			std::thread l_other([&] {
+				for (int i = 0; i < l_count; i++) {
+					l_env.remove(l_env.add<Tracked>("passer"));
+				}
+				l_done = true;
+			});
+			while (!l_done) {
+				l_env.continue_simulation(1);
+			}
+			l_other.join();
+			l_env.continue_simulation(2);  // the boundaries let go of the last ones
+			CHECK(l_env.agents_count() == 1);
+			CHECK(g_destroyed == l_count);
+		}
+		CHECK(g_destroyed == l_count + 1);
+	}
+
 	TEST_CASE("removing one of two agents of the same name leaves the other reachable by that name") {
 		// Each twin in turn is the removed one, outside a turn and during a turn: whatever the order of the name index, the
 		// entry of the removed twin, and only it, leaves the index

@@ -91,6 +91,12 @@ namespace cam::detail {
 		 * The simulation is on hold: no agent runs until the next turn.
 		 **/
 		virtual void rest() {}
+
+		/**
+		 * An agent stopped and stays in its place for now (any thread); or those that did are about to leave.
+		 * @param p_has_stopped True when an agent stops
+		 **/
+		virtual void set_stopped([[maybe_unused]] bool p_has_stopped) {}
 	};
 
 	/**
@@ -172,9 +178,9 @@ namespace cam::detail {
 		std::atomic<std::thread::id> m_between{};
 
 		/**
-		 * True if an agent stopped and may not have left yet.
+		 * The thread that runs the agents one after the other, during such a turn; no thread otherwise.
 		 **/
-		std::atomic<bool> m_has_stopped{false};
+		std::atomic<std::thread::id> m_acting{};
 
 		/**
 		 * A space and the next one: the list only grows, so it is read without a lock.
@@ -196,9 +202,10 @@ namespace cam::detail {
 		std::mutex m_spaces_mutex;
 
 		/**
-		 * No agent runs at once any more.
+		 * No agent runs any more.
 		 **/
-		void leave_parallel_turn() {
+		void leave_turn() {
+			m_acting.store(std::thread::id(), std::memory_order_relaxed);
 			if (m_now.m_turns == Turns::AtOnce) {
 				m_now.m_turns = Turns::Between;
 			}
@@ -261,16 +268,18 @@ namespace cam::detail {
 		 * @param p_has_stopped True when an agent stops
 		 **/
 		void set_stopped(const bool p_has_stopped) {
-			if (has_stopped() != p_has_stopped) {
-				m_has_stopped.store(p_has_stopped);
+			for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
+				l_node->m_space->set_stopped(p_has_stopped);
 			}
 		}
 
 		/**
-		 * True if a stopped agent may still be in a space: false most of the time, which spares a look at each agent.
-		 * @return False if none is
+		 * True if this thread runs the agents one after the other: nobody else looks at a space, which may change at once.
+		 * @return False on another thread, between two turns and during a Parallel turn
 		 **/
-		[[nodiscard]] bool has_stopped() const { return m_has_stopped.load(std::memory_order_relaxed); }
+		[[nodiscard]] bool is_acting_alone() const {
+			return m_acting.load(std::memory_order_relaxed) == std::this_thread::get_id();
+		}
 
 		/**
 		 * How many turns began in this environment, the current one included.

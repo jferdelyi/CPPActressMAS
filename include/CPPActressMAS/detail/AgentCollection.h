@@ -111,9 +111,12 @@ namespace cam {
 			std::vector<AgentPointer> m_agents;
 
 			/**
-			 * The first m_indexed agents by id, for the searches of a long part (find()).
+			 * The first m_indexed agents by id, for the searches of a long part (find()); its memory serves again at the next
+			 * turn.
 			 **/
-			std::unordered_map<AgentId, AgentPointer> m_index;
+			std::unordered_map<AgentId, AgentPointer, std::hash<AgentId>, std::equal_to<AgentId>,
+							   RecyclingAllocator<std::pair<const AgentId, AgentPointer>>>
+				m_index;
 
 			/**
 			 * Number of agents in the index: a search adds those that came since the last one.
