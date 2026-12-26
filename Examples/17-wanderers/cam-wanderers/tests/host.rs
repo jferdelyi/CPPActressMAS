@@ -113,7 +113,13 @@ fn says(harness: &Harness<'_, WanderersApp>, text: &str) -> bool {
 }
 
 fn centre(harness: &Harness<'_, WanderersApp>, name: &str) -> Pos2 {
-    elements(harness).into_iter().find(|(said, _)| said == name).unwrap_or_else(|| panic!("no « {name} »")).1.center()
+    elements(harness).into_iter().find(|(said, _)| said == name).unwrap_or_else(|| panic!("no « {name} » in {:?}", elements(harness))).1.center()
+}
+
+/// An element of this very name, as [`centre`] and a click want it: a wanderer that the window read before the first
+/// turn of its zone has no place yet, and its name goes on with « sans position ».
+fn names(harness: &Harness<'_, WanderersApp>, name: &str) -> bool {
+    elements(harness).iter().any(|(said, _)| said == name)
 }
 
 /// How long a wait of these tests lasts at most: a loaded machine reads less often, so each wait ends on what it waits
@@ -210,7 +216,7 @@ fn a_wanderer_moved_to_zone_4_arrives_with_its_id_and_its_place_and_one_is_added
     // A reader of the test follows the places, as the window reads them
     let watcher = Reader::spawn_with(config.clone(), WanderersSurvey::default());
     let mut harness = window("wanderers-host", Some(config));
-    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
 
     // Far enough from where it started that a wanderer starting again from there would be told apart
     let far = |readings: &[WanderersReading]| {
@@ -297,7 +303,7 @@ fn from_a_network_that_only_reads_a_drop_is_refused_and_why_over_zenoh() {
     let folder = folder("cam-wanderers-zenoh");
     let host = Host::start(&folder, &["wanderers-zenoh", "zenoh", "17493"]);
     let mut harness = window("zenoh://127.0.0.1:17493/wanderers-zenoh", None);
-    assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17493") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17493") && names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
     click(&mut harness, "Figer l'affichage");
     let (from, to) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "zone-4, 3 agents"));
     drag(&mut harness, from, to);
@@ -326,7 +332,7 @@ fn a_wanderer_dropped_at_a_point_of_zone_4_lands_there_and_walks_on_from_there()
     let config = ReaderConfig { namespace: "wanderers-land".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
     let watcher = Reader::spawn_with(config.clone(), WanderersSurvey::default());
     let mut harness = window("wanderers-land", Some(config));
-    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
 
     // The point dropped at, far from where it walks: in the opposite quarter of zone-4
     let mut readings: Vec<WanderersReading> = Vec::new();
@@ -456,7 +462,7 @@ fn a_wanderer_dropped_at_a_point_of_its_own_zone_jumps_there_and_walks_on_from_t
     let config = ReaderConfig { namespace: "wanderers-stay".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
     let watcher = Reader::spawn_with(config.clone(), WanderersSurvey::default());
     let mut harness = window("wanderers-stay", Some(config));
-    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
     drop_in_its_own_zone(&mut harness, &watcher);
 
     drop(harness);
@@ -477,7 +483,7 @@ fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_sent_its
     let url = "zenoh://127.0.0.1:17494/wanderers-zenoh-stay";
     let watcher = Reader::spawn_with(ReaderConfig { period: PERIOD, timeout: Duration::from_secs(2), ..ReaderConfig::of_text(url) }, WanderersSurvey::default());
     let mut harness = window(url, None);
-    assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17494") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17494") && names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
     click(&mut harness, "zone-1, 3 agents");
     assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
     drop_in_its_own_zone(&mut harness, &watcher);
@@ -511,7 +517,7 @@ fn a_wanderer_under_the_pointer_stands_still_and_walks_on_half_a_second_after_th
     let config = ReaderConfig { namespace: "wanderers-hold".into(), network: Network::Machine { local_dir: Some(folder.clone()) }, period: PERIOD, timeout: Duration::from_secs(2), refused: None };
     let watcher = Reader::spawn_with(config.clone(), WanderersSurvey::default());
     let mut harness = window("wanderers-hold", Some(config));
-    assert!(draw_until(&mut harness, |harness| says(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
+    assert!(draw_until(&mut harness, |harness| names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
 
     // The pointer on it: past the readings begun before, it stands where the pointer found it, five readings in a row
     // (a slow machine takes a few readings to hold it)
