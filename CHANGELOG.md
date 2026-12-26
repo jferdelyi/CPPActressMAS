@@ -16,6 +16,7 @@ No version is released yet. This page says what the first one will hold.
 - A simulation in the background, one source of draws, and lines printed whole from any thread.
 - A grid for the agents that stand somewhere: one agent per cell, a ground, the agents around, a picture for a window.
   The others do without.
+- An option, `CAM_MIMALLOC`, for the programs that want a faster allocator.
 
 **Between programs**
 - The environments of a program meet with nothing to set up, and those of one machine when they ask for it.

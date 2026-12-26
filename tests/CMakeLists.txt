@@ -157,6 +157,14 @@ add_test(NAME structure.release_flags
 set_tests_properties(structure.release_flags PROPERTIES LABELS structure TIMEOUT 300
 	SKIP_REGULAR_EXPRESSION "release flags: skipped")
 
+# mimalloc stays an option (support/check_mimalloc.cmake): nothing of it in a build that does not ask for it, and a clear
+# refusal with a sanitizer or on a system where it does not work; nothing is built nor downloaded
+add_test(NAME structure.mimalloc
+	COMMAND ${CMAKE_COMMAND} -DCAM_ROOT=${CMAKE_CURRENT_LIST_DIR}/.. -DCAM_WORK=${CMAKE_CURRENT_BINARY_DIR}/structure/mimalloc
+		-DCAM_CC=${CMAKE_C_COMPILER} -DCAM_CXX=${CMAKE_CXX_COMPILER} "-DCAM_GENERATOR=${CMAKE_GENERATOR}"
+		-P ${CMAKE_CURRENT_LIST_DIR}/support/check_mimalloc.cmake)
+set_tests_properties(structure.mimalloc PROPERTIES LABELS structure TIMEOUT 300)
+
 # The core is split into its public headers (include/CPPActressMAS) and its sources (src/CPPActressMAS), and each header
 # compiles alone, as a project outside CPPActressMAS includes it, a public one without the internal headers, without
 # the transitive includes of the standard library under libc++ (support/check_headers.cmake); nothing is linked

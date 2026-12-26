@@ -30,6 +30,12 @@ cam_add_doctest(mpsc_queue cam_mpsc_queue_tests mpsc_queue.cpp)
 # Blocks recycled per thread: reuse, release from another thread, threads that end, arrays.
 cam_add_doctest(recycling_allocator cam_recycling_allocator_tests recycling_allocator.cpp)
 
+# A program linked to mimalloc (CAM_MIMALLOC): its memory and the one of the core come from it, a run gives the same.
+if (CAM_MIMALLOC)
+	cam_add_doctest(mimalloc cam_mimalloc_tests mimalloc.cpp)
+	target_link_libraries(cam_mimalloc_tests CPPActressMAS_mimalloc)
+endif()
+
 # Pointer to a message with its counter inside: copies, moves, kept messages, release across threads.
 cam_add_doctest(message_pointer cam_message_pointer_tests message_pointer.cpp)
 

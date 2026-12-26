@@ -14,6 +14,7 @@ of its folder or this page says otherwise. The source files say so at their top 
 | OpenSSL | 3 or 4 | `CAM_TRANSPORT_MQTT` | Apache-2.0 |
 | [zenoh-c](https://github.com/eclipse-zenoh/zenoh-c), [zenoh-cpp](https://github.com/eclipse-zenoh/zenoh-cpp) | 1.7.1 exactly | `CAM_TRANSPORT_ZENOH` | EPL-2.0 or Apache-2.0 |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.71.0 | `CAM_ADAPTER_REST` | MIT |
+| [mimalloc](https://github.com/microsoft/mimalloc) | 3.7.2 | a program linked to `CPPActressMAS_mimalloc` (`CAM_MIMALLOC`) | MIT |
 
 The first two are git submodules. OpenSSL and Zenoh come from the system. CMake fetches the others.
 

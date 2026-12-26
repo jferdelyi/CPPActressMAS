@@ -72,6 +72,8 @@ include(CMakeDependentOption)
 cmake_dependent_option(CAM_ADAPTER_MQTT "Build the MQTT adapter (needs CAM_TRANSPORT_MQTT)" ON "CAM_TRANSPORT_MQTT" OFF)
 # the REST one serves HTTP with cpp-httplib, fetched by the project
 option(CAM_ADAPTER_REST "Build the REST adapter (cpp-httplib fetched by the project)" OFF)
+# Never linked to the core nor to an example: a program takes it by linking CPPActressMAS_mimalloc (allocator/)
+option(CAM_MIMALLOC "Offer mimalloc to the programs that link CPPActressMAS_mimalloc (macOS, Linux)" OFF)
 
 # Warnings of the project, in every configuration, for the library, the tests, the benchmarks and the examples (GCC and
 # Clang: -Wall -Wextra -Wpedantic; MSVC: /W4). Not for the dependencies built by the project.
@@ -180,6 +182,11 @@ endif()
 # its user links and registers (transport/all/Transports.h: cam::transports::enable_all(), library
 # CPPActressMAS_transports), and their tests
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/transports)
+
+# Another allocator, for the programs that link it
+if (CAM_MIMALLOC)
+	add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/allocator)
+endif()
 
 # Compatibility name of the former facade library: the facade is part of the core now.
 add_library(cam_transport INTERFACE)

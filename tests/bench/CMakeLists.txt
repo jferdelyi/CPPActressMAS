@@ -15,6 +15,10 @@ function(cam_add_bench p_name)
 	add_executable(bench_${p_name} ${CMAKE_CURRENT_LIST_DIR}/${p_name}.cpp)
 	target_include_directories(bench_${p_name} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 	target_link_libraries(bench_${p_name} CPPActressMAS::CPPActressMAS)
+	# With CAM_MIMALLOC, the benchmarks run on mimalloc: to compare with a build without it
+	if (CAM_MIMALLOC)
+		target_link_libraries(bench_${p_name} CPPActressMAS_mimalloc)
+	endif()
 endfunction()
 
 cam_add_bench(PingPong)

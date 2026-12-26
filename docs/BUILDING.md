@@ -24,7 +24,8 @@ Each one builds in `build/<preset>`. `cmake --workflow --preset <preset>` config
 
 Without Zenoh, add `-DCAM_TRANSPORT_ZENOH=OFF` to the `debug` preset; without OpenSSL, `-DCAM_TRANSPORT_MQTT=OFF`.
 
-The build downloads what an option needs: raylib for the windows, libmosquitto for MQTT, cpp-httplib for REST. Each
+The build downloads what an option needs: raylib for the windows, libmosquitto for MQTT, cpp-httplib for REST, mimalloc
+for `CAM_MIMALLOC`. Each
 archive is pinned by its SHA-256. With these options off, it works offline once the submodules are there. With them, unpack the archives yourself and name
 their folders, such as `-DFETCHCONTENT_SOURCE_DIR_LIBMOSQUITTO=<folder>`.
 
@@ -42,6 +43,7 @@ their folders, such as `-DFETCHCONTENT_SOURCE_DIR_LIBMOSQUITTO=<folder>`.
 | `CAM_TRANSPORT_ACTRESSMAS` | OFF | the transport of the ActressMAS server |
 | `CAM_ADAPTER_REST` | OFF | the REST adapter |
 | `CAM_ADAPTER_MQTT` | ON with the MQTT transport | the MQTT adapter |
+| `CAM_MIMALLOC` | OFF | [mimalloc](../allocator/README.md) for the programs that link it (macOS and Linux) |
 | `CAM_NATIVE_ARCH` | OFF | a Release for the building machine only (GCC and Clang) |
 | `CAM_INSTALL` | ON at the top level | the installation of the core |
 
@@ -65,7 +67,7 @@ target_link_libraries(my_program PRIVATE CPPActressMAS::CPPActressMAS)
 The targets have the same names both ways. The installed package holds the core alone, with the two libraries its
 headers include (nlohmann/json and ordered-map); if your project already has their targets, it keeps them.
 
-**The transports and the adapters are not installed yet**: to use them, take the sources, turn their option on, and
+**The transports, the adapters and the allocator are not installed yet**: to use them, take the sources, turn their option on, and
 link their library.
 
 | Library | What it brings |
@@ -73,6 +75,7 @@ link their library.
 | `CPPActressMAS_transports` | every transport of the build, by `cam::transports::enable_all()` |
 | `CPPActressMAS_mqtt`, `CPPActressMAS_zenoh`, `CPPActressMAS_actressmas` | one transport |
 | `CPPActressMAS_rest_adapter`, `CPPActressMAS_mqtt_adapter` | one adapter |
+| `CPPActressMAS_mimalloc` | [another allocator](../allocator/README.md) for your program, with `CAM_MIMALLOC` |
 
 `cam_transport` is the former name of the core, kept as an alias. Under MSVC, the shared library exports all its
 functions.

@@ -22,6 +22,8 @@ build/bench/tests/bench/bench_Skynet
 | `bench_Transport` | round trips between two environments, through each transport, in one process or two |
 | `bench_Envelope` | one envelope written and read by each codec |
 
+With `-DCAM_MIMALLOC=ON`, they run on [mimalloc](../../allocator/README.md).
+
 The options of each one are at the top of its file; `--csv` prints a line per trial.
 
 ## The tests

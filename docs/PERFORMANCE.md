@@ -135,17 +135,28 @@ the others of its program.
 
 ## Another allocator
 
-A program that creates and drops many agents gains from an allocator made for many threads. With
-[mimalloc](https://github.com/microsoft/mimalloc) 2.1 put before the program, and nothing changed in the library:
+A program that creates and drops many agents gains from an allocator made for many threads. The option `CAM_MIMALLOC`
+offers [mimalloc](https://github.com/microsoft/mimalloc) 3.7.2 to the programs that ask for it
+([how](../allocator/README.md)); the library does not depend on it. The same programs without and with it, 9 runs,
+median times in ms (`=`: the quartiles overlap):
 
-| Work | glibc (ms) | mimalloc (ms) | Faster |
-|---|---|---|---|
-| 50 000 agents added in one turn | 19.1 (19.0 / 19.2) | 16.0 (15.9 / 16.1) | ×1.20 |
-| 100 000 light agents | 20.6 (20.4 / 21.1) | 17.9 (17.8 / 18.7) | ×1.16 |
-| WSG, 16 000 agents | 372.5 (371.2 / 374.4) | 340.7 (339.8 / 342.6) | ×1.09 |
-| Skynet | 3.6 (3.5 / 3.6) | 3.3 (3.3 / 3.3) | ×1.08 |
+| Work | Linux | with mimalloc | | macOS, 10 cores | with mimalloc | |
+|---|---|---|---|---|---|---|
+| WSG, 16 000 agents | 371 | 296 | ×1.26 | 339 | 304 | ×1.11 |
+| 50 000 agents added in one turn | 18.4 | 14.8 | ×1.24 | 11.8 | 10.8 | ×1.10 |
+| Skynet | 3.6 | 3.1 | ×1.17 | 5.7 | 3.9 | ×1.46 |
+| SkynetNumeric | 10.4 | 9.4 | ×1.11 | 8.7 | 8.1 | ×1.08 |
+| 100 000 light agents | 19.8 | 18.2 | ×1.09 | 9.2 | 9.1 | = |
+| a text of 2 000 characters to 2 000 agents, 58 times | 6.5 | 6.2 | ×1.04 | 13.7 | 13.2 | ×1.03 |
+| WSG on the grid, 16 000 agents | 357 | 352 | ×1.01 | 286 | 283 | = |
+| Flockers, 16 000 agents | 190 | 189 | = | 175 | 176 | = |
+| PingPong by pairs | 8.2 | 8.4 | = | 18.6 | 18.5 | = |
 
-The messages, Flockers and WSG on the grid do not change. The library does not depend on it.
+Nothing is slower, in `Sequential` either. A program takes about 10 MiB more under macOS, 0 to 12 MiB more under Linux.
+
+**Keep the huge pages of Linux off**, as the option does (`MI_ALLOW_THP`). mimalloc 3 turns them on by itself: births
+then take 17 % less time still, but a text sent to 2 000 agents in `Sequential` takes 1.7 times as long as without
+mimalloc.
 
 ## Transports (2026-12-25)
 
