@@ -122,6 +122,7 @@ add_library(CPPActressMAS::CPPActressMAS ALIAS CPPActressMAS)
 target_include_directories(CPPActressMAS PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>
 	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}> PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
 target_link_libraries(CPPActressMAS PUBLIC nlohmann_json::nlohmann_json tsl::ordered_map)
+target_compile_features(CPPActressMAS PUBLIC cxx_std_20)  # its headers need it: whoever links the core compiles in C++20
 target_compile_options(CPPActressMAS PRIVATE ${CAM_WARNING_OPTIONS})
 cam_release_options(CPPActressMAS)
 # Under Windows, a DLL exports nothing unless told: all its functions, none of its data (the core has no exported data:

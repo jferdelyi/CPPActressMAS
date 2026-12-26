@@ -4,10 +4,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(CPPActressMASInstallConsumer CXX)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
+# It says nothing of the language: linking the core is enough to be compiled in C++20
 if (CAM_CORE_SOURCE)
 	add_subdirectory(${CAM_CORE_SOURCE} ${CMAKE_CURRENT_BINARY_DIR}/CPPActressMAS)
 else()
