@@ -107,6 +107,7 @@ namespace cam {
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const override;
 		[[nodiscard]] std::optional<std::string> find_environment(const std::string& p_name) const override;
 		[[nodiscard]] Random& random() override;
+		[[nodiscard]] detail::Commons& commons() override;
 		[[nodiscard]] size_t count_agents() const override;
 		[[nodiscard]] std::vector<AgentId> find_agents(const std::string& p_name, bool p_is_fragment,
 													   bool p_first_only) const override;

@@ -104,6 +104,9 @@ void cam::Environment::process_move_requests() {
 		}
 		l_transfer.m_observables = json::to_msgpack(l_observables);
 		for (const auto& l_message: l_transit.m_carried) {
+			if (l_message->get_receiver() != l_agent->get_id()) {
+				continue;  // the reply to a question: it stays here, with the question
+			}
 			const auto l_encoding = transport::wire_encoding(l_message->get_content(), {});
 			auto l_bytes = l_encoding ? transport::encode_content(l_message->get_content(), l_encoding.value())
 									  : transport::Result<std::vector<std::uint8_t>>(l_encoding.error());
@@ -310,6 +313,9 @@ void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::st
 										const std::vector<MessagePointer>& p_messages) {
 	transport::Endpoint& l_endpoint = m_member.endpoint_for(p_host);
 	for (const auto& l_message: p_messages) {
+		if (l_message->get_receiver() != p_agent_id) {
+			continue;  // the reply to a question that ended with the move
+		}
 		if (m_member.enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_host),
 									 transport::TargetKind::Id, p_agent_id.str(), {}, false,
 									 l_message->get_sender().str(), l_message->get_sender_name(),

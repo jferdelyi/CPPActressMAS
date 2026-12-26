@@ -88,6 +88,7 @@ TEST_CASE("the program waits for an environment, and is woken by its arrival") {
 	CHECK(l_found.wait_for(50ms) == std::future_status::timeout);  // an environment of another name ends no wait
 	cam::Environment l_site(named("site", "meet-wake"));
 	const cam::Run l_site_run = l_site.start_in_background();
+	REQUIRE(l_found.wait_for(5s) == std::future_status::ready);  // well before the end of its delay
 	CHECK(l_found.get() == l_site.get_id());
 	CHECK(l_office.wait_for_environment("site", 0ms) == l_site.get_id());  // there already
 }

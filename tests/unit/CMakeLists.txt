@@ -83,6 +83,9 @@ cam_add_doctest(background cam_background_tests background.cpp)
 # The draws of a simulation (Random): their bounds, the same ones for the same seed, a series per thread.
 cam_add_doctest(random cam_random_tests random.cpp)
 
+# What an agent waits for (Agent::ask, after, turn): the replies of others, or a number of turns.
+cam_add_doctest(ask_agents cam_ask_agents_tests ask_agents.cpp)
+
 # Environments that find each other: wait_for_environment, find_environment, and a move that did not take place.
 cam_add_doctest(meeting cam_meeting_tests meeting.cpp)
 

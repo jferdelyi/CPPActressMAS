@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <thread>
 
+#include <CPPActressMAS/detail/Commons.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/util/Identifier.h>
 
@@ -41,6 +42,32 @@ namespace {
 
 } // namespace
 
+// The questions and the delays of an agent; its own turns read and write them, nobody else
+struct cam::Agent::Waits final : detail::Asker {
+	explicit Waits(Agent& p_agent) : m_agent(p_agent) {}
+	void hear(MessagePointer&& p_reply) override {
+		if (!m_agent.is_dead()) {
+			m_agent.receive(std::move(p_reply));
+		}
+	}
+	void detach() override { m_agent.m_commons = nullptr; }
+
+	struct Question {
+		AgentId m_address;       // where the replies go
+		std::size_t m_expected;  // how many agents received it
+		std::uint64_t m_deadline;
+		Replies m_replies;
+		std::function<void(const Replies&)> m_then;
+	};
+	struct Delay {
+		std::uint64_t m_turn;
+		std::function<void()> m_then;
+	};
+	Agent& m_agent;
+	std::vector<Question> m_questions;
+	std::vector<Delay> m_delays;
+};
+
 cam::Agent::Agent(std::string p_name, const bool p_using_observables) :
 		m_id(AgentId::generate()),
 		m_name(std::move(p_name)),
@@ -51,6 +78,10 @@ cam::Agent::Agent(std::string p_name, const bool p_using_observables) :
 		m_in_transit(false),
 		m_is_using_observables(p_using_observables),
 		m_observables(std::make_shared<Observables>()) {}
+
+cam::Agent::~Agent() {
+	forget_waits();
+}
 
 void cam::Agent::run_turn(const bool p_run_setup_separately) {
 	if (is_dead() || is_in_transit()) {
@@ -118,6 +149,10 @@ void cam::Agent::internal_see() {
 }
 
 void cam::Agent::internal_action() {
+	if (m_waits) [[unlikely]] {
+		internal_action_waiting();
+		return;
+	}
 	if (MessagePointer l_message; m_messages.dequeue(l_message)) {
 		do {
 			action(l_message);
@@ -125,6 +160,113 @@ void cam::Agent::internal_action() {
 	} else {
 		default_action();
 	}
+}
+
+void cam::Agent::internal_action_waiting() {
+	bool l_is_idle = true;
+	for (MessagePointer l_message; m_messages.dequeue(l_message);) {
+		if (l_message->get_receiver() == m_id) {
+			l_is_idle = false;
+			action(l_message);
+			continue;
+		}
+		// A reply; one that comes after the end of its question is dropped
+		const auto l_question =
+			std::find_if(m_waits->m_questions.begin(), m_waits->m_questions.end(),
+						 [&](const auto& p_question) { return p_question.m_address == l_message->get_receiver(); });
+		if (l_question != m_waits->m_questions.end()) {
+			l_question->m_replies.push_back(l_message);
+		}
+	}
+	// Taken out first: what follows may ask and wait again
+	const std::uint64_t l_turn = m_commons->turn();
+	std::vector<Waits::Question> l_answered;
+	std::erase_if(m_waits->m_questions, [&](auto& p_question) {
+		if (p_question.m_replies.size() < p_question.m_expected && l_turn < p_question.m_deadline) {
+			return false;
+		}
+		m_commons->close(p_question.m_address);
+		l_answered.push_back(std::move(p_question));
+		return true;
+	});
+	std::vector<Waits::Delay> l_due;
+	std::erase_if(m_waits->m_delays, [&](auto& p_delay) {
+		if (l_turn < p_delay.m_turn) {
+			return false;
+		}
+		l_due.push_back(std::move(p_delay));
+		return true;
+	});
+	for (const auto& l_question: l_answered) {
+		if (is_dead()) {
+			return;
+		}
+		l_question.m_then(l_question.m_replies);
+	}
+	for (const auto& l_delay: l_due) {
+		if (is_dead()) {
+			return;
+		}
+		l_delay.m_then();
+	}
+	if (l_is_idle && l_answered.empty() && l_due.empty()) {
+		default_action();
+	}
+}
+
+void cam::Agent::forget_waits() {
+	if (m_waits && m_commons) {
+		for (const auto& l_question: m_waits->m_questions) {
+			m_commons->close(l_question.m_address);
+		}
+	}
+	m_waits.reset();
+}
+
+cam::Agent::Waits& cam::Agent::waits(const int p_turns) {
+	(void) checked_host();
+	if (p_turns < 1) {
+		throw std::invalid_argument("an agent waits one turn at least, not " + std::to_string(p_turns));
+	}
+	if (!m_waits) {
+		m_waits = std::make_unique<Waits>(*this);
+	}
+	return *m_waits;
+}
+
+int cam::Agent::turn() const {
+	(void) checked_host();
+	return static_cast<int>(m_commons->turn());
+}
+
+void cam::Agent::after(const int p_turns, std::function<void()> p_then) {
+	waits(p_turns).m_delays.push_back({m_commons->turn() + static_cast<std::uint64_t>(p_turns), std::move(p_then)});
+}
+
+void cam::Agent::ask_content(const std::vector<AgentId>& p_receiver_ids, const MessageContent& p_content,
+							 const int p_turns, std::function<void(const Replies&)> p_then) {
+	Waits& l_waits = waits(p_turns);
+	const AgentId l_address = AgentId::generate();
+	// Opened before the send: a reply may come before this returns
+	m_commons->open(l_address, l_waits);
+	std::size_t l_expected = 0;
+	for (const AgentId& l_receiver_id: p_receiver_ids) {
+		if (host()->send_content(l_address, m_name, l_receiver_id, MessageContent(p_content), {})) {
+			l_expected++;
+		}
+	}
+	l_waits.m_questions.push_back(
+		{l_address, l_expected, m_commons->turn() + static_cast<std::uint64_t>(p_turns), {}, std::move(p_then)});
+}
+
+void cam::Agent::set_environment(Environment* const p_environment, AgentHost* const p_host) {
+	detail::Commons* const l_commons = &p_host->commons();
+	if (m_commons != l_commons) {
+		forget_waits();  // those of another environment
+	}
+	m_environment = p_environment;
+	m_host = p_host;
+	m_commons = l_commons;
 }
 
 void cam::Agent::stop() {
@@ -150,12 +292,6 @@ namespace {
 		return p_message ? std::vector<std::uint8_t>(p_message, p_message + p_length) : std::vector<std::uint8_t>();
 	}
 
-	// A JSON value as the content of a message, shared read-only by its receivers
-	cam::MessageContent json_content(const json& p_message) {
-		// The block of the value and its counter is recycled per thread
-		return std::shared_ptr<const json>(std::allocate_shared<json>(cam::RecyclingAllocator<json>(), p_message));
-	}
-
 	// A text as the content of a message; empty without text
 	cam::MessageContent text_content(const char* p_text) {
 		return std::string(p_text ? p_text : "");
@@ -163,9 +299,14 @@ namespace {
 
 } // namespace
 
+cam::MessageContent cam::Agent::content_of(const json& p_message) {
+	// Shared read-only by its receivers; the block of the value and its counter is recycled per thread
+	return std::shared_ptr<const json>(std::allocate_shared<json>(RecyclingAllocator<json>(), p_message));
+}
+
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const json& p_message,
 											  const transport::SendOptions& p_options) const {
-	return host()->send_content(m_id, m_name, p_receiver_id, json_content(p_message), p_options);
+	return host()->send_content(m_id, m_name, p_receiver_id, content_of(p_message), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, std::string p_text,
@@ -191,7 +332,7 @@ cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, cons
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const json& p_message,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_receiver_name, json_content(p_message), false, p_first_only,
+	return host()->send_content_by_name(m_id, m_name, p_receiver_name, content_of(p_message), false, p_first_only,
 										p_options);
 }
 
@@ -226,7 +367,7 @@ cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_recei
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name,
 															   const json& p_message, const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_fragment_name, json_content(p_message), true, p_first_only,
+	return host()->send_content_by_name(m_id, m_name, p_fragment_name, content_of(p_message), true, p_first_only,
 										p_options);
 }
 
@@ -254,7 +395,7 @@ cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string
 
 cam::transport::Result<void> cam::Agent::broadcast(const json& p_message,
 												   const transport::SendOptions& p_options) const {
-	return host()->broadcast_content(m_id, m_name, json_content(p_message), p_options);
+	return host()->broadcast_content(m_id, m_name, content_of(p_message), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(std::string p_text, const transport::SendOptions& p_options) const {

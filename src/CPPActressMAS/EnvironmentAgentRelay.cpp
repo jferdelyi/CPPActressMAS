@@ -69,6 +69,10 @@ cam::Random& cam::EnvironmentAgentRelay::random() {
 	return m_environment.random();
 }
 
+cam::detail::Commons& cam::EnvironmentAgentRelay::commons() {
+	return m_environment.m_commons;
+}
+
 size_t cam::EnvironmentAgentRelay::count_agents() const {
 	return m_environment.count_agents();
 }

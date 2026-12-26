@@ -54,6 +54,7 @@ using json = nlohmann::json;
 #include <CPPActressMAS/Random.h>
 #include <CPPActressMAS/Run.h>
 #include <CPPActressMAS/detail/AgentCollection.h>
+#include <CPPActressMAS/detail/Commons.h>
 #include <CPPActressMAS/detail/EnvironmentRecords.h>
 #include <CPPActressMAS/detail/EnvironmentRelays.h>
 #include <CPPActressMAS/detail/Member.h>
@@ -115,6 +116,11 @@ namespace cam {
 		 * A delay (in milliseconds) after each turn.
 		 **/
 		int m_delay_after_turn;
+
+		/**
+		 * What the agents have in common; declared before them, it outlives them.
+		 **/
+		mutable detail::Commons m_commons;
 
 		/**
 		 * The agents in the environment.

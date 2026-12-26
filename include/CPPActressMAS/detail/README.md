@@ -11,6 +11,7 @@ objects by value.
 | `RecyclingAllocator.hpp` | memory blocks used again, so that a message allocates nothing once warm |
 | `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence |
 | `AgentHost.h` | what an agent may ask of its environment |
+| `Commons.h` | what the agents of an environment have in common: the turn, the questions that wait for replies |
 | `EnvironmentRelays.h` | the two relays through which its agents and its member of the space call an environment |
 | `PresenceTable.h` | the last presence of each environment, for a transport whose agents come and go |
 | `EnvironmentRecords.h` | what an environment remembers of the moves in progress and of the administration requests |

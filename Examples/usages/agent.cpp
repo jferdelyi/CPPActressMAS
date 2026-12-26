@@ -31,6 +31,21 @@ namespace {
 	// What the agents below found or received; one thread, the environments are sequential
 	std::vector<std::string> g_notes;
 
+	//! [after]
+	// Lights a fuse in its first turn, and hears it three turns later
+	class Gunner final : public cam::Agent {
+		public:
+			explicit Gunner(const std::string& p_name) : Agent(p_name) {}
+
+			void setup() override {
+				after(3, [this] {
+					g_notes.push_back("bang at turn " + std::to_string(turn()));
+					stop();
+				});
+			}
+	};
+	//! [after]
+
 	//! [others]
 	// Looks for the others: an agent is found by its name, by a part of it, or among all
 	class Teacher final : public cam::Agent {
@@ -164,4 +179,12 @@ TEST_CASE("a program that keeps its agent reads its state") {
 	l_lamp->stop();
 	CHECK(l_lamp->is_dead());
 	//! [state]
+}
+
+TEST_CASE("something later") {
+	g_notes.clear();
+	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Sequential});
+	l_environment.add<Gunner>("gunner");
+	l_environment.start();
+	CHECK(g_notes == std::vector<std::string>{"bang at turn 3"});
 }

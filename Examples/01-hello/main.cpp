@@ -26,9 +26,6 @@ namespace {
 
 	//! [agent]
 	class Greeter final : public cam::Agent {
-		private:
-			int m_turn = 0;
-
 		public:
 			explicit Greeter(const std::string& p_name) : Agent(p_name) {}
 
@@ -37,9 +34,8 @@ namespace {
 
 			// Each turn in which no message came
 			void default_action() override {
-				m_turn++;
-				cam::print(get_name(), ": turn ", m_turn);
-				if (m_turn == 3) {
+				cam::print(get_name(), ": turn ", turn());
+				if (turn() == 3) {
 					cam::print(get_name(), ": goodbye");
 					stop();
 				}

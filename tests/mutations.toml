@@ -739,3 +739,35 @@ file = "src/CPPActressMAS/detail/Member.cpp"
 old = '''		m_joins_condition.notify_all();'''
 new = ''''''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_meeting_tests && ctest --preset core -R '^unit[.]meeting$' --timeout 120 --output-on-failure'''
+
+# A reply that came before the end of its question is lost
+[[mutation]]
+id = "M88"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''l_question->m_replies.push_back(l_message);'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_ask_agents_tests && ctest --preset core -R '^unit[.]ask_agents$' --timeout 60 --output-on-failure'''
+
+# A question whose replies do not all come never ends
+[[mutation]]
+id = "M89"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''p_question.m_replies.size() < p_question.m_expected && l_turn < p_question.m_deadline'''
+new = '''p_question.m_replies.size() < p_question.m_expected'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_ask_agents_tests && ctest --preset core -R '^unit[.]ask_agents$' --timeout 60 --output-on-failure'''
+
+# The reply to a question follows the agent that moved, as a message
+[[mutation]]
+id = "M90"
+file = "src/CPPActressMAS/EnvironmentMigration.cpp"
+old = '''l_message->get_receiver() != l_agent->get_id()'''
+new = '''false'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_ask_agents_tests && ctest --preset core -R '^unit[.]ask_agents$' --timeout 60 --output-on-failure'''
+
+# An agent given to another environment keeps what it waited for
+[[mutation]]
+id = "M91"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''m_commons != l_commons'''
+new = '''false'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_ask_agents_tests && ctest --preset core -R '^unit[.]ask_agents$' --timeout 60 --output-on-failure'''

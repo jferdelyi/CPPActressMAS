@@ -230,6 +230,12 @@ cam::transport::Result<void> cam::Environment::send_content(const AgentId& p_sen
 		}
 		return {};
 	}
+	// The reply address of a question an agent of this environment asked
+	if (m_commons.is_asked() && m_commons.answer(p_receiver_id, [&] {
+			return make_message(p_sender_id, p_sender_name, p_receiver_id, MessageContent(p_content), {});
+		})) {
+		return {};
+	}
 	// An adapter, the reply address of a request made here, or an agent of another environment
 	return m_member.send(p_sender_id, p_sender_name, p_receiver_id, p_content, p_options);
 }
@@ -1078,6 +1084,7 @@ cam::Environment::get_list_of_observable_agents(const Agent* p_perceiving_agent)
 
 void cam::Environment::run_turn(const int p_turn) {
 	m_is_parallel_turn = m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel;
+	m_commons.begin_turn();
 	m_agent_collection.run_turn();
 	m_is_parallel_turn = false;
 	process_move_requests();
@@ -1270,9 +1277,15 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 void cam::Environment::apply_to_absent(const AgentId& p_sender, const AgentId& p_target,
 									   transport::Envelope&& p_envelope) {
 	const std::string& l_origin = p_envelope.effective_sender_environment();
-	// The reply to a request from outside made here
-	if (m_member.m_ask_count.load() != 0) {
+	// The reply to a question of an agent, or to a request from outside made here
+	if (m_commons.is_asked() || m_member.m_ask_count.load() != 0) {
 		if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_reply) {
+			if (m_commons.answer(p_target, [&] {
+					return make_message(p_sender, p_envelope.m_sender_name, p_target, MessageContent(l_reply.value()),
+										l_origin);
+				})) {
+				return;
+			}
 			if (m_member.reply_to_ask(p_sender, p_envelope.m_sender_name, p_target, l_reply.value(), l_origin)) {
 				return;
 			}

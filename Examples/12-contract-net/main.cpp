@@ -20,7 +20,7 @@
 // the winner does the task and informs the manager. The performative of each message travels in its JSON content.
 // The contractors answer in the same turn, from several threads: only the manager prints, once it has all the answers.
 
-#include <cstddef>
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <string>
@@ -29,57 +29,58 @@
 
 namespace {
 
-	constexpr std::size_t s_contractors = 3;
-
 	//! [manager]
 	class Manager final : public cam::Agent {
 		private:
-			std::map<std::string, std::optional<int>> m_answers;  // by name: a price, or nothing for a refusal
-			std::map<std::string, cam::AgentId> m_ids;
-
-			void decide() {
-				std::optional<std::string> l_best;
-				int l_best_price = 0;
-				for (const auto& [l_name, l_price]: m_answers) {
-					cam::print(l_name, (l_price ? " proposes " + std::to_string(*l_price) : " refuses"));
-					if (l_price && (!l_best || *l_price < l_best_price)) {
-						l_best = l_name;
-						l_best_price = *l_price;
+			// Once every contractor has answered, or after five turns: the cheapest proposal does the task
+			void decide(const Replies& p_replies) {
+				std::map<std::string, cam::MessagePointer> l_answers;  // by name: they come in any order
+				for (const auto& l_reply: p_replies) {
+					l_answers[l_reply->get_sender_name()] = l_reply;
+				}
+				std::map<std::string, int> l_prices;
+				for (const auto& [l_name, l_answer]: l_answers) {
+					if (const json& l_content = l_answer->as_json(); l_content["performative"] == "propose") {
+						l_prices[l_name] = l_content["price"].get<int>();
+						cam::print(l_name, " proposes ", l_prices[l_name]);
+					} else {
+						cam::print(l_name, " refuses");
 					}
 				}
-				for (const auto& [l_name, l_price]: m_answers) {
-					if (!l_price) {
+				if (l_prices.empty()) {
+					cam::print("nobody carries it");
+					stop();
+					return;
+				}
+				const auto l_best =
+					std::ranges::min_element(l_prices, {}, [](const auto& p_proposal) { return p_proposal.second; });
+				for (const auto& [l_name, l_price]: l_prices) {
+					const cam::AgentId& l_contractor = l_answers[l_name]->get_sender();
+					if (l_name != l_best->first) {
+						cam::print("reject ", l_name);
+						send(l_contractor, json{{"performative", "reject-proposal"}});
 						continue;
 					}
-					const bool l_accepted = l_name == l_best;
-					send(m_ids[l_name], json{{"performative", l_accepted ? "accept-proposal" : "reject-proposal"}});
-					cam::print((l_accepted ? "accept " : "reject "), l_name);
+					cam::print("accept ", l_name);
+					ask(l_contractor, json{{"performative", "accept-proposal"}}, 5, [this](const Replies& p_reports) {
+						for (const auto& l_report: p_reports) {
+							cam::print(l_report->get_sender_name(), ": ",
+									   l_report->as_json()["result"].get<std::string>());
+						}
+						stop();
+					});
 				}
 			}
 
 		public:
 			explicit Manager(const std::string& p_name) : Agent(p_name) {}
 
+			// One question to every contractor; the replies come together
 			void setup() override {
 				cam::print("cfp: carry 12 t to the port");
-				send_by_fragment_name("contractor-", json{{"performative", "cfp"}, {"task", "carry 12 t to the port"}},
-									  false);
-			}
-
-			void action(const cam::MessagePointer& p_message) override {
-				const json& l_content = p_message->as_json();
-				const std::string l_performative = l_content["performative"].get<std::string>();
-				if (l_performative == "inform") {
-					cam::print(p_message->get_sender_name(), ": ", l_content["result"].get<std::string>());
-					stop();
-					return;
-				}
-				m_ids[p_message->get_sender_name()] = p_message->get_sender();
-				m_answers[p_message->get_sender_name()] =
-					l_performative == "propose" ? std::optional<int>(l_content["price"].get<int>()) : std::nullopt;
-				if (m_answers.size() == s_contractors) {
-					decide();
-				}
+				ask(get_filtered_agents("contractor-"),
+					json{{"performative", "cfp"}, {"task", "carry 12 t to the port"}}, 5,
+					[this](const Replies& p_replies) { decide(p_replies); });
 			}
 	};
 	//! [manager]

@@ -37,6 +37,10 @@ namespace cam {
 	class Agent;
 	class Random;
 
+	namespace detail {
+		class Commons;
+	}
+
 	/**
 	 * Represents the observable properties of an agent. They depend on the set of
 	 * Observables properties of an agent and on the PerceptionFilter function of an
@@ -137,6 +141,12 @@ namespace cam {
 		 * @return The draws
 		 **/
 		[[nodiscard]] virtual Random& random() = 0;
+
+		/**
+		 * What the agents of the environment have in common.
+		 * @return The same for all of them
+		 **/
+		[[nodiscard]] virtual detail::Commons& commons() = 0;
 
 		/**
 		 * Count the agents of the environment.

@@ -2,12 +2,13 @@
 
 Agents that work together often follow a protocol: a known sequence of messages, each with its intent. In the
 contract net, a manager calls for proposals on a task (`cfp`). Each contractor proposes a price (`propose`) or refuses
-(`refuse`). Once every contractor answered, the manager accepts the cheapest proposal (`accept-proposal`) and rejects
+(`refuse`). Once every contractor has answered, the manager accepts the cheapest proposal (`accept-proposal`) and rejects
 the others (`reject-proposal`). The winner does the task and informs the manager (`inform`).
 
 The performative of each message travels in its JSON content, with the rest of the message: the price of a proposal,
-the result of the task. The manager calls the contractors by the fragment `contractor-` of their names, and answers
-each one by its id.
+the result of the task. The manager asks every contractor at once, those whose name holds `contractor-`, and gets their
+answers together: when the last one comes, or after five turns if one stays silent. Then it asks the winner alone, and
+waits for its report the same way.
 
 The environment runs in parallel: the contractors answer in the same turn, from several threads. Only the manager
 prints, once it holds every answer, so the output does not depend on their order.
@@ -36,8 +37,9 @@ contractor-c: done
 
 | Function | Header | Role here |
 |---|---|---|
-| `send_by_fragment_name(fragment, content, false)` | `CPPActressMAS/Agent.h` | The call for proposals, to every contractor |
-| `send(id, content)` | `CPPActressMAS/Agent.h` | The answers, the acceptance, the rejections, the report |
+| `ask(ids, content, turns, then)` | `CPPActressMAS/Agent.h` | The call for proposals to every contractor, and the acceptance to the winner; `then` receives the replies |
+| `get_filtered_agents(fragment)` | `CPPActressMAS/Agent.h` | Who the contractors are |
+| `send(id, content)` | `CPPActressMAS/Agent.h` | The answers, the rejections, the report |
 | `Message::get_sender()`, `Message::get_sender_name()` | `CPPActressMAS/Message.h` | Who answered, to answer them back |
 | `Message::as_json()` | `CPPActressMAS/Message.h` | The performative and the rest of the message |
 | `EnvironmentMasMode::Parallel` | `CPPActressMAS/EnvironmentConfig.h` | The contractors act in the same turn, on several threads |

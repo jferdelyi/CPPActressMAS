@@ -46,6 +46,8 @@ Each name links to its header, where every parameter is described. The same text
 | `broadcast(content)` | sends to every other agent |
 | `stop()` | leaves the environment |
 | `move(environment_id)`, `can_move(environment_id)` | moves to another environment; says whether it may |
+| `ask(ids, content, turns, then)` | asks one agent or several; `then` receives the replies, once all came or after that many turns |
+| `after(turns, then)`, `turn()` | does something later; the number of the turn |
 | `find_environment(name)` | the id of another environment, once it is online |
 | `random()` | the [draws](#random) of the simulation |
 | `cam::print(parts...)` | prints one line, whole, whatever the other threads print |
@@ -58,6 +60,11 @@ Each name links to its header, where every parameter is described. The same text
 | `is_setup()`, `is_dead()`, `is_in_transit()` | its state |
 
 A content is a text, a JSON value, or bytes with their size.
+
+**Questions**: `ask` never holds the agent back, and its replies go to `then`, not to `action()`
+([12-contract-net](Examples/12-contract-net/README.md)). Who receives a question replies to its sender, as to any message.
+That sender is an address made for this question alone: reply to it, do not keep it. A silent agent costs the delay, no
+more; a reply that comes too late is dropped.
 
 **Observables**: build the agent with `Agent(name, true)`, then write `(*m_observables)["key"] = value`. The others see a
 copy, made at the end of each of its turns; in `Parallel`, all the agents of a turn see the copies of its beginning

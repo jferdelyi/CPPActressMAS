@@ -21,6 +21,7 @@
 #include <cassert>
 #include <concepts>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +45,10 @@ namespace cam {
 	class AgentCollection;
 
 	class Agent;
+
+	namespace detail {
+		class Commons;
+	}
 
 	/**
 	 * A class of agents: what add<T>() and register_agent_type<T>() take.
@@ -80,6 +85,21 @@ namespace cam {
 		 * What the agent asks of its environment.
 		 **/
 		AgentHost* m_host;
+
+		/**
+		 * What the agents of its environment have in common (null before it is in one).
+		 **/
+		detail::Commons* m_commons = nullptr;
+
+		/**
+		 * What the agent waits for: its questions and its delays (Agent.cpp).
+		 **/
+		struct Waits;
+
+		/**
+		 * The same, null until its first ask() or after().
+		 **/
+		std::unique_ptr<Waits> m_waits;
 
 		/**
 		 * True if setup.
@@ -140,6 +160,11 @@ namespace cam {
 
 	public:
 		/**
+		 * The replies to a question (ask), in the order of their arrival.
+		 **/
+		using Replies = std::vector<MessagePointer>;
+
+		/**
 		 * Create a new agent.
 		 * @param p_name Name of the new agent
 		 * @param p_using_observables If true, this agent perceives the observable properties of the other agents (see())
@@ -150,9 +175,9 @@ namespace cam {
 		explicit Agent(std::string p_name, bool p_using_observables = false);
 
 		/**
-		 * Nothing to delete.
+		 * Closes its questions.
 		 **/
-		virtual ~Agent() = default;
+		virtual ~Agent();
 
 		/**
 		 * Return id.
@@ -634,6 +659,64 @@ namespace cam {
 		}
 
 		/**
+		 * The number of the turn: how many the environment ran before this one.
+		 * @return 0 at the first turn of the environment
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 01-hello/main.cpp agent
+		 **/
+		[[nodiscard]] int turn() const;
+
+		/**
+		 * Do something later, in a turn of this agent, after the messages of that turn.
+		 * Nothing holds it back: its messages and default_action() go on in the meantime; a turn that runs what follows is
+		 * not one without anything to do, so default_action() is not called there. A stopped agent does nothing more, and
+		 * an agent that moves to another environment leaves its delays behind.
+		 * @param p_turns In how many turns, 1 at least: 1 is the next one
+		 * @param p_then What to do
+		 * @throw std::invalid_argument for less than one turn
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet usages/agent.cpp after
+		 **/
+		void after(int p_turns, std::function<void()> p_then);
+
+		/**
+		 * Ask several agents, by their ids, here or in other environments, and go on once each one has replied, or after a
+		 * number of turns with the replies that came. A reply is a message sent to the sender of the question: it reaches
+		 * p_then, never action(). That sender is an address made for the question, dead once p_then ran: who replies sends
+		 * to it, and never keeps it to write to this agent later. In Parallel mode a reply takes two turns at least.
+		 * As with after(), nothing holds the agent back; a stopped agent hears no reply, and an agent that moves to another
+		 * environment leaves its questions behind.
+		 * @param p_receiver_ids The agents; one that no environment hosts is not waited for
+		 * @param p_content The question: a text, a JSON value, bytes or a shared text
+		 * @param p_turns How many turns to wait at most, 1 at least
+		 * @param p_then What to do with the replies, once, in a turn of this agent
+		 * @throw std::invalid_argument for less than one turn
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 12-contract-net/main.cpp manager
+		 **/
+		template<typename C>
+		void ask(const std::vector<AgentId>& p_receiver_ids, const C& p_content, const int p_turns,
+				 std::function<void(const Replies&)> p_then) {
+			ask_content(p_receiver_ids, content_of(p_content), p_turns, std::move(p_then));
+		}
+
+		/**
+		 * Ask one agent, as several.
+		 * @param p_receiver_id The agent
+		 * @param p_content The question: a text, a JSON value, bytes or a shared text
+		 * @param p_turns How many turns to wait at most, 1 at least
+		 * @param p_then What to do with the reply, or without any
+		 * @throw std::invalid_argument for less than one turn
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 12-contract-net/main.cpp manager
+		 **/
+		template<typename C>
+		void ask(const AgentId& p_receiver_id, const C& p_content, const int p_turns,
+				 std::function<void(const Replies&)> p_then) {
+			ask_content({p_receiver_id}, content_of(p_content), p_turns, std::move(p_then));
+		}
+
+		/**
 		 * The draws of the simulation (Environment::random): the same run for the same seed in the Sequential modes.
 		 * @return The draws
 		 * @throw std::logic_error before the agent is in an environment
@@ -681,6 +764,68 @@ namespace cam {
 		 * Internal action called by the environment.
 		 **/
 		void internal_action();
+
+		/**
+		 * The same for an agent that waits or waited: the replies go to their question, then what is due runs.
+		 **/
+		void internal_action_waiting();
+
+		/**
+		 * Close the questions and drop the delays.
+		 **/
+		void forget_waits();
+
+		/**
+		 * What it waits for, made at the first use.
+		 * @param p_turns The turns of the wait
+		 * @return The waits
+		 * @throw std::invalid_argument for less than one turn
+		 * @throw std::logic_error before the agent is in an environment
+		 **/
+		Waits& waits(int p_turns);
+
+		/**
+		 * Ask several agents (ask).
+		 * @param p_receiver_ids The agents
+		 * @param p_content The question
+		 * @param p_turns How many turns to wait at most
+		 * @param p_then What to do with the replies
+		 **/
+		void ask_content(const std::vector<AgentId>& p_receiver_ids, const MessageContent& p_content, int p_turns,
+						 std::function<void(const Replies&)> p_then);
+
+		/**
+		 * A value as the content of a message.
+		 * @param p_message The value
+		 * @return The content
+		 **/
+		static MessageContent content_of(const json& p_message);
+
+		/**
+		 * Bytes, a shared text or a content already made as the content of a message.
+		 * @param p_content The content
+		 * @return The content
+		 **/
+		template<typename C>
+			requires std::same_as<C, std::vector<std::uint8_t>> || std::same_as<C, Text> ||
+					 std::same_as<C, MessageContent>
+		static MessageContent content_of(const C& p_content) {
+			return p_content;
+		}
+
+		/**
+		 * A text as the content of a message.
+		 * @param p_text The text
+		 * @return The content
+		 **/
+		static MessageContent content_of(const std::string& p_text) { return p_text; }
+
+		/**
+		 * A text as the content of a message.
+		 * @param p_text The text
+		 * @return The content
+		 **/
+		static MessageContent content_of(const char* p_text) { return std::string(p_text ? p_text : ""); }
 
 		/**
 		 * Receive a message already built (environment only).
@@ -771,10 +916,7 @@ namespace cam {
 		 * @param p_environment The environment
 		 * @param p_host What the agent asks of it
 		 **/
-		void set_environment(Environment* p_environment, AgentHost* p_host) {
-			m_environment = p_environment;
-			m_host = p_host;
-		}
+		void set_environment(Environment* p_environment, AgentHost* p_host);
 
 		/**
 		 * Give the agent the identity it had before a migration (environment only).
