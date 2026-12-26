@@ -12,9 +12,9 @@ objects by value.
 | `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence |
 | `AgentHost.h` | what an agent may ask of its environment |
 | `EnvironmentRelays.h` | the two relays through which its agents and its member of the space call an environment |
+| `PresenceTable.h` | the last presence of each environment, for a transport whose agents come and go |
 | `EnvironmentRecords.h` | what an environment remembers of the moves in progress and of the administration requests |
 
 An agent depends on `AgentHost`, never on `Environment`: there is no cycle between them.
 
-Two more headers are internal, in `src/CPPActressMAS/detail/`: `Admin.h` answers the administration channel, `TestHooks.h` lets a
-test act in the middle of the work of the core.
+More headers are internal, in [`src/CPPActressMAS/`](../../../src/CPPActressMAS/README.md).

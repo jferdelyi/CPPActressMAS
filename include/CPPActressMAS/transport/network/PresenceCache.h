@@ -21,8 +21,8 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <vector>
 
+#include <CPPActressMAS/detail/PresenceTable.h>
 #include <CPPActressMAS/transport/Endpoint.h>
 
 /**
@@ -53,9 +53,9 @@ namespace cam::transport {
 		mutable std::mutex m_mutex;
 
 		/**
-		 * Current presence envelope of each environment, by environment id.
+		 * Current presence of each environment.
 		 **/
-		std::map<std::string, Envelope> m_entries;
+		PresenceTable m_entries;
 
 	public:
 		/**

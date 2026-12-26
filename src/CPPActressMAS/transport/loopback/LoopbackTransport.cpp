@@ -67,7 +67,7 @@ namespace cam::transport {
 				// The new process learns the environments of this one
 				std::vector<std::pair<Address, std::vector<std::uint8_t>>> l_snapshot;
 				const std::lock_guard<std::mutex> l_lock(m_mutex);
-				for (const auto& [l_environment, l_presence]: m_retained_presence) {
+				for (const auto& [l_environment, l_presence]: m_retained_presence.all()) {
 					if (auto l_bytes = m_codec->encode(l_presence); l_bytes) {
 						l_snapshot.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment},
 												std::move(l_bytes.value()));
@@ -115,17 +115,13 @@ namespace cam::transport {
 				break;
 			case AddressKind::EnvPresence:
 				// Retained for the endpoints that attach later, with the directory events since
-				if (const auto* l_presence = std::get_if<Presence>(&l_envelope.m_payload); l_presence) {
+				{
 					const std::lock_guard<std::mutex> l_lock(m_mutex);
-					if (l_presence->m_online) {
-						m_remote_presence[p_address.m_target] = l_envelope;
+					if (std::holds_alternative<Presence>(l_envelope.m_payload)) {
+						m_remote_presence.keep(p_address.m_target, l_envelope);
 					} else {
-						m_remote_presence.erase(p_address.m_target);
-					}
-				} else {
-					const std::lock_guard<std::mutex> l_lock(m_mutex);
-					for (auto* l_presences: {&m_retained_presence, &m_remote_presence}) {
-						fold_directory(*l_presences, l_envelope);
+						m_retained_presence.fold(l_envelope);
+						m_remote_presence.fold(l_envelope);
 					}
 				}
 				[[fallthrough]];
@@ -143,11 +139,7 @@ namespace cam::transport {
 	void LoopbackTransport::node_lost(const std::string& p_node) {
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
-			for (auto l_it = m_remote_presence.begin(); l_it != m_remote_presence.end();) {
-				const auto* l_presence = std::get_if<Presence>(&l_it->second.m_payload);
-				l_it =
-					(l_presence && l_presence->m_node_id == p_node) ? m_remote_presence.erase(l_it) : std::next(l_it);
-			}
+			m_remote_presence.forget_node(p_node);
 		}
 		// The presence of a node going offline (environment id = node id): every environment it hosted goes offline
 		Envelope l_envelope;
@@ -191,9 +183,9 @@ namespace cam::transport {
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
 			for (const auto& l_presences: {&m_retained_presence, &m_remote_presence}) {
-				for (const auto& [l_environment, l_presence]: *l_presences) {
+				for (auto& [l_environment, l_presence]: l_presences->all()) {
 					l_retained.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment},
-											l_presence);
+											std::move(l_presence));
 				}
 			}
 		}
@@ -210,7 +202,7 @@ namespace cam::transport {
 			return make_error(ErrorCategory::State, ErrorCode::NotAttached, "endpoint not attached");
 		}
 		const std::lock_guard<std::mutex> l_lock(m_mutex);
-		m_retained_presence.erase(p_endpoint.environment_id());
+		m_retained_presence.forget(p_endpoint.environment_id());
 		return {};
 	}
 
@@ -283,17 +275,12 @@ namespace cam::transport {
 		}
 		if (p_envelope.m_kind != EnvelopeKind::Presence) {
 			// A newcomer is given the agents and the number of the directory events since
-			for (auto* l_presences: {&m_retained_presence, &m_remote_presence}) {
-				fold_directory(*l_presences, p_envelope);
-			}
+			m_retained_presence.fold(p_envelope);
+			m_remote_presence.fold(p_envelope);
 			return;
 		}
-		if (const auto* l_presence = std::get_if<Presence>(&p_envelope.m_payload); l_presence) {
-			if (l_presence->m_online) {
-				m_retained_presence[p_address.m_target] = p_envelope;
-			} else {
-				m_retained_presence.erase(p_address.m_target);
-			}
+		if (std::holds_alternative<Presence>(p_envelope.m_payload)) {
+			m_retained_presence.keep(p_address.m_target, p_envelope);
 		}
 	}
 

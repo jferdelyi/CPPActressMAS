@@ -10,6 +10,7 @@ target `cam_core_internal`.
 | File | What it holds |
 |---|---|
 | `detail/Admin.h` | the answers of the administration channel |
+| `detail/DirectoryFold.h` | how an agent that comes, leaves or moves changes the presence of its environment |
 | `detail/TestHooks.h` | where a test acts in the middle of the work of the core |
 | [`transport/loopback/`](transport/loopback/README.md) | the transport between the programs of one machine |
 | `transport/codec/CompactCodec.h`, `JsonCodec.h` | two of the three codecs |

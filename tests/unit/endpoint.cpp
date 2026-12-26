@@ -20,8 +20,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -726,6 +728,66 @@ TEST_SUITE("endpoint") {
 		l_kept = l_cache.find(PEER);
 		REQUIRE(l_kept);
 		CHECK(l_kept->m_sequence == 3);
+	}
+
+	TEST_CASE("the presences kept follow the agents that come, leave, come back and move, in their order") {
+		cam::transport::PresenceTable l_table;
+		l_table.keep(PEER, presence(PEER, true, 1));
+		l_table.keep(OTHER, presence(OTHER, true, 1));
+		// The same events, folded one by one in the presences of a map
+		std::map<std::string, cam::transport::Envelope> l_map{{PEER, presence(PEER, true, 1)},
+															  {OTHER, presence(OTHER, true, 1)}};
+		const auto l_fold = [&](const cam::transport::Envelope& p_event) {
+			l_table.fold(p_event);
+			cam::transport::fold_directory(l_map, p_event);
+			for (const std::string& l_id: {PEER, OTHER}) {
+				const auto l_kept = l_table.find(l_id);
+				REQUIRE(l_kept);
+				CHECK(l_kept->m_sequence == l_map[l_id].m_sequence);
+				CHECK(std::get<cam::transport::Presence>(l_kept->m_payload).m_agents ==
+					  std::get<cam::transport::Presence>(l_map[l_id].m_payload).m_agents);
+			}
+		};
+		l_fold(directory("y", 2));
+		l_fold(directory("z", 3));
+		l_fold(directory("x", 4, cam::transport::DirectoryEventKind::AgentRemoved));
+		l_fold(directory("y", 5));  // announced again: last
+		l_fold(directory("absent", 6, cam::transport::DirectoryEventKind::AgentRemoved));
+		cam::transport::Envelope l_move = directory("z", 7, cam::transport::DirectoryEventKind::AgentMoved);
+		std::get<cam::transport::DirectoryEvent>(l_move.m_payload).m_environment_id = OTHER;
+		std::get<cam::transport::DirectoryEvent>(l_move.m_payload).m_previous_environment_id = PEER;
+		l_fold(l_move);
+		CHECK(std::get<cam::transport::Presence>(l_table.find(PEER)->m_payload).m_agents == Agents{{"agent-y", "y"}});
+
+		CHECK(l_table.all().size() == 2);
+		l_table.keep(PEER, presence(PEER, false, 8));  // offline
+		CHECK_FALSE(l_table.find(PEER));
+		l_table.forget_node(NODE);
+		CHECK(l_table.all().empty());
+	}
+
+	TEST_CASE("a birth or a death costs the same whatever the number of agents of the presence") {
+		// Each event used to read the whole list: a hundred times more agents, a hundred times longer
+		const auto l_time = [](const int p_agents) {
+			auto l_presence = presence(PEER, true, 1);
+			auto& l_agents = std::get<cam::transport::Presence>(l_presence.m_payload).m_agents;
+			for (int i = 0; i < p_agents; i++) {
+				l_agents.emplace_back("agent-" + std::to_string(i), "a");
+			}
+			cam::transport::PresenceTable l_table;
+			l_table.keep(PEER, l_presence);
+			auto l_best = std::chrono::steady_clock::duration::max();
+			for (int l_try = 0; l_try < 3; l_try++) {
+				const auto l_start = std::chrono::steady_clock::now();
+				for (int i = 0; i < 500; i++) {
+					l_table.fold(directory("born", 2));
+					l_table.fold(directory("born", 3, cam::transport::DirectoryEventKind::AgentRemoved));
+				}
+				l_best = std::min(l_best, std::chrono::steady_clock::now() - l_start);
+			}
+			return l_best;
+		};
+		CHECK(l_time(50000) < 20 * l_time(500));
 	}
 
 	TEST_CASE(

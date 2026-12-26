@@ -18,13 +18,13 @@
 #pragma once
 
 #include <functional>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 
 #include <CPPActressMAS/transport/Endpoint.h>
 #include <CPPActressMAS/transport/loopback/MachineBus.h>
+#include <CPPActressMAS/transport/network/PresenceCache.h>
 
 /**
  * CPPActressMAS transport layer.
@@ -83,7 +83,7 @@ namespace cam::transport {
 	 * default (no encoding), serializing on request. With the machine scope (LoopbackOptions::m_machine), the other
 	 * processes of the machine in the same namespace are reached through local sockets (MachineBus), encoded by the
 	 * codec. Presence is retained: a newcomer receives the last presence of every environment, of this process and of
-	 * the others, with the directory events since (fold_directory); the end of a process takes its environments offline.
+	 * the others, with the directory events since (PresenceTable); the end of a process takes its environments offline.
 	 **/
 	class LoopbackTransport final : public Transport {
 	private:
@@ -135,7 +135,7 @@ namespace cam::transport {
 		/**
 		 * Last presence of each online environment, by environment id.
 		 **/
-		std::map<std::string, Envelope> m_retained_presence;
+		PresenceTable m_retained_presence;
 
 		/**
 		 * Publications held by the reordering window.
@@ -150,7 +150,7 @@ namespace cam::transport {
 		/**
 		 * Last presence of each online environment of the other processes of the machine, by environment id.
 		 **/
-		std::map<std::string, Envelope> m_remote_presence;
+		PresenceTable m_remote_presence;
 
 		/**
 		 * The other processes of the machine (machine scope only).
