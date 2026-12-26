@@ -125,7 +125,7 @@ class GridAgent final : public cam::Agent {
 		void setup() override {
 			(*m_observables)["Name"] = get_name();
 
-			m_size = get_environment()->get_global_data()["Size"];
+			m_size = shared<json>()["Size"];
 			m_cell_states.assign(m_size, std::vector<bool>(m_size, false));
 			m_turn_type = TurnType::Evolving;
 		}
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
 	l_environment.add<GridAgent>("GridAgent");
 
 	constexpr int l_size = 25;
-	l_environment.set_global_data("Size", l_size);
+	l_environment.share(json{{"Size", l_size}});
 
 	// The C# stops on an unhandled exception when the file is missing or too short
 	std::ifstream l_patterns("patterns.txt");

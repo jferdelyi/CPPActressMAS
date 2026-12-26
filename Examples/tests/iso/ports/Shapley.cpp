@@ -280,7 +280,7 @@ class ManagerAgent final : public cam::Agent {
 		explicit ManagerAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			const json l_memory = get_environment()->get_global_data();
+			const json l_memory = shared<json>();
 			m_no_bids = l_memory.at("NoBids").get<int>();
 			m_no_tasks = l_memory.at("NoTasks").get<int>();
 			m_no_attributes = l_memory.at("NoAttributes").get<int>();
@@ -311,7 +311,7 @@ class WorkerAgent final : public cam::Agent {
 
 		void handle_task(const std::vector<std::string>& p_task_parameters) const {
 			std::string l_estimates;
-			const int l_no_attributes = get_environment()->get_global_data().at("NoAttributes").get<int>();
+			const int l_no_attributes = shared<json>().at("NoAttributes").get<int>();
 			for (int i = 0; i < l_no_attributes; i++) {
 				const int l_time = cam::dotnet::to_int32(p_task_parameters.at(static_cast<std::size_t>(i))) /
 								   m_skill_levels.at(static_cast<std::size_t>(i));
@@ -398,10 +398,7 @@ int main(int argc, char** argv) {
 
 	l_environment.add<ManagerAgent>("manager");
 
-	l_environment.set_global_data("NoAttributes", 3);
-	l_environment.set_global_data("MaxLevel", 3);
-	l_environment.set_global_data("NoTasks", 100);
-	l_environment.set_global_data("NoBids", 3);
+	l_environment.share(json{{"NoAttributes", 3}, {"MaxLevel", 3}, {"NoTasks", 100}, {"NoBids", 3}});
 
 	l_environment.start();
 	return 0;

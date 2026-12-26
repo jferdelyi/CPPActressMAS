@@ -83,6 +83,10 @@ cam_add_doctest(background cam_background_tests background.cpp)
 # The draws of a simulation (Random): their bounds, the same ones for the same seed, a series per thread.
 cam_add_doctest(random cam_random_tests random.cpp)
 
+# A value that the agents share (Environment::share, Agent::shared, change): when a change is read, from the agents and
+# from outside, and nothing lost.
+cam_add_doctest(share cam_share_tests share.cpp)
+
 # What an agent waits for (Agent::ask, after, turn): the replies of others, or a number of turns.
 cam_add_doctest(ask_agents cam_ask_agents_tests ask_agents.cpp)
 

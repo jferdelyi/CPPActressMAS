@@ -111,7 +111,7 @@ TEST_CASE("every sample reaches the base, whatever the order of the agents of a 
 TEST_CASE("the first rule that fits wins") {
 	std::vector<json> l_asked;
 	cam::Environment l_environment({.m_turns = 100});
-	l_environment.set_global_data("base", json{{"x", 5}, {"y", 5}});
+	l_environment.share(mars::Base{{5, 5}});
 	l_environment.add<Script>(
 		std::vector<json>{
 			seen(5, 5, true, true, true),    // an obstacle, at the base with a sample: it changes direction

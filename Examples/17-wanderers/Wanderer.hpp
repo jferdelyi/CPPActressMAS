@@ -31,6 +31,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <random>
@@ -39,6 +40,11 @@
 #include <CPPActressMAS/Environment.h>
 
 namespace wanderers {
+
+	// The zones beside the one of an agent, shared by its environment: the id of each, by the side that gives onto it
+	struct Neighbours {
+			std::map<std::string, std::string> m_beyond;  // "left", "right", "up", "down"
+	};
 
 	// Walks in its square, a step per turn, turning a little at random and bouncing on the sides; with its walls open, a
 	// side that gives onto another zone lets it go on there.
@@ -89,19 +95,20 @@ namespace wanderers {
 			}
 
 			// Goes on into the zone beyond a side ("left", "right", "up", "down"), when its walls are open and its
-			// environment has one there (data "neighbours"): it arrives at (x, y). False when the side stays a wall.
+			// environment has one there (Neighbours): it arrives at (x, y). False when the side stays a wall.
 			bool cross(const char* p_side, const double p_x, const double p_y, const double p_heading_back) {
 				if (!m_open) {
 					return false;
 				}
-				const auto l_neighbours = get_environment()->get_global_data("neighbours");
-				if (!l_neighbours || !l_neighbours->contains(p_side) || !(*l_neighbours)[p_side].is_string()) {
+				const std::map<std::string, std::string>& l_beyond = shared<Neighbours>().m_beyond;
+				const auto l_zone = l_beyond.find(p_side);
+				if (l_zone == l_beyond.end()) {
 					return false;
 				}
 				//! [cross]
 				// Known before the move: its state, the place where it arrives, is saved for the journey
 				m_crossing = Crossing{p_x, p_y, p_heading_back};
-				if (!move((*l_neighbours)[p_side].get<std::string>())) {
+				if (!move(l_zone->second)) {
 					m_crossing.reset();
 					return false;
 				}

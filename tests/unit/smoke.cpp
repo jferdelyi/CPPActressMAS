@@ -584,29 +584,21 @@ TEST_SUITE("unit") {
 		static_assert(!ListsObservables<cam::Environment>);
 	}
 
-	TEST_CASE("global data is set, replaced, read and removed by key") {
+	TEST_CASE("a value is shared, changed and read by its type") {
+		struct Planet {
+			std::string m_name;
+			int m_size = 0;
+		};
 		cam::Environment l_env(1, Mode::Sequential);
-		l_env.set_global_data("Size", 11);
-		l_env.set_global_data("Name", "planet");
-		l_env.set_global_data("Size", 15);
-		CHECK(l_env.get_global_data().at("Size") == 15);
-		CHECK(l_env.get_global_data().at("Name") == "planet");
-		l_env.remove_global_data("Size");
-		l_env.remove_global_data("absent");  // nothing to remove: no effect
-		CHECK_FALSE(l_env.get_global_data().contains("Size"));
-		CHECK(l_env.get_global_data().size() == 1);
-	}
-
-	TEST_CASE("one global data is read by its key, without the others") {
-		cam::Environment l_env(1, Mode::Sequential);
-		CHECK_FALSE(l_env.get_global_data("Size").has_value());  // nothing set yet
-		l_env.set_global_data("Size", 11);
-		l_env.set_global_data("Name", "planet");
-		REQUIRE(l_env.get_global_data("Size").has_value());
-		CHECK(*l_env.get_global_data("Size") == 11);
-		CHECK(*l_env.get_global_data("Name") == "planet");
-		l_env.remove_global_data("Size");
-		CHECK_FALSE(l_env.get_global_data("Size").has_value());
+		CHECK_THROWS_AS((void) l_env.shared<Planet>(), std::logic_error);  // nothing shared yet
+		l_env.share(Planet{"mars", 11});
+		l_env.share(3.5);
+		l_env.change<Planet>([](Planet& p_planet) { p_planet.m_size = 15; });
+		CHECK(l_env.shared<Planet>().m_size == 15);
+		CHECK(l_env.shared<Planet>().m_name == "mars");
+		CHECK(l_env.shared<double>() == 3.5);
+		CHECK_THROWS_AS(l_env.share(Planet{}), std::logic_error);  // one value of a type
+		CHECK(l_env.shared<Planet>().m_size == 15);
 	}
 
 	TEST_CASE("a message built by hand carries its sender, receiver and content, whatever the constructor") {

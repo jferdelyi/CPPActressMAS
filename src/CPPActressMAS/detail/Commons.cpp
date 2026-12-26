@@ -18,10 +18,41 @@
 #include <CPPActressMAS/detail/Commons.h>
 
 #include <mutex>
+#include <utility>
 
 cam::detail::Commons::~Commons() {
 	for (const auto& [l_address, l_asker]: m_questions) {
 		l_asker->detach();
+	}
+	for (const Node* l_node = m_spaces.load(); l_node;) {
+		delete std::exchange(l_node, l_node->m_next);
+	}
+}
+
+void cam::detail::Commons::set_running(const bool p_is_running) {
+	m_is_running.store(p_is_running);
+	if (!p_is_running) {
+		m_is_parallel_turn = false;  // an exception may have left the turn
+		m_between.store(std::thread::id());
+		for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
+			l_node->m_space->end_turn();
+			l_node->m_space->begin_turn();
+		}
+	}
+}
+
+void cam::detail::Commons::begin_turn(const bool p_is_parallel) {
+	m_begun++;
+	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
+		l_node->m_space->begin_turn();
+	}
+	m_is_parallel_turn = p_is_parallel;
+}
+
+void cam::detail::Commons::end_turn() {
+	m_is_parallel_turn = false;
+	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
+		l_node->m_space->end_turn();
 	}
 }
 

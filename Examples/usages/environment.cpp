@@ -177,14 +177,15 @@ TEST_CASE("an environment of one's own") {
 	CHECK(l_race.m_conclusion == "the race is over");
 }
 
-TEST_CASE("the data the agents share") {
+TEST_CASE("a value the agents share") {
 	cam::Environment l_environment(sequential(1));
-	//! [data]
-	l_environment.set_global_data("weather", "rain");
-	l_environment.set_global_data("wind", 12);
-	CHECK(l_environment.get_global_data().size() == 2);  // all of them, copied
-
-	l_environment.remove_global_data("wind");
-	CHECK_FALSE(l_environment.get_global_data("wind"));
-	//! [data]
+	//! [share]
+	struct Weather {  // any type of the program
+			std::string m_sky;
+			int m_wind = 0;
+	};
+	l_environment.share(Weather{"rain", 12});  // the agents read it with shared<Weather>()
+	l_environment.change<Weather>([](Weather& p_weather) { p_weather.m_wind = 0; });
+	CHECK(l_environment.shared<Weather>().m_wind == 0);
+	//! [share]
 }

@@ -524,7 +524,7 @@ class PostmanAgent final : public cam::Agent {
 			const std::scoped_lock l_lock(lock());
 			try {
 				// we rely on turn numbers to handle deadlines
-				const int l_turn = get_environment()->get_global_data().at("Turn").get<int>();
+				const int l_turn = shared<json>().at("Turn").get<int>();
 
 				if (l_turn % 7 == 2) {
 					evaluate_calls_for_proposals();
@@ -544,11 +544,12 @@ class MyEnv final : public cam::Environment {
 							 .m_mode = p_mode,
 							 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 							 .m_random = cam::dotnet::random_engine()}) {
-			set_global_data("Turn", 0);
+			share(json{{"Turn", 0}});
 		}
 
 		void turn_finished(const int p_turn) override {
-			set_global_data("Turn", p_turn + 1);  // turn is updated after TurnFinished
+			// turn is updated after TurnFinished
+			change<json>([p_turn](json& p_memory) { p_memory["Turn"] = p_turn + 1; });
 		}
 };
 

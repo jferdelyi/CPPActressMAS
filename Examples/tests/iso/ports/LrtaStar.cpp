@@ -128,7 +128,7 @@ class MapAgent final : public cam::Agent {
 		void setup() override {
 			m_neighbors.clear();
 
-			const std::string l_map_name = get_environment()->get_global_data().at("MapName").get<std::string>();
+			const std::string l_map_name = shared<json>().at("MapName").get<std::string>();
 
 			const std::string l_graph = read_to_end(l_map_name + ".grx");
 
@@ -265,8 +265,7 @@ class SearchAgent final : public cam::Agent {
 
 			m_current_state = l_next_state;
 
-			std::this_thread::sleep_for(
-				std::chrono::milliseconds(get_environment()->get_global_data().at("Delay").get<int>()));
+			std::this_thread::sleep_for(std::chrono::milliseconds(shared<json>().at("Delay").get<int>()));
 
 			process_state();
 		}
@@ -318,8 +317,7 @@ int main() {
 	l_environment.add<MapAgent>("map");
 	l_environment.add<SearchAgent>("agent1");
 
-	l_environment.set_global_data("MapName", "Pendulum");
-	l_environment.set_global_data("Delay", 100);
+	l_environment.share(json{{"MapName", "Pendulum"}, {"Delay", 100}});
 
 	l_environment.start();
 	return 0;

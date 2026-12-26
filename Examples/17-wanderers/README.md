@@ -50,7 +50,7 @@ The window also adds and removes wanderers and zones, and saves the whole scene 
 |---|---|---|
 | `Environment::register_agent_type()` | `CPPActressMAS/Environment.h` | The type a tool may add, and that a moved agent is rebuilt from |
 | `Environment::set_environment_factory()` | `CPPActressMAS/Environment.h` | The window asks for a zone, the program creates it |
-| `Environment::set_global_data()` | `CPPActressMAS/Environment.h` | Which zones are beside a zone |
+| `Environment::share()`, `change<T>()`, `Agent::shared<T>()` | `CPPActressMAS/Environment.h` | Which zones are beside a zone |
 | `Agent::move()` | `CPPActressMAS/Agent.h` | A wanderer goes through an open side |
 | `Agent::save_state()`, `load_state()` | `CPPActressMAS/Agent.h` | What travels with it, and what a file keeps |
 

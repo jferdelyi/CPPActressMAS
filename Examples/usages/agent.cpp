@@ -112,15 +112,34 @@ namespace {
 	};
 	//! [format]
 
-	//! [environment]
-	// Reads and writes the data its environment shares between the agents
-	class Counter final : public cam::Agent {
+	//! [shared]
+	// How many times its agents worked: any type of the program
+	struct Work {
+			int m_times = 0;
+	};
+
+	// Reads and changes a value that its environment shares with every agent
+	class Worker final : public cam::Agent {
 		public:
-			explicit Counter(const std::string& p_name) : Agent(p_name) {}
+			explicit Worker(const std::string& p_name) : Agent(p_name) {}
 
 			void default_action() override {
-				const int l_count = get_environment()->get_global_data("count").value_or(0).get<int>();
-				get_environment()->set_global_data("count", l_count + 1);
+				if (shared<Work>().m_times < 5) {
+					change<Work>([](Work& p_work) { p_work.m_times++; });
+				}
+			}
+	};
+	//! [shared]
+
+	//! [environment]
+	// Brings another agent into its environment
+	class Parent final : public cam::Agent {
+		public:
+			explicit Parent(const std::string& p_name) : Agent(p_name) {}
+
+			void setup() override {
+				get_environment()->add<Worker>("child of " + get_name());
+				stop();
 			}
 	};
 	//! [environment]
@@ -155,12 +174,14 @@ TEST_CASE("an agent writes to several others, and logs with their names") {
 	CHECK(g_notes == std::vector<std::string>{"[captain -> sailor-1]: all hands", "[captain -> sailor-2]: all hands"});
 }
 
-TEST_CASE("an agent reaches the data of its environment") {
+TEST_CASE("an agent reaches its environment, and what it shares") {
 	cam::Environment l_environment({.m_turns = 4, .m_mode = cam::EnvironmentMasMode::Sequential});
-	l_environment.add<Counter>("a");
-	l_environment.add<Counter>("b");
+	l_environment.share(Work{});
+	l_environment.add<Worker>("a");
+	l_environment.add<Parent>("b");
 	l_environment.start();
-	CHECK(l_environment.get_global_data("count") == 6);  // a turn of setup, then three turns of both
+	CHECK(l_environment.agents_count() == 2);
+	CHECK(l_environment.shared<Work>().m_times == 5);
 }
 
 TEST_CASE("a program that keeps its agent reads its state") {

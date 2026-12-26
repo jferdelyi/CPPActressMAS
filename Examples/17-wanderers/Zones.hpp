@@ -125,6 +125,7 @@ namespace wanderers {
 																.m_network = m_network,
 																.m_endpoint = {.m_name = p_name},
 																.m_stop_if_empty = false}));
+				l_zone.m_environment->share(Neighbours{});
 				//! [types]
 				l_zone.m_environment->register_agent_type<Wanderer>("Wanderer");
 				l_zone.m_environment->set_environment_factory([this](const std::string& p_zone) { create(p_zone); });
@@ -275,20 +276,21 @@ namespace wanderers {
 					l_columns++;
 				}
 				for (std::size_t k = 0; k < l_count; k++) {
-					json l_neighbours = json::object();
+					Neighbours l_neighbours;
 					if (k % l_columns > 0) {
-						l_neighbours["left"] = l_order[k - 1]->get_id();
+						l_neighbours.m_beyond["left"] = l_order[k - 1]->get_id();
 					}
 					if (k % l_columns + 1 < l_columns && k + 1 < l_count) {
-						l_neighbours["right"] = l_order[k + 1]->get_id();
+						l_neighbours.m_beyond["right"] = l_order[k + 1]->get_id();
 					}
 					if (k >= l_columns) {
-						l_neighbours["up"] = l_order[k - l_columns]->get_id();
+						l_neighbours.m_beyond["up"] = l_order[k - l_columns]->get_id();
 					}
 					if (k + l_columns < l_count) {
-						l_neighbours["down"] = l_order[k + l_columns]->get_id();
+						l_neighbours.m_beyond["down"] = l_order[k + l_columns]->get_id();
 					}
-					l_order[k]->set_global_data("neighbours", l_neighbours);
+					l_order[k]->change<Neighbours>(
+						[l_neighbours](Neighbours& p_neighbours) { p_neighbours = l_neighbours; });
 				}
 			}
 

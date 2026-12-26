@@ -40,6 +40,11 @@ namespace mars {
 			auto operator<=>(const Place&) const = default;
 	};
 
+	// The one thing every explorer knows: the environment shares it
+	struct Base {
+			Place m_place;
+	};
+
 	struct Rover {
 			Place m_place;
 			bool m_carrying = false;
@@ -196,10 +201,8 @@ namespace mars {
 		public:
 			Explorer(const std::string& p_name, const unsigned int p_seed) : Agent(p_name), m_random(p_seed) {}
 
-			// Where the base is, the one thing every explorer knows
 			void setup() override {
-				const json l_base = get_environment()->get_global_data("base").value();
-				m_base = {l_base["x"].get<int>(), l_base["y"].get<int>()};
+				m_base = shared<Base>().m_place;
 				wander();
 			}
 
@@ -226,10 +229,9 @@ namespace mars {
 	//! [explorer]
 
 	//! [data]
-	// The planet and its explorers, and the place of the base in the data that every agent of the environment reads
+	// The planet and its explorers, and the place of the base, shared with every agent of the environment
 	inline void populate(cam::Environment& p_environment, Map& p_map, const int p_explorers) {
-		const Place l_base = p_map.picture().m_base;
-		p_environment.set_global_data("base", json{{"x", l_base.m_x}, {"y", l_base.m_y}});
+		p_environment.share(Base{p_map.picture().m_base});
 		p_environment.add<Planet>(p_map);
 		for (int i = 1; i <= p_explorers; i++) {
 			p_environment.add<Explorer>("explorer-" + std::to_string(i), static_cast<unsigned int>(i));

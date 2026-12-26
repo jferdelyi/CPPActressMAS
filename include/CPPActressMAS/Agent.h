@@ -24,6 +24,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -32,6 +33,7 @@
 #include <CPPActressMAS/Random.h>
 #include <CPPActressMAS/detail/AgentHost.h>
 #include <CPPActressMAS/detail/MPSCQueue.hpp>
+#include <CPPActressMAS/detail/SharedValue.h>
 #include <CPPActressMAS/transport/Types.h>
 
 /**
@@ -45,10 +47,6 @@ namespace cam {
 	class AgentCollection;
 
 	class Agent;
-
-	namespace detail {
-		class Commons;
-	}
 
 	/**
 	 * A class of agents: what add<T>() and register_agent_type<T>() take.
@@ -667,6 +665,28 @@ namespace cam {
 		[[nodiscard]] int turn() const;
 
 		/**
+		 * Read a value that the environment shares with its agents (Environment::share), by its type. In Parallel mode every
+		 * agent of a turn reads the value of its beginning.
+		 * @return The value, until the end of the turn; in the Sequential modes it follows change()
+		 * @throw std::logic_error if nothing of that type is shared, or before the agent is in an environment
+		 * @snippet usages/agent.cpp shared
+		 **/
+		template<typename T> [[nodiscard]] const T& shared() const { return shared_value<T>().now(); }
+
+		/**
+		 * Change a value that the environment shares with its agents. The changes of all the agents add up, one at a time;
+		 * they are read at once in the Sequential modes, at the next turn in Parallel mode.
+		 * @param p_change What changes it, given the value to write (T&), the changes of this turn included; short, since
+		 * the other agents wait to make theirs
+		 * @return What p_change returns
+		 * @throw std::logic_error if nothing of that type is shared, or before the agent is in an environment
+		 * @snippet usages/agent.cpp shared
+		 **/
+		template<typename T, typename Change> auto change(Change&& p_change) {
+			return shared_value<T>().change(std::forward<Change>(p_change), commons().is_parallel_turn());
+		}
+
+		/**
 		 * Do something later, in a turn of this agent, after the messages of that turn.
 		 * Nothing holds it back: its messages and default_action() go on in the meantime; a turn that runs what follows is
 		 * not one without anything to do, so default_action() is not called there. A stopped agent does nothing more, and
@@ -774,6 +794,36 @@ namespace cam {
 		 * Close the questions and drop the delays.
 		 **/
 		void forget_waits();
+
+		/**
+		 * What the agents of its environment have in common.
+		 * @return The same for all of them
+		 * @throw std::logic_error before the agent is in an environment
+		 **/
+		[[nodiscard]] detail::Commons& commons() const {
+			if (!m_commons) {
+				refuse_outside();
+			}
+			return *m_commons;
+		}
+
+		/**
+		 * Say that the agent is in no environment yet.
+		 * @throw std::logic_error always
+		 **/
+		[[noreturn]] void refuse_outside() const;
+
+		/**
+		 * A value that the environment shares.
+		 * @return The value and its changes
+		 * @throw std::logic_error if there is none of that type
+		 **/
+		template<typename T> [[nodiscard]] detail::SharedValue<T>& shared_value() const {
+			if (auto* const l_value = commons().template find<detail::SharedValue<T>>()) {
+				return *l_value;
+			}
+			throw std::logic_error("nothing of this type is shared in this environment");
+		}
 
 		/**
 		 * What it waits for, made at the first use.

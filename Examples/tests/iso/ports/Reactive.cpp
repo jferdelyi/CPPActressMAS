@@ -146,7 +146,7 @@ class PlanetAgent final : public cam::Agent {
 		void setup() override {
 			cam::dotnet::write_line("Starting " + get_name());
 
-			const json l_memory = get_environment()->get_global_data();
+			const json l_memory = shared<json>();
 			const int l_size = l_memory.at("Size").get<int>();
 			const int l_no_resources = l_memory.at("NoResources").get<int>();
 
@@ -260,7 +260,7 @@ class ExplorerAgent final : public cam::Agent {
 		void setup() override {
 			cam::dotnet::write_line("Starting " + get_name());
 
-			m_size = get_environment()->get_global_data().at("Size").get<int>();
+			m_size = shared<json>().at("Size").get<int>();
 
 			m_x = m_size / 2;
 			m_y = m_size / 2;
@@ -323,8 +323,7 @@ int main(int argc, char** argv) {
 		l_environment.add<ExplorerAgent>("explorer" + std::to_string(i));
 	}
 
-	l_environment.set_global_data("Size", 11);
-	l_environment.set_global_data("NoResources", 10);
+	l_environment.share(json{{"Size", 11}, {"NoResources", 10}});
 
 	l_environment.start();
 	return 0;

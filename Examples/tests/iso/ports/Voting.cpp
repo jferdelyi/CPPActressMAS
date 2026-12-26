@@ -61,7 +61,7 @@ class VoterAgent final : public cam::Agent {
 		VoterAgent(const std::string& p_name, cam::DotnetRandom& p_rand) : Agent(p_name), m_rand(p_rand) {}
 
 		void setup() override {
-			const int l_no_candidates = get_environment()->get_global_data().at("NoCandidates").get<int>();
+			const int l_no_candidates = shared<json>().at("NoCandidates").get<int>();
 
 			const auto l_pref = random_order_permutation(l_no_candidates);
 
@@ -246,7 +246,7 @@ class TellerAgent final : public cam::Agent {
 		explicit TellerAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			m_no_candidates = get_environment()->get_global_data().at("NoCandidates").get<int>();
+			m_no_candidates = shared<json>().at("NoCandidates").get<int>();
 			m_turns_to_wait = 2;
 			broadcast("start");
 		}
@@ -275,7 +275,7 @@ int main() {
 
 	l_environment.add<TellerAgent>("teller");
 
-	l_environment.set_global_data("NoCandidates", 5);
+	l_environment.share(json{{"NoCandidates", 5}});
 
 	constexpr int l_no_voters = 99;
 	for (int i = 1; i <= l_no_voters; i++) {

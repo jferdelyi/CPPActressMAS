@@ -38,7 +38,7 @@ The count at the bottom goes up to 30 of 30, then the simulation ends.
 
 | Function | Header | Role here |
 |---|---|---|
-| `Environment::set_global_data()`, `get_global_data(key)` | `CPPActressMAS/Environment.h` | The place of the base, that every agent of the environment may read |
+| `Environment::share(value)`, `Agent::shared<T>()` | `CPPActressMAS/Environment.h` | The place of the base, that every agent of the environment may read |
 | `Agent::send_by_name()` | `CPPActressMAS/Agent.h` | An explorer asks the planet |
 | `Agent::send()` | `CPPActressMAS/Agent.h` | The planet answers the explorer |
 | `Agent::action()` | `CPPActressMAS/Agent.h` | The rules, at each answer |

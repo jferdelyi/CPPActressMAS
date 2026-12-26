@@ -28,7 +28,6 @@
 #include <mutex>
 #include <optional>
 #include <random>
-#include <shared_mutex>
 #include <tuple>
 #include <typeindex>
 #include <unordered_map>
@@ -55,6 +54,7 @@ using json = nlohmann::json;
 #include <CPPActressMAS/Run.h>
 #include <CPPActressMAS/detail/AgentCollection.h>
 #include <CPPActressMAS/detail/Commons.h>
+#include <CPPActressMAS/detail/SharedValue.h>
 #include <CPPActressMAS/detail/EnvironmentRecords.h>
 #include <CPPActressMAS/detail/EnvironmentRelays.h>
 #include <CPPActressMAS/detail/Member.h>
@@ -133,24 +133,9 @@ namespace cam {
 		Random m_random;
 
 		/**
-		 * True while a Parallel turn runs: each thread draws its own series.
-		 **/
-		bool m_is_parallel_turn = false;
-
-		/**
 		 * True once its destruction began: no agent is told anything any more.
 		 **/
 		bool m_is_closing = false;
-
-		/**
-		 * Information that agent can get about the environment.
-		 **/
-		json m_environment_data;
-
-		/**
-		 * Guards m_environment_data: the agents of a Parallel turn, and other threads, read and write it at once.
-		 **/
-		mutable std::shared_mutex m_environment_data_mutex;
 
 		/**
 		 * The relay its member of the space calls.
@@ -687,33 +672,35 @@ namespace cam {
 		[[nodiscard]] const std::string& get_id() const { return m_member.m_id; }
 
 		/**
-		 * Get the data of the environment, shared with its agents (a copy, read under a lock: any thread may write them).
-		 * @return The data
+		 * Share a value with every agent of the environment, by its type: any type of the program that can be copied.
+		 * @param p_value The value to begin with; change() changes it afterwards
+		 * @throw std::logic_error if a value of that type is shared already
+		 * @snippet usages/environment.cpp share
 		 **/
-		[[nodiscard]] json get_global_data() const;
+		template<typename T> void share(T p_value) {
+			if (!m_commons.template obtain<detail::SharedValue<T>>(std::move(p_value)).second) {
+				throw std::logic_error("a value of this type is shared already: change it");
+			}
+		}
 
 		/**
-		 * Get one data of the environment, without copying the others.
-		 * @param p_key The key
-		 * @return A copy of its value, or nothing when the key is absent
-		 * @snippet 15-explorers/Explorers.hpp explorer
+		 * Read a value shared with the agents, from any thread.
+		 * @return A copy: that of the beginning of the turn while a Parallel one runs
+		 * @throw std::logic_error if nothing of that type is shared
+		 * @snippet usages/environment.cpp share
 		 **/
-		[[nodiscard]] std::optional<json> get_global_data(const std::string& p_key) const;
+		template<typename T> [[nodiscard]] T shared() const { return shared_value<T>().copy(); }
 
 		/**
-		 * Set a data of the environment, from any thread.
-		 * @param p_key The key
-		 * @param p_value The value
-		 * @snippet 15-explorers/Explorers.hpp data
+		 * Change a value shared with the agents, from any thread. While a simulation runs the change waits for the beginning
+		 * of the next turn, except in turn_finished(), where it is made at once. An agent calls its own change().
+		 * @param p_change What changes it, given the value to write
+		 * @throw std::logic_error if nothing of that type is shared
+		 * @snippet usages/environment.cpp share
 		 **/
-		void set_global_data(const std::string& p_key, const json& p_value);
-
-		/**
-		 * Remove a data of the environment, from any thread.
-		 * @param p_key The key
-		 * @snippet usages/environment.cpp data
-		 **/
-		void remove_global_data(const std::string& p_key);
+		template<typename T> void change(std::function<void(T&)> p_change) {
+			shared_value<T>().change_from_outside(std::move(p_change), m_commons);
+		}
 
 		//###############################################################
 		//	Transport
@@ -992,6 +979,18 @@ namespace cam {
 		virtual void on_delivery_failure([[maybe_unused]] const transport::Error& p_error) {}
 
 	private:
+		/**
+		 * A value shared with the agents.
+		 * @return The value and its changes
+		 * @throw std::logic_error if there is none of that type
+		 **/
+		template<typename T> [[nodiscard]] detail::SharedValue<T>& shared_value() const {
+			if (auto* const l_value = m_commons.template find<detail::SharedValue<T>>()) {
+				return *l_value;
+			}
+			throw std::logic_error("nothing of this type is shared in this environment");
+		}
+
 		/**
 		 * The published observables of the other agents that pass the perception filter of an agent
 		 * (Agent::internal_see): in a Parallel turn, those of its agents when it began; in a sequential one, those of

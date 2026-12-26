@@ -106,7 +106,7 @@ class TerrainAgent final : public cam::Agent {
 		void setup() override {
 			std::cout << "Starting " << get_name() << std::endl;
 
-			m_size = get_environment()->get_global_data()["Size"];
+			m_size = shared<json>()["Size"];
 
 			m_states.assign(m_size, TerrainState::Normal);
 			m_states[0] = TerrainState::Water;
@@ -309,7 +309,7 @@ class PatrolAgent final : public cam::Agent {
 		void setup() override {
 			std::cout << "Starting " << get_name() << std::endl;
 
-			m_size = get_environment()->get_global_data()["Size"];
+			m_size = shared<json>()["Size"];
 
 			m_beliefs["position"] = 0;
 			m_beliefs["have-water"] = 0;
@@ -350,7 +350,7 @@ int main(int argc, char** argv) {
 		{.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
 	l_environment.add<TerrainAgent>("terrain", l_adjacent);
 	l_environment.add<PatrolAgent>("patrol");
-	l_environment.set_global_data("Size", 15);
+	l_environment.share(json{{"Size", 15}});
 	l_environment.start();
 	return 0;
 }

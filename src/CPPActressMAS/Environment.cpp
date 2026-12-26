@@ -743,7 +743,7 @@ cam::Run cam::Environment::start_in_background(std::function<void()> p_then) {
 }
 
 cam::Random& cam::Environment::random() {
-	if (!m_is_parallel_turn) {
+	if (!m_commons.is_parallel_turn()) {
 		return m_random;
 	}
 	static std::atomic<std::uint64_t> s_threads{0};
@@ -754,6 +754,7 @@ cam::Random& cam::Environment::random() {
 void cam::Environment::run_turns(const int p_no_turns) {
 	// Marked under the exclusive lock: a removal from another thread sees it before it erases anything
 	m_agent_collection.set_simulation_running(true);
+	m_commons.set_running(true);
 	// A turn boundary before every turn, for start() and continue_simulation() alike: the agents added or stopped since
 	// the previous turn are applied first
 	try {
@@ -786,6 +787,7 @@ void cam::Environment::run_turns(const int p_no_turns) {
 		// AggregateException in Parallel mode
 		m_stop_requested = false;
 		m_agent_collection.set_simulation_running(false);
+		m_commons.set_running(false);
 		throw;
 	}
 	// Ended by stop(): a confirmation already received brings its agent in; an arrival still waiting for its own will
@@ -804,6 +806,7 @@ void cam::Environment::run_turns(const int p_no_turns) {
 	}
 	m_stop_requested = false;
 	m_agent_collection.set_simulation_running(false);
+	m_commons.set_running(false);
 	simulation_finished();
 }
 
@@ -963,29 +966,6 @@ std::optional<cam::AgentId> cam::Environment::get_first_agent_by_name(const std:
 	return l_agents[0];
 }
 
-json cam::Environment::get_global_data() const {
-	const std::shared_lock<std::shared_mutex> l_lock(m_environment_data_mutex);
-	return m_environment_data;
-}
-
-std::optional<json> cam::Environment::get_global_data(const std::string& p_key) const {
-	const std::shared_lock<std::shared_mutex> l_lock(m_environment_data_mutex);
-	if (const auto l_it = m_environment_data.find(p_key); l_it != m_environment_data.end()) {
-		return *l_it;
-	}
-	return std::nullopt;
-}
-
-void cam::Environment::set_global_data(const std::string& p_key, const json& p_value) {
-	const std::unique_lock<std::shared_mutex> l_lock(m_environment_data_mutex);
-	m_environment_data[p_key] = p_value;
-}
-
-void cam::Environment::remove_global_data(const std::string& p_key) {
-	const std::unique_lock<std::shared_mutex> l_lock(m_environment_data_mutex);
-	m_environment_data.erase(p_key);
-}
-
 std::optional<std::string> cam::Environment::get_agent_name(const AgentId& p_id) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return find_agent_name(p_id);
@@ -1083,10 +1063,9 @@ cam::Environment::get_list_of_observable_agents(const Agent* p_perceiving_agent)
 
 
 void cam::Environment::run_turn(const int p_turn) {
-	m_is_parallel_turn = m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel;
-	m_commons.begin_turn();
+	m_commons.begin_turn(m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel);
 	m_agent_collection.run_turn();
-	m_is_parallel_turn = false;
+	m_commons.end_turn();
 	process_move_requests();
 	if (m_member.m_endpoint) {
 		m_member.flush_outbox();
@@ -1094,7 +1073,9 @@ void cam::Environment::run_turn(const int p_turn) {
 	if (m_delay_after_turn) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(m_delay_after_turn));
 	}
+	m_commons.set_between(true);
 	turn_finished(p_turn);
+	m_commons.set_between(false);
 }
 
 void cam::Environment::process_buffers() {

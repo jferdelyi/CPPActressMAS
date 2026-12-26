@@ -21,7 +21,6 @@
 #include <stdexcept>
 #include <thread>
 
-#include <CPPActressMAS/detail/Commons.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/util/Identifier.h>
 
@@ -224,7 +223,7 @@ void cam::Agent::forget_waits() {
 }
 
 cam::Agent::Waits& cam::Agent::waits(const int p_turns) {
-	(void) checked_host();
+	(void) commons();
 	if (p_turns < 1) {
 		throw std::invalid_argument("an agent waits one turn at least, not " + std::to_string(p_turns));
 	}
@@ -235,8 +234,7 @@ cam::Agent::Waits& cam::Agent::waits(const int p_turns) {
 }
 
 int cam::Agent::turn() const {
-	(void) checked_host();
-	return static_cast<int>(m_commons->turn());
+	return static_cast<int>(commons().turn());
 }
 
 void cam::Agent::after(const int p_turns, std::function<void()> p_then) {
@@ -444,9 +442,13 @@ bool cam::Agent::can_move(const std::string& p_environment_id) const {
 
 cam::AgentHost* cam::Agent::checked_host() const {
 	if (!m_host) {
-		throw std::logic_error("the agent " + m_name + " is in no environment yet: do this from setup() on");
+		refuse_outside();
 	}
 	return m_host;
+}
+
+void cam::Agent::refuse_outside() const {
+	throw std::logic_error("the agent " + m_name + " is in no environment yet: do this from setup() on");
 }
 
 cam::Random& cam::Agent::random() const {

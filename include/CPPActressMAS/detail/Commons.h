@@ -21,8 +21,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <shared_mutex>
+#include <thread>
+#include <typeindex>
+#include <typeinfo>
 #include <unordered_map>
+#include <utility>
 
 #include <CPPActressMAS/AgentId.h>
 #include <CPPActressMAS/Message.h>
@@ -55,7 +61,29 @@ namespace cam::detail {
 	};
 
 	/**
-	 * What the agents of an environment have in common: the turn, and the questions that wait for replies. The
+	 * Something that the agents of an environment share, and that follows its turns.
+	 **/
+	class Space {
+	public:
+		/**
+		 * Default destructor.
+		 **/
+		virtual ~Space() = default;
+
+		/**
+		 * A turn begins: what waited for it is applied, before any agent runs.
+		 **/
+		virtual void begin_turn() = 0;
+
+		/**
+		 * The turn ended: what its agents changed in Parallel mode takes effect.
+		 **/
+		virtual void end_turn() = 0;
+	};
+
+	/**
+	 * What the agents of an environment have in common: the turn, the spaces they share, and the questions that wait for
+	 * replies. The
 	 * environment declares it before its agents, so it outlives them; an agent kept longer than its environment is
 	 * detached from it.
 	 **/
@@ -81,6 +109,40 @@ namespace cam::detail {
 		 **/
 		std::uint64_t m_begun = 0;
 
+		/**
+		 * True while the agents of a Parallel turn run.
+		 **/
+		bool m_is_parallel_turn = false;
+
+		/**
+		 * True while a simulation runs.
+		 **/
+		std::atomic<bool> m_is_running{false};
+
+		/**
+		 * The thread of the simulation while it is between two turns; no thread otherwise.
+		 **/
+		std::atomic<std::thread::id> m_between{};
+
+		/**
+		 * A space and the next one: the list only grows, so it is read without a lock.
+		 **/
+		struct Node {
+			std::type_index m_type;
+			std::unique_ptr<Space> m_space;
+			Node* m_next;
+		};
+
+		/**
+		 * The last space made.
+		 **/
+		std::atomic<Node*> m_spaces{nullptr};
+
+		/**
+		 * Held to make a space.
+		 **/
+		std::mutex m_spaces_mutex;
+
 	public:
 		/**
 		 * Nothing in common yet.
@@ -98,14 +160,83 @@ namespace cam::detail {
 		Commons& operator=(const Commons&) = delete;
 
 		/**
-		 * Detach the agents that still wait.
+		 * Detach the agents that still wait, and drop the spaces.
 		 **/
 		~Commons();
 
 		/**
-		 * A turn begins (environment only).
+		 * A simulation begins or ends (environment only). At its end, what waited for a turn is applied.
+		 * @param p_is_running True when it begins
 		 **/
-		void begin_turn() { m_begun++; }
+		void set_running(bool p_is_running);
+
+		/**
+		 * A turn begins (environment only).
+		 * @param p_is_parallel True if its agents run at once
+		 **/
+		void begin_turn(bool p_is_parallel);
+
+		/**
+		 * The agents of the turn have run (environment only).
+		 **/
+		void end_turn();
+
+		/**
+		 * The simulation thread enters or leaves what runs between two turns (environment only).
+		 * @param p_is_between True when it enters
+		 **/
+		void set_between(const bool p_is_between) {
+			m_between.store(p_is_between ? std::this_thread::get_id() : std::thread::id());
+		}
+
+		/**
+		 * True while the agents of a Parallel turn run: what one changes, the others read at the next turn.
+		 * @return True during such a turn
+		 **/
+		[[nodiscard]] bool is_parallel_turn() const { return m_is_parallel_turn; }
+
+		/**
+		 * True if this thread, which runs no agent, may change what the agents share at once: no simulation runs, or it
+		 * is the one of the simulation, between two turns.
+		 * @return False if the change waits for the next turn
+		 **/
+		[[nodiscard]] bool is_free() const {
+			return !m_is_running.load() || m_between.load() == std::this_thread::get_id();
+		}
+
+		/**
+		 * Find a space.
+		 * @return The space of that type, or null
+		 **/
+		template<typename S> [[nodiscard]] S* find() const {
+			const std::type_index l_type(typeid(S));
+			for (const Node* l_node = m_spaces.load(std::memory_order_acquire); l_node; l_node = l_node->m_next) {
+				if (l_node->m_type == l_type) {
+					return static_cast<S*>(l_node->m_space.get());
+				}
+			}
+			return nullptr;
+		}
+
+		/**
+		 * Find a space, made at the first call.
+		 * @param p_arguments What makes it
+		 * @return The space, and true if this call made it
+		 **/
+		template<typename S, typename... Arguments> std::pair<S&, bool> obtain(Arguments&&... p_arguments) {
+			if (S* const l_space = find<S>()) {
+				return {*l_space, false};
+			}
+			const std::lock_guard l_lock(m_spaces_mutex);
+			if (S* const l_space = find<S>()) {
+				return {*l_space, false};
+			}
+			auto l_made = std::make_unique<S>(std::forward<Arguments>(p_arguments)...);
+			S& l_space = *l_made;
+			m_spaces.store(new Node{typeid(S), std::move(l_made), m_spaces.load(std::memory_order_relaxed)},
+						   std::memory_order_release);
+			return {l_space, true};
+		}
 
 		/**
 		 * The turn that runs, or the last one between two turns: 0 for the first.

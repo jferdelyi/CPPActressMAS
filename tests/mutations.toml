@@ -771,3 +771,28 @@ file = "src/CPPActressMAS/Agent.cpp"
 old = '''m_commons != l_commons'''
 new = '''false'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_ask_agents_tests && ctest --preset core -R '^unit[.]ask_agents$' --timeout 60 --output-on-failure'''
+
+# A change of a shared value made in a Parallel turn replaces those of the others
+[[mutation]]
+id = "M92"
+file = "include/CPPActressMAS/detail/SharedValue.h"
+old = '''if (!m_next) {'''
+new = '''if (true) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_share_tests && ctest --preset core -R '^unit[.]share$' --timeout 60 --output-on-failure'''
+
+# A shared value is changed from another thread in the middle of a turn
+[[mutation]]
+id = "M93"
+file = "include/CPPActressMAS/detail/SharedValue.h"
+old = '''if (p_commons.is_free()) {'''
+new = '''if (true) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_share_tests && ctest --preset core -R '^unit[.]share$' --timeout 60 --output-on-failure'''
+
+# What another thread changed too late for the last turn is dropped
+[[mutation]]
+id = "M94"
+file = "src/CPPActressMAS/detail/Commons.cpp"
+old = '''			l_node->m_space->end_turn();
+			l_node->m_space->begin_turn();'''
+new = '''			l_node->m_space->end_turn();'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_share_tests && ctest --preset core -R '^unit[.]share$' --timeout 60 --output-on-failure'''

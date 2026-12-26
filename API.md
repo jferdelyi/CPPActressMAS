@@ -46,6 +46,7 @@ Each name links to its header, where every parameter is described. The same text
 | `broadcast(content)` | sends to every other agent |
 | `stop()` | leaves the environment |
 | `move(environment_id)`, `can_move(environment_id)` | moves to another environment; says whether it may |
+| `shared<T>()`, `change<T>(function)` | reads, changes a value that the environment shares |
 | `ask(ids, content, turns, then)` | asks one agent or several; `then` receives the replies, once all came or after that many turns |
 | `after(turns, then)`, `turn()` | does something later; the number of the turn |
 | `find_environment(name)` | the id of another environment, once it is online |
@@ -60,6 +61,9 @@ Each name links to its header, where every parameter is described. The same text
 | `is_setup()`, `is_dead()`, `is_in_transit()` | its state |
 
 A content is a text, a JSON value, or bytes with their size.
+
+**Shared values**: any type of the program. In `Parallel`, every agent of a turn reads the value of its beginning, and the
+changes of all of them add up for the next one. In the sequential modes, a change is read at once.
 
 **Questions**: `ask` never holds the agent back, and its replies go to `then`, not to `action()`
 ([12-contract-net](Examples/12-contract-net/README.md)). Who receives a question replies to its sender, as to any message.
@@ -94,7 +98,7 @@ copy, made at the end of each of its turns; in `Parallel`, all the agents of a t
 | `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find agents |
 | `get_agent_name(id)`, `agents_count()`, `random_agent()` | a name; how many; one at random |
 | `seed()`, `random()`, `get_id()` | the seed of its random order; its [draws](#random); its id |
-| `set_global_data(key, value)`, `get_global_data(key)`, `remove_global_data(key)` | data every agent may read |
+| `share(value)`, `shared<T>()`, `change<T>(function)` | a value every agent reads and changes, by its type |
 
 **From outside the agents**
 
