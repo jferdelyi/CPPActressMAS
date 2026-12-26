@@ -9,6 +9,7 @@ Every function on one page: [API.md](../../API.md).
 | `EnvironmentConfig.h` | its settings: how many turns, in which order, which rights |
 | `NetworkConfig.h` | its network: the protocol, the meeting point, the namespace, the credentials |
 | `Agent.h` | the base class of your agents |
+| `Look.h` | what an agent sees of the others |
 | `AgentId.h` | the identifier of an agent |
 | `Random.h` | the draws of the agents, the same for the same seed |
 | `Run.h` | a simulation that runs in the background |

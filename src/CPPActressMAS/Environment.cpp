@@ -1028,40 +1028,6 @@ std::optional<std::string> cam::Environment::find_agent_name(const AgentId& p_id
 	return {};
 }
 
-std::vector<cam::ObservablesPointer>
-cam::Environment::get_list_of_observable_agents(const Agent* p_perceiving_agent) const {
-	std::vector<cam::ObservablesPointer> l_observable_agent_list;
-
-	// The filter and see() take the same published copy, never the table its owner writes
-	const auto l_visit = [&](const Agent* p_agent, const ObservablesPointer& p_observables) {
-		if (p_agent != p_perceiving_agent && p_observables && p_perceiving_agent->perception_filter(p_observables)) {
-			l_observable_agent_list.push_back(p_observables);
-		}
-	};
-	// In a Parallel turn every agent observes the others as they were when the turn began, whatever the threads do
-	if (m_agent_collection.m_is_observed) {
-		for (const auto& [l_agent, l_observables]: m_agent_collection.m_observed) {
-			l_visit(l_agent, l_observables);
-		}
-		return l_observable_agent_list;
-	}
-	// In a sequential turn one thread runs and publishes: the copies are read in place. An agent sees what the agents
-	// that ran before it wrote in this turn; the agents added and not inserted yet are observable too and come last, as
-	// in the C#
-	for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
-		if (!l_agent->is_dead()) {
-			l_visit(l_agent.get(), l_agent->m_published);
-		}
-	}
-	for (const auto& l_agent: m_agent_collection.pending_agents()) {
-		if (!l_agent->is_dead()) {
-			l_visit(l_agent.get(), l_agent->m_published);
-		}
-	}
-	return l_observable_agent_list;
-}
-
-
 void cam::Environment::run_turn(const int p_turn) {
 	m_commons.begin_turn(m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel);
 	m_agent_collection.run_turn();

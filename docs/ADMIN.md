@@ -105,7 +105,7 @@ migration already over ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 
 `type` is the wire name of the agent type (`null` for a type without one); `state` is `alive`, `dead` or `transit`.
 
-With `"observables": true`, each agent also gives the observables it published (an empty object when it publishes
+With `"observables": true`, each agent also gives its `observables`, the fields of what it shows (an empty object when it publishes
 none), as `agent` does, so a tool that draws every agent (the window of the wanderers reads their positions several times
 a second) asks once per environment instead of once per agent:
 

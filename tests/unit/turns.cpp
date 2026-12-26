@@ -20,7 +20,7 @@
 // in the Sequential modes; in Parallel mode every agent of the turn runs to its end, then the exceptions of the turn
 // leave together, in the order of the agents, in an AggregateException (Parallel.Invoke); turn_finished() and
 // simulation_finished() are not called then. The setup of an agent runs alone at its first turn, or, with
-// m_run_setup_separately set to false, once in that turn before its first see and action. Agents record into a Recorder
+// m_run_setup_separately set to false, once in that turn before its first action. Agents record into a Recorder
 // and never assert; the tests check after start().
 
 #include <doctest/doctest.h>
@@ -65,18 +65,17 @@ namespace {
 		bool m_thrown = false;
 	};
 
-	// Uses observables, and records its setup, its perceptions and its actions.
+	// Looks at the others, and records its setup, its perceptions and its actions.
 	struct Phases final : cam::Agent {
-		explicit Phases(const std::string& p_name) : Agent(p_name, true) {}
+		explicit Phases(const std::string& p_name) : Agent(p_name) {}
 		void setup() override {
-			(*m_observables)["Name"] = get_name();
+			show(get_name());
 			g_recorder.record(get_name() + ":setup");
 		}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override { return true; }
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			g_recorder.record(get_name() + ":see:" + std::to_string(p_observable_agents.size()));
+		void default_action() override {
+			g_recorder.record(get_name() + ":see:" + std::to_string(std::ranges::distance(look<std::string>())));
+			g_recorder.record(get_name() + ":act");
 		}
-		void default_action() override { g_recorder.record(get_name() + ":act"); }
 	};
 
 	// The thread that runs start(): in Parallel mode, it runs agents too, beside the workers of the pool
@@ -221,8 +220,7 @@ TEST_SUITE("turns") {
 		}
 	}
 
-	TEST_CASE(
-		"with the setup in the same turn, it runs once, then see and the action, from the first turn, in every mode") {
+	TEST_CASE("with the setup in the same turn, it runs once, then the action, from the first turn, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
 			cam::Environment l_env({.m_turns = 3, .m_mode = l_mode, .m_run_setup_separately = false});

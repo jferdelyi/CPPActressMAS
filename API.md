@@ -30,8 +30,6 @@ Each name links to its header, where every parameter is described. The same text
 | `setup()` | once, at the first turn of the agent, and again after a move |
 | `action(message)` | for each message received |
 | `default_action()` | at a turn without any message |
-| `see(agents)` | before the actions of each turn, with the observables of the others |
-| `perception_filter(observed)` | to choose which of the others `see` receives |
 | `move_failed(error)` | when a move did not take place: the agent goes on here |
 | `save_state()`, `load_state(state)` | when the agent moves, or when you save it |
 
@@ -46,6 +44,8 @@ Each name links to its header, where every parameter is described. The same text
 | `broadcast(content)` | sends to every other agent |
 | `stop()` | leaves the environment |
 | `move(environment_id)`, `can_move(environment_id)` | moves to another environment; says whether it may |
+| `show(view)` | shows something to the others: any type of the program |
+| `look<View>()`, `look<View>(id)` | the agents that show this type; what one of them shows |
 | `shared<T>()`, `change<T>(function)` | reads, changes a value that the environment shares |
 | `ask(ids, content, turns, then)` | asks one agent or several; `then` receives the replies, once all came or after that many turns |
 | `after(turns, then)`, `turn()` | does something later; the number of the turn |
@@ -57,7 +57,6 @@ Each name links to its header, where every parameter is described. The same text
 | `get_agent_name(id)`, `agents_count()` | the name of another agent; how many there are |
 | `format(message)` | a message as `[sender -> receiver]: content` |
 | `get_environment()` | the environment it runs in |
-| `m_observables`, `get_observables()`, `is_using_observables()` | what it shows to the others |
 | `is_setup()`, `is_dead()`, `is_in_transit()` | its state |
 
 A content is a text, a JSON value, or bytes with their size.
@@ -70,9 +69,13 @@ changes of all of them add up for the next one. In the sequential modes, a chang
 That sender is an address made for this question alone: reply to it, do not keep it. A silent agent costs the delay, no
 more; a reply that comes too late is dropped.
 
-**Observables**: build the agent with `Agent(name, true)`, then write `(*m_observables)["key"] = value`. The others see a
-copy, made at the end of each of its turns; in `Parallel`, all the agents of a turn see the copies of its beginning
-([05-observables](Examples/05-observables/README.md)).
+**Show and look**: `show(Light{true})` replaces what the agent showed of that type; `for (const auto& l_seen: look<Light>())`
+goes through the others that show one, each with its `m_view`, its `m_id` and its `m_name`
+([`Look.h`](include/CPPActressMAS/Look.h): `begin()`, `end()`, `empty()`). No position is needed: agents tied by relations
+share them, and look by id. In `Parallel`, every agent of a turn sees what the others showed before it; in the sequential
+modes, a view is seen at once ([05-observables](Examples/05-observables/README.md)). A view does not travel with an agent
+that moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a view is also read from outside, as the
+`observables` of [docs/ADMIN.md](docs/ADMIN.md).
 
 ## Environment
 
@@ -98,6 +101,7 @@ copy, made at the end of each of its turns; in `Parallel`, all the agents of a t
 | `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find agents |
 | `get_agent_name(id)`, `agents_count()`, `random_agent()` | a name; how many; one at random |
 | `seed()`, `random()`, `get_id()` | the seed of its random order; its [draws](#random); its id |
+| `look<View>()` | what the agents show, between two turns |
 | `share(value)`, `shared<T>()`, `change<T>(function)` | a value every agent reads and changes, by its type |
 
 **From outside the agents**

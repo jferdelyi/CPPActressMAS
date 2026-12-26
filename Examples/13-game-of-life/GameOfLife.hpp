@@ -15,7 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
-// The cells of Conway's game of life, one agent each. A cell sees the cells around it through their observables,
+// The cells of Conway's game of life, one agent each. A cell shows whether it lives and looks at the cells around it,
 // without a message. It looks in one turn and changes in the next: no cell changes while the others look, so all of
 // them see the same generation.
 
@@ -62,6 +62,13 @@ namespace life {
 	};
 
 	//! [cell]
+	// What the other cells see of one
+	struct State {
+			int m_x;
+			int m_y;
+			bool m_living;
+	};
+
 	class Cell final : public cam::Agent {
 		private:
 			Board& m_board;
@@ -69,50 +76,40 @@ namespace life {
 			int m_y;
 			bool m_living;
 			bool m_next = false;
-			int m_living_neighbours = 0;
 			bool m_looking = true;  // this turn it looks, the next it changes
+
+			void set_living(const bool p_living) {
+				m_living = p_living;
+				show(State{m_x, m_y, m_living});
+				m_board.set(m_x, m_y, m_living);
+			}
+
+			[[nodiscard]] int living_neighbours() const {
+				int l_count = 0;
+				for (const auto& l_seen: look<State>()) {
+					const auto& [l_x, l_y, l_living] = l_seen.m_view;
+					l_count += l_living && std::abs(l_x - m_x) <= 1 && std::abs(l_y - m_y) <= 1 ? 1 : 0;
+				}
+				return l_count;
+			}
 
 		public:
 			Cell(const int p_x, const int p_y, const bool p_living, Board& p_board) :
-					Agent("cell-" + std::to_string(p_x) + "-" + std::to_string(p_y), true),  // true: it has observables
+					Agent("cell-" + std::to_string(p_x) + "-" + std::to_string(p_y)),
 					m_board(p_board),
 					m_x(p_x),
 					m_y(p_y),
 					m_living(p_living) {}
 
-			// What the other cells see of this one
-			void setup() override {
-				(*m_observables)["x"] = m_x;
-				(*m_observables)["y"] = m_y;
-				(*m_observables)["living"] = m_living;
-				m_board.set(m_x, m_y, m_living);
-			}
-
-			// Which cells it sees: the eight around it
-			[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_cell) const override {
-				const int l_x = p_cell->at("x");
-				const int l_y = p_cell->at("y");
-				return std::abs(l_x - m_x) <= 1 && std::abs(l_y - m_y) <= 1;
-			}
-
-			// What it sees, at each turn
-			void see(const std::vector<cam::ObservablesPointer>& p_neighbours) override {
-				m_living_neighbours = 0;
-				for (const auto& l_neighbour: p_neighbours) {
-					if (l_neighbour->at("living").get<bool>()) {
-						m_living_neighbours++;
-					}
-				}
-			}
+			void setup() override { set_living(m_living); }
 
 			// No message comes: each turn, it looks or it changes
 			void default_action() override {
 				if (m_looking) {
-					m_next = m_living_neighbours == 3 || (m_living && m_living_neighbours == 2);
+					const int l_count = living_neighbours();
+					m_next = l_count == 3 || (m_living && l_count == 2);
 				} else {
-					m_living = m_next;
-					(*m_observables)["living"] = m_living;
-					m_board.set(m_x, m_y, m_living);
+					set_living(m_next);
 				}
 				m_looking = !m_looking;
 			}

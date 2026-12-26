@@ -42,11 +42,11 @@ cam_add_doctest(removal cam_removal_tests removal.cpp)
 # The searches that keep an index or skip a copy: the agents added in the turn, the names, random_agent.
 cam_add_doctest(agent_search cam_agent_search_tests agent_search.cpp)
 
-# Observables: what an agent sees of the others before each action, as the C#.
+# What an agent sees of the others, as the observables of the C#.
 cam_add_doctest(observables cam_observables_tests observables.cpp)
 
 # The turn loop, as the C#: the exceptions of the agents, raw in the Sequential modes, together at the end of the turn in
-# Parallel mode; the setup alone at the first turn of an agent, or in the same turn as its first see and action.
+# Parallel mode; the setup alone at the first turn of an agent, or in the same turn as its first action.
 cam_add_doctest(turns cam_turns_tests turns.cpp)
 
 # The turns of a Parallel environment: every living agent once per turn, a slow one that holds back no other, the
@@ -86,6 +86,9 @@ cam_add_doctest(random cam_random_tests random.cpp)
 # A value that the agents share (Environment::share, Agent::shared, change): when a change is read, from the agents and
 # from outside, and nothing lost.
 cam_add_doctest(share cam_share_tests share.cpp)
+
+# What the agents show and see: when a view is seen, by whom, from a loop, by an id and from outside, and who leaves.
+cam_add_doctest(look cam_look_tests look.cpp)
 
 # What an agent waits for (Agent::ask, after, turn): the replies of others, or a number of turns.
 cam_add_doctest(ask_agents cam_ask_agents_tests ask_agents.cpp)

@@ -38,50 +38,61 @@ class Numbers {
 		}
 };
 
+struct Observables {
+		std::string m_name;
+		std::string m_number;
+};
+
 class MyAgent final : public cam::Agent {
 	private:
-		std::vector<cam::ObservablesPointer> m_observable_agents;
+		std::vector<Observables> m_observable_agents;
+		Observables m_observables;
 
 		// The number is kept as its text with two decimals, and read back for the comparison (Convert.ToDouble)
-		[[nodiscard]] static double to_double(const cam::ObservablesPointer& p_observables) {
-			return cam::dotnet::to_double(p_observables->at("Number").get<std::string>());
+		[[nodiscard]] static double to_double(const Observables& p_observables) {
+			return cam::dotnet::to_double(p_observables.m_number);
 		}
 
 	public:
-		explicit MyAgent(const std::string& p_name) : Agent(p_name, true) {}
+		explicit MyAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Number"] = cam::dotnet::format_fixed(Numbers::generate_number(), 2);
+			m_observables = {get_name(), cam::dotnet::format_fixed(Numbers::generate_number(), 2)};
+			show(m_observables);
 		}
 
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
+		[[nodiscard]] bool perception_filter(const Observables& p_observed) const {
 			const double l_my_number = to_double(m_observables);
 			const double l_observed_number = to_double(p_observed);
 			return std::fabs(l_my_number - l_observed_number) < 10;
 		}
 
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			m_observable_agents = p_observable_agents;
+		void see() {
+			m_observable_agents.clear();
+			for (const auto& l_seen: look<Observables>()) {
+				if (perception_filter(l_seen.m_view)) {
+					m_observable_agents.push_back(l_seen.m_view);
+				}
+			}
 		}
 
 		void default_action() override {
+			see();
 			std::cout << "I am " << get_name() << ". ";
 
 			if (m_observable_agents.empty()) {
 				std::cout << "I did't see anything interesting." << std::endl;
 			} else {
-				std::cout << "My number is " << m_observables->at("Number").get<std::string>()
-						  << " and I saw:" << std::endl;
+				std::cout << "My number is " << m_observables.m_number << " and I saw:" << std::endl;
 				for (const auto& l_observed: m_observable_agents) {
-					std::cout << l_observed->at("Name").get<std::string>()
-							  << " with number = " << l_observed->at("Number").get<std::string>() << std::endl;
+					std::cout << l_observed.m_name << " with number = " << l_observed.m_number << std::endl;
 				}
 			}
 
-			(*m_observables)["Number"] = cam::dotnet::format_fixed(Numbers::generate_number(), 2);
+			m_observables.m_number = cam::dotnet::format_fixed(Numbers::generate_number(), 2);
+			show(m_observables);
 
-			std::cout << "My number is now " << m_observables->at("Number").get<std::string>() << std::endl;
+			std::cout << "My number is now " << m_observables.m_number << std::endl;
 			std::cout << "----------------------------------------------" << std::endl;
 		}
 };

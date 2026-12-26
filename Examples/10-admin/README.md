@@ -59,7 +59,7 @@ sensor-3  ·     alive  SdFPcsoaPcapl29
 | `Client(network, endpoint)` | `CPPActressMAS/Client.h` | Joins the namespace without hosting an agent, and leaves it when destroyed |
 | `Client::environments()` | `CPPActressMAS/Client.h` | The environments the client sees, with their id |
 | `Client::ask_environment(id, request, timeout)` | `CPPActressMAS/Client.h` | One request of the administration channel, and its answer |
-| `Agent::m_observables`, `Agent::save_state()` | `CPPActressMAS/Agent.h` | What the requests read of a sensor |
+| `Agent::show(view)`, `Agent::save_state()` | `CPPActressMAS/Agent.h` | What the requests read of a sensor |
 
 Its test, `examples.Admin.approval`, compares its output with
 [`tests/examples/expected/Admin.txt`](../tests/examples/expected/Admin.txt).

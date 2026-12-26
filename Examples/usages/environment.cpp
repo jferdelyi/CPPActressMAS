@@ -42,6 +42,10 @@ namespace {
 			}
 	};
 
+	struct Lap {
+			int m_turns;
+	};
+
 	class Runner final : public cam::Agent {
 		public:
 			int m_turns = 0;
@@ -50,27 +54,23 @@ namespace {
 
 			void default_action() override {
 				m_turns++;
-				(*m_observables)["turns"] = m_turns;
+				show(Lap{m_turns});
 			}
 	};
 
 	//! [derived]
-	// An environment of one's own: it looks at its agents after each turn, and concludes once
+	// An environment of one's own: it looks at what its agents show after each turn, and concludes once
 	class Race final : public cam::Environment {
-		private:
-			cam::AgentId m_leader;
-
 		public:
 			std::string m_conclusion;
 
-			Race() : Environment({.m_mode = cam::EnvironmentMasMode::Sequential}) { m_leader = add<Runner>("ada"); }
+			Race() : Environment({.m_mode = cam::EnvironmentMasMode::Sequential}) { add<Runner>("ada"); }
 
 			void turn_finished(int) override {
-				// get() gives the agent itself, to a derived environment only, between two turns; null once it is gone
-				if (const cam::AgentPointer l_leader = get(m_leader); l_leader) {
-					const auto l_seen = l_leader->get_observables();
-					if (const auto l_turns = l_seen->find("turns"); l_turns != l_seen->end() && l_turns->second == 3) {
-						remove(m_leader);  // no agent is left: the simulation ends
+				for (const auto& l_seen: look<Lap>()) {
+					if (l_seen.m_view.m_turns == 3) {
+						remove(l_seen.m_id);  // no agent is left: the simulation ends
+						return;
 					}
 				}
 			}
@@ -78,6 +78,18 @@ namespace {
 			void simulation_finished() override { m_conclusion = "the race is over"; }
 	};
 	//! [derived]
+
+	//! [get]
+	// get() gives the agent itself, to a derived environment only, between two turns; null once it is gone
+	class Judge final : public cam::Environment {
+		public:
+			using Environment::Environment;
+			[[nodiscard]] bool has_run(const cam::AgentId& p_id) const {
+				const cam::AgentPointer l_agent = get(p_id);
+				return l_agent && l_agent->is_setup();
+			}
+	};
+	//! [get]
 
 	cam::EnvironmentConfig sequential(const int p_turns) {
 		return {.m_turns = p_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_seed = 7};
@@ -175,6 +187,28 @@ TEST_CASE("an environment of one's own") {
 	l_race.start();
 	CHECK(l_race.agents_count() == 0);
 	CHECK(l_race.m_conclusion == "the race is over");
+}
+
+TEST_CASE("an agent itself, for a derived environment") {
+	Judge l_judge(sequential(1));
+	const cam::AgentId l_id = l_judge.add<Runner>("bob");
+	CHECK_FALSE(l_judge.has_run(l_id));
+	l_judge.start();
+	CHECK(l_judge.has_run(l_id));
+}
+
+TEST_CASE("what the agents show, from outside") {
+	cam::Environment l_environment(sequential(3));
+	l_environment.add<Runner>("ada");
+	l_environment.add<Listener>("bob");  // it shows nothing
+	l_environment.start();
+	//! [look]
+	std::vector<std::string> l_laps;
+	for (const auto& l_seen: l_environment.look<Lap>()) {  // a view, an id and a name for each
+		l_laps.push_back(l_seen.m_name + ": " + std::to_string(l_seen.m_view.m_turns));
+	}
+	//! [look]
+	CHECK(l_laps == std::vector<std::string>{"ada: 2"});
 }
 
 TEST_CASE("a value the agents share") {

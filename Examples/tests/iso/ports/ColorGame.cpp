@@ -39,33 +39,51 @@ class Colors {
 		}
 };
 
+struct Observables {
+		std::string m_name;
+		std::string m_color;
+};
+
 class MyAgent : public cam::Agent {
 	private:
-		std::vector<cam::ObservablesPointer> m_observable_agents;
+		std::vector<Observables> m_observable_agents;
+		std::string m_color;
 
 	protected:
-		explicit MyAgent(const std::string& p_name) : Agent(p_name, true) {}
+		explicit MyAgent(const std::string& p_name) : Agent(p_name) {}
 
 	public:
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
+		[[nodiscard]] virtual bool perception_filter(const Observables& p_observed) const = 0;
+
+		void set_color(const std::string& p_color) {
+			m_color = p_color;
+			show(Observables{get_name(), p_color});
+		}
+
+		void see() {
 			std::cout << "I am " << get_name() << ". I am looking around..." << std::endl;
-			m_observable_agents = p_observable_agents;
+			m_observable_agents.clear();
+			for (const auto& l_seen: look<Observables>()) {
+				if (perception_filter(l_seen.m_view)) {
+					m_observable_agents.push_back(l_seen.m_view);
+				}
+			}
 		}
 
 		void default_action() override {
+			see();
 			if (m_observable_agents.empty()) {
 				std::cout << "I did't see anything interesting";
 			} else {
 				std::cout << "I saw: ";
 				for (const auto& l_observed: m_observable_agents) {
-					std::cout << l_observed->at("Name").get<std::string>() << " ("
-							  << l_observed->at("Color").get<std::string>() << ") ";
+					std::cout << l_observed.m_name << " (" << l_observed.m_color << ") ";
 				}
 			}
 
-			(*m_observables)["Color"] = Colors::generate_color();
+			set_color(Colors::generate_color());
 
-			std::cout << "\r\nMy color is now " << m_observables->at("Color").get<std::string>() << std::endl;
+			std::cout << "\r\nMy color is now " << m_color << std::endl;
 			std::cout << "-------------------------------------------" << std::endl;
 		}
 };
@@ -74,13 +92,10 @@ class Agent1 final : public MyAgent {
 	public:
 		explicit Agent1(const std::string& p_name) : MyAgent(p_name) {}
 
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Color"] = "red";
-		}
+		void setup() override { set_color("red"); }
 
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->at("Color") == "green";
+		[[nodiscard]] bool perception_filter(const Observables& p_observed) const override {
+			return p_observed.m_color == "green";
 		}
 };
 
@@ -88,13 +103,10 @@ class Agent2 final : public MyAgent {
 	public:
 		explicit Agent2(const std::string& p_name) : MyAgent(p_name) {}
 
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Color"] = "green";
-		}
+		void setup() override { set_color("green"); }
 
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->at("Color") == "blue";
+		[[nodiscard]] bool perception_filter(const Observables& p_observed) const override {
+			return p_observed.m_color == "blue";
 		}
 };
 
@@ -102,13 +114,10 @@ class Agent3 final : public MyAgent {
 	public:
 		explicit Agent3(const std::string& p_name) : MyAgent(p_name) {}
 
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Color"] = "blue";
-		}
+		void setup() override { set_color("blue"); }
 
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->at("Color") == "red";
+		[[nodiscard]] bool perception_filter(const Observables& p_observed) const override {
+			return p_observed.m_color == "red";
 		}
 };
 

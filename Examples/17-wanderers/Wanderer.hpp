@@ -46,6 +46,16 @@ namespace wanderers {
 			std::map<std::string, std::string> m_beyond;  // "left", "right", "up", "down"
 	};
 
+	// What a wanderer shows, read by the window through the administration channel
+	struct Position {
+			double m_x;
+			double m_y;
+			bool m_open;
+	};
+	inline void to_json(json& p_json, const Position& p_position) {
+		p_json = {{"x", p_position.m_x}, {"y", p_position.m_y}, {"walls", p_position.m_open ? "open" : "closed"}};
+	}
+
 	// Walks in its square, a step per turn, turning a little at random and bouncing on the sides; with its walls open, a
 	// side that gives onto another zone lets it go on there.
 	class Wanderer final : public cam::Agent {
@@ -74,11 +84,7 @@ namespace wanderers {
 			// Rounded to 4 decimals: the window reads every position several times a second
 			static double rounded(const double p_value) { return std::round(p_value * 10000.0) / 10000.0; }
 
-			void publish() {
-				(*m_observables)["x"] = rounded(m_x);
-				(*m_observables)["y"] = rounded(m_y);
-				(*m_observables)["walls"] = m_open ? "open" : "closed";
-			}
+			void publish() { show(Position{rounded(m_x), rounded(m_y), m_open}); }
 
 			// The number of an object at a key, from 0 to 1, or the value kept when it has none
 			static double unit_at(const json& p_object, const char* p_key, const double p_kept) {
@@ -151,7 +157,7 @@ namespace wanderers {
 
 		public:
 			explicit Wanderer(const std::string& p_name) :
-					Agent(p_name, true),
+					Agent(p_name),
 					m_random(static_cast<std::uint32_t>(std::hash<std::string>{}(p_name))),
 					m_x(std::uniform_real_distribution<double>(0.1, 0.9)(m_random)),
 					m_y(std::uniform_real_distribution<double>(0.1, 0.9)(m_random)),
@@ -204,8 +210,7 @@ namespace wanderers {
 			}
 
 			// A state given by the window may lack a field: what it lacks keeps the value drawn at construction, the
-			// walls closed. Published at once: on arrival, the observables it carried say the side it left until its
-			// setup
+			// walls closed. Shown at once: on arrival, the window sees it before its setup
 			void load_state(const json& p_state) override {
 				m_x = std::clamp(p_state.value("x", m_x), 0.0, 1.0);
 				m_y = std::clamp(p_state.value("y", m_y), 0.0, 1.0);

@@ -43,15 +43,15 @@ namespace {
 
 	// Shows its name; the planet looks at every other agent and records the names it sees, in their order.
 	struct Named final : cam::Agent {
-		explicit Named(const std::string& p_name) : Agent(p_name, true) {}
-		void setup() override { (*m_observables)["Name"] = get_name(); }
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override {
-			return get_name() == "planet";
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
+		explicit Named(const std::string& p_name) : Agent(p_name) {}
+		void setup() override { show(get_name()); }
+		void default_action() override {
+			if (get_name() != "planet") {
+				return;
+			}
 			std::string l_names;
-			for (const auto& l_observed: p_observable_agents) {
-				l_names += (l_names.empty() ? "" : " ") + l_observed->at("Name").get<std::string>();
+			for (const auto& l_seen: look<std::string>()) {
+				l_names += (l_names.empty() ? "" : " ") + l_seen.m_view;
 			}
 			g_recorder.record("saw:" + l_names);
 		}

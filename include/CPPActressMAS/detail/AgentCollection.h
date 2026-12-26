@@ -177,6 +177,11 @@ namespace cam {
 			 * Its index in m_agents.
 			 **/
 			std::size_t m_index = 0;
+
+			/**
+			 * Its rank among the agents ever inserted.
+			 **/
+			std::uint64_t m_order = 0;
 		};
 
 		/**
@@ -202,22 +207,20 @@ namespace cam {
 		bool m_is_turn_kept = false;
 
 		/**
-		 * True if an agent of the Parallel turns uses observables: seen when their list is made, or after a turn during
-		 * which an agent began to use them.
+		 * How many agents were ever inserted.
 		 **/
-		bool m_has_observer = false;
+		std::uint64_t m_inserted = 0;
 
 		/**
-		 * What the agents of the current Parallel turn observe: the observables published by each agent when the turn
-		 * began, in the order of the turn; read without a lock by every thread. Filled only when an agent of the turn
-		 * uses observables (m_is_observed).
+		 * The agents removed during a simulation before their insertion: another agent may look at them until the end of
+		 * the turn.
 		 **/
-		std::vector<std::pair<const Agent*, ObservablesPointer>> m_observed;
+		std::vector<AgentPointer> m_left;
 
 		/**
-		 * True during a Parallel turn whose agents observe m_observed.
+		 * Guards m_left, and the beginning and the end of a simulation for those who add to it.
 		 **/
-		bool m_is_observed = false;
+		std::mutex m_left_mutex;
 
 		/**
 		 * Dead agents still in m_agents (stopped or removed during a turn, erased at the next boundary): not counted.
@@ -304,9 +307,9 @@ namespace cam {
 		void list_turn_agents();
 
 		/**
-		 * Take the observables of the agents of the Parallel turn that begins, if one of them uses observables.
+		 * Let go of the agents removed before their insertion (m_left).
 		 **/
-		void observe_turn();
+		void release_left();
 
 		/**
 		 * Put agents in a random order (Fisher-Yates shuffle).

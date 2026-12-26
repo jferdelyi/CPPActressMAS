@@ -66,7 +66,7 @@ sent, received and lost.
 
 ## Moving an agent
 
-`move(environment_id)` sends an agent away with its state (`save_state()`, `load_state()`), its observables and the messages it has
+`move(environment_id)` sends an agent away with its state (`save_state()`, `load_state()`) and the messages it has
 not read. It runs `setup()` again on arrival. Example: [08-migration](../Examples/08-migration/README.md).
 
 Its origin keeps it aside until the destination proves that it started. A message lost on the way, or an environment

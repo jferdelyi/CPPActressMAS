@@ -19,6 +19,7 @@
 
 #include <doctest/doctest.h>
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -144,11 +145,37 @@ namespace {
 	};
 	//! [environment]
 
+	//! [relations]
+	// Agents tied by relations, not by a place: who knows whom, shared by all of them, and what each one shows
+	struct Friends {
+			std::map<std::string, std::vector<cam::AgentId>> m_of;
+	};
+	struct Mood {
+			std::string m_word;
+	};
+	class Person final : public cam::Agent {
+		private:
+			std::string m_mood;
+
+		public:
+			Person(const std::string& p_name, std::string p_mood) : Agent(p_name), m_mood(std::move(p_mood)) {}
+
+			void setup() override { show(Mood{m_mood}); }
+
+			void default_action() override {
+				for (const cam::AgentId& l_id: shared<Friends>().m_of.at(get_name())) {
+					const Mood* const l_mood = look<Mood>(l_id);  // null for an agent that is gone, or shows none
+					g_notes.push_back(get_name() + " sees " + (l_mood ? l_mood->m_word : "nobody"));
+				}
+			}
+	};
+	//! [relations]
+
 	class Lamp final : public cam::Agent {
 		public:
 			explicit Lamp(const std::string& p_name) : Agent(p_name) {}
 
-			void default_action() override { (*m_observables)["light"] = "on"; }
+			void default_action() override {}
 	};
 
 } // namespace
@@ -184,6 +211,17 @@ TEST_CASE("an agent reaches its environment, and what it shares") {
 	CHECK(l_environment.shared<Work>().m_times == 5);
 }
 
+TEST_CASE("agents tied by relations") {
+	g_notes.clear();
+	cam::Environment l_environment({.m_turns = 2, .m_mode = cam::EnvironmentMasMode::Sequential});
+	const cam::AgentId l_ada = l_environment.add<Person>("ada", "glad");
+	const cam::AgentId l_bob = l_environment.add<Person>("bob", "tired");
+	l_environment.add<Person>("eve", "bored");
+	l_environment.share(Friends{{{"ada", {l_bob}}, {"bob", {}}, {"eve", {l_ada, cam::AgentId::generate()}}}});
+	l_environment.start();
+	CHECK(g_notes == std::vector<std::string>{"ada sees tired", "eve sees glad", "eve sees nobody"});
+}
+
 TEST_CASE("a program that keeps its agent reads its state") {
 	//! [state]
 	const auto l_lamp = std::make_shared<Lamp>("lamp");
@@ -193,8 +231,6 @@ TEST_CASE("a program that keeps its agent reads its state") {
 	l_environment.add(l_lamp);
 	l_environment.start();
 	CHECK(l_lamp->is_setup());
-	CHECK_FALSE(l_lamp->is_using_observables());  // it shows its own, it does not look at those of the others
-	CHECK(l_lamp->get_observables()->at("light") == "on");
 	CHECK_FALSE(l_lamp->is_in_transit());  // true from move() to the answer of the destination
 
 	l_lamp->stop();

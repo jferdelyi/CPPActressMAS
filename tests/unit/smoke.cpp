@@ -317,9 +317,7 @@ namespace {
 	concept Resets = requires(T& p_agent) { p_agent.reset(); };
 
 	template<typename T>
-	concept ListsObservables = requires(const T& p_environment, const cam::Agent* p_agent) {
-		p_environment.get_list_of_observable_agents(p_agent);
-	};
+	concept DescribesView = requires(const T& p_agent) { p_agent.shown(); };
 
 	template<typename T>
 	concept CountsAgents = requires(const T& p_environment) { p_environment.agents_count(); };
@@ -574,14 +572,14 @@ TEST_SUITE("unit") {
 	}
 
 	TEST_CASE(
-		"the turn and its phases, a message posted to a queue and the observables of the others stay inside the library") {
+		"the turn and its phases, a message posted to a queue and the description of a view stay inside the library") {
 		static_assert(Stops<cam::Agent>);  // the checks see a public member
 		static_assert(!RunsTurns<cam::Agent>);
 		static_assert(!RunsPhases<cam::Agent>);
 		static_assert(!Posts<cam::Agent>);
 		static_assert(!Resets<cam::Agent>);
 		static_assert(CountsAgents<cam::Environment>);
-		static_assert(!ListsObservables<cam::Environment>);
+		static_assert(!DescribesView<cam::Agent>);
 	}
 
 	TEST_CASE("a value is shared, changed and read by its type") {

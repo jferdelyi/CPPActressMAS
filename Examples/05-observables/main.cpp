@@ -15,33 +15,31 @@
  *                                                                        *
  **************************************************************************/
 
-// Seeing the others without a message. The lighthouse writes its light in its observables, on, off, on, for three turns;
-// the ships, built to observe, see it through their perception filter and say what they see. Once the lighthouse
-// has stopped, a ship sees nothing more and stops too.
+// Seeing the others without a message. The lighthouse shows its light, on, off, on, for three turns; the ships look for
+// whoever shows a light, and say what they see. Once the lighthouse has stopped, a ship sees nothing more and stops too.
 
 #include <string>
-#include <vector>
 
 #include <CPPActressMAS/Environment.h>
 
 namespace {
 
 	//! [publish]
-	class Lighthouse final : public cam::Agent {
-		private:
-			int m_turn = 0;
+	// What a lighthouse shows: any type of the program
+	struct Light {
+			bool m_is_on;
+	};
 
+	class Lighthouse final : public cam::Agent {
 		public:
 			explicit Lighthouse(const std::string& p_name) : Agent(p_name) {}
 
-			// What it writes here, the others see once its turn is over
 			void default_action() override {
-				m_turn++;
-				if (m_turn == 4) {
+				if (turn() == 4) {
 					stop();
 					return;
 				}
-				(*m_observables)["light"] = m_turn % 2 == 1 ? "on" : "off";
+				show(Light{turn() % 2 == 1});  // in place of what it showed before
 			}
 	};
 	//! [publish]
@@ -49,30 +47,22 @@ namespace {
 	//! [see]
 	class Ship final : public cam::Agent {
 		private:
-			std::vector<cam::ObservablesPointer> m_seen;
 			bool m_has_seen = false;
 
 		public:
-			explicit Ship(const std::string& p_name) : Agent(p_name, true) {}  // true: it observes the others
-
-			// Which of the others it sees: here, whoever has a light
-			[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-				return p_observed->contains("light");
-			}
-
-			// Called before its action, with the observables its filter kept
-			void see(const std::vector<cam::ObservablesPointer>& p_observed) override { m_seen = p_observed; }
+			explicit Ship(const std::string& p_name) : Agent(p_name) {}
 
 			void default_action() override {
-				if (m_seen.empty()) {
-					if (m_has_seen) {
-						cam::print(get_name(), ": the light is gone");
-						stop();
-					}
-					return;
+				// The agents that show a light, whoever they are; the other ships show nothing
+				const cam::Look<Light> l_lights = look<Light>();
+				for (const auto& l_seen: l_lights) {
+					cam::print(get_name(), " sees the light ", l_seen.m_view.m_is_on ? "on" : "off");
+					m_has_seen = true;
 				}
-				m_has_seen = true;
-				cam::print(get_name(), " sees the light ", m_seen.front()->at("light").get<std::string>());
+				if (m_has_seen && l_lights.empty()) {
+					cam::print(get_name(), ": the light is gone");
+					stop();
+				}
 			}
 	};
 	//! [see]
@@ -81,8 +71,8 @@ namespace {
 
 int main() {
 	//! [mode]
-	// One agent after the other, in the order they were added: each ship looks once the lighthouse has written. In
-	// parallel, a ship could look before or after the lighthouse writes in the same turn.
+	// One agent after the other, in the order they were added: each ship looks once the lighthouse has shown its light. In
+	// parallel, all of them would see the light of the turn before.
 	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Sequential});
 	//! [mode]
 	l_environment.add<Lighthouse>("lighthouse");

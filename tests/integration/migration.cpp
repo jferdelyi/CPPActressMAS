@@ -98,6 +98,11 @@ namespace {
 		return g_labels.at(p_environment->get_id());
 	}
 
+	// What a traveler shows
+	struct Hops {
+		int m_count;
+	};
+
 	// Goes to "away", comes back "home", then stops; counts its turns in its state.
 	struct Traveler final : cam::Agent {
 		explicit Traveler(const std::string& p_name) : Agent(p_name) {}
@@ -107,7 +112,7 @@ namespace {
 				m_away(std::move(p_away)) {}
 
 		void setup() override {
-			m_observables->insert_or_assign("hops", m_hops);
+			show(Hops{m_hops});
 			g_recorder.record(get_name() + ":setup@" + label_of(get_environment()) +
 							  " counter=" + std::to_string(m_counter));
 		}
@@ -122,7 +127,7 @@ namespace {
 				g_recorder.record(get_name() + ":move:" + code(move(m_home)));
 			} else {
 				g_recorder.record(get_name() + ":done@" + label_of(get_environment()) + " counter=" +
-								  std::to_string(m_counter) + " hops=" + get_observables()->at("hops").dump());
+								  std::to_string(m_counter) + " hops=" + std::to_string(look<Hops>(get_id())->m_count));
 				stop();
 			}
 		}
@@ -136,6 +141,7 @@ namespace {
 			m_away = p_state.at("away").get<std::string>();
 			m_hops = p_state.at("hops").get<int>();
 			m_counter = p_state.at("counter").get<int>();
+			show(Hops{m_hops - 1});  // those before this journey, until its setup
 		}
 
 	private:
@@ -145,15 +151,12 @@ namespace {
 		int m_counter = 0;
 	};
 
-	// Uses observables and records the hops it sees, at each perception.
+	// Records the hops it sees, at each of its turns.
 	struct Spotter final : cam::Agent {
-		explicit Spotter(const std::string& p_name) : Agent(p_name, true) {}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->contains("hops");
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			for (const auto& l_observed: p_observable_agents) {
-				g_recorder.record(get_name() + ":hops=" + l_observed->at("hops").dump());
+		explicit Spotter(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			for (const auto& l_seen: look<Hops>()) {
+				g_recorder.record(get_name() + ":hops=" + std::to_string(l_seen.m_view.m_count));
 			}
 		}
 	};
@@ -446,7 +449,7 @@ TEST_SUITE("migration") {
 		}
 	}
 
-	TEST_CASE("round trip: the agent keeps its id, its state, its observables, and runs setup again") {
+	TEST_CASE("round trip: the agent keeps its id, its state, what it shows, and runs setup again") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
 		TestEnvironment l_a("A");
@@ -497,7 +500,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.disconnect());
 	}
 
-	TEST_CASE("an agent that arrives is seen with the observables it brings, before its setup runs again") {
+	TEST_CASE("an agent that arrives is seen as its load_state() shows it, before its setup runs again") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
 		TestEnvironment l_a("A");
@@ -513,7 +516,7 @@ TEST_SUITE("migration") {
 		l_a.start();  // move to B
 		l_b.start();  // offer: accept sent; nothing to see yet
 		l_a.start();  // accept: commit sent
-		l_b.start();  // commit: inserted with the hops it brings, seen at once; then its setup shows hops 1
+		l_b.start();  // commit: inserted, seen at once as load_state() shows it; then its setup shows hops 1
 		CHECK(g_recorder.count_of("s:hops=0") == 1);
 		CHECK(g_recorder.count_of("s:hops=1") == 0);
 		l_b.start();

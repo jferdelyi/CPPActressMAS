@@ -61,8 +61,7 @@ cam_add_ok_probe(remove_during_sequential_turn)
 # Fixed: add<T>() returned a reference to the identifier of the agent, dangling once the agent was destroyed; it returns
 # the identifier by value now
 cam_add_ok_probe(dangling_add_ref)
-# Fixed: the others read the live observables of an agent while their owner wrote them; they see a copy published by
-# the owner now
+# Fixed: the others read what an agent shows while it wrote it; in a Parallel turn they see what it showed before
 cam_add_ok_probe(observables_parallel)
 # Fixed: the agents of a Parallel turn wrote and read what their environment shares without a lock; it is guarded now
 cam_add_ok_probe(shared_value_parallel)

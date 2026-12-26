@@ -81,7 +81,7 @@ if (BUILD_EXAMPLES)
     target_link_libraries(Objects CPPActressMAS::CPPActressMAS)
     apply_example_options(Objects)
 
-    # Seeing the others through their observables, without a message
+    # Seeing what the others show, without a message
     add_executable(Observables ${CMAKE_CURRENT_LIST_DIR}/05-observables/main.cpp)
     target_link_libraries(Observables CPPActressMAS::CPPActressMAS)
     apply_example_options(Observables)

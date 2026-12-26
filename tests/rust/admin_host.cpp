@@ -42,29 +42,29 @@
 
 namespace {
 
-	// Publishes its temperature and saves it.
+	// Shows its temperature and saves it.
 	class Sensor final : public cam::Agent {
 	private:
 		double m_celsius;
 
 	public:
-		Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name, true), m_celsius(p_celsius) {}
+		Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name), m_celsius(p_celsius) {}
 
-		void setup() override { (*m_observables)["celsius"] = m_celsius; }
+		void setup() override { show(json{{"celsius", m_celsius}}); }
 
 		[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
 	};
 
-	// Shows the last message it received, a text or JSON, as its observable "last"; its state is that message. Built
+	// Shows the last message it received, a text or JSON, in the field "last"; its state is that message. Built
 	// from its name alone, it can be added by the tools and travel.
 	class Display final : public cam::Agent {
 	private:
 		json m_last;
 
 	public:
-		explicit Display(const std::string& p_name) : Agent(p_name, true) {}
+		explicit Display(const std::string& p_name) : Agent(p_name) {}
 
-		void setup() override { (*m_observables)["last"] = m_last; }
+		void setup() override { show(json{{"last", m_last}}); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			switch (p_message->kind()) {
@@ -72,7 +72,7 @@ namespace {
 				case cam::ContentKind::Json: m_last = p_message->as_json(); break;
 				default: return;
 			}
-			(*m_observables)["last"] = m_last;
+			show(json{{"last", m_last}});
 		}
 
 		[[nodiscard]] json save_state() const override { return {{"last", m_last}}; }

@@ -85,11 +85,10 @@ cam::TurnPool::~TurnPool() {
 	}
 }
 
-bool cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_setup_separately) {
+void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_setup_separately) {
 	// Published to the workers by the release of their call
 	m_agents = &p_agents;
 	m_run_setup_separately = p_run_setup_separately;
-	m_has_observer.store(false, std::memory_order_relaxed);
 	for (std::size_t i = 0; i < m_shares.size(); i++) {
 		m_shares[i].m_range.store(
 			range_of(p_agents.size() * i / m_shares.size(), p_agents.size() * (i + 1) / m_shares.size()),
@@ -122,7 +121,6 @@ bool cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 		}
 		throw AggregateException(std::move(l_exceptions));
 	}
-	return m_has_observer.load(std::memory_order_relaxed);
 }
 
 void cam::TurnPool::call_two(const std::size_t p_first) {
@@ -182,11 +180,7 @@ void cam::TurnPool::run_agents(const std::size_t p_thread) {
 void cam::TurnPool::run_agent(const std::size_t p_index) {
 	try {
 		// Even if removed since the turn began, as in the C#
-		Agent& l_agent = *(*m_agents)[p_index];
-		l_agent.run_parallel_turn(m_run_setup_separately);
-		if (l_agent.is_using_observables() && !m_has_observer.load(std::memory_order_relaxed)) {
-			m_has_observer.store(true, std::memory_order_relaxed);
-		}
+		(*m_agents)[p_index]->run_parallel_turn(m_run_setup_separately);
 	} catch (...) {
 		// Kept: the exceptions of the turn leave run() together once every agent has run
 		const std::lock_guard<std::mutex> l_lock(m_exceptions_mutex);

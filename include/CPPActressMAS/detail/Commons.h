@@ -190,6 +190,12 @@ namespace cam::detail {
 		}
 
 		/**
+		 * How many turns began in this environment, the current one included.
+		 * @return 0 before the first turn
+		 **/
+		[[nodiscard]] std::uint64_t begun() const { return m_begun; }
+
+		/**
 		 * True while the agents of a Parallel turn run: what one changes, the others read at the next turn.
 		 * @return True during such a turn
 		 **/

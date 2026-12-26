@@ -12,7 +12,7 @@
  * A type of your own in a message, as a JSON value.
  *
  * @example 05-observables/main.cpp
- * Seeing the others through their observables, without a message.
+ * Seeing what the others show, without a message.
  *
  * @example 06-ask/main.cpp
  * The world outside asks an agent and waits for its reply.
@@ -45,7 +45,7 @@
  * A window in the program: the environment on its own thread, driven by Play, Pause and Step.
  *
  * @example 13-game-of-life/GameOfLife.hpp
- * The cells of the game of life: one agent per cell, which sees its neighbours through their observables.
+ * The cells of the game of life: one agent per cell, which looks at what its neighbours show.
  *
  * @example 14-predator-prey/main.cpp
  * The prey and the predators in a window, with both populations over time.

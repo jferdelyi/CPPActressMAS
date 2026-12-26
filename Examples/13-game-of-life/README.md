@@ -31,10 +31,8 @@ generation.
 
 | Function | Header | Role here |
 |---|---|---|
-| `Agent(name, true)` | `CPPActressMAS/Agent.h` | An agent with observables |
-| `Agent::m_observables` | `CPPActressMAS/Agent.h` | What the other agents see of this one: `x`, `y`, `living` |
-| `Agent::perception_filter()` | `CPPActressMAS/Agent.h` | Which agents it sees: the eight cells around |
-| `Agent::see()` | `CPPActressMAS/Agent.h` | Called at each turn with the observables it sees |
+| `Agent::show(view)` | `CPPActressMAS/Agent.h` | What the other cells see of this one: its place, and whether it lives |
+| `Agent::look<View>()` | `CPPActressMAS/Agent.h` | The other cells |
 | `Agent::default_action()` | `CPPActressMAS/Agent.h` | Called at each turn in which no message came |
 | `EnvironmentConfig::m_delay_after_turn` | `CPPActressMAS/Environment.h` | The pause after each turn, in milliseconds |
 | `Environment::step()` | `CPPActressMAS/Environment.h` | Runs some turns, then holds; before `start()`, the first turns |

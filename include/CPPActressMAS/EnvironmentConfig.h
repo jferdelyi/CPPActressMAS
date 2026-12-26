@@ -99,7 +99,7 @@ namespace cam {
 
 		/**
 		 * True: setup() runs alone at the first turn of an agent, as the C#; false: in that turn, setup() runs once, then
-		 * see() and the action, in every mode, an agent that arrives by migration included.
+		 * the action, in every mode, an agent that arrives by migration included.
 		 **/
 		bool m_run_setup_separately = true;
 

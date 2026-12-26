@@ -90,9 +90,10 @@ std::vector<cam::AgentId> cam::EnvironmentAgentRelay::list_agents() const {
 	return m_environment.list_agents();
 }
 
-std::vector<cam::ObservablesPointer>
-cam::EnvironmentAgentRelay::get_list_of_observable_agents(const Agent* p_perceiving_agent) const {
-	return m_environment.get_list_of_observable_agents(p_perceiving_agent);
+const cam::Agent* cam::EnvironmentAgentRelay::find_agent(const AgentId& p_id) const {
+	const AgentCollection& l_agents = m_environment.m_agent_collection;
+	const Agent* const l_agent = l_agents.find(p_id);
+	return l_agent ? l_agent : l_agents.get_pending(p_id).get();  // one that leaves lives until the end of the turn
 }
 
 void cam::EnvironmentAgentRelay::retire(Agent& p_agent) {

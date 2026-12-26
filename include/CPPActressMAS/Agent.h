@@ -29,6 +29,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <CPPActressMAS/Look.h>
 #include <CPPActressMAS/Message.h>
 #include <CPPActressMAS/Random.h>
 #include <CPPActressMAS/detail/AgentHost.h>
@@ -46,6 +47,8 @@ namespace cam {
 
 	class AgentCollection;
 
+	class Admin;
+
 	class Agent;
 
 	/**
@@ -62,6 +65,7 @@ namespace cam {
 		friend Environment;
 		friend AgentCollection;
 		friend TurnPool;
+		friend Admin;
 
 	private:
 		/**
@@ -107,7 +111,7 @@ namespace cam {
 		/**
 		 * Bit of m_state: the agent is stopped or removed.
 		 **/
-		static constexpr std::uint8_t DEAD = 1;
+		static constexpr std::uint8_t DEAD = detail::ShownView::STOPPED;
 
 		/**
 		 * Bit of m_state: the agent is in the collection of its environment.
@@ -122,6 +126,16 @@ namespace cam {
 		std::atomic<std::uint8_t> m_state;
 
 		/**
+		 * Its rank among the agents ever inserted in its environment; the last one while it is not inserted.
+		 **/
+		std::uint64_t m_order = NOT_INSERTED;
+
+		/**
+		 * The order of an agent not inserted yet.
+		 **/
+		static constexpr std::uint64_t NOT_INSERTED = static_cast<std::uint64_t>(-1);
+
+		/**
 		 * True while a migration of this agent is in progress: the agent does not run, its messages wait.
 		 **/
 		bool m_in_transit;
@@ -132,29 +146,14 @@ namespace cam {
 		MPSCQueue<MessagePointer> m_messages;
 
 		/**
-		 * Copy of the observables published for the other agents (null: nothing to observe), replaced only when the
-		 * table has changed: a reader keeps the copy it holds, never a table being written.
+		 * What the agent shows, the last type first; the others read the list while it grows.
 		 **/
-		ObservablesPointer m_published;
+		std::atomic<detail::ShownView*> m_shown{nullptr};
 
 		/**
-		 * Guards m_published for the time of a pointer copy.
+		 * True while the others may see it: from its addition to an environment until it leaves.
 		 **/
-		mutable std::atomic_flag m_published_lock;
-
-	protected:
-		/**
-		 * True if using observables.
-		 **/
-		bool m_is_using_observables;
-
-		/**
-		 * Observable properties of this agent, written by the agent itself; the other agents see the copy published
-		 * after each of its turns.
-		 * @snippet 13-game-of-life/GameOfLife.hpp cell
-		 * @snippet 05-observables/main.cpp publish
-		 **/
-		std::shared_ptr<Observables> m_observables;
+		bool m_is_enrolled = false;
 
 	public:
 		/**
@@ -165,15 +164,13 @@ namespace cam {
 		/**
 		 * Create a new agent.
 		 * @param p_name Name of the new agent
-		 * @param p_using_observables If true, this agent perceives the observable properties of the other agents (see())
 		 * @snippet 01-hello/main.cpp agent
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
-		 * @snippet 05-observables/main.cpp see
 		 **/
-		explicit Agent(std::string p_name, bool p_using_observables = false);
+		explicit Agent(std::string p_name);
 
 		/**
-		 * Closes its questions.
+		 * Closes its questions, and shows nothing more.
 		 **/
 		virtual ~Agent();
 
@@ -190,21 +187,6 @@ namespace cam {
 		 * @snippet 01-hello/main.cpp agent
 		 **/
 		[[nodiscard]] const std::string& get_name() const { return m_name; }
-
-		/**
-		 * True if using observables.
-		 * @return True if using observables
-		 * @snippet usages/agent.cpp state
-		 **/
-		[[nodiscard]] bool is_using_observables() const { return m_is_using_observables; }
-
-		/**
-		 * The observables of this agent, as it writes them, for the agent itself; the other agents see the copy
-		 * published after each of its turns, at its addition and at its insertion.
-		 * @return Observables
-		 * @snippet usages/agent.cpp state
-		 **/
-		[[nodiscard]] ObservablesPointer get_observables() const { return m_observables; }
 
 		/**
 		 * True once setup() has run.
@@ -498,7 +480,7 @@ namespace cam {
 		 * Move to another environment through the transport (three-step migration). The agent type must
 		 * have a wire name in the catalogue of both processes (AgentTypes: given by add<T>(), CAM_AGENT_TYPE(T) or
 		 * Environment::register_agent_type) and be accepted by the destination. The agent keeps its id, carries
-		 * save_state(), its observables and its unconsumed messages, and runs setup() again on arrival.
+		 * save_state(), and its unconsumed messages, and runs setup() again on arrival.
 		 * During the offer the agent stays here, inactive. Once the destination accepts it, it is kept apart until the
 		 * destination proves that it started it: neither counted, nor listed, nor found by name here, the messages
 		 * sent to its id waiting with it (with a destination before 1.3 of the protocol, it leaves at the acceptance).
@@ -597,29 +579,11 @@ namespace cam {
 		[[nodiscard]] std::vector<AgentId> all_agents() const;
 
 		/**
-		 * Perception filter.
-		 * @param p_observed Observed properties
-		 * @return True if the agent is observable
-		 * @snippet 13-game-of-life/GameOfLife.hpp cell
-		 * @snippet 05-observables/main.cpp see
-		 **/
-		[[nodiscard]] virtual bool perception_filter(const ObservablesPointer& p_observed) const;
-
-		/**
 		 * Setup the agent.
 		 * @snippet 01-hello/main.cpp agent
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/
 		virtual void setup();
-
-		/**
-		 * Look at the other agents, before each action. In Parallel mode, every agent of a turn sees the others as they
-		 * were when the turn began; in the Sequential modes, an agent sees what those that ran before it have written.
-		 * @param p_observable_agents The list of observable agents
-		 * @snippet 13-game-of-life/GameOfLife.hpp cell
-		 * @snippet 05-observables/main.cpp see
-		 **/
-		virtual void see(const std::vector<ObservablesPointer>& p_observable_agents);
 
 		/**
 		 * Compute action.
@@ -663,6 +627,52 @@ namespace cam {
 		 * @snippet 01-hello/main.cpp agent
 		 **/
 		[[nodiscard]] int turn() const;
+
+		/**
+		 * Show something to the other agents of the environment: any type of the program that can be copied, one view of
+		 * each type. In Parallel mode they see it from the next turn on; in the Sequential modes, at once.
+		 * What an agent shows does not travel with it: it shows itself again in load_state() or in setup(). A program that
+		 * reads the environment from outside (docs/ADMIN.md) sees the views that have a to_json(); a field that several
+		 * of them give is that of the view shown first.
+		 * @param p_view What it shows, in place of its last view of the same type
+		 * @snippet 05-observables/main.cpp publish
+		 **/
+		template<typename View> void show(const View& p_view) {
+			if (auto* const l_shown = find_shown<View>()) {
+				l_shown->show(p_view, m_is_enrolled ? m_commons : nullptr);
+				return;
+			}
+			detail::ShownView* const l_shown =
+				new detail::Shown<View>({m_id, m_name, m_state, m_order}, p_view, m_shown.load());
+			m_shown.store(l_shown, std::memory_order_release);
+			if (m_is_enrolled) {
+				l_shown->enrol(*m_commons);
+			}
+		}
+
+		/**
+		 * Look at the other agents that show a type of view, in the order of their addition. In Parallel mode, every
+		 * agent of a turn sees the others as they were when the turn began; in the Sequential modes, an agent sees at once
+		 * what those that ran before it show, whoever began to in this turn last. An agent that stopped is no longer seen.
+		 * @return The agents, to go through in a loop of this turn
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 05-observables/main.cpp see
+		 **/
+		template<typename View> [[nodiscard]] Look<View> look() const { return Look<View>(commons(), &m_id); }
+
+		/**
+		 * Look at one agent, without going through the others.
+		 * @param p_id Its id
+		 * @return What it shows, to read in this turn; null if it is not in this environment or shows no such view
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet usages/agent.cpp relations
+		 **/
+		template<typename View> [[nodiscard]] const View* look(const AgentId& p_id) const {
+			const detail::Commons& l_commons = commons();
+			const Agent* const l_agent = m_host->find_agent(p_id);
+			const auto* const l_shown = l_agent ? l_agent->template find_shown<View>() : nullptr;
+			return l_shown && l_shown->is_visible(l_commons) ? &l_shown->seen(l_commons) : nullptr;
+		}
 
 		/**
 		 * Read a value that the environment shares with its agents (Environment::share), by its type. In Parallel mode every
@@ -766,7 +776,7 @@ namespace cam {
 		 * Run one turn (for one agent): nothing if the agent is dead or in transit; once begun, every phase runs,
 		 * even if the agent stops on the way.
 		 * @param p_run_setup_separately If true, setup runs alone at the first turn; otherwise once, in the same turn as
-		 * the first see and action
+		 * the first action
 		 **/
 		void run_turn(bool p_run_setup_separately = true);
 
@@ -774,11 +784,6 @@ namespace cam {
 		 * Internal setup called by the environment.
 		 **/
 		void internal_setup();
-
-		/**
-		 * Internal see called by the environment.
-		 **/
-		void internal_see();
 
 		/**
 		 * Internal action called by the environment.
@@ -789,6 +794,36 @@ namespace cam {
 		 * The same for an agent that waits or waited: the replies go to their question, then what is due runs.
 		 **/
 		void internal_action_waiting();
+
+		/**
+		 * What the agent shows of a type.
+		 * @return Its view, or null
+		 **/
+		template<typename View> [[nodiscard]] detail::Shown<View>* find_shown() const {
+			const std::type_index l_type(typeid(View));
+			for (auto* l_shown = m_shown.load(std::memory_order_acquire); l_shown; l_shown = l_shown->m_next) {
+				if (l_shown->m_type == l_type) {
+					return static_cast<detail::Shown<View>*>(l_shown);
+				}
+			}
+			return nullptr;
+		}
+
+		/**
+		 * The agent is in its environment: the others may see it (environment only).
+		 **/
+		void enrol();
+
+		/**
+		 * The agent leaves its environment, never while the agents run (environment only).
+		 **/
+		void withdraw();
+
+		/**
+		 * The fields of what the agent shows, for a reader outside the environment (environment only).
+		 * @return A JSON object, empty when it shows nothing that can be written
+		 **/
+		[[nodiscard]] json shown() const;
 
 		/**
 		 * Close the questions and drop the delays.
@@ -920,9 +955,9 @@ namespace cam {
 
 
 		/**
-		 * Run the phases of one turn (setup, see, action), without any check.
+		 * Run the phases of one turn (setup, action), without any check.
 		 * @param p_run_setup_separately If true, setup runs alone at the first turn; otherwise once, in the same turn as
-		 * the first see and action
+		 * the first action
 		 **/
 		void run_phases(bool p_run_setup_separately);
 
@@ -932,18 +967,6 @@ namespace cam {
 		 * @param p_run_setup_separately If true, setup runs alone at the first turn
 		 **/
 		void run_parallel_turn(bool p_run_setup_separately);
-
-		/**
-		 * Publish a copy of the observables for the other agents, when the table has changed since the last one.
-		 * Called by the thread that runs the agent, or by the simulation thread while the agent does not run.
-		 **/
-		void publish_observables();
-
-		/**
-		 * The copy of the observables published for the other agents.
-		 * @return The copy, or null when nothing is observable
-		 **/
-		[[nodiscard]] ObservablesPointer published_observables() const;
 
 		/**
 		 * What the agent asks of its environment, once it is in one.

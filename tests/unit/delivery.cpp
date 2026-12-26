@@ -195,11 +195,12 @@ namespace {
 
 	// Observes the others and records "see:<turn>" at each perception.
 	struct Observer final : cam::Agent {
-		explicit Observer(const std::string& p_name) : Agent(p_name, true) {}
-		void setup() override { (*m_observables)["name"] = get_name(); }
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override { return true; }
-		void see(const std::vector<cam::ObservablesPointer>&) override {
-			g_recorder.record("see:" + std::to_string(g_turn.load()));
+		explicit Observer(const std::string& p_name) : Agent(p_name) {}
+		void setup() override { show(get_name()); }
+		void default_action() override {
+			if (!look<std::string>().empty()) {
+				g_recorder.record("see:" + std::to_string(g_turn.load()));
+			}
 		}
 	};
 

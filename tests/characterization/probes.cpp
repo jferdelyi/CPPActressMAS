@@ -32,6 +32,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -127,35 +128,27 @@ namespace {
 
 	// ---------------------------------------------------------------- Parallel turns
 	struct Watcher final : cam::Agent {
-		explicit Watcher(const std::string& p_name) : Agent(p_name, true) {}
+		explicit Watcher(const std::string& p_name) : Agent(p_name) {}
 		int m_key = 0;
-		void setup() override { (*m_observables)["v"] = 0; }
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override { return true; }
-		void see(const std::vector<cam::ObservablesPointer>& p_list) override {
-			for (const auto& l_observables: p_list) {
-				volatile std::size_t l_count = l_observables->count("v");
-				(void) l_count;
-				if (const auto l_it = l_observables->find("v"); l_it != l_observables->end()) {
-					volatile int l_value = l_it->second.get<int>();
-					(void) l_value;
-				}
-			}
-		}
+		void setup() override { show(std::map<std::string, int>{{"v", 0}}); }
 		void default_action() override {
-			for (int i = 0; i < 50; i++) {
-				(*m_observables)["v"] = i;
+			for (const auto& l_seen: look<std::map<std::string, int>>()) {
+				volatile int l_value = l_seen.m_view.at("v");
+				(void) l_value;
 			}
-			(*m_observables)["k" + std::to_string(m_key++ % 5)] = 1;  // insertions: concurrent rehash
+			for (int i = 0; i < 50; i++) {
+				show(std::map<std::string, int>{{"v", i}, {"k" + std::to_string(m_key++ % 5), 1}});
+			}
 		}
 	};
 
-	void observables_parallel() {  // observables written by their owner while the others see them, in Parallel turns
+	void observables_parallel() {  // views shown by their owner while the others look, in Parallel turns
 		cam::Environment l_env(50, Mode::Parallel);
 		for (int i = 0; i < 8; i++) {
 			l_env.add<Watcher>("o" + std::to_string(i));
 		}
 		l_env.start();
-		std::cout << "OK no crash (the others see the copy published by the owner)\n";
+		std::cout << "OK no crash (the others see what the owner showed before the turn)\n";
 	}
 
 	struct Gossip final : cam::Agent {  // changes and reads a value that its environment shares, at each action

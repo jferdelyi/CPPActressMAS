@@ -113,8 +113,7 @@ namespace cam {
 													   bool p_first_only) const override;
 		[[nodiscard]] std::optional<std::string> find_agent_name(const AgentId& p_id) const override;
 		[[nodiscard]] std::vector<AgentId> list_agents() const override;
-		[[nodiscard]] std::vector<ObservablesPointer>
-		get_list_of_observable_agents(const Agent* p_perceiving_agent) const override;
+		[[nodiscard]] const Agent* find_agent(const AgentId& p_id) const override;
 		void retire(Agent& p_agent) override;
 
 	private:

@@ -42,14 +42,6 @@ namespace cam {
 	}
 
 	/**
-	 * Represents the observable properties of an agent. They depend on the set of
-	 * Observables properties of an agent and on the PerceptionFilter function of an
-	 * agent who wants to observe other agents.
-	 **/
-	using Observables = std::unordered_map<std::string, json>;
-	using ObservablesPointer = std::shared_ptr<const Observables>;
-
-	/**
 	 * What an agent asks of the environment where it is, during its turn: send, move, search the agents, perceive.
 	 * The environment is one; an agent knows it only through this, so the agent depends on no environment.
 	 **/
@@ -178,12 +170,11 @@ namespace cam {
 		[[nodiscard]] virtual std::vector<AgentId> list_agents() const = 0;
 
 		/**
-		 * The observables of the other agents that an agent perceives.
-		 * @param p_perceiving_agent The agent
-		 * @return Their observables
+		 * Find an agent of the environment, to look at it during this turn.
+		 * @param p_id Its id
+		 * @return The agent, those added and not inserted yet included, or null
 		 **/
-		[[nodiscard]] virtual std::vector<ObservablesPointer>
-		get_list_of_observable_agents(const Agent* p_perceiving_agent) const = 0;
+		[[nodiscard]] virtual const Agent* find_agent(const AgentId& p_id) const = 0;
 
 		/**
 		 * Stop an agent: it is removed at the turn boundary.

@@ -39,8 +39,7 @@ namespace {
 
 	class Counter : public cam::Agent {
 	public:
-		explicit Counter(const std::string& p_name, const bool p_using_observables = false) :
-				Agent(p_name, p_using_observables) {}
+		explicit Counter(const std::string& p_name) : Agent(p_name) {}
 		~Counter() override { s_count.fetch_add(m_count, std::memory_order_relaxed); }
 
 	protected:
@@ -63,6 +62,13 @@ namespace {
 		}
 	};
 
+	// What a neighbour shows
+	struct Place {
+		int m_x;
+		int m_y;
+		int m_turn;
+	};
+
 	// Counts its neighbours on a grid, then shows its turn.
 	class Neighbour final : public Counter {
 	private:
@@ -71,22 +77,14 @@ namespace {
 		int m_turn = 0;
 
 	public:
-		Neighbour(const std::string& p_name, const int p_x, const int p_y) :
-				Counter(p_name, true),
-				m_x(p_x),
-				m_y(p_y) {}
-		void setup() override {
-			(*m_observables)["X"] = m_x;
-			(*m_observables)["Y"] = m_y;
+		Neighbour(const std::string& p_name, const int p_x, const int p_y) : Counter(p_name), m_x(p_x), m_y(p_y) {}
+		void setup() override { show(Place{m_x, m_y, 0}); }
+		void default_action() override {
+			for (const auto& l_seen: look<Place>()) {
+				m_count += std::abs(l_seen.m_view.m_x - m_x) <= 1 && std::abs(l_seen.m_view.m_y - m_y) <= 1 ? 1 : 0;
+			}
+			show(Place{m_x, m_y, ++m_turn});
 		}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return std::abs(p_observed->at("X").get<int>() - m_x) <= 1 &&
-				   std::abs(p_observed->at("Y").get<int>() - m_y) <= 1;
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			m_count += static_cast<long long>(p_observable_agents.size());
-		}
-		void default_action() override { (*m_observables)["Turn"] = ++m_turn; }
 	};
 
 	// Asks for a random agent at each action.

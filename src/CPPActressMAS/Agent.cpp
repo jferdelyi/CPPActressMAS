@@ -19,27 +19,10 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <thread>
+#include <utility>
 
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/util/Identifier.h>
-
-namespace {
-
-	// Holds a lock for the time of a pointer copy: a short spin, never a sleep
-	struct SpinGuard final {
-		std::atomic_flag& m_flag;
-		explicit SpinGuard(std::atomic_flag& p_flag) : m_flag(p_flag) {
-			while (m_flag.test_and_set(std::memory_order_acquire)) {
-				std::this_thread::yield();
-			}
-		}
-		~SpinGuard() { m_flag.clear(std::memory_order_release); }
-		SpinGuard(const SpinGuard&) = delete;
-		SpinGuard& operator=(const SpinGuard&) = delete;
-	};
-
-} // namespace
 
 // The questions and the delays of an agent; its own turns read and write them, nobody else
 struct cam::Agent::Waits final : detail::Asker {
@@ -67,19 +50,44 @@ struct cam::Agent::Waits final : detail::Asker {
 	std::vector<Delay> m_delays;
 };
 
-cam::Agent::Agent(std::string p_name, const bool p_using_observables) :
+cam::Agent::Agent(std::string p_name) :
 		m_id(AgentId::generate()),
 		m_name(std::move(p_name)),
 		m_environment(nullptr),
 		m_host(nullptr),
 		m_is_setup(false),
 		m_state(0),
-		m_in_transit(false),
-		m_is_using_observables(p_using_observables),
-		m_observables(std::make_shared<Observables>()) {}
+		m_in_transit(false) {}
 
 cam::Agent::~Agent() {
 	forget_waits();
+	withdraw();
+	for (const detail::ShownView* l_shown = m_shown.load(); l_shown;) {
+		delete std::exchange(l_shown, l_shown->m_next);
+	}
+}
+
+void cam::Agent::enrol() {
+	m_is_enrolled = true;
+	for (auto* l_shown = m_shown.load(std::memory_order_relaxed); l_shown; l_shown = l_shown->m_next) {
+		l_shown->enrol(*m_commons);
+	}
+}
+
+void cam::Agent::withdraw() {
+	m_is_enrolled = false;
+	for (auto* l_shown = m_shown.load(std::memory_order_relaxed); l_shown; l_shown = l_shown->m_next) {
+		l_shown->withdraw();
+	}
+}
+
+json cam::Agent::shown() const {
+	json l_fields = json::object();
+	// The last type first: a field that several views give is that of the first one
+	for (const auto* l_shown = m_shown.load(std::memory_order_acquire); l_shown; l_shown = l_shown->m_next) {
+		l_shown->describe(l_fields);
+	}
+	return l_fields;
 }
 
 void cam::Agent::run_turn(const bool p_run_setup_separately) {
@@ -102,49 +110,21 @@ void cam::Agent::run_phases(const bool p_run_setup_separately) {
 		if (!is_setup()) {
 			internal_setup();
 		} else {
-			if (is_using_observables()) {
-				internal_see();
-			}
 			internal_action();
 		}
 
 	} else {
-		// The setup shares the first turn of the agent: once, then see and the action, at every turn
+		// The setup shares the first turn of the agent: once, then the action, at every turn
 		if (!is_setup()) {
 			internal_setup();
 		}
-		if (is_using_observables()) {
-			internal_see();
-		}
 		internal_action();
 	}
-	// The agents that run later in a sequential turn see what this one wrote, as the C#
-	publish_observables();
-}
-
-cam::ObservablesPointer cam::Agent::published_observables() const {
-	const SpinGuard l_guard(m_published_lock);
-	return m_published;
-}
-
-void cam::Agent::publish_observables() {
-	// Only the thread that runs this agent, or the simulation thread while it does not run, replaces the copy: reading it
-	// here needs no lock. The former copy is released once the lock is free (l_copy outlives l_guard).
-	if (m_published ? *m_published == *m_observables : m_observables->empty()) {
-		return;
-	}
-	ObservablesPointer l_copy = m_observables->empty() ? nullptr : std::make_shared<const Observables>(*m_observables);
-	const SpinGuard l_guard(m_published_lock);
-	m_published.swap(l_copy);
 }
 
 void cam::Agent::internal_setup() {
 	setup();
 	m_is_setup = true;
-}
-
-void cam::Agent::internal_see() {
-	see(host()->get_list_of_observable_agents(this));
 }
 
 void cam::Agent::internal_action() {
@@ -494,13 +474,8 @@ std::vector<cam::AgentId> cam::Agent::all_agents() const {
 	return host()->list_agents();
 }
 
-bool cam::Agent::perception_filter(const ObservablesPointer&) const {
-	return false;
-}
-
 void cam::Agent::setup() {}
 
-void cam::Agent::see(const std::vector<ObservablesPointer>&) {}
 
 void cam::Agent::action(const MessagePointer&) {}
 

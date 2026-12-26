@@ -15,15 +15,14 @@
  *                                                                        *
  **************************************************************************/
 
-// Observables, as the C# (GetListOfObservableAgents): an agent that uses them sees, before each action, the observables
-// of the other agents that pass its perception filter; never its own, nor empty ones, nor those of an agent that has
-// stopped; an agent that does not use them is seen, but never sees; the default filter lets nothing through.
+// What the agents show and see (Agent::show, Agent::look), as the observables of the C# (GetListOfObservableAgents): an
+// agent sees what the others show, never itself, nor those that show nothing, nor one that has stopped; in a sequential
+// turn as they are at this moment, in a Parallel one as they were when it began.
 // Agents record into a Recorder and never assert; the tests check after start().
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -37,69 +36,53 @@ namespace {
 
 	cam::test::Recorder g_recorder;
 
-	// The names it sees, sorted, recorded at each perception
-	std::string seen_names(const std::vector<cam::ObservablesPointer>& p_observable_agents) {
-		std::vector<std::string> l_names;
-		for (const auto& l_observed: p_observable_agents) {
-			l_names.push_back(l_observed->at("Name").get<std::string>());
-		}
-		std::sort(l_names.begin(), l_names.end());
-		std::string l_text;
-		for (const auto& l_name: l_names) {
-			l_text += (l_text.empty() ? "" : ",") + l_name;
-		}
-		return l_text;
-	}
+	struct Color {
+		std::string m_name;
+	};
 
-	// Red, uses observables and looks for red agents: itself red, it must never see itself.
+	struct Tick {
+		int m_value;
+	};
+
+	// Red, and looks for red agents: itself red, it must never see itself.
 	struct Watcher final : cam::Agent {
-		explicit Watcher(const std::string& p_name) : Agent(p_name, true) {}
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Color"] = "red";
-		}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->at("Color") == "red";
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			g_recorder.record("watcher:saw:" + seen_names(p_observable_agents));
+		explicit Watcher(const std::string& p_name) : Agent(p_name) {}
+		void setup() override { show(Color{"red"}); }
+		void default_action() override {
+			std::vector<std::string> l_names;
+			for (const auto& l_seen: look<Color>()) {
+				if (l_seen.m_view.m_name == "red") {
+					l_names.push_back(l_seen.m_name);
+				}
+			}
+			std::sort(l_names.begin(), l_names.end());
+			std::string l_text;
+			for (const auto& l_name: l_names) {
+				l_text += (l_text.empty() ? "" : ",") + l_name;
+			}
+			g_recorder.record("watcher:saw:" + l_text);
 		}
 	};
 
-	// Uses observables without its own see: the default one does nothing, and the agent acts at every turn.
-	struct Unseeing final : cam::Agent {
-		explicit Unseeing(const std::string& p_name) : Agent(p_name, true) {}
-		void default_action() override { g_recorder.record("unseeing:acts"); }
-	};
-
-	// Shows a color without using observables: it is seen, but never sees.
-	struct Shown final : cam::Agent {
-		Shown(const std::string& p_name, std::string p_color) : Agent(p_name), m_color(std::move(p_color)) {}
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Color"] = m_color;
-		}
-		void see(const std::vector<cam::ObservablesPointer>&) override { g_recorder.record("shown:saw"); }
+	// Shows a color, and does not look.
+	struct Painted final : cam::Agent {
+		Painted(const std::string& p_name, std::string p_color) : Agent(p_name), m_color(std::move(p_color)) {}
+		void setup() override { show(Color{m_color}); }
+		void default_action() override { g_recorder.record("painted:acts"); }
 
 	private:
 		std::string m_color;
 	};
 
-	// Uses observables but shows none, and keeps the default filter: it is never seen and sees nothing.
-	struct Blind final : cam::Agent {
-		explicit Blind(const std::string& p_name) : Agent(p_name, true) {}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			g_recorder.record("blind:saw:" + seen_names(p_observable_agents));
-		}
+	// Shows nothing: it is never seen.
+	struct Hidden final : cam::Agent {
+		explicit Hidden(const std::string& p_name) : Agent(p_name) {}
 	};
 
 	// Red, stops at its second action: seen until it stops, never after.
 	struct Quitter final : cam::Agent {
 		explicit Quitter(const std::string& p_name) : Agent(p_name) {}
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Color"] = "red";
-		}
+		void setup() override { show(Color{"red"}); }
 		void default_action() override {
 			if (++m_actions == 2) {
 				stop();
@@ -113,51 +96,30 @@ namespace {
 	// Shows the number of its last action, 0 after its setup.
 	struct Ticker final : cam::Agent {
 		explicit Ticker(const std::string& p_name) : Agent(p_name) {}
-		void setup() override {
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["Tick"] = 0;
-		}
-		void default_action() override { (*m_observables)["Tick"] = ++m_ticks; }
+		void setup() override { show(Tick{0}); }
+		void default_action() override { show(Tick{++m_ticks}); }
 
 	private:
 		int m_ticks = 0;
 	};
 
-	// Records the tick it sees, at each perception.
+	// Records the tick it sees, at each of its turns.
 	struct TickWatcher final : cam::Agent {
-		explicit TickWatcher(const std::string& p_name) : Agent(p_name, true) {}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->contains("Tick");
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			for (const auto& l_observed: p_observable_agents) {
-				g_recorder.record(get_name() + ":tick=" + l_observed->at("Tick").dump());
-			}
-		}
-	};
-
-	// Begins to use observables at its second action, then records the tick it sees.
-	struct LateWatcher final : cam::Agent {
-		explicit LateWatcher(const std::string& p_name) : Agent(p_name) {}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->contains("Tick");
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			for (const auto& l_observed: p_observable_agents) {
-				g_recorder.record(get_name() + ":tick=" + l_observed->at("Tick").dump());
-			}
-		}
+		explicit TickWatcher(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			if (++m_actions == 2) {
-				m_is_using_observables = true;
+			for (const auto& l_seen: look<Tick>()) {
+				g_recorder.record(get_name() + ":tick=" + std::to_string(l_seen.m_view.m_value));
 			}
 		}
-
-	private:
-		int m_actions = 0;
 	};
 
-	// Writes the same number under two keys, many times in each action.
+	// The same number twice, in two blocks of memory
+	struct Twins {
+		std::vector<int> m_first;
+		std::vector<int> m_second;
+	};
+
+	// Shows the same number twice, many times in each action.
 	struct Pair final : cam::Agent {
 		explicit Pair(const std::string& p_name) : Agent(p_name) {}
 		void setup() override { write(0); }
@@ -168,32 +130,25 @@ namespace {
 		}
 
 	private:
-		void write(const int p_value) {
-			(*m_observables)["A"] = p_value;
-			(*m_observables)["B"] = p_value;
-		}
+		void write(const int p_value) { show(Twins{{p_value}, {p_value}}); }
 		int m_value = 0;
 	};
 
-	// Records whether the two keys of each pair it sees are equal.
+	// Records whether the two numbers of each pair it sees are equal, and those of the turn before.
 	struct PairChecker final : cam::Agent {
-		explicit PairChecker(const std::string& p_name) : Agent(p_name, true) {}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			return p_observed->contains("A");
-		}
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			for (const auto& l_observed: p_observable_agents) {
-				g_recorder.record(l_observed->at("A") == l_observed->at("B") ? "pair:whole" : "pair:torn");
+		explicit PairChecker(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			for (const auto& l_seen: look<Twins>()) {
+				const auto& [l_first, l_second] = l_seen.m_view;
+				g_recorder.record(l_first == l_second && l_first.front() == 100 * (turn() - 1) ? "pair:whole"
+																							   : "pair:torn");
 			}
 		}
 	};
 
 	// Red from its constructor, before any setup.
-	struct Painted final : cam::Agent {
-		explicit Painted(const std::string& p_name) : Agent(p_name) {
-			(*m_observables)["Name"] = p_name;
-			(*m_observables)["Color"] = "red";
-		}
+	struct Newborn final : cam::Agent {
+		explicit Newborn(const std::string& p_name) : Agent(p_name) { show(Color{"red"}); }
 	};
 
 	// Adds a red agent at its first action.
@@ -202,28 +157,12 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				get_environment()->add<Painted>("newcomer");
+				get_environment()->add<Newborn>("newcomer");
 			}
 		}
 
 	private:
 		bool m_done = false;
-	};
-
-	// Records, at each perception, whether each copy it sees is the one it saw before.
-	struct CopyWatcher final : cam::Agent {
-		explicit CopyWatcher(const std::string& p_name) : Agent(p_name, true) {}
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override { return true; }
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
-			for (const auto& l_observed: p_observable_agents) {
-				const std::string l_name = l_observed->at("Name").get<std::string>();
-				g_recorder.record(get_name() + ":" + l_name + (m_last[l_name] == l_observed ? ":same" : ":new"));
-				m_last[l_name] = l_observed;
-			}
-		}
-
-	private:
-		std::map<std::string, cam::ObservablesPointer> m_last;
 	};
 
 	// The entries of the recorder that start with a prefix, in their order
@@ -240,14 +179,14 @@ namespace {
 TEST_SUITE("observables") {
 
 	TEST_CASE(
-		"an agent sees the others that pass its filter, never itself, nor empty observables, nor a stopped agent") {
+		"an agent sees the others that show what it looks for, never itself, nor one that shows nothing, nor a stopped agent") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
 			cam::Environment l_env(6, l_mode);
 			l_env.add<Watcher>("watcher");
-			l_env.add<Shown>("red", "red");
-			l_env.add<Shown>("green", "green");
-			l_env.add<Blind>("blind");
+			l_env.add<Painted>("red", "red");
+			l_env.add<Painted>("green", "green");
+			l_env.add<Hidden>("hidden");
 			l_env.add<Quitter>("quitter");
 			l_env.start();
 
@@ -257,24 +196,22 @@ TEST_SUITE("observables") {
 						 [](const std::string& p_entry) { return p_entry.starts_with("watcher:saw:"); });
 			REQUIRE(l_watcher.size() == 5);  // once per turn after the setup turn
 			for (const auto& l_seen: l_watcher) {
-				// the red agents only: never itself, nor the green one, nor the blind one (no observables)
+				// the red agents only: never itself, nor the green one, nor the hidden one (it shows nothing)
 				CHECK((l_seen == "watcher:saw:quitter,red" || l_seen == "watcher:saw:red"));
 			}
 			CHECK(l_watcher.front() == "watcher:saw:quitter,red");  // turn 1: the quitter has not stopped yet
 			CHECK(l_watcher.back() == "watcher:saw:red");  // once stopped, the quitter is no longer seen
-			CHECK(g_recorder.count_of("shown:saw") == 0);  // without observables, never perceives
-			CHECK(g_recorder.count_of("blind:saw:") == 5);  // the default filter lets nothing through
 		}
 	}
 
-	TEST_CASE("an agent that uses observables without its own see acts at every turn, in every mode") {
+	TEST_CASE("an agent that shows and never looks acts at every turn, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
 			cam::Environment l_env(4, l_mode);
-			l_env.add<Unseeing>("unseeing");
+			l_env.add<Painted>("painted", "red");
 			l_env.add<Watcher>("red");
 			l_env.start();
-			CHECK(g_recorder.count_of("unseeing:acts") == 3);  // once per turn after the setup turn
+			CHECK(g_recorder.count_of("painted:acts") == 3);  // once per turn after the setup turn
 		}
 	}
 
@@ -290,7 +227,7 @@ TEST_SUITE("observables") {
 		CHECK(g_recorder.entries() == l_expected);
 	}
 
-	TEST_CASE("in a Parallel turn, an agent never sees a table half written") {
+	TEST_CASE("in a Parallel turn, an agent never sees a view half written") {
 		g_recorder.clear();
 		cam::Environment l_env(30, Mode::Parallel);
 		for (int i = 0; i < 4; ++i) {
@@ -322,26 +259,7 @@ TEST_SUITE("observables") {
 		CHECK(g_recorder.count() == static_cast<std::size_t>(WATCHERS * (TURNS - 1)));
 	}
 
-	TEST_CASE("an agent that begins to use observables during a Parallel run observes the turns that follow") {
-		constexpr int WATCHERS = 30;
-		constexpr int TURNS = 20;
-		g_recorder.clear();
-		cam::Environment l_env(TURNS, Mode::Parallel);
-		l_env.add<Ticker>("ticker");
-		for (int i = 0; i < WATCHERS; ++i) {
-			l_env.add<LateWatcher>("late" + std::to_string(i));
-		}
-		l_env.start();
-		for (int l_turn = 3; l_turn < TURNS; ++l_turn) {
-			// As the ticker was when each turn began, once
-			for (int i = 0; i < WATCHERS; ++i) {
-				CHECK(g_recorder.count_of("late" + std::to_string(i) + ":tick=" + std::to_string(l_turn - 1)) == 1);
-			}
-		}
-		CHECK(g_recorder.count() == static_cast<std::size_t>(WATCHERS * (TURNS - 3)));
-	}
-
-	TEST_CASE("an agent added during a turn is observable in that turn, as the C#") {
+	TEST_CASE("an agent added during a turn is seen in that turn, as the C#") {
 		g_recorder.clear();
 		cam::Environment l_env(3, Mode::Sequential);
 		l_env.add<Maker>("maker");
@@ -349,26 +267,5 @@ TEST_SUITE("observables") {
 		l_env
 			.start();  // turn 1: the maker adds the newcomer, which the watcher sees at once; turn 2: inserted, still seen
 		CHECK(entries_of("watcher:saw:") == std::vector<std::string>{"watcher:saw:newcomer", "watcher:saw:newcomer"});
-	}
-
-	TEST_CASE("the others see a copy published again only when the observables change") {
-		g_recorder.clear();
-		cam::Environment l_env(4, Mode::Sequential);
-		l_env.add<CopyWatcher>("copies");  // runs first in each turn
-		l_env.add<Shown>("shown", "red");  // writes its observables at its setup only
-		l_env.add<Ticker>("ticker");  // changes them at each action
-		l_env.start();
-		const std::vector<std::string> l_expected = {"copies:shown:new",  "copies:ticker:new", "copies:shown:same",
-													 "copies:ticker:new", "copies:shown:same", "copies:ticker:new"};
-		CHECK(entries_of("copies:") == l_expected);
-	}
-
-	TEST_CASE("an agent reads its own observables as it writes them, as the C#") {
-		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
-		const auto l_ticker = std::make_shared<Ticker>("ticker");
-		l_env.add(l_ticker);
-		l_env.start();  // turn 0: setup; turn 1: shows 1
-		CHECK(l_ticker->get_observables()->at("Tick") == 1);
 	}
 }

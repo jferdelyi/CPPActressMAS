@@ -32,15 +32,25 @@ namespace {
 
 	using namespace std::chrono_literals;
 
-	// Publishes its temperature and saves it
+	//! [view]
+	// What a sensor shows; with to_json(), the administration channel shows it too
+	struct Temperature {
+			double m_celsius;
+	};
+	void to_json(json& p_json, const Temperature& p_temperature) {
+		p_json = {{"celsius", p_temperature.m_celsius}};
+	}
+	//! [view]
+
+	// Shows its temperature and saves it
 	class Sensor final : public cam::Agent {
 		private:
 			double m_celsius;
 
 		public:
-			Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name, true), m_celsius(p_celsius) {}
+			Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name), m_celsius(p_celsius) {}
 
-			void setup() override { (*m_observables)["celsius"] = m_celsius; }
+			void setup() override { show(Temperature{m_celsius}); }
 
 			[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
 	};

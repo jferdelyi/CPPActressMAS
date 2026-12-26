@@ -52,13 +52,34 @@ namespace {
 	using cam::MessageContent;
 	using Mode = cam::EnvironmentMasMode;
 
-	// Publishes its temperature as an observable and saves it with its number of turns.
+	struct Temperature {
+		double m_celsius;
+	};
+	void to_json(json& p_json, const Temperature& p_temperature) {
+		p_json = {{"celsius", p_temperature.m_celsius}};
+	}
+
+	// Shows its temperature and saves it with its number of turns.
 	struct Thermometer final : cam::Agent {
-		explicit Thermometer(const std::string& p_name) : Agent(p_name, true) {}
-		void setup() override { (*m_observables)["celsius"] = 21.5; }
+		explicit Thermometer(const std::string& p_name) : Agent(p_name) {}
+		void setup() override { show(Temperature{21.5}); }
 		void default_action() override { ++m_turns; }
 		[[nodiscard]] json save_state() const override { return {{"celsius", 21.5}, {"unit", "C"}}; }
 		int m_turns = 0;
+	};
+
+	// Shows views of several types: two that have the field "celsius", one that no JSON tells, one that is no object.
+	struct Station final : cam::Agent {
+		struct Secret {
+			int m_code;
+		};
+		explicit Station(const std::string& p_name) : Agent(p_name) {}
+		void setup() override {
+			show(Temperature{21.5});
+			show(json{{"celsius", "hidden"}, {"wind", 12}});
+			show(Secret{1234});
+			show(std::string("no field"));
+		}
 	};
 
 	// Its saved state cannot be read.
@@ -245,6 +266,19 @@ TEST_CASE("an environment tells what it is, its agents, and an agent with its ob
 	CHECK(l_agent["state"] == "alive");
 	CHECK(l_agent["saved_state"] == json{{"celsius", 21.5}, {"unit", "C"}});
 	CHECK_FALSE(l_agent.contains("error"));
+}
+
+TEST_CASE("an agent tells the views that JSON can write; a field of several views is that of the first one shown") {
+	cam::Environment l_observed(config("admin-views"));
+	l_observed.add<Station>("station");
+	cam::Environment l_tool(tool("admin-views"));
+	const Started l_observed_started(l_observed);
+	const Started l_tool_started(l_tool);
+	json l_request = request("agents");
+	l_request["observables"] = true;
+	const json l_answer = ask(l_tool, l_observed.get_id(), l_request);
+	REQUIRE(l_answer["agents"].size() == 1);
+	CHECK(l_answer["agents"][0].value("observables", json()) == json{{"celsius", 21.5}, {"wind", 12}});
 }
 
 TEST_CASE(

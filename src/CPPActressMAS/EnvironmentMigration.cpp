@@ -97,12 +97,6 @@ void cam::Environment::process_move_requests() {
 		l_transfer.m_agent_name = l_agent->get_name();
 		l_transfer.m_state_encoding = ContentEncoding::MessagePack;
 		l_transfer.m_state = json::to_msgpack(l_agent->save_state());
-		l_transfer.m_uses_observables = l_agent->is_using_observables();
-		json l_observables = json::object();
-		for (const auto& [l_key, l_value]: *l_agent->m_observables) {
-			l_observables[l_key] = l_value;
-		}
-		l_transfer.m_observables = json::to_msgpack(l_observables);
 		for (const auto& l_message: l_transit.m_carried) {
 			if (l_message->get_receiver() != l_agent->get_id()) {
 				continue;  // the reply to a question: it stays here, with the question
@@ -404,18 +398,11 @@ struct cam::Environment::Moves {
 		}
 	}
 
-	// Gives the agent of an offer its identity, its observables and its state; throws when they cannot be read
+	// Gives the agent of an offer its identity and its state; throws when it cannot be read
 	static void restore(Environment& p_environment, const transport::AgentTransfer& p_transfer,
 						const AgentId& p_agent_id, Agent& p_agent) {
 		p_agent.set_environment(&p_environment, &p_environment.m_agent_host);
 		p_agent.set_identity(p_agent_id, p_transfer.m_agent_name);
-		p_agent.m_is_using_observables = p_transfer.m_uses_observables;
-		if (!p_transfer.m_observables.empty()) {
-			const json l_observables = json::from_msgpack(p_transfer.m_observables);
-			for (const auto& [l_key, l_value]: l_observables.items()) {
-				p_agent.m_observables->insert_or_assign(l_key, l_value);
-			}
-		}
 		if (!p_transfer.m_state.empty()) {
 			const auto l_state = transport::decode_content(p_transfer.m_state, p_transfer.m_state_encoding);
 			const auto* l_json = l_state ? std::get_if<std::shared_ptr<const json>>(&l_state.value()) : nullptr;

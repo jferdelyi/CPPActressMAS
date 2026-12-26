@@ -38,6 +38,12 @@
 
 enum class TurnType { Evolving, Updating };
 
+struct Observables {
+		int m_x;
+		int m_y;
+		std::string m_state;  // "Living" or "Dead"
+};
+
 class CellAgent final : public cam::Agent {
 	private:
 		int m_x;
@@ -48,35 +54,28 @@ class CellAgent final : public cam::Agent {
 
 	public:
 		CellAgent(const std::string& p_name, std::string p_state, const int p_x, const int p_y) :
-				Agent(p_name, true),
+				Agent(p_name),
 				m_x(p_x),
 				m_y(p_y),
 				m_state(std::move(p_state)) {}
 
 		void setup() override {
-			// X and Y are numbers here, strings in the C#: the observables of the C++ hold JSON values
-			(*m_observables)["Name"] = get_name();
-			(*m_observables)["X"] = m_x;
-			(*m_observables)["Y"] = m_y;
-			(*m_observables)["State"] = m_state;  // "Living" or "Dead"
+			// X and Y are numbers here, strings in the C#
+			show(Observables{m_x, m_y, m_state});
 		}
 
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer& p_observed) const override {
-			if (p_observed->at("Name") == "GridAgent") {  // the grid is also an agent, but has no cell properties
-				return false;
-			}
-
+		[[nodiscard]] bool perception_filter(const Observables& p_observed) const {
 			// see only neighbors (8)
-			const int l_observed_x = p_observed->at("X");
-			const int l_observed_y = p_observed->at("Y");
+			const int l_observed_x = p_observed.m_x;
+			const int l_observed_y = p_observed.m_y;
 			return std::abs(l_observed_x - m_x) <= 1 && std::abs(l_observed_y - m_y) <= 1;
 		}
 
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
+		void see() {
 			try {
 				m_no_living_neighbors = 0;
-				for (const auto& l_observed: p_observable_agents) {
-					if (l_observed->at("State") == "Living") {
+				for (const auto& l_observed: look<Observables>()) {
+					if (perception_filter(l_observed.m_view) && l_observed.m_view.m_state == "Living") {
 						m_no_living_neighbors++;
 					}
 				}
@@ -87,6 +86,7 @@ class CellAgent final : public cam::Agent {
 			try {
 				const std::string& l_content = p_message->as_text();
 				if (l_content == "evolve") {
+					see();
 					if (m_state == "Living" && (m_no_living_neighbors == 2 || m_no_living_neighbors == 3)) {
 						m_new_state = "Living";
 					} else if (m_state == "Dead" && m_no_living_neighbors == 3) {
@@ -96,7 +96,7 @@ class CellAgent final : public cam::Agent {
 					}
 				} else if (l_content == "update") {
 					m_state = m_new_state;
-					(*m_observables)["State"] = m_state;
+					show(Observables{m_x, m_y, m_state});
 				}
 			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
@@ -120,35 +120,30 @@ class GridAgent final : public cam::Agent {
 		}
 
 	public:
-		explicit GridAgent(const std::string& p_name) : Agent(p_name, true) {}
+		explicit GridAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			(*m_observables)["Name"] = get_name();
-
 			m_size = shared<json>()["Size"];
 			m_cell_states.assign(m_size, std::vector<bool>(m_size, false));
 			m_turn_type = TurnType::Evolving;
 		}
 
-		[[nodiscard]] bool perception_filter(const cam::ObservablesPointer&) const override {
-			return true;  // see all properties (position and state) of other cell agents
-		}
-
-		void see(const std::vector<cam::ObservablesPointer>& p_observable_agents) override {
+		// see all properties (position and state) of other cell agents
+		void see() {
 			try {
 				if (m_turn_type == TurnType::Evolving) {
 					return;
 				}
 
-				for (const auto& l_observed: p_observable_agents) {
-					const int l_x = l_observed->at("X");
-					const int l_y = l_observed->at("Y");
-					m_cell_states.at(l_x).at(l_y) = l_observed->at("State") == "Living";
+				for (const auto& l_observed: look<Observables>()) {
+					const auto& [l_x, l_y, l_state] = l_observed.m_view;
+					m_cell_states.at(l_x).at(l_y) = l_state == "Living";
 				}
 			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 
 		void default_action() override {
+			see();
 			try {
 				if (m_turn_type == TurnType::Evolving) {
 					std::cout << "evolve" << std::endl;

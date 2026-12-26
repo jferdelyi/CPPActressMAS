@@ -237,13 +237,7 @@ const char* cam::Admin::state_of(const Agent& p_agent) {
 }
 
 json cam::Admin::observables_of(const Agent& p_agent) {
-	json l_observables = json::object();
-	if (const ObservablesPointer l_published = p_agent.get_observables()) {
-		for (const auto& [l_key, l_value]: *l_published) {
-			l_observables[l_key] = l_value;
-		}
-	}
-	return l_observables;
+	return p_agent.shown();
 }
 
 json cam::Admin::summary(const Agent& p_agent) {

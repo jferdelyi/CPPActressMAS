@@ -443,7 +443,6 @@ TEST_SUITE("characterization") {
 
 	// ---------------------------------------------------------------- stop during a turn
 	int g_after_stop = 0;
-	int g_action_after_see_stop = 0;
 	struct StopInAction final : cam::Agent {
 		explicit StopInAction(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
@@ -455,20 +454,6 @@ TEST_SUITE("characterization") {
 			}
 		}
 	};
-
-	struct StopInSee final : cam::Agent {
-		explicit StopInSee(const std::string& p_name) : Agent(p_name, true) {}
-		void see(const std::vector<cam::ObservablesPointer>&) override { stop(); }
-		void default_action() override { ++g_action_after_see_stop; }
-	};
-
-	TEST_CASE("fixed: the action of an agent that stops in see still runs in that turn") {
-		g_action_after_see_stop = 0;
-		cam::Environment l_env(2, Mode::Sequential);
-		l_env.add<StopInSee>("v");
-		l_env.start();  // turn 1: v stops in see(), its action runs all the same, as the C# runs Act
-		CHECK(g_action_after_see_stop == 1);
-	}
 
 	TEST_CASE("witness: the messages already queued are handled after stop in action") {
 		g_after_stop = 0;

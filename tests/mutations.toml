@@ -83,14 +83,6 @@ old = '''if (p_environment_id == m_member.m_id) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''
 
-# Observables changed after their first publication are never published again
-[[mutation]]
-id = "M9"
-file = "src/CPPActressMAS/Agent.cpp"
-old = '''if (m_published ? *m_published == *m_observables : m_observables->empty()) {'''
-new = '''if (m_published ? true : m_observables->empty()) {'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 120 --output-on-failure'''
-
 # The last worker of a Parallel turn does not wake the simulation thread
 [[mutation]]
 id = "M10"
@@ -597,22 +589,6 @@ old = '''m_agents_by_name.emplace(p_name, p_id);'''
 new = '''(void) p_name, (void) p_id;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_search_tests && ctest --preset core -R '^unit[.]agent_search$' --timeout 200 --output-on-failure'''
 
-# What a Parallel turn observes stays in the next one
-[[mutation]]
-id = "M71"
-file = "src/CPPActressMAS/detail/AgentCollection.cpp"
-old = '''m_observed.clear();'''
-new = '''static_cast<void>(0);'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''
-
-# The agents of a Parallel turn observe what the others write in the same turn
-[[mutation]]
-id = "M72"
-file = "src/CPPActressMAS/Environment.cpp"
-old = '''if (m_agent_collection.m_is_observed) {'''
-new = '''if (false) {'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''
-
 # A long text sent to several agents is copied for each of them
 [[mutation]]
 id = "M73"
@@ -674,14 +650,6 @@ old = '''p_agent) {
 new = '''p_agent) {
 	// A dead'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
-
-# An agent that begins to use observables does not observe the turns that follow as they began
-[[mutation]]
-id = "M80"
-file = "src/CPPActressMAS/detail/AgentCollection.cpp"
-old = '''			m_has_observer = true;'''
-new = '''			static_cast<void>(0);'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_observables_tests && ctest --preset core -R '^unit[.]observables$' --timeout 200 --output-on-failure'''
 
 # An agent removed outside a simulation waits for the next one to leave
 [[mutation]]
@@ -796,3 +764,47 @@ old = '''			l_node->m_space->end_turn();
 			l_node->m_space->begin_turn();'''
 new = '''			l_node->m_space->end_turn();'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_share_tests && ctest --preset core -R '^unit[.]share$' --timeout 60 --output-on-failure'''
+
+# The agents of a Parallel turn see what the others show in the same turn
+[[mutation]]
+id = "M95"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''if (p_commons && p_commons->is_parallel_turn() &&'''
+new = '''if (false && p_commons && p_commons->is_parallel_turn() &&'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 60 --output-on-failure'''
+
+# An agent that shows itself for the first time in a Parallel turn is seen in that turn
+[[mutation]]
+id = "M96"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''			if (!p_commons.is_parallel_turn()) {
+				settle();'''
+new = '''			if (true) {
+				settle();'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 60 --output-on-failure'''
+
+# An agent keeps in an environment the turn of its last view in another one
+[[mutation]]
+id = "M97"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''m_stamp.store(m_stamp.load(std::memory_order_relaxed) & 1, std::memory_order_relaxed);'''
+new = '''static_cast<void>(0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 60 --output-on-failure'''
+
+# An agent removed before its insertion is destroyed while another looks at it
+[[mutation]]
+id = "M98"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''	if (m_simulation_running.load(std::memory_order_acquire)) {
+		m_left'''
+new = '''	if (false) {
+		m_left'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 60 --output-on-failure'''
+
+# After a Parallel turn, the agents are seen in the order in which their threads showed them
+[[mutation]]
+id = "M99"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''std::ranges::stable_sort(m_all, {}, l_order);'''
+new = '''static_cast<void>(0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_order_tests && ctest --preset core -R '^unit[.]parallel_order$' --timeout 60 --output-on-failure'''

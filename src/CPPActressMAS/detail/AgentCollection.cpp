@@ -96,8 +96,8 @@ template<typename F> std::vector<cam::AgentPointer> cam::AgentCollection::pendin
 }
 
 void cam::AgentCollection::add(AgentPointer p_agent) {
-	// What its constructor made observable is published before any other agent can see it
-	p_agent->publish_observables();
+	p_agent->m_order = Agent::NOT_INSERTED;
+	p_agent->enrol();  // the others see what its constructor showed as soon as they may find it
 	// Counted under the lock, after the push: a search that counts the agent finds it
 	PendingShard& l_shard = pending_shard();
 	const std::lock_guard<std::mutex> l_lock(l_shard.m_mutex);
@@ -192,13 +192,32 @@ cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {
 	}
 	// A send that found it a moment ago skips it from now on
 	l_removed->m_state.fetch_or(Agent::DEAD, std::memory_order_relaxed);
+	const std::lock_guard<std::mutex> l_lock(m_left_mutex);
+	if (m_simulation_running.load(std::memory_order_acquire)) {
+		m_left.push_back(l_removed);  // an agent may be looking at it: the boundary lets it go
+	} else {
+		l_removed->withdraw();
+	}
 	return l_removed;
 }
 
 void cam::AgentCollection::set_simulation_running(const bool p_running) {
-	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
-	m_simulation_running.store(p_running, std::memory_order_release);
-	m_is_turn_kept = false;  // an agent may have been changed between two simulations
+	{
+		const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
+		const std::lock_guard<std::mutex> l_left_lock(m_left_mutex);
+		m_simulation_running.store(p_running, std::memory_order_release);
+		m_is_turn_kept = false;  // an agent may have been changed between two simulations
+	}
+	release_left();
+}
+
+void cam::AgentCollection::release_left() {
+	std::vector<AgentPointer> l_left;  // destroyed after the lock, by their last holder
+	const std::lock_guard<std::mutex> l_lock(m_left_mutex);
+	l_left.swap(m_left);
+	for (const AgentPointer& l_agent: l_left) {
+		l_agent->withdraw();
+	}
 }
 
 bool cam::AgentCollection::remove_unless_running(const AgentId& p_id) {
@@ -215,7 +234,6 @@ void cam::AgentCollection::insert(const AgentPointer& p_agent) {
 	m_agents.insert(std::make_pair(p_agent->get_id(), p_agent));
 	add_name(p_agent->get_name(), p_agent->get_id());
 	mark_inserted(*p_agent);
-	p_agent->publish_observables();  // an agent arrived by migration brings its observables
 }
 
 std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
@@ -319,7 +337,7 @@ bool cam::AgentCollection::freeze(const AgentId& p_id) {
 		return false;
 	}
 	const auto l_index = static_cast<std::size_t>(l_it - m_agents.begin());
-	FrozenAgent l_frozen{l_it->second, std::nullopt, std::nullopt, l_index};
+	FrozenAgent l_frozen{l_it->second, std::nullopt, std::nullopt, l_index, l_it->second->m_order};
 	if (l_index > 0) {
 		l_frozen.m_previous = std::prev(l_it)->first;
 	}
@@ -363,7 +381,7 @@ cam::AgentPointer cam::AgentCollection::thaw(const AgentId& p_id) {
 	m_agents.insert_at_position(l_position, std::make_pair(p_id, l_agent));
 	add_name(l_agent->get_name(), p_id);
 	mark_inserted(*l_agent);
-	l_agent->publish_observables();
+	l_agent->m_order = l_frozen.m_order;  // it comes back to its place
 	return std::move(l_frozen.m_agent);
 }
 
@@ -385,6 +403,8 @@ void cam::AgentCollection::mark_inserted(Agent& p_agent) {
 		(l_old & Agent::DEAD) != 0 && (l_old & Agent::INSERTED) == 0) {
 		m_retired.fetch_add(1, std::memory_order_relaxed);
 	}
+	p_agent.m_order = m_inserted++;
+	p_agent.enrol();
 }
 
 void cam::AgentCollection::mark_removed(Agent& p_agent) {
@@ -395,6 +415,7 @@ void cam::AgentCollection::mark_removed(Agent& p_agent) {
 		(l_old & Agent::DEAD) != 0 && (l_old & Agent::INSERTED) != 0) {
 		m_retired.fetch_sub(1, std::memory_order_relaxed);
 	}
+	p_agent.withdraw();
 }
 
 void cam::AgentCollection::list_turn_agents() {
@@ -406,21 +427,7 @@ void cam::AgentCollection::list_turn_agents() {
 	}
 }
 
-void cam::AgentCollection::observe_turn() {
-	m_observed.clear();
-	m_is_observed = m_has_observer;
-	if (!m_is_observed) {
-		return;
-	}
-	for (const Agent* const l_agent: m_turn_agents) {
-		if (ObservablesPointer l_observables = l_agent->published_observables()) {
-			m_observed.emplace_back(l_agent, std::move(l_observables));
-		}
-	}
-}
-
 void cam::AgentCollection::run_turn() {
-	m_is_observed = false;
 	// The collections do not change during the turn: a removal marks the agent and the boundary erases it
 
 	// Sequential: an agent removed earlier in the turn is skipped by run_turn(), as the C# (ContainsKey)
@@ -436,14 +443,9 @@ void cam::AgentCollection::run_turn() {
 		// The list is kept while no agent comes in, leaves or stops: making it reads every agent, one after the other
 		if (!m_is_turn_kept || m_retired.load(std::memory_order_relaxed) != 0) {
 			list_turn_agents();
-			m_has_observer = std::any_of(m_turn_agents.begin(), m_turn_agents.end(),
-										 [](const Agent* p_agent) { return p_agent->is_using_observables(); });
 			m_is_turn_kept = true;
 		}
-		observe_turn();
-		if (m_turn_pool->run(m_turn_agents, m_run_setup_separately)) {
-			m_has_observer = true;
-		}
+		m_turn_pool->run(m_turn_agents, m_run_setup_separately);
 
 		// Sequential, in a random order drawn each turn
 	} else {
@@ -463,6 +465,7 @@ void cam::AgentCollection::run_turn() {
 
 cam::AgentCollection::BufferChanges cam::AgentCollection::process_buffers(const bool p_track_changes) {
 	BufferChanges l_changes;
+	release_left();
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
 
 	// Erase the dead agents in one pass that keeps the insertion order (an erase per agent would shift the rest each
@@ -507,7 +510,6 @@ void cam::AgentCollection::insert_pending(BufferChanges& p_changes, const bool p
 		m_agents.insert(std::make_pair(l_agent->get_id(), l_agent));
 		add_name(l_agent->get_name(), l_agent->get_id());
 		mark_inserted(*l_agent);
-		l_agent->publish_observables();  // what was written since its addition, before it runs
 		if (p_track_changes) {
 			p_changes.m_added.emplace_back(l_agent->get_id(), l_agent->get_name());
 		}

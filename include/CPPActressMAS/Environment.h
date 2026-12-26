@@ -37,7 +37,7 @@
 #include <nlohmann/json.hpp>
 
 /**
- * The JSON values of the messages, of the observables and of the saved states.
+ * The JSON values of the messages and of the saved states.
  **/
 using json = nlohmann::json;
 
@@ -47,6 +47,7 @@ using json = nlohmann::json;
 #include <CPPActressMAS/AggregateException.h>
 #include <CPPActressMAS/AgentTypes.h>
 #include <CPPActressMAS/EnvironmentConfig.h>
+#include <CPPActressMAS/Look.h>
 #include <CPPActressMAS/Message.h>
 #include <CPPActressMAS/NetworkConfig.h>
 #include <CPPActressMAS/Print.h>
@@ -692,6 +693,20 @@ namespace cam {
 		template<typename T> [[nodiscard]] T shared() const { return shared_value<T>().copy(); }
 
 		/**
+		 * Look at the agents that show a type of view, between two turns (turn_finished) or while no simulation runs: what
+		 * a window or a test reads. An agent calls its own look().
+		 * @return The agents, to go through in a loop, before any of them is removed
+		 * @throw std::logic_error while the agents run, or from another thread than that of a simulation that runs
+		 * @snippet usages/environment.cpp look
+		 **/
+		template<typename View> [[nodiscard]] Look<View> look() const {
+			if (!m_commons.is_free()) {
+				throw std::logic_error("the agents run: look at them between two turns");
+			}
+			return Look<View>(m_commons, nullptr);
+		}
+
+		/**
 		 * Change a value shared with the agents, from any thread. While a simulation runs the change waits for the beginning
 		 * of the next turn, except in turn_finished(), where it is made at once. An agent calls its own change().
 		 * @param p_change What changes it, given the value to write
@@ -990,16 +1005,6 @@ namespace cam {
 			}
 			throw std::logic_error("nothing of this type is shared in this environment");
 		}
-
-		/**
-		 * The published observables of the other agents that pass the perception filter of an agent
-		 * (Agent::internal_see): in a Parallel turn, those of its agents when it began; in a sequential one, those of
-		 * this moment, the agents added and not inserted yet last.
-		 * @param p_perceiving_agent Perceiving agent
-		 * @return The copies, in the order of the agents
-		 **/
-		[[nodiscard]] std::vector<cam::ObservablesPointer>
-		get_list_of_observable_agents(const Agent* p_perceiving_agent) const;
 
 		/**
 		 * Mark an agent dead (stop or removal), once: it is no longer counted, found by name nor sent to, and the turn

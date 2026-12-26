@@ -237,7 +237,7 @@ namespace cam {
 		[[nodiscard]] static json summary(const Agent& p_agent);
 
 		/**
-		 * The observables an agent published, an empty object when it publishes none.
+		 * What an agent shows that can be written in JSON, an empty object when there is nothing.
 		 * @param p_agent The agent
 		 * @return Its observables
 		 **/
