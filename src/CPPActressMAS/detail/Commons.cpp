@@ -36,15 +36,19 @@ void cam::detail::Commons::set_running(const bool p_is_running) {
 		m_between.store(std::thread::id());
 		for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
 			l_node->m_space->end_turn();
-			l_node->m_space->begin_turn();
+			l_node->m_space->begin_turn(false);
 		}
+		return;
+	}
+	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
+		l_node->m_space->begin_run();
 	}
 }
 
 void cam::detail::Commons::begin_turn(const bool p_is_parallel) {
 	m_begun++;
 	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
-		l_node->m_space->begin_turn();
+		l_node->m_space->begin_turn(p_is_parallel);
 	}
 	m_is_parallel_turn = p_is_parallel;
 }
@@ -53,6 +57,12 @@ void cam::detail::Commons::end_turn() {
 	m_is_parallel_turn = false;
 	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
 		l_node->m_space->end_turn();
+	}
+}
+
+void cam::detail::Commons::rest() {
+	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
+		l_node->m_space->rest();
 	}
 }
 

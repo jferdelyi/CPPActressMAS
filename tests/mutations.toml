@@ -193,8 +193,9 @@ id = "M24"
 file = "include/CPPActressMAS/Environment.h"
 old = '''
 			refuse_reserved_name(l_agent->get_name());
-			l_agent->set_environment(this, &m_agent_host);'''
-new = '''			l_agent->set_environment(this, &m_agent_host);'''
+			if (!p_accepts'''
+new = '''
+			if (!p_accepts'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_adapter_tests && ctest --preset core -R '^unit[.]adapter$' --timeout 120 --output-on-failure'''
 
 # add<T>() does not wake a simulation that waits for agents
@@ -761,7 +762,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 id = "M94"
 file = "src/CPPActressMAS/detail/Commons.cpp"
 old = '''			l_node->m_space->end_turn();
-			l_node->m_space->begin_turn();'''
+			l_node->m_space->begin_turn(false);'''
 new = '''			l_node->m_space->end_turn();'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_share_tests && ctest --preset core -R '^unit[.]share$' --timeout 60 --output-on-failure'''
 
@@ -816,3 +817,62 @@ file = "src/CPPActressMAS/transport/codec/CompactCodec.cpp"
 old = '''			if (p_version_minor < 5) {'''
 new = '''			if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 60 --output-on-failure'''
+
+# Two agents of a Parallel turn take the same cell
+[[mutation]]
+id = "M101"
+file = "include/CPPActressMAS/Grid.h"
+old = '''m_claims[p_rank].compare_exchange_strong(l_none, &p_placed, std::memory_order_acq_rel);'''
+new = '''(m_claims[p_rank].exchange(&p_placed), l_none == nullptr);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
+
+# An agent that leaves keeps its cell
+[[mutation]]
+id = "M102"
+file = "include/CPPActressMAS/Grid.h"
+old = '''					m_grid->leave(*this);'''
+new = '''					static_cast<void>(0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# Two agents that take over each other are both removed
+[[mutation]]
+id = "M103"
+file = "include/CPPActressMAS/Grid.h"
+old = '''if (p_placed.is_stopped() || l_other->is_stopped() || !claim(p_placed, l_rank)) {'''
+new = '''if (!claim(p_placed, l_rank)) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
+
+# A cell is free again in the Parallel turn in which its agent leaves it
+[[mutation]]
+id = "M104"
+file = "include/CPPActressMAS/Grid.h"
+old = '''if (!l_is_back && ((m_cells[l_rank] && !is_shared(l_rank)) || !claim(p_placed, l_rank))) {'''
+new = '''if (!l_is_back && !claim(p_placed, l_rank)) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
+
+# A ground changed between two Parallel turns is lost at the next change of its cell
+[[mutation]]
+id = "M105"
+file = "include/CPPActressMAS/Grid.h"
+old = '''			m_changed.push_back(l_rank);
+			return'''
+new = '''			return'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
+
+# An agent that stops is still seen in its cell
+[[mutation]]
+id = "M106"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''		l_shown->set_stopped(true);
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# An agent stopped before its insertion is counted in the grid for a turn
+[[mutation]]
+id = "M107"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''		p_agent.m_commons->set_stopped(true);  // it leaves at the next boundary only
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''

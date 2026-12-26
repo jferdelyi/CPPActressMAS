@@ -24,6 +24,9 @@ cam_add_bench(SkynetNumeric)
 # Wolf, Sheep and Grass and Flockers of Antelmi et al. (ABM_Comparison), 1 000 to 128 000 agents
 cam_add_bench(Wsg)
 cam_add_bench(Flockers)
+# The same models with the grid of the framework (Grid.h) instead of a map kept by hand, as in the C#
+cam_add_bench(WsgGrid)
+cam_add_bench(FlockersGrid)
 # Agents added and removed at every turn: the guard of their cost against a complexity regression (perf.scaling.Churn)
 cam_add_bench(Churn)
 # One kind of work per run: light or uneven agents, perception, random agents, births, broadcast
@@ -75,13 +78,15 @@ if (CAM_BUILD_TESTS)
 	set_tests_properties(perf.smoke.PingPongPairs.Sequential PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "Trial 1\n70 msg\n" TIMEOUT 300)
 	# The models of Antelmi et al. run their 200 turns; the birds of Flockers are never lost. Each writes world-state.txt
 	# into its own folder, as the C#.
-	foreach (l_model IN ITEMS Wsg Flockers)
+	foreach (l_model IN ITEMS Wsg Flockers WsgGrid FlockersGrid)
 		file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${l_model})
 		add_test(NAME perf.smoke.${l_model} COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_${l_model}>
 			WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${l_model})
 	endforeach()
 	set_tests_properties(perf.smoke.Wsg PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "Turn 200: [0-9]+ wolves, [0-9]+ sheeps\n" TIMEOUT 300)
-	set_tests_properties(perf.smoke.Flockers PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "Turn 200: 1000 ants\n" TIMEOUT 300)
+	# Same seed, same draws: the populations that Wsg gives
+	set_tests_properties(perf.smoke.WsgGrid PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "Turn 200: 3 wolves, 860 sheeps\n" TIMEOUT 300)
+	set_tests_properties(perf.smoke.Flockers perf.smoke.FlockersGrid PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "Turn 200: 1000 ants\n" TIMEOUT 300)
 	# Churn ends with its spawners and the children of their last action
 	add_test(NAME perf.smoke.Churn COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Churn> --agents 100)
 	set_tests_properties(perf.smoke.Churn PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^200 agents\n" TIMEOUT 300)
@@ -102,7 +107,7 @@ if (CAM_BUILD_TESTS)
 		set_tests_properties(perf.smoke.Turns.${l_work} PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^${l_count} counted\n" TIMEOUT 300)
 	endforeach()
 	cam_fail_on_sanitizer_report(${l_turns_smokes} perf.smoke.Skynet perf.smoke.Skynet.N1000 perf.smoke.Skynet.N50000 perf.smoke.SkynetNumeric perf.smoke.PingPong
-		perf.smoke.PingPongPairs perf.smoke.PingPongPairs.Sequential perf.smoke.Wsg perf.smoke.Flockers perf.smoke.Churn ${l_transport_smokes}
+		perf.smoke.PingPongPairs perf.smoke.PingPongPairs.Sequential perf.smoke.Wsg perf.smoke.Flockers perf.smoke.WsgGrid perf.smoke.FlockersGrid perf.smoke.Churn ${l_transport_smokes}
 		perf.smoke.Envelope)
 
 	# Growth with the number of agents (label perf), whatever the machine: four times the agents of Churn in less than

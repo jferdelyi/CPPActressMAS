@@ -67,6 +67,30 @@ cam::Agent::~Agent() {
 	}
 }
 
+std::uint8_t cam::Agent::mark_dead() {
+	// The state first, then the views; an agent that begins to show does the opposite (show): one of the two sees the other
+	const std::uint8_t l_old = m_state.fetch_or(DEAD);
+	for (auto* l_shown = m_shown.load(); l_shown; l_shown = l_shown->m_next) {
+		l_shown->set_stopped(true);
+	}
+	if (m_commons) {
+		m_commons->set_stopped(true);
+	}
+	return l_old;
+}
+
+void cam::Agent::forget_shown(const detail::ShownView& p_first) {
+	auto* l_shown = m_shown.load(std::memory_order_relaxed);
+	if (l_shown == &p_first) {
+		m_shown.store(nullptr, std::memory_order_relaxed);
+		return;
+	}
+	while (l_shown->m_next != &p_first) {
+		l_shown = l_shown->m_next;
+	}
+	l_shown->m_next = nullptr;
+}
+
 void cam::Agent::enrol() {
 	m_is_enrolled = true;
 	for (auto* l_shown = m_shown.load(std::memory_order_relaxed); l_shown; l_shown = l_shown->m_next) {
@@ -251,7 +275,7 @@ void cam::Agent::stop() {
 	if (m_host) {
 		m_host->retire(*this);
 	} else {
-		m_state.fetch_or(DEAD, std::memory_order_relaxed);  // stopped before being added
+		mark_dead();  // stopped before being added
 	}
 }
 
@@ -397,6 +421,9 @@ cam::transport::Result<void> cam::Agent::broadcast(const uint8_t* p_message, con
 void cam::Agent::reset() {
 	m_is_setup = false;
 	m_state.fetch_and(static_cast<std::uint8_t>(~DEAD), std::memory_order_relaxed);
+	for (auto* l_shown = m_shown.load(std::memory_order_relaxed); l_shown; l_shown = l_shown->m_next) {
+		l_shown->set_stopped(false);
+	}
 }
 
 cam::transport::Result<void> cam::Agent::move(const std::string& p_environment_id,

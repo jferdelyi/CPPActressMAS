@@ -114,7 +114,7 @@ namespace cam {
 
 		/**
 		 * True: the environment answers the requests of the administration channel (cam-admin: what it is, its agents,
-		 * the observables and saved state of an agent; its pause and its turns; agents added, removed and moved; at its
+		 * what an agent shows and its saved state; its pause and its turns; agents added, removed and moved; at its
 		 * turn boundary). False: they get an error.
 		 **/
 		bool m_admin = true;

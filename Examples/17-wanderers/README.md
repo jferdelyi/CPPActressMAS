@@ -7,8 +7,8 @@ drop.
 The window runs no agent and knows nothing of the code of the first program. It reads and acts through the
 administration channel ([docs/ADMIN.md](../../docs/ADMIN.md)), as the console does.
 
-- **A wanderer** (`Wanderer.hpp`) walks in its square, a step per turn, and bounces on the sides. It publishes its
-  position as observables. Its state travels with it: a moved wanderer goes on from the same place.
+- **A wanderer** (`Wanderer.hpp`) walks in its square, a step per turn, and bounces on the sides. It shows its
+  position, which the window reads. Its state travels with it: a moved wanderer goes on from the same place.
 - **The zones** (`Zones.hpp`) are the environments, `zone-1` to `zone-4`, each on its thread. Open the walls, and the
   wanderers go from one to the next by themselves.
 - **The window** ([`cam-wanderers/`](cam-wanderers/README.md)), in Rust, draws the zones as squares and the wanderers as
@@ -50,8 +50,11 @@ The window also adds and removes wanderers and zones, and saves the whole scene 
 |---|---|---|
 | `Environment::register_agent_type()` | `CPPActressMAS/Environment.h` | The type a tool may add, and that a moved agent is rebuilt from |
 | `Environment::set_environment_factory()` | `CPPActressMAS/Environment.h` | The window asks for a zone, the program creates it |
+| `Agent::show(view)` | `CPPActressMAS/Agent.h` | Its position and its walls, as the window reads them |
 | `Environment::share()`, `change<T>()`, `Agent::shared<T>()` | `CPPActressMAS/Environment.h` | Which zones are beside a zone |
 | `Agent::move()` | `CPPActressMAS/Agent.h` | A wanderer goes through an open side |
+| `Agent::move_failed(error)` | `CPPActressMAS/Agent.h` | The side was a wall after all: it turns back |
+| `Agent::random()` | `CPPActressMAS/Agent.h` | Where it begins, and how it turns |
 | `Agent::save_state()`, `load_state()` | `CPPActressMAS/Agent.h` | What travels with it, and what a file keeps |
 
 `Wanderers [--turns N] [--scenario <file>] [namespace [zenoh <port>]]` also starts from a saved scene, such as

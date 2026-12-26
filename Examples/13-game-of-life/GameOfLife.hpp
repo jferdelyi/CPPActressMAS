@@ -15,114 +15,58 @@
  *                                                                        *
  **************************************************************************/
 
-// The cells of Conway's game of life, one agent each. A cell shows whether it lives and looks at the cells around it,
-// without a message. It looks in one turn and changes in the next: no cell changes while the others look, so all of
-// them see the same generation.
+// The cells of Conway's game of life, one agent each, on a grid. A cell shows whether it lives and looks at the cells
+// around it, without a message. The agents of a Parallel turn all see the board as it was when the turn began: a turn is
+// a generation.
 
 #pragma once
 
-#include <cstdlib>
-#include <mutex>
-#include <string>
+#include <cstddef>
 #include <vector>
 
-#include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/Grid.h>
 
 namespace life {
-
-	// The living cells: each cell writes its own, the window or the test reads them all
-	class Board {
-		private:
-			mutable std::mutex m_mutex;
-			int m_size;
-			std::vector<bool> m_living;
-
-		public:
-			explicit Board(const int p_size) :
-					m_size(p_size),
-					m_living(static_cast<size_t>(p_size) * static_cast<size_t>(p_size), false) {}
-
-			[[nodiscard]] int size() const { return m_size; }
-
-			// The place of a cell in the board, row after row
-			[[nodiscard]] size_t index(const int p_x, const int p_y) const {
-				return static_cast<size_t>(p_y) * static_cast<size_t>(m_size) + static_cast<size_t>(p_x);
-			}
-
-			void set(const int p_x, const int p_y, const bool p_living) {
-				const std::scoped_lock l_lock(m_mutex);
-				m_living[index(p_x, p_y)] = p_living;
-			}
-
-			// A copy, row after row
-			[[nodiscard]] std::vector<bool> living() const {
-				const std::scoped_lock l_lock(m_mutex);
-				return m_living;
-			}
-	};
 
 	//! [cell]
 	// What the other cells see of one
 	struct State {
-			int m_x;
-			int m_y;
-			bool m_living;
+			bool m_living = false;
 	};
 
-	class Cell final : public cam::Agent {
+	using Board = cam::Grid<State>;
+
+	class Cell final : public cam::Situated<Board> {
 		private:
-			Board& m_board;
-			int m_x;
-			int m_y;
 			bool m_living;
-			bool m_next = false;
-			bool m_looking = true;  // this turn it looks, the next it changes
-
-			void set_living(const bool p_living) {
-				m_living = p_living;
-				show(State{m_x, m_y, m_living});
-				m_board.set(m_x, m_y, m_living);
-			}
-
-			[[nodiscard]] int living_neighbours() const {
-				int l_count = 0;
-				for (const auto& l_seen: look<State>()) {
-					const auto& [l_x, l_y, l_living] = l_seen.m_view;
-					l_count += l_living && std::abs(l_x - m_x) <= 1 && std::abs(l_y - m_y) <= 1 ? 1 : 0;
-				}
-				return l_count;
-			}
 
 		public:
-			Cell(const int p_x, const int p_y, const bool p_living, Board& p_board) :
-					Agent("cell-" + std::to_string(p_x) + "-" + std::to_string(p_y)),
-					m_board(p_board),
-					m_x(p_x),
-					m_y(p_y),
-					m_living(p_living) {}
+			explicit Cell(const bool p_living) : Situated("cell", {p_living}), m_living(p_living) {}
 
-			void setup() override { set_living(m_living); }
-
-			// No message comes: each turn, it looks or it changes
+			// No message comes: at each turn, it counts the living cells around it
 			void default_action() override {
-				if (m_looking) {
-					const int l_count = living_neighbours();
-					m_next = l_count == 3 || (m_living && l_count == 2);
-				} else {
-					set_living(m_next);
+				int l_count = 0;
+				for (const auto& l_seen: look(1)) {
+					l_count += l_seen.m_view.m_living ? 1 : 0;
 				}
-				m_looking = !m_looking;
+				m_living = l_count == 3 || (m_living && l_count == 2);
+				show({m_living});
 			}
 	};
 	//! [cell]
 
-	// One cell per square of the board, living where p_living says (row after row)
-	inline void populate(cam::Environment& p_environment, Board& p_board, const std::vector<bool>& p_living) {
-		for (int y = 0; y < p_board.size(); y++) {
-			for (int x = 0; x < p_board.size(); x++) {
-				p_environment.add<Cell>(x, y, p_living[p_board.index(x, y)], p_board);
+	//! [grid]
+	// One agent per square of the board, living where p_living says (row after row)
+	inline Board& populate(cam::Environment& p_environment, const int p_size, const std::vector<bool>& p_living) {
+		Board& l_board = p_environment.create_space<Board>(p_size, p_size);
+		std::size_t i = 0;
+		for (int y = 0; y < p_size; y++) {
+			for (int x = 0; x < p_size; x++) {
+				l_board.add<Cell>({x, y}, p_living[i++]);
 			}
 		}
+		return l_board;
 	}
+	//! [grid]
 
 }  // namespace life

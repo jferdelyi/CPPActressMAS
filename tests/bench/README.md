@@ -16,6 +16,7 @@ build/bench/tests/bench/bench_Skynet
 | `bench_SkynetNumeric` | the same with 20 000 agents and numbers instead of texts |
 | `bench_Wsg` | wolves, sheep and grass, of Antelmi et al. (2023) |
 | `bench_Flockers` | birds that fly together, of the same article |
+| `bench_WsgGrid`, `bench_FlockersGrid` | the same two models, written with the grid of the framework |
 | `bench_Churn` | agents added and removed at every turn |
 | `bench_Turns` | one kind of work per run: light or uneven agents, perception, random agents, births, broadcast |
 | `bench_Transport` | round trips between two environments, through each transport, in one process or two |

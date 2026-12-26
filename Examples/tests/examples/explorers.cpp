@@ -23,7 +23,6 @@
 #include <map>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include <Explorers.hpp>
 
@@ -32,104 +31,115 @@ namespace {
 	constexpr int c_turns = 20000;  // far more than they need
 
 	// Looks at the map at the end of each turn
-	class WatchedEnvironment final : public cam::Environment {
-		private:
-			const mars::Map& m_map;
-			int m_samples;
-
+	class WatchedPlanet final : public mars::Planet {
 		public:
 			int m_turns = 0;
 			int m_shared = 0;  // times two explorers were on one cell away from the base
-			int m_lost = 0;    // times the samples on the ground, carried and returned did not add up
+			int m_lost = 0;  // times the samples on the ground, the returned ones among them, and the carried ones did
+			// not add up
 
-			WatchedEnvironment(const mars::Map& p_map, const cam::EnvironmentMasMode p_mode) :
-					Environment({.m_turns = c_turns, .m_mode = p_mode, .m_seed = 1}),
-					m_map(p_map),
-					m_samples(static_cast<int>(p_map.picture().m_samples.size())) {}
+			explicit WatchedPlanet(const cam::EnvironmentMasMode p_mode) :
+					Planet(11, 10, 5, {.m_turns = c_turns, .m_mode = p_mode, .m_seed = 1}) {}
 
-			void turn_finished(int) override {
+			void turn_finished(const int p_turn) override {
 				m_turns++;
-				const mars::Picture l_picture = m_map.picture();
-				std::map<mars::Place, int> l_there;
-				int l_carried = 0;
-				for (const auto& [l_name, l_rover]: l_picture.m_rovers) {
-					l_carried += l_rover.m_carrying ? 1 : 0;
-					if (l_rover.m_place != l_picture.m_base && ++l_there[l_rover.m_place] > 1) {
+				const mars::Map& l_map = space<mars::Map>();
+				int l_samples = l_map.count([](const mars::Rover& p_rover) { return p_rover.m_carrying; });
+				for (int i = 0; i < l_map.width() * l_map.height(); i++) {
+					l_samples += l_map.ground({i % l_map.width(), i / l_map.width()}).m_samples;
+				}
+				m_lost += l_samples != 10 ? 1 : 0;
+				std::map<cam::Cell, int> l_there;
+				for (const auto& l_seen: l_map.look({0, 0}, l_map.width())) {
+					if (l_seen.m_cell != shared<mars::Base>().m_cell && ++l_there[l_seen.m_cell] > 1) {
 						m_shared++;
 					}
 				}
-				if (static_cast<int>(l_picture.m_samples.size()) + l_carried + l_picture.m_returned != m_samples) {
-					m_lost++;
-				}
+				Planet::turn_finished(p_turn);
 			}
 	};
 
-	// Plays the planet: gives an explorer what it perceives, one perception after the other, and keeps what it asks
-	class Script final : public cam::Agent {
-		private:
-			std::vector<json> m_perceptions;
-			std::vector<json>& m_asked;
+	// A map of 11 by 11 with its base in 5, 5, to put one explorer in a situation
+	struct Scene {
+			cam::Environment m_environment{{.m_turns = 2, .m_seed = 1}};  // its setup, then one action
+			mars::Map& m_map = m_environment.create_space<mars::Map>(11, 11);
 
-		public:
-			Script(std::vector<json> p_perceptions, std::vector<json>& p_asked) :
-					Agent("planet"),
-					m_perceptions(std::move(p_perceptions)),
-					m_asked(p_asked) {}
-
-			void action(const cam::MessagePointer& p_message) override {
-				m_asked.push_back(p_message->as_json());
-				if (m_asked.size() > m_perceptions.size()) {
-					get_environment()->stop();
-					return;
+			Scene() {
+				m_environment.share(mars::Base{{5, 5}});
+				m_map.share({5, 5});
+			}
+			void put_sample(const cam::Cell p_cell) {
+				m_map.change_ground(p_cell, [](mars::Soil& p_soil) { p_soil.m_samples++; });
+			}
+			// Where the explorer is after one action, and whether it carries a sample
+			std::pair<cam::Cell, bool> act(const cam::Cell p_from, const bool p_carrying) {
+				const auto l_id = m_map.add<mars::Explorer>(p_from, "explorer", p_carrying);
+				m_environment.start();
+				for (const auto& l_seen: m_map.look(p_from, 11)) {
+					if (l_seen.m_id == *l_id) {
+						return {l_seen.m_cell, l_seen.m_view.m_carrying};
+					}
 				}
-				send(p_message->get_sender(), m_perceptions[m_asked.size() - 1]);
+				return {{-1, -1}, false};
 			}
 	};
 
-	json seen(const int p_x, const int p_y, const bool p_blocked, const bool p_carrying, const bool p_sample) {
-		return {{"x", p_x}, {"y", p_y}, {"blocked", p_blocked}, {"carrying", p_carrying}, {"sample", p_sample}};
-	}
-
-} // namespace
+}  // namespace
 
 TEST_CASE("every sample reaches the base, whatever the order of the agents of a turn") {
 	for (const auto l_mode: {cam::EnvironmentMasMode::Parallel, cam::EnvironmentMasMode::Sequential,
 							 cam::EnvironmentMasMode::SequentialRandom}) {
 		CAPTURE(static_cast<int>(l_mode));
-		mars::Map l_map(11, 10, 1);
-		WatchedEnvironment l_environment(l_map, l_mode);
-		mars::populate(l_environment, l_map, 5);
-		l_environment.start();
-		CHECK(l_map.picture().m_returned == 10);
-		CHECK(l_map.picture().m_samples.empty());
-		CHECK(l_environment.m_turns < c_turns);  // the planet ended it
-		CHECK(l_environment.m_shared == 0);
-		CHECK(l_environment.m_lost == 0);
+		WatchedPlanet l_planet(l_mode);
+		l_planet.start();
+		CHECK(l_planet.space<mars::Map>().ground({5, 5}).m_samples == 10);
+		CHECK(l_planet.m_turns < c_turns);  // the planet ended it
+		CHECK(l_planet.m_shared == 0);
+		CHECK(l_planet.m_lost == 0);
 	}
 }
 
 TEST_CASE("the first rule that fits wins") {
-	std::vector<json> l_asked;
-	cam::Environment l_environment({.m_turns = 100});
-	l_environment.share(mars::Base{{5, 5}});
-	l_environment.add<Script>(
-		std::vector<json>{
-			seen(5, 5, true, true, true),    // an obstacle, at the base with a sample: it changes direction
-			seen(5, 5, false, true, true),   // at the base with a sample: it drops it
-			seen(2, 4, false, true, true),  // away with a sample, on another one: it goes home, along the longer way
-			seen(6, 9, false, true, false),  // the same, from the other side
-			seen(2, 4, false, false, true),  // on a sample: it takes it
-			seen(2, 4, false, false, false)  // nothing: it wanders
-		},
-		l_asked);
-	l_environment.add<mars::Explorer>("explorer", 1u);
-	l_environment.start();
-	REQUIRE(l_asked.size() == 7);
-	CHECK(l_asked[0]["do"] == "go");
-	CHECK(l_asked[1]["do"] == "go");
-	CHECK(l_asked[2] == json{{"do", "drop"}});
-	CHECK(l_asked[3] == json{{"do", "go"}, {"dx", 1}, {"dy", 0}});
-	CHECK(l_asked[4] == json{{"do", "go"}, {"dx", 0}, {"dy", -1}});
-	CHECK(l_asked[5] == json{{"do", "take"}});
-	CHECK(l_asked[6]["do"] == "go");
+	using Result = std::pair<cam::Cell, bool>;
+	SUBCASE("an obstacle on the way home, on a sample: it changes direction") {
+		Scene l_scene;
+		l_scene.put_sample({2, 4});
+		l_scene.m_map.add<mars::Explorer>({3, 4}, "obstacle");
+		const auto [l_cell, l_carrying] = l_scene.act({2, 4}, true);
+		CHECK(l_carrying);
+		CHECK(l_cell != cam::Cell{2, 4});
+		CHECK(l_cell != cam::Cell{3, 4});
+	}
+	SUBCASE("at the base with a sample: it drops it, and takes none of those that are there") {
+		Scene l_scene;
+		l_scene.put_sample({5, 5});
+		CHECK(l_scene.act({5, 5}, true) == Result{{5, 5}, false});
+		CHECK(l_scene.m_map.ground({5, 5}).m_samples == 2);
+	}
+	SUBCASE("away with a sample, on another one: it goes home, along the longer way") {
+		Scene l_scene;
+		l_scene.put_sample({2, 4});
+		CHECK(l_scene.act({2, 4}, true) == Result{{3, 4}, true});
+		CHECK(l_scene.m_map.ground({2, 4}).m_samples == 1);
+	}
+	SUBCASE("the same, from the other side") {
+		Scene l_scene;
+		CHECK(l_scene.act({6, 9}, true) == Result{{6, 8}, true});
+	}
+	SUBCASE("on a sample: it takes it") {
+		Scene l_scene;
+		l_scene.put_sample({2, 4});
+		CHECK(l_scene.act({2, 4}, false) == Result{{2, 4}, true});
+		CHECK(l_scene.m_map.ground({2, 4}).m_samples == 0);
+	}
+	SUBCASE("nothing, or the samples of the base: it wanders") {
+		for (const cam::Cell l_from: {cam::Cell{2, 4}, cam::Cell{5, 5}}) {
+			Scene l_scene;
+			l_scene.put_sample({5, 5});
+			const auto [l_cell, l_carrying] = l_scene.act(l_from, false);
+			CHECK_FALSE(l_carrying);
+			CHECK(l_cell != l_from);
+			CHECK(l_scene.m_map.ground({5, 5}).m_samples == 1);
+		}
+	}
 }

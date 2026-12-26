@@ -64,6 +64,9 @@ send_by_name("supervisor", "ready", true, {.m_scope = cam::transport::Scope::Net
 What arrives is given to the agents between two turns. `environments()` lists the others, `statistics()` counts what was
 sent, received and lost.
 
+Programs do not start at the same moment. `wait_for_environment("name", timeout)` returns when another environment has
+joined, and says so if it never came. An agent does not wait: `find_environment("name")` tells it whether it is there.
+
 ## Moving an agent
 
 `move(environment_id)` sends an agent away with its state (`save_state()`, `load_state()`) and the messages it has

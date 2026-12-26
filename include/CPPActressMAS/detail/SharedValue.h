@@ -112,7 +112,7 @@ namespace cam::detail {
 			}
 		}
 
-		void begin_turn() override {
+		void begin_turn(bool) override {
 			std::vector<std::function<void(T&)>> l_waiting;
 			const std::unique_lock l_lock(m_mutex);
 			l_waiting.swap(m_waiting);

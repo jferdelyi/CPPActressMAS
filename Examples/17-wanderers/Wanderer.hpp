@@ -15,9 +15,9 @@
  *                                                                        *
  **************************************************************************/
 
-// The agent of the example: it walks in its square, x and y from 0 to 1, a step per turn, and publishes its position
-// (observables x and y) and its walls (observable walls, "open" or "closed"). Its state (x, y, heading, walls) travels
-// with it, so a moved wanderer goes on from the same place in its new environment. The window sends it three messages:
+// The agent of the example: it walks in its square, x and y from 0 to 1, a step per turn, and shows its position
+// (x and y) and its walls ("open" or "closed"). Its state (x, y, heading, walls) travels with it, so a moved wanderer
+// goes on from the same place in its new environment. The window sends it three messages:
 //   {"place": {"x": 0.8, "y": 0.25}}  where it was dropped: it goes on from there;
 //   {"hold": {"x": 0.42, "y": 0.6}}   where the pointer found it: it stands there, still, until half a second after the
 //                                     last one, even if the window is gone;
@@ -29,12 +29,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <functional>
 #include <map>
 #include <numbers>
 #include <optional>
-#include <random>
 #include <string>
 
 #include <CPPActressMAS/Environment.h>
@@ -72,11 +69,11 @@ namespace wanderers {
 					double m_heading_back;
 			};
 
-			// Its own generator, seeded from its name: no state shared with the other agents, which run in parallel
-			std::mt19937 m_random;
-			double m_x;
-			double m_y;
-			double m_heading;
+			// The middle, until its setup draws a place or a state gives one
+			double m_x = 0.5;
+			double m_y = 0.5;
+			double m_heading = 0.0;
+			bool m_is_placed = false;
 			bool m_open = false;
 			std::chrono::steady_clock::time_point m_held_until;
 			std::optional<Crossing> m_crossing;
@@ -156,26 +153,32 @@ namespace wanderers {
 			}
 
 		public:
-			explicit Wanderer(const std::string& p_name) :
-					Agent(p_name),
-					m_random(static_cast<std::uint32_t>(std::hash<std::string>{}(p_name))),
-					m_x(std::uniform_real_distribution<double>(0.1, 0.9)(m_random)),
-					m_y(std::uniform_real_distribution<double>(0.1, 0.9)(m_random)),
-					m_heading(std::uniform_real_distribution<double>(0.0, 2.0 * std::numbers::pi)(m_random)) {}
+			explicit Wanderer(const std::string& p_name) : Agent(p_name) {}
 
-			void setup() override { publish(); }
+			void setup() override {
+				if (!m_is_placed) {
+					m_x = random().between(0.1, 0.9);
+					m_y = random().between(0.1, 0.9);
+					m_heading = random().between(0.0, 2.0 * std::numbers::pi);
+					m_is_placed = true;
+				}
+				publish();
+			}
 
-			void default_action() override {
-				// Still here after it set off for the next zone: the move failed, the side was a wall after all
+			// The side it wanted to go through was a wall after all: it turns back
+			void move_failed(const cam::transport::Error&) override {
 				if (m_crossing) {
 					m_heading = m_crossing->m_heading_back;
 					m_crossing.reset();
 				}
+			}
+
+			void default_action() override {
 				// Held by the window: it stands where it was put
 				if (std::chrono::steady_clock::now() < m_held_until) {
 					return;
 				}
-				m_heading += std::uniform_real_distribution<double>(-TURN, TURN)(m_random);
+				m_heading += random().between(-TURN, TURN);
 				m_x += STEP * std::cos(m_heading);
 				m_y += STEP * std::sin(m_heading);
 				if (!leave_sideways() && !leave_up_or_down()) {
@@ -209,12 +212,13 @@ namespace wanderers {
 				return {{"x", l_x}, {"y", l_y}, {"heading", m_heading}, {"walls", m_open ? "open" : "closed"}};
 			}
 
-			// A state given by the window may lack a field: what it lacks keeps the value drawn at construction, the
-			// walls closed. Shown at once: on arrival, the window sees it before its setup
+			// A state given by the window may lack a field: it is then in the middle, its walls closed. Shown at once: on
+			// arrival, the window sees it before its setup
 			void load_state(const json& p_state) override {
 				m_x = std::clamp(p_state.value("x", m_x), 0.0, 1.0);
 				m_y = std::clamp(p_state.value("y", m_y), 0.0, 1.0);
 				m_heading = p_state.value("heading", m_heading);
+				m_is_placed = true;
 				const auto l_walls = p_state.find("walls");
 				m_open = l_walls != p_state.end() && *l_walls == "open";
 				publish();

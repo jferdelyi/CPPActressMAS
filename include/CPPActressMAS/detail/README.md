@@ -13,6 +13,7 @@ objects by value.
 | `AgentHost.h` | what an agent may ask of its environment |
 | `Commons.h` | what the agents of an environment have in common: the turn, the spaces they share, the questions that wait for replies |
 | `Shown.h` | what the agents show, and when the others see it |
+| `KeptApart.h` | the mark of a function kept out of its callers |
 | `SharedValue.h` | a value that the agents share, and when a change of it is read |
 | `EnvironmentRelays.h` | the two relays through which its agents and its member of the space call an environment |
 | `PresenceTable.h` | the last presence of each environment, for a transport whose agents come and go |

@@ -16,12 +16,11 @@
  **************************************************************************/
 
 // The prey and the predators of PredatorPrey.hpp in a window: the grid, and under it both populations over time. The
-// window reads copies of the world, which runs on its own thread; its buttons drive it (Window.hpp).
+// window reads pictures of the world, which runs on its own thread; its buttons drive it (Window.hpp).
 
 #include <algorithm>
 #include <cstddef>
 #include <string>
-#include <vector>
 
 #include <Window.hpp>
 
@@ -35,21 +34,20 @@ namespace {
 	constexpr int c_width = c_size * c_cell;
 
 	// A prey is a blue disk, a predator an orange square
-	void draw_grid(const std::vector<wild::Cell>& p_cells) {
-		for (int i = 0; i < c_size * c_size; i++) {
-			const int l_x = i % c_size * c_cell;
-			const int l_y = i / c_size * c_cell;
-			const wild::Kind l_kind = p_cells[static_cast<std::size_t>(i)].m_kind;
+	void draw_grid(const wild::Field::Picture& p_picture) {
+		for (const auto& [l_cell, l_kind, l_id]: p_picture.m_agents) {
+			const int l_x = l_cell.m_x * c_cell;
+			const int l_y = l_cell.m_y * c_cell;
 			if (l_kind == wild::Kind::Prey) {
 				DrawCircle(l_x + c_cell / 2, l_y + c_cell / 2, c_cell / 2.0f - 2, window::c_blue);
-			} else if (l_kind == wild::Kind::Predator) {
+			} else {
 				DrawRectangle(l_x + 1, l_y + 1, c_cell - 2, c_cell - 2, window::c_orange);
 			}
 		}
 	}
 
 	// The last turns, one per 2 pixels; the numbers of the last one above
-	void draw_populations(const std::vector<wild::Population>& p_populations) {
+	void draw_populations(const wild::Populations& p_populations) {
 		DrawRectangle(0, c_width, c_width, c_curve, window::c_surface);
 		if (p_populations.empty()) {
 			return;
@@ -93,8 +91,8 @@ int main() {
 	while (!WindowShouldClose()) {
 		BeginDrawing();
 		ClearBackground(window::c_night);
-		draw_grid(l_world.cells());
-		draw_populations(l_world.populations());
+		draw_grid(*l_world.space<wild::Field>().picture());
+		draw_populations(l_world.shared<wild::Populations>());
 		window::controls(l_world, c_width + c_curve, 1);
 		EndDrawing();
 	}

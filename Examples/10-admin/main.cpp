@@ -17,7 +17,7 @@
 
 // A running multi-agent system, read from outside through its administration channel. A site of three sensors runs
 // in the background; a client (cam::Client), which hosts no agent, asks the site for its environment, its agents and
-// their observables, then for the saved state of one sensor. "Admin serve" keeps the site running, to read it with the
+// what they show, then for the saved state of one sensor. "Admin serve" keeps the site running, to read it with the
 // tool cam from another terminal.
 
 #include <chrono>
@@ -68,7 +68,7 @@ namespace {
 	}
 	//! [ask]
 
-	// The environment, its agents with their observables, then one agent in detail
+	// The environment, its agents with what they show, then one agent in detail
 	int read(const cam::Client& p_client) {
 		//! [client]
 		// The site appears once its presence reaches the client

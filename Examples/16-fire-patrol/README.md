@@ -1,7 +1,7 @@
 # 16 · fire patrol: beliefs, desires, intentions
 
 A patrol walks along a terrain and puts out the fires it meets, with water taken from the left end. It is a BDI agent:
-what it does comes from what it has in mind, one step after the other, at each perception:
+what it does comes from what it has in mind, one step after the other, at each turn:
 
 1. **beliefs** (`revise_beliefs`): where it is, whether it carries water, where it saw a fire;
 2. **desires** (`weigh_desires`): to patrol, always; to put out the fire, when it believes there is one;
@@ -12,10 +12,11 @@ what it does comes from what it has in mind, one step after the other, at each p
 The patrol makes a plan only when its intention changes or its plan is done: it does not think again at each step. A
 fire seen on the way becomes a belief, and its turn comes once the first one is out.
 
-- **The terrain** (`FirePatrol.hpp`) is an agent too: it does the actions, and answers with what the patrol sees, its
-  cell and the two beside it.
+- **The terrain** (`FirePatrol.hpp`) is a grid of one row, whose ground is grass, water or fire. The patrol sees its cell and
+  the two beside it, and shows what it has in mind.
+- **The weather** is an agent that stands nowhere: it lights a fire when asked, on grass only.
 - **The window** (`main.cpp`) draws the terrain and the mind of the patrol. A click lights a fire: the window asks the
-  terrain from outside the system and goes on drawing while it waits for the reply.
+  weather from outside the system and goes on drawing while it waits for the reply.
 
 ## Run it
 
@@ -38,11 +39,12 @@ believes, wants and plans. In pause, a fire is lit at the next turn.
 
 | Function | Header | Role here |
 |---|---|---|
-| `Agent::action()` | `CPPActressMAS/Agent.h` | The whole cycle, at each perception |
-| `Agent::send_by_name()` | `CPPActressMAS/Agent.h` | An action asked of the terrain |
-| `Environment::ask_by_name()` | `CPPActressMAS/Environment.h` | The window lights a fire, and gets the answer of the terrain |
-| `Message::get_sender()` | `CPPActressMAS/Message.h` | Who to answer: the patrol, or the world outside, in the same way |
-| `EnvironmentMasMode::Sequential` | `CPPActressMAS/EnvironmentConfig.h` | The agents in the order in which they were added |
+| `Agent::default_action()` | `CPPActressMAS/Agent.h` | The whole cycle, at each turn |
+| `Grid::ground(cell)`, `change_ground()` | `CPPActressMAS/Grid.h` | What the patrol sees; the water poured; the fire lit |
+| `Situated::show(mind)` | `CPPActressMAS/Grid.h` | What the window reads of the patrol, with `Grid::picture()` |
+| `Environment::space<Terrain>()` | `CPPActressMAS/Environment.h` | How the weather, which has no cell, reaches the terrain |
+| `Environment::ask_by_name()` | `CPPActressMAS/Environment.h` | The window lights a fire, and gets the answer of the weather |
+| `Message::get_sender()` | `CPPActressMAS/Message.h` | Who the weather answers: here, the world outside |
 
 Its test, `examples.FirePatrol` ([`tests/examples/fire_patrol.cpp`](../tests/examples/fire_patrol.cpp)), runs the patrol
 without the window: the fires it puts out, two side by side among them, its plan action by action, and the fires lit

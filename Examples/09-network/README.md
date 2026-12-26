@@ -57,7 +57,7 @@ ping: the wind rises
 | `NetworkConfig` | `CPPActressMAS/NetworkConfig.h` | The namespace where the processes meet, and the protocol when there is one |
 | `protocol_of(name)` | `CPPActressMAS/NetworkConfig.h` | The protocol named on the command line |
 | `Environment::connect()` | `CPPActressMAS/Environment.h` | Joins the network of the configuration; without protocol, the machine bus is joined at `start()` |
-| `Environment::environments()` | `CPPActressMAS/Environment.h` | The environments seen, by their name, here `pong` |
+| `Agent::find_environment(name)` | `CPPActressMAS/Agent.h` | The id of `pong`, once it is online |
 | `transport::SendOptions::m_scope` | `CPPActressMAS/transport/Types.h` | `Scope::Network`: the message by name leaves the process |
 | `Message::get_sender()` | `CPPActressMAS/Message.h` | The answer goes back to an id, in the other process |
 

@@ -32,7 +32,7 @@ reading? to a sensor that is not there: nobody of that name
 | `Environment::ask_by_name(name, content, timeout)` | `CPPActressMAS/Environment.h` | Asks the first agent of that name; a `std::future` of the reply |
 | `transport::Result`, `ErrorCode::Timeout`, `ErrorCode::UnknownDestination` | `CPPActressMAS/transport/Types.h` | The reply, or why there is none |
 | `EnvironmentConfig::m_stop_if_empty` | `CPPActressMAS/EnvironmentConfig.h` | Keeps the environment running until `stop()` |
-| `Environment::start()`, `Environment::stop()` | `CPPActressMAS/Environment.h` | The turns on their own thread, ended from `main` |
+| `Environment::start_in_background()`, `Environment::stop()` | `CPPActressMAS/Environment.h` | The turns on their own thread, ended from `main` |
 
 Its test, `examples.Ask.approval`, compares its output with
 [`tests/examples/expected/Ask.txt`](../tests/examples/expected/Ask.txt).

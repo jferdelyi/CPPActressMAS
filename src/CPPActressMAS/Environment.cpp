@@ -168,7 +168,7 @@ void cam::Environment::announce_removal(const Agent& p_agent) {
 }
 
 void cam::Environment::retire(Agent& p_agent) {
-	const std::uint8_t l_old = p_agent.m_state.fetch_or(Agent::DEAD, std::memory_order_relaxed);
+	const std::uint8_t l_old = p_agent.mark_dead();
 	if ((l_old & Agent::DEAD) != 0) {
 		return;
 	}
@@ -897,6 +897,7 @@ void cam::Environment::idle() {
 		if (!held()) {
 			break;
 		}
+		m_commons.rest();
 		m_member.wait(next_deadline(), m_stop_requested);
 	}
 	m_member.m_idle = false;
@@ -1045,6 +1046,7 @@ void cam::Environment::run_turn(const int p_turn) {
 }
 
 void cam::Environment::process_buffers() {
+	m_commons.set_stopped(false);  // before they leave: an agent that stops meanwhile says it again
 	++m_boundary;
 	m_member.expire_asks();
 	if (!m_member.m_endpoint) {

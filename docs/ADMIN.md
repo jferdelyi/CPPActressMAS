@@ -105,9 +105,9 @@ migration already over ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 
 `type` is the wire name of the agent type (`null` for a type without one); `state` is `alive`, `dead` or `transit`.
 
-With `"observables": true`, each agent also gives its `observables`, the fields of what it shows (an empty object when it publishes
-none), as `agent` does, so a tool that draws every agent (the window of the wanderers reads their positions several times
-a second) asks once per environment instead of once per agent:
+With `"observables": true`, each agent also gives its `observables`, as `agent` does, so a tool that draws every agent
+(the window of the wanderers reads their positions several times a second) asks once per environment instead of once per
+agent:
 
 ```json
 {"cam-admin": 1, "op": "agents", "observables": true}
@@ -131,8 +131,9 @@ Without the field, or with `false`, the rows are those above.
  "observables": {"celsius": 20.5}, "saved_state": {"celsius": 20.5}}
 ```
 
-`observables` are those the agent published; `saved_state` is what its `save_state()` returns (`null`, with an
-`"error"`, when it throws).
+`observables` are the fields of what the agent shows (`Agent::show`), for the types that have a `to_json()`: an empty
+object if there is none. A field that several types give is that of the type shown first. An agent of a grid also gives
+its cell, `x` and `y`. `saved_state` is what its `save_state()` returns (`null`, with an `"error"`, when it throws).
 
 ### `types`
 

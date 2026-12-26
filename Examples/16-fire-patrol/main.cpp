@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // The patrol of FirePatrol.hpp in a window: the terrain, and under it what the patrol has in mind. A click on the
-// terrain lights a fire: the window asks the terrain, as anyone outside the system, and goes on drawing while it waits
+// terrain lights a fire: the window asks the weather, as anyone outside the system, and goes on drawing while it waits
 // for the reply.
 
 #include <chrono>
@@ -39,23 +39,6 @@ namespace {
 	constexpr int c_top = c_cell;  // the terrain, under the row where the patrol walks
 
 	using Reply = std::future<cam::transport::Result<cam::MessagePointer>>;
-
-	// Water is blue, a fire an orange triangle; the patrol a disk above its cell, blue inside when it carries water
-	void draw_terrain(const fire::Scene& p_scene, const fire::Mind& p_mind) {
-		for (int i = 0; i < c_size; i++) {
-			const std::string l_cell = p_scene.at(i);
-			const float l_x = static_cast<float>(i * c_cell);
-			DrawRectangle(i * c_cell + 1, c_top + 1, c_cell - 2, c_cell - 2,
-						  l_cell == "water" ? window::c_blue : window::c_surface);
-			if (l_cell == "fire") {
-				DrawTriangle({l_x + c_cell / 2.0f, c_top + 6}, {l_x + 6, c_top + c_cell - 6},
-							 {l_x + c_cell - 6, c_top + c_cell - 6}, window::c_orange);
-			}
-		}
-		const int l_x = p_mind.m_place * c_cell + c_cell / 2;
-		DrawCircle(l_x, c_top / 2, 14, window::c_text);
-		DrawCircle(l_x, c_top / 2, 10, p_mind.m_has_water ? window::c_blue : window::c_night);
-	}
 
 	// A list on one line, cut when it is too long for the window
 	template<class T> std::string line(const std::string& p_title, const T& p_items) {
@@ -83,13 +66,33 @@ namespace {
 		}
 	}
 
+	// Water is blue, a fire an orange triangle; the patrol a disk above its cell, blue inside when it carries water
+	void draw_terrain(const fire::Terrain::Picture& p_picture) {
+		for (int i = 0; i < c_size; i++) {
+			const fire::Ground l_ground = p_picture.ground({i, 0});
+			const float l_x = static_cast<float>(i * c_cell);
+			DrawRectangle(i * c_cell + 1, c_top + 1, c_cell - 2, c_cell - 2,
+						  l_ground == fire::Ground::Water ? window::c_blue : window::c_surface);
+			if (l_ground == fire::Ground::Fire) {
+				DrawTriangle({l_x + c_cell / 2.0f, c_top + 6}, {l_x + 6, c_top + c_cell - 6},
+							 {l_x + c_cell - 6, c_top + c_cell - 6}, window::c_orange);
+			}
+		}
+		for (const auto& [l_cell, l_mind, l_id]: p_picture.m_agents) {
+			const int l_x = l_cell.m_x * c_cell + c_cell / 2;
+			DrawCircle(l_x, c_top / 2, 14, window::c_text);
+			DrawCircle(l_x, c_top / 2, 10, l_mind.m_has_water ? window::c_blue : window::c_night);
+			draw_mind(l_mind);
+		}
+	}
+
 	//! [click]
 	// A click on a cell of the terrain asks for a fire there; the reply is read when it comes
 	void light_on_click(const cam::Environment& p_environment, Reply& p_reply, std::string& p_status) {
 		const Vector2 l_mouse = GetMousePosition();
 		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && l_mouse.y >= c_top && l_mouse.y < c_top + c_cell) {
 			const int l_cell = static_cast<int>(l_mouse.x) / c_cell;
-			p_reply = p_environment.ask_by_name("terrain", std::make_shared<const json>(json{{"light", l_cell}}),
+			p_reply = p_environment.ask_by_name("weather", std::make_shared<const json>(json{{"light", l_cell}}),
 												std::chrono::minutes(1));
 			p_status = "a fire is asked for";
 		}
@@ -103,10 +106,8 @@ namespace {
 } // namespace
 
 int main() {
-	fire::Scene l_scene(c_size, {12});  // a first fire
-	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = 120});
-	l_environment.add<fire::Terrain>(l_scene);
-	l_environment.add<fire::Patrol>(l_scene);
+	cam::Environment l_environment({.m_delay_after_turn = 240});
+	fire::Terrain& l_terrain = fire::populate(l_environment, c_size, {12});  // a first fire
 
 	const int l_height = c_top + c_cell + c_mind;
 	if (!window::open(c_width, l_height + window::c_toolbar, "CAM: fire patrol")) {
@@ -119,11 +120,9 @@ int main() {
 	const cam::Run l_simulation = l_environment.start_in_background();
 	while (!WindowShouldClose()) {
 		light_on_click(l_environment, l_reply, l_status);
-		const fire::Mind l_mind = l_scene.mind();
 		BeginDrawing();
 		ClearBackground(window::c_night);
-		draw_terrain(l_scene, l_mind);
-		draw_mind(l_mind);
+		draw_terrain(*l_terrain.picture());
 		window::controls(l_environment, l_height, 1);
 		DrawText(l_status.c_str(), 250, l_height + 15, 20, window::c_text);
 		EndDrawing();

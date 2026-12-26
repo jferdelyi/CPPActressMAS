@@ -10,6 +10,7 @@ Every function on one page: [API.md](../../API.md).
 | `NetworkConfig.h` | its network: the protocol, the meeting point, the namespace, the credentials |
 | `Agent.h` | the base class of your agents |
 | `Look.h` | what an agent sees of the others |
+| `Grid.h` | cells where agents stand, for those that need a place; to include when used |
 | `AgentId.h` | the identifier of an agent |
 | `Random.h` | the draws of the agents, the same for the same seed |
 | `Run.h` | a simulation that runs in the background |

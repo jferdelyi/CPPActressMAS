@@ -45,25 +45,25 @@
  * A window in the program: the environment on its own thread, driven by Play, Pause and Step.
  *
  * @example 13-game-of-life/GameOfLife.hpp
- * The cells of the game of life: one agent per cell, which looks at what its neighbours show.
+ * The cells of the game of life: a grid with one agent per cell, which looks at the cells around it.
  *
  * @example 14-predator-prey/main.cpp
  * The prey and the predators in a window, with both populations over time.
  *
  * @example 14-predator-prey/PredatorPrey.hpp
- * Agents that are born and die while the simulation runs, in a world that is the environment itself.
+ * Agents that walk on a grid, eat, are born and die while the simulation runs.
  *
  * @example 15-explorers/main.cpp
  * The planet in a window: its base, its samples, its explorers.
  *
  * @example 15-explorers/Explorers.hpp
- * Reactive agents: five rules, the first that fits wins, and no memory.
+ * Reactive agents: five rules, the first that fits wins, and no memory; samples on the ground of a grid.
  *
  * @example 16-fire-patrol/main.cpp
  * The terrain and the mind of the patrol in a window; a click lights a fire from outside the system.
  *
  * @example 16-fire-patrol/FirePatrol.hpp
- * A BDI agent: beliefs, desires, an intention and its plan.
+ * A BDI agent: beliefs, desires, an intention and its plan; an agent that stands nowhere lights the fires.
  *
  * @example 17-wanderers/main.cpp
  * The host of the wanderers: its command line, its zones, then "ready"; the window beside it is another program.

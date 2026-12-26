@@ -29,9 +29,9 @@
 namespace {
 
 	// The agent read ahead during a turn: how many places before its own turn, and how much of it, with the start of what
-	// its class adds to Agent
+	// its class adds to Agent: for an agent of a grid, what it shows and where it stands
 	constexpr std::size_t READ_AHEAD_AGENTS = 4;
-	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 64;
+	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 192;
 
 	// A search scans a part of the agents added and not inserted yet up to this length, and indexes a longer one
 	constexpr std::size_t SCANNED_AGENTS = 32;
@@ -191,7 +191,7 @@ cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {
 		return nullptr;
 	}
 	// A send that found it a moment ago skips it from now on
-	l_removed->m_state.fetch_or(Agent::DEAD, std::memory_order_relaxed);
+	l_removed->mark_dead();
 	const std::lock_guard<std::mutex> l_lock(m_left_mutex);
 	if (m_simulation_running.load(std::memory_order_acquire)) {
 		m_left.push_back(l_removed);  // an agent may be looking at it: the boundary lets it go
@@ -401,6 +401,7 @@ void cam::AgentCollection::mark_inserted(Agent& p_agent) {
 	// Stopped before its insertion: counted now, the stop did not see it inserted
 	if (const std::uint8_t l_old = p_agent.m_state.fetch_or(Agent::INSERTED, std::memory_order_relaxed);
 		(l_old & Agent::DEAD) != 0 && (l_old & Agent::INSERTED) == 0) {
+		p_agent.m_commons->set_stopped(true);  // it leaves at the next boundary only
 		m_retired.fetch_add(1, std::memory_order_relaxed);
 	}
 	p_agent.m_order = m_inserted++;

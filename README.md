@@ -84,12 +84,13 @@ It prints:
 
 | You want to | See |
 |---|---|
-| write agents that send, receive and observe | [examples 01 to 05](Examples/README.md) |
+| write agents that send, receive and look at each other | [examples 01 to 05](Examples/README.md) |
 | ask an agent from outside, save its state | [06-ask](Examples/06-ask/README.md), [07-save-restore](Examples/07-save-restore/README.md) |
 | move an agent to another program, with its state | [08-migration](Examples/08-migration/README.md) |
 | link programs, on one machine or over Zenoh or MQTT | [09-network](Examples/09-network/README.md), [docs/NETWORK.md](docs/NETWORK.md) |
 | look at a running system, pause it, act on it | [10-admin](Examples/10-admin/README.md), [the tools](tools/README.md) |
 | join a REST or MQTT bus | [11-adapter](Examples/11-adapter/README.md), [docs/ADAPTERS.md](docs/ADAPTERS.md) |
+| place agents on a grid, in a few lines | [13-game-of-life](Examples/13-game-of-life/README.md) |
 | see whole models, most of them in a window | [examples 12 to 17](Examples/README.md) |
 
 **[API.md](API.md) is the public API on one page**: every class and function a program calls. [The reference](https://jferdelyi.github.io/CPPActressMAS/)

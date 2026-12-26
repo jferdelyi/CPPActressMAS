@@ -12,6 +12,7 @@ Each name links to its header, where every parameter is described. The same text
 | [`Agent`](#agent) | what you write: it receives messages, sends some, and stops |
 | [`Environment`](#environment) | runs the agents turn by turn, and links them to the other programs |
 | [`Message`](#message) | what an agent receives |
+| [`Grid`, `Situated`](#grid) | cells where agents stand, for those that need a place |
 | [`Run`](#environment), [`Random`](#random), [`print`](#agent) | a simulation in the background; its draws; a line printed whole |
 | [`Client`](#client) | talks to agents without running any |
 | [`Adapter`](#adapter) | joins an environment to an external bus |
@@ -103,6 +104,7 @@ that moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a 
 | `seed()`, `random()`, `get_id()` | the seed of its random order; its [draws](#random); its id |
 | `look<View>()` | what the agents show, between two turns |
 | `share(value)`, `shared<T>()`, `change<T>(function)` | a value every agent reads and changes, by its type |
+| `create_space<S>(arguments...)`, `space<S>()` | makes a [grid](#grid) before the agents run; finds it by its type |
 
 **From outside the agents**
 
@@ -136,6 +138,55 @@ environment. `wait()` waits without stopping, and gives the exception that ended
 | `register_agent_type<T>(name)`, `is_agent_type_registered(name)` | the types of agent that may arrive |
 | `set_transport_factory(factory)`, `set_environment_factory(factory)` | opens a transport of yours; creates an environment when a tool asks |
 | `on_environment_joined(...)`, `on_environment_left(...)`, `on_transport_event(...)`, `on_delivery_failure(...)` | to override: what happens on the network |
+
+## Grid
+
+[`Grid.h`](include/CPPActressMAS/Grid.h), to include only if some agents stand somewhere. An agent needs no place: it sends,
+shows, looks and shares without a grid, and one that has none may still read it. Start with
+[13-game-of-life](Examples/13-game-of-life/README.md).
+
+``` cpp
+using Meadow = cam::Grid<View, Ground>;                       // what an agent shows; what a cell is made of, if anything
+class Sheep : public cam::Situated<Meadow> { /* ... */ };
+auto& meadow = environment.create_space<Meadow>(40, 30);
+meadow.add<Sheep>({2, 5});                                    // its id, or nothing if the cell is taken
+```
+
+**`Situated`, what an agent of a grid adds to [`Agent`](#agent)**
+
+| Function | What it does |
+|---|---|
+| `Situated(name, view)` | made with the first thing it shows |
+| `here()`, `space()` | its cell; its grid |
+| `look(distance)` | the agents around it: 1 for the eight cells beside |
+| `show(view)` | shows something else |
+| `move_to(cell)` | goes to a cell; false if it is taken |
+| `take_over(cell)` | takes the cell of another agent, which leaves the environment |
+
+**`Grid`**
+
+| Function | What it does |
+|---|---|
+| `add<T>(cell, arguments...)` | adds an agent in a cell; gives its id, or nothing |
+| `width()`, `height()`, `size()` | its columns, its rows; how many agents stand there |
+| `holds(cell)`, `is_free(cell)` | is it in the grid; may an agent go there |
+| `view(cell)`, `look(cell, distance)` | what the agent of a cell shows, or null; the agents around |
+| `beside(cell, condition)`, `free_beside(cell)` | those of the four cells beside that fit; that are free |
+| `count(condition)` | how many agents show something that fits |
+| `ground(cell)`, `change_ground(cell, function)`, `change_all_ground(function)` | reads, changes the ground |
+| `share(cell)` | lets several agents stand in that cell |
+| `picture()` | a copy of the whole grid, for a window, from any thread |
+
+- **A `Cell`** is `{column, row}`, from 0. **`Cells`** holds four of them at most: `begin()`, `end()`, `size()`, `empty()`,
+  `push_back(cell)`; `random().pick(cells)` draws one.
+- **An agent seen** (`Grid::Seen`) has its `m_cell`, its `m_view` and its `m_id`.
+- **A `Picture`** has its `m_agents`, with the same three, and `ground(cell)`. While a simulation runs, it is the grid at the
+  end of the last turn; the very first one may be empty.
+- **In the sequential modes**, everything is seen at once. **In `Parallel`**, every agent of a turn sees the grid of its
+  beginning; a cell is taken at once, by one agent only, and the cell left is free from the next turn.
+- **`share`, `change_all_ground` and `create_space`** are for the program, between two turns or before the start: they throw
+  while the agents run.
+- **An agent that arrives from another environment** has no cell: it calls `move_to()` in its `setup()`.
 
 ## Random
 

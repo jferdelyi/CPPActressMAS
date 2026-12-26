@@ -9,14 +9,14 @@ reacts to what it perceives, by five rules. The first that fits wins:
 4. a sample on the ground: take it;
 5. otherwise: walk at random.
 
-- **An explorer** (`Explorers.hpp`) asks the planet for one action at a time: `go`, `take` or `drop`.
-- **The planet** is an agent too, the only one that knows the map. It does what it is asked, then answers with what the
-  explorer perceives from there: its place, whether the way was blocked, a sample aboard, a sample on the ground. It
-  stops the simulation once every sample is at the base.
+- **An explorer** (`Explorers.hpp`) perceives its cell, its ground and whether the way is free, no more. It does one thing
+  per turn: a step, a sample taken, or one dropped.
+- **The planet** is a class derived from `cam::Environment`. Its map is a grid: the ground of a cell holds the samples left
+  there. It stops the simulation once every sample is at the base.
 - **The window** (`main.cpp`) draws the map; **Play**, **Pause** and **Step** drive the environment.
 
-The explorers act at once, on several threads. The planet handles their messages one after the other, so two explorers
-never take the same cell nor the same sample; at the base, there is room for all of them.
+The explorers act at once, on several threads. The grid gives a cell to one of them only, and changes a ground for one at a
+time, so two explorers never take the same cell nor the same sample; the base is a shared cell, with room for all.
 
 ## Run it
 
@@ -39,10 +39,11 @@ The count at the bottom goes up to 30 of 30, then the simulation ends.
 | Function | Header | Role here |
 |---|---|---|
 | `Environment::share(value)`, `Agent::shared<T>()` | `CPPActressMAS/Environment.h` | The place of the base, that every agent of the environment may read |
-| `Agent::send_by_name()` | `CPPActressMAS/Agent.h` | An explorer asks the planet |
-| `Agent::send()` | `CPPActressMAS/Agent.h` | The planet answers the explorer |
-| `Agent::action()` | `CPPActressMAS/Agent.h` | The rules, at each answer |
-| `Environment::stop()` | `CPPActressMAS/Environment.h` | Asked by the planet: the simulation ends with the turn |
+| `Agent::default_action()` | `CPPActressMAS/Agent.h` | The rules, at each turn |
+| `Situated::move_to(cell)` | `CPPActressMAS/Grid.h` | A step; false on an obstacle |
+| `Grid::ground(cell)`, `change_ground()` | `CPPActressMAS/Grid.h` | The samples of a cell, seen, taken, dropped |
+| `Grid::share(cell)` | `CPPActressMAS/Grid.h` | The base, where several explorers may stand |
+| `Environment::turn_finished()`, `stop()` | `CPPActressMAS/Environment.h` | The planet ends the simulation once every sample is home |
 
 Its test, `examples.Explorers` ([`tests/examples/explorers.cpp`](../tests/examples/explorers.cpp)), runs the explorers
 without the window: every sample reaches the base, two explorers never share a cell elsewhere, and the rules win in

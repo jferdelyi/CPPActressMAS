@@ -34,7 +34,7 @@ build/core/Examples/Hello
 | Example | Program | The idea |
 |---|---|---|
 | [12-contract-net](12-contract-net/README.md) | `ContractNet` | a call for proposals; the cheapest one wins |
-| [13-game-of-life](13-game-of-life/README.md) | `GameOfLife` | a window; one agent per cell |
+| [13-game-of-life](13-game-of-life/README.md) | `GameOfLife` | a window; a grid, one agent per cell |
 | [14-predator-prey](14-predator-prey/README.md) | `PredatorPrey` | agents are born and die |
 | [15-explorers](15-explorers/README.md) | `Explorers` | five rules, no memory, and the samples come home |
 | [16-fire-patrol](16-fire-patrol/README.md) | `FirePatrol` | an agent with beliefs, desires and intentions |

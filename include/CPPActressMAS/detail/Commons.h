@@ -24,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <stdexcept>
 #include <thread>
 #include <typeindex>
 #include <typeinfo>
@@ -71,21 +72,31 @@ namespace cam::detail {
 		virtual ~Space() = default;
 
 		/**
-		 * A turn begins: what waited for it is applied, before any agent runs.
+		 * A simulation begins, before it changes anything.
 		 **/
-		virtual void begin_turn() = 0;
+		virtual void begin_run() {}
+
+		/**
+		 * A turn begins: what waited for it is applied, before any agent runs.
+		 * @param p_is_parallel True if its agents run at once
+		 **/
+		virtual void begin_turn(bool p_is_parallel) = 0;
 
 		/**
 		 * The turn ended: what its agents changed in Parallel mode takes effect.
 		 **/
 		virtual void end_turn() = 0;
+
+		/**
+		 * The simulation is on hold: no agent runs until the next turn.
+		 **/
+		virtual void rest() {}
 	};
 
 	/**
 	 * What the agents of an environment have in common: the turn, the spaces they share, and the questions that wait for
-	 * replies. The
-	 * environment declares it before its agents, so it outlives them; an agent kept longer than its environment is
-	 * detached from it.
+	 * replies. The environment declares it before its agents, so it outlives them; an agent kept longer than its
+	 * environment is detached from it.
 	 **/
 	class Commons final {
 	private:
@@ -123,6 +134,11 @@ namespace cam::detail {
 		 * The thread of the simulation while it is between two turns; no thread otherwise.
 		 **/
 		std::atomic<std::thread::id> m_between{};
+
+		/**
+		 * True if an agent stopped and may not have left yet.
+		 **/
+		std::atomic<bool> m_has_stopped{false};
 
 		/**
 		 * A space and the next one: the list only grows, so it is read without a lock.
@@ -182,12 +198,29 @@ namespace cam::detail {
 		void end_turn();
 
 		/**
+		 * The simulation is on hold (environment only).
+		 **/
+		void rest();
+
+		/**
 		 * The simulation thread enters or leaves what runs between two turns (environment only).
 		 * @param p_is_between True when it enters
 		 **/
 		void set_between(const bool p_is_between) {
 			m_between.store(p_is_between ? std::this_thread::get_id() : std::thread::id());
 		}
+
+		/**
+		 * An agent stops, once its views say so (any thread); or those that stopped are about to leave (environment only).
+		 * @param p_has_stopped True when an agent stops
+		 **/
+		void set_stopped(const bool p_has_stopped) { m_has_stopped.store(p_has_stopped); }
+
+		/**
+		 * True if a stopped agent may still be in a space: false most of the time, which spares a look at each agent.
+		 * @return False if none is
+		 **/
+		[[nodiscard]] bool has_stopped() const { return m_has_stopped.load(std::memory_order_relaxed); }
 
 		/**
 		 * How many turns began in this environment, the current one included.
@@ -211,6 +244,16 @@ namespace cam::detail {
 		}
 
 		/**
+		 * Refuse what only the program does, between two turns.
+		 * @throw std::logic_error if is_free() is false
+		 **/
+		void refuse_during_turn() const {
+			if (!is_free()) {
+				throw std::logic_error("the agents run: call this between two turns");
+			}
+		}
+
+		/**
 		 * Find a space.
 		 * @return The space of that type, or null
 		 **/
@@ -222,6 +265,19 @@ namespace cam::detail {
 				}
 			}
 			return nullptr;
+		}
+
+		/**
+		 * Find a space that the program made.
+		 * @param p_error What to say if it did not
+		 * @return The space
+		 * @throw std::logic_error if there is none of that type
+		 **/
+		template<typename S> [[nodiscard]] S& get(const char* const p_error) const {
+			if (S* const l_space = find<S>()) {
+				return *l_space;
+			}
+			throw std::logic_error(p_error);
 		}
 
 		/**

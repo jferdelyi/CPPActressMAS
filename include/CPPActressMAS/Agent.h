@@ -52,6 +52,11 @@ namespace cam {
 	class Agent;
 
 	/**
+	 * An agent that stands in a space, such as a grid (Grid.h).
+	 **/
+	template<typename Space> class Situated;
+
+	/**
 	 * A class of agents: what add<T>() and register_agent_type<T>() take.
 	 **/
 	template<typename T>
@@ -66,6 +71,7 @@ namespace cam {
 		friend AgentCollection;
 		friend TurnPool;
 		friend Admin;
+		template<typename Space> friend class Situated;
 
 	private:
 		/**
@@ -111,7 +117,7 @@ namespace cam {
 		/**
 		 * Bit of m_state: the agent is stopped or removed.
 		 **/
-		static constexpr std::uint8_t DEAD = detail::ShownView::STOPPED;
+		static constexpr std::uint8_t DEAD = 1;
 
 		/**
 		 * Bit of m_state: the agent is in the collection of its environment.
@@ -642,9 +648,11 @@ namespace cam {
 				l_shown->show(p_view, m_is_enrolled ? m_commons : nullptr);
 				return;
 			}
-			detail::ShownView* const l_shown =
-				new detail::Shown<View>({m_id, m_name, m_state, m_order}, p_view, m_shown.load());
-			m_shown.store(l_shown, std::memory_order_release);
+			detail::ShownView* const l_shown = new detail::Shown<View>(owner(), p_view, m_shown.load());
+			m_shown.store(l_shown);
+			if ((m_state.load() & DEAD) != 0) {
+				l_shown->set_stopped(true);  // stopped before the view was there to be told (mark_dead)
+			}
 			if (m_is_enrolled) {
 				l_shown->enrol(*m_commons);
 			}
@@ -808,6 +816,24 @@ namespace cam {
 			}
 			return nullptr;
 		}
+
+		/**
+		 * The agent, as the others see it.
+		 * @return What its views refer to
+		 **/
+		[[nodiscard]] detail::ShownView::Owner owner() const { return {m_id, m_name, m_order}; }
+
+		/**
+		 * The agent is stopped or removed, and what it shows is no longer seen (any thread).
+		 * @return Its state before
+		 **/
+		std::uint8_t mark_dead();
+
+		/**
+		 * Take the first view out of what the agent shows: a derived class holds it, and is about to be destroyed.
+		 * @param p_first The view, which the agent does not delete
+		 **/
+		void forget_shown(const detail::ShownView& p_first);
 
 		/**
 		 * The agent is in its environment: the others may see it (environment only).

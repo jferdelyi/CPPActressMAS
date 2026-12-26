@@ -69,6 +69,8 @@ namespace cam {
 
 	class Agent;
 
+	template<typename View, typename Ground> class Grid;
+
 	/**
 	 * An abstract base class for the multiagent environment, where all the agents are executed.
 	 * Threads: the public functions that add, remove, send or search may be called from any thread, even while start()
@@ -78,6 +80,7 @@ namespace cam {
 	 **/
 	class Environment {
 		friend Agent;
+		template<typename View, typename Ground> friend class Grid;
 		friend EnvironmentMemberRelay;
 		friend EnvironmentAgentRelay;
 
@@ -311,14 +314,7 @@ namespace cam {
 		 * @snippet 14-predator-prey/PredatorPrey.hpp birth
 		 **/
 		template<ConceptAgent T> AgentId add(auto&&... p_args) {
-			static const bool s_catalogued = AgentTypes::catalogue<T>();  // once per type: its wire name for migration
-			(void) s_catalogued;
-			const AgentPointer l_agent = make_agent<T>(std::forward<decltype(p_args)>(p_args)...);
-			refuse_reserved_name(l_agent->get_name());
-			l_agent->set_environment(this, &m_agent_host);
-			m_agent_collection.add(l_agent);
-			wake();
-			return l_agent->get_id();
+			return *add_if<T>([](T&) { return true; }, std::forward<decltype(p_args)>(p_args)...);
 		}
 
 		/**
@@ -693,6 +689,34 @@ namespace cam {
 		template<typename T> [[nodiscard]] T shared() const { return shared_value<T>().copy(); }
 
 		/**
+		 * Make a space where agents stand: a grid (Grid.h), one of each type. To call before the simulation or between two
+		 * turns.
+		 * @param p_arguments What makes it: for a grid, its width, its height and its ground
+		 * @return The space, for as long as the environment
+		 * @throw std::logic_error while the agents run, or if there is a space of that type already
+		 * @snippet 13-game-of-life/GameOfLife.hpp grid
+		 **/
+		template<typename S, typename... Arguments> S& create_space(Arguments&&... p_arguments) {
+			m_commons.refuse_during_turn();
+			const auto [l_space, l_is_new] =
+				m_commons.template obtain<S>(*this, m_commons, std::forward<Arguments>(p_arguments)...);
+			if (!l_is_new) {
+				throw std::logic_error("there is a space of this type already");
+			}
+			return l_space;
+		}
+
+		/**
+		 * Find a space made by create_space(): what an agent that stands nowhere reads and changes.
+		 * @return The space
+		 * @throw std::logic_error if there is none of that type
+		 * @snippet 16-fire-patrol/FirePatrol.hpp weather
+		 **/
+		template<typename S> [[nodiscard]] S& space() const {
+			return m_commons.template get<S>("there is no space of this type: create_space() makes it");
+		}
+
+		/**
 		 * Look at the agents that show a type of view, between two turns (turn_finished) or while no simulation runs: what
 		 * a window or a test reads. An agent calls its own look().
 		 * @return The agents, to go through in a loop, before any of them is removed
@@ -700,9 +724,7 @@ namespace cam {
 		 * @snippet usages/environment.cpp look
 		 **/
 		template<typename View> [[nodiscard]] Look<View> look() const {
-			if (!m_commons.is_free()) {
-				throw std::logic_error("the agents run: look at them between two turns");
-			}
+			m_commons.refuse_during_turn();
 			return Look<View>(m_commons, nullptr);
 		}
 
@@ -1000,10 +1022,7 @@ namespace cam {
 		 * @throw std::logic_error if there is none of that type
 		 **/
 		template<typename T> [[nodiscard]] detail::SharedValue<T>& shared_value() const {
-			if (auto* const l_value = m_commons.template find<detail::SharedValue<T>>()) {
-				return *l_value;
-			}
-			throw std::logic_error("nothing of this type is shared in this environment");
+			return m_commons.template get<detail::SharedValue<T>>("nothing of this type is shared in this environment");
 		}
 
 		/**
@@ -1012,6 +1031,28 @@ namespace cam {
 		 * @param p_agent The agent
 		 **/
 		void retire(Agent& p_agent);
+
+		/**
+		 * Add an agent, if a condition holds once it is made.
+		 * @param p_accepts The condition, given the agent
+		 * @param p_args Arguments of its constructor
+		 * @return Its id, or nothing if it is refused
+		 * @throw std::invalid_argument for an agent named "cam-admin", the name of the administration service
+		 **/
+		template<ConceptAgent T, typename Accepts>
+		std::optional<AgentId> add_if(const Accepts& p_accepts, auto&&... p_args) {
+			static const bool s_catalogued = AgentTypes::catalogue<T>();  // once per type: its wire name for migration
+			(void) s_catalogued;
+			const std::shared_ptr<T> l_agent = make_agent<T>(std::forward<decltype(p_args)>(p_args)...);
+			refuse_reserved_name(l_agent->get_name());
+			if (!p_accepts(*l_agent)) {
+				return std::nullopt;
+			}
+			l_agent->set_environment(this, &m_agent_host);
+			m_agent_collection.add(l_agent);
+			wake();
+			return l_agent->get_id();
+		}
 
 		/**
 		 * Make an agent: one block for the agent and its counter, recycled per thread, unless its type needs more than
