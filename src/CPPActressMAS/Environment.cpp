@@ -216,6 +216,13 @@ cam::transport::Result<void> cam::Environment::send_content(const AgentId& p_sen
 		}
 		return {};
 	}
+	return send_elsewhere(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_options);
+}
+
+CAM_KEPT_APART cam::transport::Result<void>
+cam::Environment::send_elsewhere(const AgentId& p_sender_id, const std::string& p_sender_name,
+								 const AgentId& p_receiver_id, MessageContent&& p_content,
+								 const transport::SendOptions& p_options) const {
 	// An agent added and not inserted yet takes its messages at once, as with the immediate Add of the C#
 	if (const AgentPointer l_pending = m_agent_collection.get_pending(p_receiver_id)) {
 		if (!l_pending->is_dead()) {
@@ -850,7 +857,7 @@ bool cam::Environment::is_paused() const {
 }
 
 bool cam::Environment::held() const {
-	if (m_agent_collection.count() == 0) {
+	if (m_agent_collection.is_empty()) {
 		if (!m_stop_if_empty) {
 			return true;
 		}
@@ -868,7 +875,7 @@ bool cam::Environment::held() const {
 }
 
 bool cam::Environment::ended_empty() const {
-	return m_stop_if_empty && m_agent_collection.count() == 0 && m_agent_collection.frozen_count() == 0;
+	return m_stop_if_empty && m_agent_collection.is_empty() && m_agent_collection.frozen_count() == 0;
 }
 
 bool cam::Environment::take_turn() {
@@ -1031,7 +1038,7 @@ std::optional<std::string> cam::Environment::find_agent_name(const AgentId& p_id
 
 void cam::Environment::run_turn(const int p_turn) {
 	m_commons.begin_turn(m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel);
-	m_agent_collection.run_turn();
+	m_agent_collection.run_turn(m_commons.has_places());
 	m_commons.end_turn();
 	process_move_requests();
 	if (m_member.m_endpoint) {
@@ -1091,11 +1098,7 @@ cam::transport::Result<void> cam::Environment::disconnect() {
 }
 
 void cam::Environment::before_detach() {
-	std::vector<MoveRequest> l_requests;
-	{
-		const std::lock_guard<std::mutex> l_lock(m_move_mutex);
-		l_requests.swap(m_move_requests);
-	}
+	const std::vector<MoveRequest> l_requests = m_move_requests.take();
 	for (const auto& l_request: l_requests) {
 		if (const AgentPointer l_agent = m_agent_collection.get(l_request.m_agent_id); l_agent) {
 			stay(*l_agent, make_error(ErrorCategory::State, ErrorCode::NotConnected, "disconnected before the move"));

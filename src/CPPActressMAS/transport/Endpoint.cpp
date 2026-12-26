@@ -136,6 +136,7 @@ namespace cam::transport {
 		p_envelope.m_stream_target = p_address.m_kind == AddressKind::AllIn ? std::string() : p_address.m_target;
 		p_envelope.m_sequence = ++m_sequences[p_address.to_key()];
 		m_outbox.push_back(Outgoing{p_address, std::move(p_envelope)});
+		m_has_outgoing = true;
 		return {};
 	}
 
@@ -147,7 +148,8 @@ namespace cam::transport {
 
 	std::vector<Error> Endpoint::flush_outbox() {
 		std::vector<Error> l_errors;
-		if (!m_transport) {
+		// Most turns send nothing: no lock and no clock for them
+		if (!m_transport || !m_has_outgoing) {
 			return l_errors;
 		}
 		const auto l_deadline = std::chrono::steady_clock::now() + m_config.m_flush_max_time;
@@ -157,6 +159,7 @@ namespace cam::transport {
 			{
 				const std::lock_guard<std::mutex> l_lock(m_outbox_mutex);
 				if (m_outbox.empty()) {
+					m_has_outgoing = false;
 					break;
 				}
 				l_outgoing = std::move(m_outbox.front());
@@ -191,6 +194,7 @@ namespace cam::transport {
 			}
 			++m_received;
 			m_inbox.push_back(Incoming{p_address, {}, std::move(p_envelope)});
+			m_has_incoming = true;
 		}
 		if (m_wake) {
 			m_wake();
@@ -207,6 +211,7 @@ namespace cam::transport {
 			}
 			++m_received;
 			m_inbox.push_back(Incoming{p_address, std::move(p_bytes), std::nullopt});
+			m_has_incoming = true;
 		}
 		if (m_wake) {
 			m_wake();
@@ -218,6 +223,7 @@ namespace cam::transport {
 		{
 			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
 			m_events.push_back(p_event);
+			m_has_incoming = true;
 		}
 		if (m_wake) {
 			m_wake();
@@ -225,9 +231,13 @@ namespace cam::transport {
 	}
 
 	std::vector<TransportEvent> Endpoint::take_events() {
-		const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
 		std::vector<TransportEvent> l_events;
+		if (!m_has_incoming) {
+			return l_events;
+		}
+		const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
 		l_events.swap(m_events);
+		m_has_incoming = !m_inbox.empty();
 		return l_events;
 	}
 
@@ -370,10 +380,15 @@ namespace cam::transport {
 
 	std::vector<Envelope> Endpoint::drain() {
 		++m_turn;
+		// Most turns receive nothing: no lock and no allocation for them (an empty deque makes one)
+		if (!m_has_incoming && m_flows.empty()) {
+			return {};
+		}
 		std::deque<Incoming> l_incoming;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
 			l_incoming.swap(m_inbox);
+			m_has_incoming = !m_events.empty();
 		}
 		std::vector<Envelope> l_ready;
 		const std::size_t l_max_bytes = m_transport ? m_transport->config().m_max_envelope_bytes : (1u << 20);
@@ -471,6 +486,7 @@ namespace cam::transport {
 	void Endpoint::update_environment(const Presence& p_presence) {
 		const std::unique_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		const auto [l_entry, l_new] = m_environments.try_emplace(p_presence.m_environment_id);
+		m_is_alone = false;
 		EnvironmentInfo& l_info = l_entry->second;
 		l_info.m_id = p_presence.m_environment_id;
 		if (!p_presence.m_environment_name.empty()) {

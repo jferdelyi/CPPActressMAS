@@ -26,6 +26,7 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -33,6 +34,7 @@
 
 #include <CPPActressMAS/AggregateException.h>
 #include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/detail/TurnPool.h>
 
 namespace {
 
@@ -94,6 +96,21 @@ namespace {
 
 	private:
 		bool m_throws;
+	};
+
+	// Keeps the thread of its last action, which may last.
+	struct Sleeper final : cam::Agent {
+		using Agent::Agent;
+		void default_action() override {
+			m_actions++;
+			m_thread = std::this_thread::get_id();
+			if (m_is_slow) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			}
+		}
+		int m_actions = 0;
+		bool m_is_slow = false;
+		std::thread::id m_thread;
 	};
 
 	// Agents of the turn that have acted
@@ -241,6 +258,35 @@ TEST_SUITE("parallel_turns") {
 			l_env.start();
 			CHECK(l_slow->m_is_served);
 		}
+	}
+
+	TEST_CASE("a long turn after short ones is shared between all the threads, not between the few of a short turn") {
+		constexpr int l_count = 60;
+		// The threads of the pool, whatever the machine: they sleep, and need no core of their own
+		cam::TurnPool l_pool(8);
+		std::vector<std::shared_ptr<Sleeper>> l_agents;
+		std::vector<cam::Agent*> l_turn;
+		cam::Environment l_env(1, Mode::Sequential);
+		for (int i = 0; i < l_count; i++) {
+			l_agents.push_back(std::make_shared<Sleeper>("agent" + std::to_string(i)));
+			l_env.add(l_agents.back());
+			l_turn.push_back(l_agents.back().get());
+		}
+		for (int i = 0; i < 100; i++) {
+			l_pool.run(l_turn, false);
+		}
+		for (const auto& l_agent: l_agents) {
+			l_agent->m_is_slow = true;
+		}
+		l_pool.run(l_turn, false);
+		std::set<std::thread::id> l_threads;
+		std::size_t l_wrong = 0;
+		for (const auto& l_agent: l_agents) {
+			l_threads.insert(l_agent->m_thread);
+			l_wrong += l_agent->m_actions == 101 ? 0 : 1;
+		}
+		CHECK(l_wrong == 0);
+		CHECK(l_threads.size() > 4);
 	}
 
 	TEST_CASE("the exceptions of a turn leave together, in the order of addition, once every agent has run") {

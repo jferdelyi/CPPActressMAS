@@ -425,11 +425,11 @@ cam::transport::Statistics cam::Member::statistics() const {
 }
 
 bool cam::Member::announces_agents() const {
-	return m_endpoint && (!m_implicit_loopback || !m_endpoint->environments().empty());
+	return m_endpoint && (!m_implicit_loopback || !m_endpoint->is_alone());
 }
 
 bool cam::Member::is_offline() const {
-	return !m_endpoint || (m_implicit_loopback && m_endpoint->environments().empty());
+	return !m_endpoint || (m_implicit_loopback && m_endpoint->is_alone());
 }
 
 void cam::Member::flush_outbox() {

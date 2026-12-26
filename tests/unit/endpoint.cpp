@@ -188,6 +188,28 @@ TEST_SUITE("endpoint") {
 		REQUIRE(l_sender.detach());
 	}
 
+	TEST_CASE("sending: what a bounded flush leaves goes with the next ones, and a later envelope too") {
+		auto l_transport = open_loopback();
+		cam::transport::Endpoint l_receiver(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_sender(PEER, cam::transport::EndpointConfig{.m_flush_max_messages = 2});
+		REQUIRE(l_receiver.attach(l_transport));
+		REQUIRE(l_sender.attach(l_transport));
+		for (int i = 0; i < 3; i++) {
+			REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
+		}
+		CHECK(l_sender.flush_outbox().empty());
+		CHECK(l_receiver.drain().size() == 2);
+		CHECK(l_sender.flush_outbox().empty());
+		CHECK(l_receiver.drain().size() == 1);
+		CHECK(l_sender.flush_outbox().empty());  // nothing left
+		CHECK(l_receiver.drain().empty());
+		REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
+		CHECK(l_sender.flush_outbox().empty());
+		CHECK(l_receiver.drain().size() == 1);
+		REQUIRE(l_sender.detach());
+		REQUIRE(l_receiver.detach());
+	}
+
 	TEST_CASE("sending: an endpoint destroyed while attached leaves its transport") {
 		// Before, the transport kept a pointer to the destroyed endpoint and wrote in its freed inbox
 		auto l_transport = open_loopback();
@@ -442,8 +464,28 @@ TEST_SUITE("endpoint") {
 		CHECK(l_ready[1].m_kind == cam::transport::EnvelopeKind::Message);
 	}
 
+	TEST_CASE("receiving: an event and an envelope that wait together are both read, whichever is read first") {
+		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		CHECK(l_endpoint.take_events().empty());
+		CHECK(l_endpoint.drain().empty());
+
+		l_endpoint.push_event(cam::transport::TransportEvent::Reconnected);
+		REQUIRE(l_endpoint.deliver(in_address(), message(1, 1)));
+		CHECK(l_endpoint.take_events().size() == 1);
+		CHECK(l_endpoint.drain().size() == 1);
+
+		REQUIRE(l_endpoint.deliver(in_address(), message(1, 2)));
+		l_endpoint.push_event(cam::transport::TransportEvent::Reconnected);
+		CHECK(l_endpoint.drain().size() == 1);
+		CHECK(l_endpoint.take_events().size() == 1);
+
+		CHECK(l_endpoint.take_events().empty());
+		CHECK(l_endpoint.drain().empty());
+	}
+
 	TEST_CASE("directory and presence tables") {
 		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		CHECK(l_endpoint.is_alone());
 		CHECK_FALSE(l_endpoint.locate_agent("a"));
 		l_endpoint.set_agent_location("a", PEER);
 		l_endpoint.set_agent_location("b", OTHER);
@@ -457,6 +499,7 @@ TEST_SUITE("endpoint") {
 		CHECK(l_endpoint.locate_agent("agent-x") == PEER);
 		const auto l_environments = l_endpoint.environments();
 		REQUIRE(l_environments.size() == 1);
+		CHECK_FALSE(l_endpoint.is_alone());
 		CHECK(l_environments[0].m_id == PEER);
 		CHECK(l_environments[0].m_name == "peer");
 		CHECK(l_environments[0].m_node == NODE);
@@ -468,6 +511,7 @@ TEST_SUITE("endpoint") {
 		CHECK_FALSE(l_endpoint.locate_agent("agent-x"));
 		CHECK(l_endpoint.locate_agent("b") == OTHER);
 		CHECK_FALSE(l_endpoint.environments()[0].m_online);
+		CHECK_FALSE(l_endpoint.is_alone());  // still known, offline
 
 		// An offline presence made by a transport (end of a liveliness) has no name: the known one stays
 		l_endpoint.update_environment(l_online);

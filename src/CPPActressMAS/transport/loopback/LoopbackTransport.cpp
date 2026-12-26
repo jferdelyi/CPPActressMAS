@@ -75,6 +75,14 @@ namespace cam::transport {
 				}
 				return l_snapshot;
 			};
+			// The one of the environments that just ended, when nobody came since
+			if (auto l_kept = MachineBus::take_parked(m_config.m_namespace, m_node_id, m_config.m_active_read,
+													  m_config.m_max_envelope_bytes, l_handlers)) {
+				m_bus = std::move(l_kept);
+				m_machine_error.reset();
+				m_open = true;
+				return {};
+			}
 			auto l_bus = std::make_unique<MachineBus>(m_config.m_namespace, m_node_id, m_config.m_active_read,
 													  m_config.m_max_envelope_bytes, std::move(l_handlers));
 			// A machine that cannot be joined (folder unusable, path too long) leaves the process scope working
@@ -89,12 +97,23 @@ namespace cam::transport {
 		return {};
 	}
 
-	Result<void> LoopbackTransport::close(const std::chrono::milliseconds) {
-		m_open = false;
-		if (m_bus) {
-			m_bus->close();
+	LoopbackTransport::~LoopbackTransport() {
+		try {
+			leave_machine();
+		} catch (...) {
+			// ignored: a destructor does not throw, and the bus closes with its owner
+		}
+	}
+
+	void LoopbackTransport::leave_machine() {
+		if (m_bus && !MachineBus::park(m_bus)) {
 			m_bus.reset();
 		}
+	}
+
+	Result<void> LoopbackTransport::close(const std::chrono::milliseconds) {
+		m_open = false;
+		leave_machine();
 		const std::lock_guard<std::mutex> l_lock(m_mutex);
 		m_remote_presence.clear();
 		return {};
@@ -208,8 +227,8 @@ namespace cam::transport {
 
 	void LoopbackTransport::distribute(const Endpoint* p_sender, const Address& p_address, const Envelope& p_envelope) {
 		// The other processes of the machine: what may be there (a broadcast, a presence, an environment not in this
-		// process), encoded once
-		if (m_bus) {
+		// process), encoded once, and only for someone: a process that comes later is given what is retained
+		if (m_bus && m_bus->has_links()) {
 			const bool l_leaves =
 				p_address.m_kind == AddressKind::AllIn || p_address.m_kind == AddressKind::EnvPresence ||
 				((p_address.m_kind == AddressKind::EnvIn || p_address.m_kind == AddressKind::EnvAgent ||
@@ -313,6 +332,8 @@ namespace cam::transport {
 
 	Result<void> LoopbackTransport::publish_as_is(const Endpoint& p_sender, const Address& p_address,
 												  const Envelope& p_envelope) {
+		// Without a fault to simulate, what is published is given as it is: a presence lists every agent
+		const bool l_copies = m_options.m_duplicate_every_n != 0 || m_options.m_reorder_window != 0;
 		std::vector<std::pair<Address, Envelope>> l_to_deliver;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_mutex);
@@ -325,7 +346,13 @@ namespace cam::transport {
 				m_held.emplace_back(p_address, p_envelope);
 				return {};
 			}
-			l_to_deliver = to_deliver(p_address, p_envelope);
+			if (l_copies) {
+				l_to_deliver = to_deliver(p_address, p_envelope);
+			}
+		}
+		if (!l_copies) {
+			distribute(&p_sender, p_address, p_envelope);
+			return {};
 		}
 		for (const auto& [l_address, l_envelope]: l_to_deliver) {
 			distribute(&p_sender, l_address, l_envelope);

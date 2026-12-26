@@ -334,6 +334,40 @@ TEST_CASE("an agent that goes to another environment is seen there only, as it s
 	}
 }
 
+TEST_CASE("an agent that comes from an environment of another mode is seen as it showed itself last, then goes on") {
+	for (const Mode l_mode: s_modes) {
+		for (const Mode l_next_mode: s_modes) {
+			for (const int l_turns: {1, 2, 3}) {
+				CAPTURE(l_turns);
+				bool l_shows = true;
+				const auto l_shower = std::make_shared<Actor>("shower", [&](Actor& p_actor) {
+					if (l_shows) {
+						p_actor.show(Card{p_actor.turn() + 1});
+					}
+				});
+				{
+					cam::Environment l_first(turns(l_turns, l_mode));
+					l_first.add(l_shower);
+					l_first.start();
+				}
+				l_shows = false;
+				cam::Environment l_second(turns(4, l_next_mode));  // it goes through the turns of the first one
+				const auto l_viewer = std::make_shared<Actor>(
+					"viewer", [](Actor& p_actor) { p_actor.m_seen.push_back(p_actor.numbers()); });
+				l_second.add(l_shower);
+				l_second.add(l_viewer);
+				l_second.start();
+				CHECK(l_viewer->m_seen == std::vector<std::vector<int>>(4, {l_turns}));
+				l_shows = true;
+				l_second.start();
+				l_shows = false;
+				l_second.start();
+				CHECK(l_viewer->m_seen.back() == std::vector<int>{8});  // shown in the last of its eight turns
+			}
+		}
+	}
+}
+
 TEST_CASE("the environment looks between two turns, never while the agents run") {
 	for (const Mode l_mode: s_modes) {
 		Hooked l_environment(turns(2, l_mode));

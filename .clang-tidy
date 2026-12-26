@@ -2,6 +2,7 @@
 # Likely bugs, needless copies and the static analyzer; the swapped parameters of the same type are too common in the
 # API (two ids, two names) to be read as findings. A codec reads any byte into an enumeration, which holds it (its type
 # is fixed), and the validation refuses what has no name. The fields of a class follow their meaning, not their size.
+# The random() of an agent is not the one of the system, which the analyzer takes it for.
 Checks: >-
   -*,
   bugprone-*,
@@ -9,7 +10,8 @@ Checks: >-
   performance-*,
   clang-analyzer-*,
   -clang-analyzer-optin.core.EnumCastOutOfRange,
-  -clang-analyzer-optin.performance.Padding
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.insecureAPI.rand
 CheckOptions:
   # A shift or a mask by a positive literal (x << 8, x & 63) is right whatever its type: only the signed variables count
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true

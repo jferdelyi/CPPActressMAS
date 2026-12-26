@@ -29,6 +29,20 @@
 
 TEST_SUITE("unit") {
 
+	TEST_CASE("a queue is empty until an item comes, and once all of them are taken") {
+		cam::MPSCQueue<int> l_queue;
+		int l_item = 0;
+		CHECK(l_queue.is_empty());
+		l_queue.enqueue(1);
+		l_queue.enqueue(2);
+		CHECK_FALSE(l_queue.is_empty());
+		CHECK(l_queue.dequeue(l_item));
+		CHECK_FALSE(l_queue.is_empty());
+		CHECK(l_queue.dequeue(l_item));
+		CHECK(l_item == 2);
+		CHECK(l_queue.is_empty());
+	}
+
 	TEST_CASE("a queue gives its items back in arrival order and does not keep them alive") {
 		cam::MPSCQueue<std::shared_ptr<int>> l_queue;
 		std::shared_ptr<int> l_item;

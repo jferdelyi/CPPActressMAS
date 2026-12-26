@@ -106,6 +106,30 @@ namespace cam::transport {
 		void close();
 
 		/**
+		 * Keep an open bus that never had a link for the next transport of this process, instead of closing it: its
+		 * thread and its socket cost more than a short simulation. It closes by itself after a second, or as soon as
+		 * another process comes, which finds nobody here. Never under Windows, where a thread cannot be waited for while
+		 * a library is unloaded.
+		 * @param p_bus The bus, its handlers never called again; taken on success only
+		 * @return True when it is kept, false when it remains to be closed
+		 **/
+		static bool park(std::unique_ptr<MachineBus>& p_bus);
+
+		/**
+		 * Take the bus kept by park(), if it is still open and fits.
+		 * @param p_namespace The namespace
+		 * @param p_node_id The node id of the new transport: nobody was told the last one
+		 * @param p_active_read How long its reader polls after a message
+		 * @param p_max_bytes Largest envelope accepted from a link
+		 * @param p_handlers What the bus hands to its new transport
+		 * @return The bus, open, or null
+		 **/
+		[[nodiscard]] static std::unique_ptr<MachineBus> take_parked(const std::string& p_namespace,
+																	 std::string p_node_id,
+																	 std::chrono::microseconds p_active_read,
+																	 std::size_t p_max_bytes, Handlers p_handlers);
+
+		/**
 		 * Send a publication to the other processes.
 		 * @param p_address The destination
 		 * @param p_bytes The encoded envelope
@@ -139,6 +163,12 @@ namespace cam::transport {
 		 **/
 		[[nodiscard]] static std::string why_unsafe(const std::filesystem::path& p_folder, Place p_place);
 #endif
+
+		/**
+		 * Whether another process is linked: without one, publish() has nobody to write to.
+		 * @return True with one link at least
+		 **/
+		[[nodiscard]] bool has_links() const;
 
 		/**
 		 * The node ids of the processes linked now.
@@ -207,6 +237,13 @@ namespace cam::transport {
 		void on_hello(const std::shared_ptr<Link>& p_link, const std::string& p_node);
 
 		/**
+		 * Someone connects, or the reader wakes for nothing: accept, or retire a parked bus (reader thread).
+		 * @param p_someone Whether a connection waits on the listening socket
+		 * @return False when the bus is retired: the reader ends
+		 **/
+		bool welcome(bool p_someone);
+
+		/**
 		 * The reader: polls the listening socket and every link.
 		 **/
 		void read_loop();
@@ -264,6 +301,27 @@ namespace cam::transport {
 		 * True between open() and close().
 		 **/
 		std::atomic<bool> m_open{false};
+
+		/**
+		 * Held while a link is accepted, and to park the bus or take it: the reader calls no handler of a transport that
+		 * left. Guards m_handlers of a bus without a link, m_parked, m_parked_until and m_retired.
+		 **/
+		std::mutex m_use_mutex;
+
+		/**
+		 * True while no transport uses the bus.
+		 **/
+		bool m_parked = false;
+
+		/**
+		 * When a parked bus closes by itself.
+		 **/
+		std::chrono::steady_clock::time_point m_parked_until;
+
+		/**
+		 * True once the reader closed a parked bus.
+		 **/
+		bool m_retired = false;
 
 		/**
 		 * The reader.

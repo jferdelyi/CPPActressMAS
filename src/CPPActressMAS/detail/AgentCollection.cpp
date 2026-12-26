@@ -31,7 +31,10 @@ namespace {
 	// The agent read ahead during a turn: how many places before its own turn, and how much of it, with the start of what
 	// its class adds to Agent: for an agent of a grid, what it shows and where it stands
 	constexpr std::size_t READ_AHEAD_AGENTS = 4;
-	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 192;
+	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 256;
+
+	// Then, once the agent itself has come, what is around it on its grid: it will look there
+	constexpr std::size_t READ_AROUND_AGENTS = 2;
 
 	// A search scans a part of the agents added and not inserted yet up to this length, and indexes a longer one
 	constexpr std::size_t SCANNED_AGENTS = 32;
@@ -59,6 +62,10 @@ cam::AgentCollection::AgentCollection(const EnvironmentMasMode& p_environment_ma
 		m_random_engine(p_random_engine),
 		m_mt19937(p_seed),
 		m_dotnet_random(static_cast<std::int32_t>(p_seed)) {}
+
+bool cam::AgentCollection::is_empty() const {
+	return m_agents.size() == m_retired.load(std::memory_order_relaxed) && pending_count() == 0;
+}
 
 size_t cam::AgentCollection::count() const {
 	return m_agents.size() - m_retired.load(std::memory_order_relaxed) + pending_count();
@@ -96,7 +103,7 @@ template<typename F> std::vector<cam::AgentPointer> cam::AgentCollection::pendin
 }
 
 void cam::AgentCollection::add(AgentPointer p_agent) {
-	p_agent->m_order = Agent::NOT_INSERTED;
+	p_agent->order() = Agent::NOT_INSERTED;
 	p_agent->enrol();  // the others see what its constructor showed as soon as they may find it
 	// Counted under the lock, after the push: a search that counts the agent finds it
 	PendingShard& l_shard = pending_shard();
@@ -195,6 +202,7 @@ cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {
 	const std::lock_guard<std::mutex> l_lock(m_left_mutex);
 	if (m_simulation_running.load(std::memory_order_acquire)) {
 		m_left.push_back(l_removed);  // an agent may be looking at it: the boundary lets it go
+		m_has_left = true;
 	} else {
 		l_removed->withdraw();
 	}
@@ -212,9 +220,13 @@ void cam::AgentCollection::set_simulation_running(const bool p_running) {
 }
 
 void cam::AgentCollection::release_left() {
+	if (!m_has_left) {
+		return;
+	}
 	std::vector<AgentPointer> l_left;  // destroyed after the lock, by their last holder
 	const std::lock_guard<std::mutex> l_lock(m_left_mutex);
 	l_left.swap(m_left);
+	m_has_left = false;
 	for (const AgentPointer& l_agent: l_left) {
 		l_agent->withdraw();
 	}
@@ -337,7 +349,7 @@ bool cam::AgentCollection::freeze(const AgentId& p_id) {
 		return false;
 	}
 	const auto l_index = static_cast<std::size_t>(l_it - m_agents.begin());
-	FrozenAgent l_frozen{l_it->second, std::nullopt, std::nullopt, l_index, l_it->second->m_order};
+	FrozenAgent l_frozen{l_it->second, std::nullopt, std::nullopt, l_index, l_it->second->order()};
 	if (l_index > 0) {
 		l_frozen.m_previous = std::prev(l_it)->first;
 	}
@@ -381,7 +393,7 @@ cam::AgentPointer cam::AgentCollection::thaw(const AgentId& p_id) {
 	m_agents.insert_at_position(l_position, std::make_pair(p_id, l_agent));
 	add_name(l_agent->get_name(), p_id);
 	mark_inserted(*l_agent);
-	l_agent->m_order = l_frozen.m_order;  // it comes back to its place
+	l_agent->order() = l_frozen.m_order;  // it comes back to its place
 	return std::move(l_frozen.m_agent);
 }
 
@@ -404,7 +416,7 @@ void cam::AgentCollection::mark_inserted(Agent& p_agent) {
 		p_agent.m_commons->set_stopped(true);  // it leaves at the next boundary only
 		m_retired.fetch_add(1, std::memory_order_relaxed);
 	}
-	p_agent.m_order = m_inserted++;
+	p_agent.order() = m_inserted++;
 	p_agent.enrol();
 }
 
@@ -428,7 +440,7 @@ void cam::AgentCollection::list_turn_agents() {
 	}
 }
 
-void cam::AgentCollection::run_turn() {
+void cam::AgentCollection::run_turn(const bool p_reads_around) {
 	// The collections do not change during the turn: a removal marks the agent and the boundary erases it
 
 	// Sequential: an agent removed earlier in the turn is skipped by run_turn(), as the C# (ContainsKey)
@@ -458,6 +470,13 @@ void cam::AgentCollection::run_turn() {
 		for (size_t l_index = 0; l_index < l_count; l_index++) {
 			if (l_index + READ_AHEAD_AGENTS < l_count) {
 				read_ahead(m_turn_agents[l_index + READ_AHEAD_AGENTS], READ_AHEAD_BYTES);
+			}
+			if (p_reads_around && l_index + READ_AROUND_AGENTS < l_count) {
+				const auto* const l_shown =
+					m_turn_agents[l_index + READ_AROUND_AGENTS]->m_shown.load(std::memory_order_acquire);
+				if (const auto l_place = l_shown ? l_shown->place() : detail::ShownView::Place{}; l_place.m_cell) {
+					read_ahead_around(l_place.m_cell, l_place.m_row_bytes);
+				}
 			}
 			m_turn_agents[l_index]->run_turn(m_run_setup_separately);
 		}

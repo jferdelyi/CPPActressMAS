@@ -116,6 +116,10 @@ void cam::Message::operator delete(void* p_pointer) noexcept {
 	FreeBlocks<sizeof(Message)>::release(p_pointer);
 }
 
+void cam::MessagePointer::destroy(const Message* p_message) noexcept {
+	delete p_message;
+}
+
 cam::Message::Message() : m_sender(), m_receiver(), m_content() {}
 
 const std::string& cam::Message::get_sender_environment() const {

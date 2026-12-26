@@ -158,6 +158,11 @@ namespace cam::transport {
 		std::unique_ptr<MachineBus> m_bus;
 
 		/**
+		 * Leave the bus of the machine: kept a moment for the next transport of the process, or closed.
+		 **/
+		void leave_machine();
+
+		/**
 		 * Why the machine could not be joined at open(), if it could not.
 		 **/
 		std::optional<Error> m_machine_error;
@@ -224,6 +229,14 @@ namespace cam::transport {
 		 **/
 		explicit LoopbackTransport(TransportConfig p_config = {}, LoopbackOptions p_options = {},
 								   std::shared_ptr<const EnvelopeCodec> p_codec = nullptr);
+
+		LoopbackTransport(const LoopbackTransport&) = delete;
+		LoopbackTransport& operator=(const LoopbackTransport&) = delete;
+
+		/**
+		 * Leave the other processes of the machine.
+		 **/
+		~LoopbackTransport() override;
 
 		/**
 		 * Check the namespace; with the machine scope, join the other processes of the machine in it. A machine that

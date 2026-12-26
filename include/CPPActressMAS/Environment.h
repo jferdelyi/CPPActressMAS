@@ -162,14 +162,9 @@ namespace cam {
 		std::optional<std::vector<std::string>> m_accepted_agent_types;
 
 		/**
-		 * Guards m_move_requests.
-		 **/
-		std::mutex m_move_mutex;
-
-		/**
 		 * Moves asked during the turn (any thread), handled at the end of the turn.
 		 **/
-		std::vector<MoveRequest> m_move_requests;
+		EnvironmentRecords::MoveRequests m_move_requests;
 
 		/**
 		 * Migrations started here and in progress, by transfer id.
@@ -314,7 +309,7 @@ namespace cam {
 		 * @snippet 14-predator-prey/PredatorPrey.hpp birth
 		 **/
 		template<ConceptAgent T> AgentId add(auto&&... p_args) {
-			return *add_if<T>([](T&) { return true; }, std::forward<decltype(p_args)>(p_args)...);
+			return add_if<T>([](T&) { return true; }, std::forward<decltype(p_args)>(p_args)...).value();
 		}
 
 		/**
@@ -1180,6 +1175,13 @@ namespace cam {
 		transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
 											 const AgentId& p_receiver_id, MessageContent&& p_content,
 											 const transport::SendOptions& p_options) const;
+
+		/**
+		 * The same for a receiver that is not in the collection. Apart: few messages, and much code.
+		 **/
+		transport::Result<void> send_elsewhere(const AgentId& p_sender_id, const std::string& p_sender_name,
+											   const AgentId& p_receiver_id, MessageContent&& p_content,
+											   const transport::SendOptions& p_options) const;
 
 		/**
 		 * Send a message of an agent by name (see the public send_content_by_name): the message keeps the name of its

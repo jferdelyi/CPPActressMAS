@@ -19,6 +19,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -40,7 +41,9 @@ namespace cam {
 	 * agents, and one that has finished takes half of what another has left; no task, future or allocation is made per
 	 * agent. The threads are called in a chain: the calling thread calls two, and each one calls two more while agents
 	 * are left, so a short turn wakes few threads; at its end the calls that no thread has answered yet are taken back,
-	 * and the turn waits only for the threads at work. Between turns a thread spins briefly, turns being close to each
+	 * and the turn waits only for the threads at work. After a short turn the next one calls a few threads only, for
+	 * calling them all would take longer than the agents; if that turn lasts, the calling thread calls the others. Between
+	 * turns a thread spins briefly, turns being close to each
 	 * other, then sleeps on an atomic wait. The exceptions thrown by the agents are kept, and leave run() together once
 	 * every agent of the turn has run (AggregateException), as Parallel.Invoke in the C#.
 	 **/
@@ -60,6 +63,21 @@ namespace cam {
 		 * True if setup() runs alone at the first turn of an agent, for the current turn.
 		 **/
 		bool m_run_setup_separately = true;
+
+		/**
+		 * Worker threads that the current turn calls at first: all of them, or a few when a short turn is expected.
+		 **/
+		std::size_t m_expected = 0;
+
+		/**
+		 * When the current turn began.
+		 **/
+		std::chrono::steady_clock::time_point m_start;
+
+		/**
+		 * True if the last turn was short.
+		 **/
+		bool m_was_short = false;
 
 		/**
 		 * The agents a thread has still to run in the current turn: the index of the first one and the index after the
@@ -157,6 +175,18 @@ namespace cam {
 		void call_two(std::size_t p_first);
 
 		/**
+		 * Call a worker thread to the current turn.
+		 * @param p_thread Index of the thread
+		 **/
+		void call(std::size_t p_thread);
+
+		/**
+		 * True if the current turn has lasted longer than a short one.
+		 * @return True if it has
+		 **/
+		[[nodiscard]] bool has_lasted() const;
+
+		/**
 		 * Take back the calls that no worker thread has answered: every agent of the turn is taken.
 		 **/
 		void take_back_calls();
@@ -172,6 +202,11 @@ namespace cam {
 		 * @param p_thread Index of the thread
 		 **/
 		void run_agents(std::size_t p_thread);
+
+		/**
+		 * The same on the calling thread, in a turn that called a few threads only: call the others if it lasts.
+		 **/
+		void run_agents_of_short_turn();
 
 		/**
 		 * Run one agent of the current turn, and keep its exception.

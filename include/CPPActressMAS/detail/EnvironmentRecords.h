@@ -17,10 +17,13 @@
 
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <CPPActressMAS/AdminRights.h>
@@ -58,6 +61,52 @@ namespace cam {
 			 * Priority of the move, copied to its offer (reserved, 0 today).
 			 **/
 			std::uint32_t m_priority = 0;
+		};
+
+		/**
+		 * The moves asked during a turn, by any thread.
+		 **/
+		class MoveRequests {
+		private:
+			/**
+			 * Guards m_requests.
+			 **/
+			std::mutex m_mutex;
+
+			/**
+			 * The moves asked since the last take().
+			 **/
+			std::vector<MoveRequest> m_requests;
+
+			/**
+			 * True while there is one: a turn without a move takes no lock.
+			 **/
+			std::atomic<bool> m_has_requests{false};
+
+		public:
+			/**
+			 * Add a move.
+			 * @param p_request The move
+			 **/
+			void add(MoveRequest p_request) {
+				const std::lock_guard<std::mutex> l_lock(m_mutex);
+				m_requests.push_back(std::move(p_request));
+				m_has_requests = true;
+			}
+
+			/**
+			 * Take them all.
+			 * @return The moves, in the order they were asked
+			 **/
+			std::vector<MoveRequest> take() {
+				std::vector<MoveRequest> l_requests;
+				if (m_has_requests) {
+					const std::lock_guard<std::mutex> l_lock(m_mutex);
+					l_requests.swap(m_requests);
+					m_has_requests = false;
+				}
+				return l_requests;
+			}
 		};
 
 		/**

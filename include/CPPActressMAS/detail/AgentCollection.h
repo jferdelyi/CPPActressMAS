@@ -218,6 +218,11 @@ namespace cam {
 		std::vector<AgentPointer> m_left;
 
 		/**
+		 * True while m_left holds an agent: a boundary with none to let go takes no lock.
+		 **/
+		std::atomic<bool> m_has_left{false};
+
+		/**
 		 * Guards m_left, and the beginning and the end of a simulation for those who add to it.
 		 **/
 		std::mutex m_left_mutex;
@@ -364,6 +369,12 @@ namespace cam {
 		 * @return Number of agents
 		 **/
 		[[nodiscard]] size_t count() const;
+
+		/**
+		 * True if count() is 0: with one agent inserted, the agents that wait are not counted.
+		 * @return True without agent
+		 **/
+		[[nodiscard]] bool is_empty() const;
 
 		/**
 		 * Add an agent: visible at once to every send and search, inserted at the next turn boundary, run from the turn
@@ -526,8 +537,9 @@ namespace cam {
 
 		/**
 		 * Run one turn.
+		 * @param p_reads_around True when agents may stand on a grid: what is around them is read ahead
 		 **/
-		void run_turn();
+		void run_turn(bool p_reads_around = false);
 
 		/**
 		 * What a turn boundary changed: (id, name) of the agents inserted and removed.

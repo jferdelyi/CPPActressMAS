@@ -688,9 +688,9 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M85"
 file = "src/CPPActressMAS/Run.cpp"
-old = '''		m_state->m_stop();
-		m_state->m_thread.join();'''
-new = '''		m_state->m_thread.detach();'''
+old = '''			m_state->m_stop();
+			m_state->m_thread.join();'''
+new = '''			m_state->m_thread.detach();'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_background_tests && ctest --preset core -R '^unit[.]background$' --timeout 60 --output-on-failure'''
 
 # The stop of a simulation that had ended by itself ends the next one
@@ -788,7 +788,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M97"
 file = "include/CPPActressMAS/detail/Shown.h"
-old = '''m_stamp.store(m_stamp.load(std::memory_order_relaxed) & 1, std::memory_order_relaxed);'''
+old = '''m_stamp.store(l_slot, std::memory_order_relaxed);'''
 new = '''static_cast<void>(0);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 60 --output-on-failure'''
 
@@ -876,3 +876,138 @@ old = '''		p_agent.m_commons->set_stopped(true);  // it leaves at the next bound
 '''
 new = ''''''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# An envelope that came with a connection event is forgotten once the event is read
+[[mutation]]
+id = "M108"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''		m_has_incoming = !m_inbox.empty();'''
+new = '''		m_has_incoming = false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 60 --output-on-failure'''
+
+# A connection event that came with an envelope is forgotten once the envelope is read
+[[mutation]]
+id = "M109"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''			m_has_incoming = !m_events.empty();'''
+new = '''			m_has_incoming = false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 60 --output-on-failure'''
+
+# What a bounded flush leaves is never sent
+[[mutation]]
+id = "M110"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''				l_outgoing = std::move(m_outbox.front());
+'''
+new = '''				m_has_outgoing = false;
+				l_outgoing = std::move(m_outbox.front());
+'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 60 --output-on-failure'''
+
+# An agent removed before its insertion is never let go
+[[mutation]]
+id = "M111"
+file = "src/CPPActressMAS/detail/AgentCollection.cpp"
+old = '''		m_has_left = true;
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 60 --output-on-failure'''
+
+# A move asked during a turn waits for ever
+[[mutation]]
+id = "M112"
+file = "include/CPPActressMAS/detail/EnvironmentRecords.h"
+old = '''				m_has_requests = true;
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 60 --output-on-failure'''
+
+# A process that is linked is told nothing
+[[mutation]]
+id = "M113"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''		return !m_links.empty();'''
+new = '''		return false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 60 --output-on-failure'''
+
+# A socket that had a link is kept, and the other process still believes this one is there
+[[mutation]]
+id = "M114"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''p_bus->m_links_version.load(std::memory_order_acquire) != 0'''
+new = '''p_bus->m_links_version.load(std::memory_order_acquire) == ~0ULL'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# A socket without a transport is kept for ever
+[[mutation]]
+id = "M115"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''std::chrono::steady_clock::now() < m_parked_until'''
+new = '''m_parked'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# A process that comes links with a program that has no environment any more
+[[mutation]]
+id = "M116"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''		if (!m_parked) {
+			if (p_someone) {'''
+new = '''		if (!m_parked || p_someone) {
+			if (p_someone) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# A child of fork() removes the socket of its parent
+[[mutation]]
+id = "M117"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''					if (s_parking->m_process == process_id()) {'''
+new = '''					if (s_parking->m_process != 0) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# The socket of a namespace serves another one
+[[mutation]]
+id = "M118"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''l_bus->m_socket_path.parent_path() == rendezvous_folder(p_namespace) &&'''
+new = '''!p_namespace.empty() &&'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# A long turn after a short one keeps the few threads of a short turn
+[[mutation]]
+id = "M119"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''			if (has_lasted()) {'''
+new = '''			if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
+
+# Between two Parallel turns, a view is always read in its first state
+[[mutation]]
+id = "M120"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''p_commons.had_parallel_turn() ? m_stamp.load(std::memory_order_relaxed) & 1U : 0U'''
+new = '''0'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 200 --output-on-failure'''
+
+# A view that comes from an environment with Parallel turns is not put where a sequential one reads it
+[[mutation]]
+id = "M121"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''m_views[0] = std::move(m_views[1]);'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 200 --output-on-failure'''
+
+# A move does not see that an agent stopped: its cell stays taken until the next turn
+[[mutation]]
+id = "M122"
+file = "include/CPPActressMAS/Grid.h"
+old = '''m_commons.is_parallel_turn() || m_commons.has_stopped() || m_is_sharing'''
+new = '''m_commons.is_parallel_turn() || m_is_sharing'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# A transport that takes a socket kept open is announced under the name of the last one
+[[mutation]]
+id = "M123"
+file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
+old = '''l_bus->m_node_id = std::move(p_node_id);'''
+new = '''static_cast<void>(p_node_id);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 120 --output-on-failure'''

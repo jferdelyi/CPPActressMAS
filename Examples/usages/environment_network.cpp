@@ -130,7 +130,7 @@ TEST_CASE("one environment reads another") {
 	//! [admin]
 	const auto l_id = l_office.wait_for_environment("site", 10s);
 	REQUIRE(l_id);
-	const auto l_answer = l_office.ask_environment(*l_id, {{"cam-admin", 1}, {"op", "agents"}}, 5s).get();
+	const auto l_answer = l_office.ask_environment(l_id.value(), {{"cam-admin", 1}, {"op", "agents"}}, 5s).get();
 	if (l_answer) {
 		std::cout << l_answer.value()->as_json().dump(2) << std::endl;
 	} else {

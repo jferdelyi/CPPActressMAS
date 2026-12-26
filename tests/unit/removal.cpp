@@ -179,6 +179,21 @@ namespace {
 		cam::AgentId m_friend;
 	};
 
+	// At its first action, adds an agent and removes it before its insertion; records how many were destroyed at each turn.
+	struct Hesitant final : cam::Agent {
+		explicit Hesitant(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override {
+			if (!m_done) {
+				m_done = true;
+				get_environment()->remove(get_environment()->add<Tracked>("brief"));
+			}
+			g_recorder.record("destroyed:" + std::to_string(g_destroyed));
+		}
+
+	private:
+		bool m_done = false;
+	};
+
 } // namespace
 
 TEST_SUITE("removal") {
@@ -284,6 +299,17 @@ TEST_SUITE("removal") {
 		l_env.remove(l_mourner);
 		CHECK(g_destroyed == 1);
 		CHECK(l_env.agents_count() == 0);
+	}
+
+	TEST_CASE("an agent removed before its insertion during a turn is destroyed at the next boundary, in every mode") {
+		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
+			g_recorder.clear();
+			g_destroyed = 0;
+			cam::Environment l_env(3, l_mode);  // the first turn is the one of setup()
+			l_env.add<Hesitant>("hesitant");
+			l_env.start();
+			CHECK(g_recorder.entries() == std::vector<std::string>{"destroyed:0", "destroyed:1"});
+		}
 	}
 
 	TEST_CASE("removing one of two agents of the same name leaves the other reachable by that name") {

@@ -51,13 +51,14 @@ struct cam::Agent::Waits final : detail::Asker {
 };
 
 cam::Agent::Agent(std::string p_name) :
-		m_id(AgentId::generate()),
-		m_name(std::move(p_name)),
 		m_environment(nullptr),
 		m_host(nullptr),
 		m_is_setup(false),
 		m_state(0),
-		m_in_transit(false) {}
+		m_in_transit(false) {
+	m_messages.m_between.m_name = std::move(p_name);
+	m_messages.m_between.m_id = AgentId::generate();
+}
 
 cam::Agent::~Agent() {
 	forget_waits();
@@ -156,19 +157,23 @@ void cam::Agent::internal_action() {
 		internal_action_waiting();
 		return;
 	}
-	if (MessagePointer l_message; m_messages.dequeue(l_message)) {
-		do {
-			action(l_message);
-		} while (m_messages.dequeue(l_message));
-	} else {
+	if (m_messages.is_empty()) {
 		default_action();
+	} else {
+		internal_action_messages();
+	}
+}
+
+void cam::Agent::internal_action_messages() {
+	for (MessagePointer l_message; m_messages.dequeue(l_message);) {
+		action(l_message);
 	}
 }
 
 void cam::Agent::internal_action_waiting() {
 	bool l_is_idle = true;
 	for (MessagePointer l_message; m_messages.dequeue(l_message);) {
-		if (l_message->get_receiver() == m_id) {
+		if (l_message->get_receiver() == get_id()) {
 			l_is_idle = false;
 			action(l_message);
 			continue;
@@ -253,7 +258,7 @@ void cam::Agent::ask_content(const std::vector<AgentId>& p_receiver_ids, const M
 	m_commons->open(l_address, l_waits);
 	std::size_t l_expected = 0;
 	for (const AgentId& l_receiver_id: p_receiver_ids) {
-		if (host()->send_content(l_address, m_name, l_receiver_id, MessageContent(p_content), {})) {
+		if (host()->send_content(l_address, get_name(), l_receiver_id, MessageContent(p_content), {})) {
 			l_expected++;
 		}
 	}
@@ -308,82 +313,82 @@ cam::MessageContent cam::Agent::content_of(const json& p_message) {
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const json& p_message,
 											  const transport::SendOptions& p_options) const {
-	return host()->send_content(m_id, m_name, p_receiver_id, content_of(p_message), p_options);
+	return host()->send_content(get_id(), get_name(), p_receiver_id, content_of(p_message), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, std::string p_text,
 											  const transport::SendOptions& p_options) const {
-	return host()->send_content(m_id, m_name, p_receiver_id, MessageContent(std::move(p_text)), p_options);
+	return host()->send_content(get_id(), get_name(), p_receiver_id, MessageContent(std::move(p_text)), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const char* p_text,
 											  const transport::SendOptions& p_options) const {
-	return host()->send_content(m_id, m_name, p_receiver_id, text_content(p_text), p_options);
+	return host()->send_content(get_id(), get_name(), p_receiver_id, text_content(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_text(const AgentId& p_receiver_id, const Text& p_text,
 												   const transport::SendOptions& p_options) const {
-	return host()->send_content(m_id, m_name, p_receiver_id, MessageContent(p_text), p_options);
+	return host()->send_content(get_id(), get_name(), p_receiver_id, MessageContent(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const uint8_t* p_message,
 											  const size_t& p_length, const transport::SendOptions& p_options) const {
-	return host()->send_content(m_id, m_name, p_receiver_id, bytes_content(p_message, p_length), p_options);
+	return host()->send_content(get_id(), get_name(), p_receiver_id, bytes_content(p_message, p_length), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const json& p_message,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_receiver_name, content_of(p_message), false, p_first_only,
-										p_options);
+	return host()->send_content_by_name(get_id(), get_name(), p_receiver_name, content_of(p_message), false,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, std::string p_text,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_receiver_name, MessageContent(std::move(p_text)), false,
+	return host()->send_content_by_name(get_id(), get_name(), p_receiver_name, MessageContent(std::move(p_text)), false,
 										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const char* p_text,
 													  const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_receiver_name, text_content(p_text), false, p_first_only,
-										p_options);
+	return host()->send_content_by_name(get_id(), get_name(), p_receiver_name, text_content(p_text), false,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_text_by_name(const std::string& p_name, const Text& p_text,
 														   const bool p_is_fragment, const bool p_first_only,
 														   const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_name, MessageContent(p_text), p_is_fragment, p_first_only,
-										p_options);
+	return host()->send_content_by_name(get_id(), get_name(), p_name, MessageContent(p_text), p_is_fragment,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const uint8_t* p_message,
 													  const size_t& p_length, const bool p_first_only,
 													  const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_receiver_name, bytes_content(p_message, p_length), false,
-										p_first_only, p_options);
+	return host()->send_content_by_name(get_id(), get_name(), p_receiver_name, bytes_content(p_message, p_length),
+										false, p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name,
 															   const json& p_message, const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_fragment_name, content_of(p_message), true, p_first_only,
-										p_options);
+	return host()->send_content_by_name(get_id(), get_name(), p_fragment_name, content_of(p_message), true,
+										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
 															   const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_fragment_name, MessageContent(std::move(p_text)), true,
+	return host()->send_content_by_name(get_id(), get_name(), p_fragment_name, MessageContent(std::move(p_text)), true,
 										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
 															   const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_fragment_name, text_content(p_text), true, p_first_only,
+	return host()->send_content_by_name(get_id(), get_name(), p_fragment_name, text_content(p_text), true, p_first_only,
 										p_options);
 }
 
@@ -391,31 +396,31 @@ cam::transport::Result<void> cam::Agent::send_by_fragment_name(const std::string
 															   const uint8_t* p_message, const size_t& p_length,
 															   const bool p_first_only,
 															   const transport::SendOptions& p_options) const {
-	return host()->send_content_by_name(m_id, m_name, p_fragment_name, bytes_content(p_message, p_length), true,
+	return host()->send_content_by_name(get_id(), get_name(), p_fragment_name, bytes_content(p_message, p_length), true,
 										p_first_only, p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(const json& p_message,
 												   const transport::SendOptions& p_options) const {
-	return host()->broadcast_content(m_id, m_name, content_of(p_message), p_options);
+	return host()->broadcast_content(get_id(), get_name(), content_of(p_message), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(std::string p_text, const transport::SendOptions& p_options) const {
-	return host()->broadcast_content(m_id, m_name, MessageContent(std::move(p_text)), p_options);
+	return host()->broadcast_content(get_id(), get_name(), MessageContent(std::move(p_text)), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(const char* p_text, const transport::SendOptions& p_options) const {
-	return host()->broadcast_content(m_id, m_name, text_content(p_text), p_options);
+	return host()->broadcast_content(get_id(), get_name(), text_content(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast_text(const Text& p_text,
 														const transport::SendOptions& p_options) const {
-	return host()->broadcast_content(m_id, m_name, MessageContent(p_text), p_options);
+	return host()->broadcast_content(get_id(), get_name(), MessageContent(p_text), p_options);
 }
 
 cam::transport::Result<void> cam::Agent::broadcast(const uint8_t* p_message, const size_t& p_length,
 												   const transport::SendOptions& p_options) const {
-	return host()->broadcast_content(m_id, m_name, bytes_content(p_message, p_length), p_options);
+	return host()->broadcast_content(get_id(), get_name(), bytes_content(p_message, p_length), p_options);
 }
 
 void cam::Agent::reset() {
@@ -455,7 +460,7 @@ cam::AgentHost* cam::Agent::checked_host() const {
 }
 
 void cam::Agent::refuse_outside() const {
-	throw std::logic_error("the agent " + m_name + " is in no environment yet: do this from setup() on");
+	throw std::logic_error("the agent " + get_name() + " is in no environment yet: do this from setup() on");
 }
 
 cam::Random& cam::Agent::random() const {

@@ -325,6 +325,10 @@ namespace {
 
 TEST_SUITE("unit") {
 
+	TEST_CASE("an agent stays small: the turns of many agents last as long as their memory takes to come") {
+		CHECK(sizeof(cam::Agent) <= 12 * sizeof(void*) + sizeof(std::string));
+	}
+
 	TEST_CASE("an environment built from its configuration runs its turns in its mode") {
 		g_recorder.clear();
 		HookedEnvironment l_env({.m_turns = 3, .m_mode = Mode::Sequential, .m_seed = 7});

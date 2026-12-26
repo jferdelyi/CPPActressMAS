@@ -14,6 +14,8 @@ Example: [09-network](../Examples/09-network/README.md).
 
 The environments of a machine meet when they start, whether they share a process or not: in memory within a process,
 through local sockets between processes. Only the programs of the same user meet.
+The link of a program stays open for a second at most after its last environment, ready for the next one (not under
+Windows).
 
 They all meet in the namespace `default`. **Name a namespace to keep two systems apart**:
 

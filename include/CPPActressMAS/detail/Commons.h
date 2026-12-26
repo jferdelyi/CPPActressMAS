@@ -121,9 +121,23 @@ namespace cam::detail {
 		std::uint64_t m_begun = 0;
 
 		/**
-		 * True while the agents of a Parallel turn run.
+		 * What the turns are: one value, for a flock asks it at each agent it sees.
 		 **/
-		bool m_is_parallel_turn = false;
+		enum class Turns : std::uint8_t {
+			OneByOne,  // never at once so far: a view has one state only
+			Between,  // at once before, not now
+			AtOnce  // a Parallel turn runs
+		};
+
+		/**
+		 * What the turns are now.
+		 **/
+		Turns m_turns = Turns::OneByOne;
+
+		/**
+		 * True once a space gives places to the agents (ShownView::place).
+		 **/
+		bool m_has_places = false;
 
 		/**
 		 * True while a simulation runs.
@@ -158,6 +172,15 @@ namespace cam::detail {
 		 * Held to make a space.
 		 **/
 		std::mutex m_spaces_mutex;
+
+		/**
+		 * No agent runs at once any more.
+		 **/
+		void leave_parallel_turn() {
+			if (m_turns == Turns::AtOnce) {
+				m_turns = Turns::Between;
+			}
+		}
 
 	public:
 		/**
@@ -232,7 +255,19 @@ namespace cam::detail {
 		 * True while the agents of a Parallel turn run: what one changes, the others read at the next turn.
 		 * @return True during such a turn
 		 **/
-		[[nodiscard]] bool is_parallel_turn() const { return m_is_parallel_turn; }
+		[[nodiscard]] bool is_parallel_turn() const { return m_turns == Turns::AtOnce; }
+
+		/**
+		 * Whether a Parallel turn ever began: without one, what the agents show is in its first place.
+		 * @return True from the first Parallel turn on
+		 **/
+		[[nodiscard]] bool had_parallel_turn() const { return m_turns != Turns::OneByOne; }
+
+		/**
+		 * Whether agents may stand on a grid: a turn then reads ahead what is around them.
+		 * @return True once there is a grid
+		 **/
+		[[nodiscard]] bool has_places() const { return m_has_places; }
 
 		/**
 		 * True if this thread, which runs no agent, may change what the agents share at once: no simulation runs, or it
@@ -295,6 +330,9 @@ namespace cam::detail {
 			}
 			auto l_made = std::make_unique<S>(std::forward<Arguments>(p_arguments)...);
 			S& l_space = *l_made;
+			if constexpr (requires { S::HAS_PLACES; }) {
+				m_has_places = true;
+			}
 			m_spaces.store(new Node{typeid(S), std::move(l_made), m_spaces.load(std::memory_order_relaxed)},
 						   std::memory_order_release);
 			return {l_space, true};

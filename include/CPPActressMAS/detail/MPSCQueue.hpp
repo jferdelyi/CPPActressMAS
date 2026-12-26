@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <new>
 
@@ -33,8 +34,10 @@ namespace cam {
 	 * It implements the non-intrusive MPSC node-based queue of Dmitry Vyukov
 	 * http://www.1024cores.net/home/lock-free-algorithms/queues/non-intrusive-mpsc-node-based-queue
 	 * The nodes come from the free blocks of each thread (FreeBlocks), so a warm queue allocates nothing.
+	 * @tparam Between What stands between the head, that every sender writes, and the tail, that the receiver writes: some
+	 * 64 bytes that seldom change, so that the two ends are not in the same cache line
 	 **/
-	template<typename T> class MPSCQueue {
+	template<typename T, typename Between = std::array<char, 64>> class MPSCQueue {
 		/**
 		 * Node struct.
 		 **/
@@ -49,11 +52,6 @@ namespace cam {
 			 **/
 			std::atomic<MPSCQueueNode*> m_next;
 		};
-
-		/**
-		 * Padding of a cache line between the head, that every sender writes, and the tail, that the receiver writes.
-		 **/
-		typedef char MPSCQueuePad[64];
 
 		/**
 		 * A node from the free blocks of the current thread.
@@ -75,17 +73,23 @@ namespace cam {
 		 **/
 		std::atomic<MPSCQueueNode*> m_head;
 
+	public:
+		/**
+		 * What stands between the two ends.
+		 **/
+		[[maybe_unused]] Between m_between{};
+
+	private:
 		/**
 		 * Tail of the queue.
 		 **/
-		[[maybe_unused]] MPSCQueuePad m_tail_pad;
 		std::atomic<MPSCQueueNode*> m_tail;
 
 	public:
 		/**
 		 * MPSC (Multiple Producer Single Consumer) lock free queue constructor.
 		 **/
-		MPSCQueue() : m_head(acquire_node()), m_tail_pad{}, m_tail(m_head.load(std::memory_order_relaxed)) {
+		MPSCQueue() : m_head(acquire_node()), m_tail(m_head.load(std::memory_order_relaxed)) {
 			MPSCQueueNode* l_front = m_head.load(std::memory_order_relaxed);
 			l_front->m_next.store(nullptr, std::memory_order_relaxed);
 		}
@@ -115,6 +119,14 @@ namespace cam {
 			l_node->m_next.store(nullptr, std::memory_order_relaxed);
 			MPSCQueueNode* l_prev_head = m_head.exchange(l_node, std::memory_order_acq_rel);
 			l_prev_head->m_next.store(l_node, std::memory_order_release);
+		}
+
+		/**
+		 * True if there is nothing to dequeue (receiver only).
+		 * @return False if an item waits
+		 **/
+		[[nodiscard]] bool is_empty() const {
+			return m_tail.load(std::memory_order_relaxed)->m_next.load(std::memory_order_acquire) == nullptr;
 		}
 
 		/**

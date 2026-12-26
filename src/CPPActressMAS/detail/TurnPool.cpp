@@ -22,6 +22,7 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 
 #include <CPPActressMAS/Agent.h>
 #include <CPPActressMAS/AggregateException.h>
@@ -30,6 +31,13 @@ namespace {
 
 	// Iterations of the short busy wait before sleeping: turns follow each other within microseconds
 	constexpr int SPIN_COUNT = 1 << 12;
+
+	// A shorter turn is not worth calling every thread: those of a processor that has several groups of cores exchange
+	// their cache lines slowly, longer than light agents run
+	constexpr std::chrono::microseconds SHORT_TURN{32};
+
+	// The threads called for a short turn, besides the calling one: together, a group of four cores
+	constexpr std::size_t SHORT_TURN_THREADS = 3;
 
 	// The two indexes of a share in one value
 	constexpr std::uint64_t range_of(const std::uint64_t p_first, const std::uint64_t p_end) {
@@ -89,14 +97,24 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 	// Published to the workers by the release of their call
 	m_agents = &p_agents;
 	m_run_setup_separately = p_run_setup_separately;
-	for (std::size_t i = 0; i < m_shares.size(); i++) {
-		m_shares[i].m_range.store(
-			range_of(p_agents.size() * i / m_shares.size(), p_agents.size() * (i + 1) / m_shares.size()),
-			std::memory_order_relaxed);
+	// The clock is not read on a machine that has no more threads than a short turn takes
+	const bool l_is_timed = m_workers.size() > SHORT_TURN_THREADS;
+	if (l_is_timed) {
+		m_start = std::chrono::steady_clock::now();
+	}
+	m_expected = m_was_short ? SHORT_TURN_THREADS : m_workers.size();
+	// Among the threads expected, the calling one last; the shares of the others are empty since the last turn
+	const std::size_t l_parts = m_expected + 1;
+	for (std::size_t i = 0; i < l_parts; i++) {
+		m_shares[i < m_expected ? i : m_workers.size()].m_range.store(
+			range_of(p_agents.size() * i / l_parts, p_agents.size() * (i + 1) / l_parts), std::memory_order_relaxed);
 	}
 	// The calling thread runs the only agent of a turn
 	if (p_agents.size() > 1) {
 		call_two(0);
+	}
+	if (m_expected < m_workers.size()) {
+		run_agents_of_short_turn();
 	}
 	run_agents(m_threads.size());
 	take_back_calls();
@@ -104,6 +122,7 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 		l_busy = wait_change(m_busy, l_busy);
 	}
 	m_agents = nullptr;
+	m_was_short = l_is_timed && !has_lasted();
 
 	// Every agent of the turn has run: their exceptions leave together, in the order of the agents, as Parallel.Invoke
 	std::vector<std::pair<std::size_t, std::exception_ptr>> l_thrown;
@@ -124,12 +143,20 @@ void cam::TurnPool::run(const std::vector<Agent*>& p_agents, const bool p_run_se
 }
 
 void cam::TurnPool::call_two(const std::size_t p_first) {
-	for (std::size_t i = p_first; i < std::min(p_first + 2, m_workers.size()) && has_agents(); i++) {
-		// Counted before the call: the turn cannot end between the two
-		m_busy.fetch_add(1, std::memory_order_relaxed);
-		m_workers[i].m_activity.store(CALLED, std::memory_order_release);
-		m_workers[i].m_activity.notify_one();
+	for (std::size_t i = p_first; i < std::min(p_first + 2, m_expected) && has_agents(); i++) {
+		call(i);
 	}
+}
+
+void cam::TurnPool::call(const std::size_t p_thread) {
+	// Counted before the call: the turn cannot end between the two
+	m_busy.fetch_add(1, std::memory_order_relaxed);
+	m_workers[p_thread].m_activity.store(CALLED, std::memory_order_release);
+	m_workers[p_thread].m_activity.notify_one();
+}
+
+bool cam::TurnPool::has_lasted() const {
+	return std::chrono::steady_clock::now() - m_start >= SHORT_TURN;
 }
 
 void cam::TurnPool::take_back_calls() {
@@ -175,6 +202,28 @@ void cam::TurnPool::run_agents(const std::size_t p_thread) {
 			run_agent(*l_index);
 		}
 	} while (take_half(p_thread));
+}
+
+void cam::TurnPool::run_agents_of_short_turn() {
+	const std::size_t l_thread = m_workers.size();
+	// The clock is read after 1, 2, 4... agents: it costs more than a light one
+	std::size_t l_next_look = 1;
+	std::size_t l_count = 0;
+	do {
+		while (const auto l_index = take_one(m_shares[l_thread])) {
+			run_agent(*l_index);
+			if (++l_count < l_next_look) {
+				continue;
+			}
+			if (has_lasted()) {
+				for (std::size_t i = m_expected; i < m_workers.size() && has_agents(); i++) {
+					call(i);
+				}
+				return;
+			}
+			l_next_look *= 2;
+		}
+	} while (take_half(l_thread));
 }
 
 void cam::TurnPool::run_agent(const std::size_t p_index) {

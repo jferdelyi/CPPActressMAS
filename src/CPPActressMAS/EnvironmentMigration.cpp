@@ -61,17 +61,12 @@ cam::transport::Result<void> cam::Environment::request_move(const Agent& p_agent
 			ErrorCategory::Validation, ErrorCode::UnknownAgentType,
 			"agent type without a wire name: name it with CAM_AGENT_TYPE(T) or Environment::register_agent_type");
 	}
-	const std::lock_guard<std::mutex> l_lock(m_move_mutex);
-	m_move_requests.push_back(MoveRequest{p_agent.get_id(), p_environment_id, p_options.m_priority});
+	m_move_requests.add(MoveRequest{p_agent.get_id(), p_environment_id, p_options.m_priority});
 	return {};
 }
 
 void cam::Environment::process_move_requests() {
-	std::vector<MoveRequest> l_requests;
-	{
-		const std::lock_guard<std::mutex> l_lock(m_move_mutex);
-		l_requests.swap(m_move_requests);
-	}
+	const std::vector<MoveRequest> l_requests = m_move_requests.take();
 	for (const auto& l_request: l_requests) {
 		const AgentPointer l_agent = m_agent_collection.get(l_request.m_agent_id);
 		if (!l_agent) {
@@ -320,6 +315,11 @@ void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::st
 }
 
 void cam::Environment::expire_migrations() {
+	// Most environments move no agent: no clock read for them
+	if (m_transits.empty() && m_arrivals.empty() && m_concluded_arrivals.empty() && m_arrived_positions.empty() &&
+		m_moved_agents.empty()) {
+		return;
+	}
 	const auto l_now = std::chrono::steady_clock::now();
 	for (auto l_it = m_transits.begin(); l_it != m_transits.end();) {
 		Transit& l_transit = l_it->second;

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <bit>
 #include <compare>
 #include <concepts>
@@ -170,6 +171,11 @@ namespace cam {
 
 		class Picture;
 
+		/**
+		 * The agents of a grid stand somewhere (detail::Commons).
+		 **/
+		static constexpr bool HAS_PLACES = true;
+
 	private:
 		/**
 		 * True if the cells have a ground.
@@ -215,6 +221,18 @@ namespace cam {
 			 * True if it stands in m_cell: false for an agent that comes during a Parallel turn, until its end.
 			 **/
 			bool m_is_there = false;
+
+			/**
+			 * Its cell in the memory of the grid.
+			 * @return The cell, null when it stands nowhere
+			 **/
+			[[nodiscard]] detail::ShownView::Place place() const override {
+				if (!m_is_there) {
+					return {};
+				}
+				return {static_cast<const void*>(&m_grid->m_cells[m_grid->rank(m_cell)]),
+						static_cast<std::size_t>(m_grid->m_width) * sizeof(Placed*)};
+			}
 
 			/**
 			 * True once it had a cell.
@@ -304,6 +322,11 @@ namespace cam {
 		 * The cells where several agents may stand; empty without any.
 		 **/
 		std::vector<bool> m_shared;
+
+		/**
+		 * True once a cell is shared.
+		 **/
+		bool m_is_sharing = false;
 
 		/**
 		 * The ground of each cell. Nothing changes it during a Parallel turn.
@@ -452,31 +475,39 @@ namespace cam {
 			if (!holds(p_cell)) {
 				return false;
 			}
-			if (m_commons.is_parallel_turn()) {
-				return move_in_parallel(p_placed, p_cell);
+			// One question for most moves, for a flock asks many times a turn: when no cell is shared and nobody stopped, an
+			// agent of the grid is alive and alone in its cell
+			if (m_commons.is_parallel_turn() || m_commons.has_stopped() || m_is_sharing || !p_placed.m_is_there) {
+				return move_with_care(p_placed, p_cell);
 			}
-			// Most moves: alone in its cell, to an empty one. What is rarer is asked last, for a flock asks many times a turn
 			Placed*& l_first = m_cells[rank(p_cell)];
 			if (l_first) {
-				return m_shared.empty() && !m_commons.has_stopped() ? l_first == &p_placed
-																	: move_among_others(p_placed, p_cell);
+				return l_first == &p_placed;
 			}
-			if (p_placed.m_is_there) {
-				if (Placed*& l_from = m_cells[rank(p_placed.m_cell)]; l_from == &p_placed && !p_placed.m_beside) {
-					l_from = nullptr;
-					l_first = &p_placed;
-					p_placed.m_cell = p_cell;
-					p_placed.m_next_cell = p_cell;
-					return true;
-				}
-			}
-			return move_among_others(p_placed, p_cell);
+			Placed*& l_from = m_cells[rank(p_placed.m_cell)];
+			assert(l_from == &p_placed && !p_placed.m_beside && !p_placed.is_stopped());
+			l_from = nullptr;
+			l_first = &p_placed;
+			p_placed.m_cell = p_cell;
+			p_placed.m_next_cell = p_cell;
+			return true;
 		}
 
 		/**
-		 * The same outside a Parallel turn, for a first cell, or when others stand in one of the two.
+		 * The same when the agent may be stopped, take its first cell or stand beside others, or in a Parallel turn.
 		 **/
-		CAM_KEPT_APART bool move_among_others(Placed& p_placed, const Cell p_cell) {
+		CAM_KEPT_APART bool move_with_care(Placed& p_placed, const Cell p_cell) {
+			if (p_placed.is_stopped()) {
+				return false;
+			}
+			return m_commons.is_parallel_turn() ? move_in_parallel(p_placed, p_cell)
+												: move_among_others(p_placed, p_cell);
+		}
+
+		/**
+		 * The same outside a Parallel turn.
+		 **/
+		bool move_among_others(Placed& p_placed, const Cell p_cell) {
 			if (p_placed.m_is_there && p_cell == p_placed.m_cell) {
 				return true;
 			}
@@ -492,7 +523,7 @@ namespace cam {
 		/**
 		 * The same during a Parallel turn: the agent takes the cell at once, and goes there at the end of the turn.
 		 **/
-		CAM_KEPT_APART bool move_in_parallel(Placed& p_placed, const Cell p_cell) {
+		bool move_in_parallel(Placed& p_placed, const Cell p_cell) {
 			if (p_placed.m_grid && p_cell == p_placed.m_next_cell) {
 				return true;
 			}
@@ -519,7 +550,7 @@ namespace cam {
 				return false;
 			}
 			if (!m_commons.is_parallel_turn()) {
-				m_environment.remove(l_other->m_owner.m_id);
+				m_environment.remove(l_other->m_owner.get_id());
 				return move(p_placed, p_cell);
 			}
 			{
@@ -527,7 +558,7 @@ namespace cam {
 				if (p_placed.is_stopped() || l_other->is_stopped() || !claim(p_placed, l_rank)) {
 					return false;
 				}
-				m_environment.remove(l_other->m_owner.m_id);
+				m_environment.remove(l_other->m_owner.get_id());
 			}
 			head_for(p_placed, p_cell);
 			return true;
@@ -620,7 +651,7 @@ namespace cam {
 				 * @return Its cell, its view and its id
 				 **/
 				Seen operator*() const {
-					return {{m_x, m_y}, m_placed->seen(m_around.m_grid->m_commons), m_placed->m_owner.m_id};
+					return {{m_x, m_y}, m_placed->seen(m_around.m_grid->m_commons), m_placed->m_owner.get_id()};
 				}
 
 				/**
@@ -833,6 +864,7 @@ namespace cam {
 			const std::size_t l_rank = checked_rank(p_cell);
 			m_shared.resize(m_cells.size(), false);
 			m_shared[l_rank] = true;
+			m_is_sharing = true;
 		}
 
 		/**
@@ -1055,7 +1087,7 @@ namespace cam {
 			for (int x = 0; x < m_width; x++) {
 				for (const Placed* l_placed = first_seen(m_cells[rank({x, y})]); l_placed;
 					 l_placed = first_seen(l_placed->m_beside)) {
-					l_picture->m_agents.push_back({{x, y}, l_placed->seen(m_commons), l_placed->m_owner.m_id});
+					l_picture->m_agents.push_back({{x, y}, l_placed->seen(m_commons), l_placed->m_owner.get_id()});
 				}
 			}
 		}
@@ -1104,7 +1136,7 @@ namespace cam {
 		 **/
 		explicit Situated(std::string p_name, const View& p_view = {}) :
 				Agent(std::move(p_name)),
-				m_placed(owner(), p_view, nullptr) {
+				m_placed(*this, p_view, nullptr) {
 			m_shown.store(&m_placed, std::memory_order_release);
 		}
 
@@ -1166,7 +1198,7 @@ namespace cam {
 		 * @throw std::logic_error if the environment has no such grid, or before the agent is in one
 		 * @snippet 14-predator-prey/PredatorPrey.hpp walk
 		 **/
-		bool move_to(const Cell p_cell) { return !is_dead() && space().move(m_placed, p_cell); }
+		bool move_to(const Cell p_cell) { return space().move(m_placed, p_cell); }
 
 		/**
 		 * Go to the cell of another agent, which is removed from the environment.

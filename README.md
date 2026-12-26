@@ -112,8 +112,8 @@ tools/target/release/cam env list
 
 - **Platforms.** macOS, Linux and Windows are built and tested at every change. The iOS and Android libraries are
   built, never run. The MQTT and Zenoh transports are not tested under Windows.
-- **Speed.** ×2.0 to ×8.9 faster than the C# on eight benchmarks, measured in December 2026 on the same machine. What
-  became slower since October, and why: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- **Speed.** ×2.1 to ×9.8 faster than the C# on eight benchmarks, measured in December 2026 on the same machine:
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Security.** Made for a network you trust. Read [SECURITY.md](SECURITY.md) before opening it further.
 
 ## The repository

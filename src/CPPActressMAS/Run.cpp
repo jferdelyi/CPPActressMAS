@@ -73,19 +73,18 @@ void cam::Run::end() {
 	if (!m_state) {
 		return;
 	}
-	if (m_state->m_thread.joinable()) {
-		m_state->m_stop();
-		m_state->m_thread.join();
-		m_state->m_stopped();
-	}
-	if (!m_state->m_error) {
-		return;
-	}
 	try {
-		std::rethrow_exception(std::exchange(m_state->m_error, nullptr));
+		if (m_state->m_thread.joinable()) {
+			m_state->m_stop();
+			m_state->m_thread.join();
+			m_state->m_stopped();
+		}
+		if (m_state->m_error) {
+			std::rethrow_exception(std::exchange(m_state->m_error, nullptr));
+		}
 	} catch (const std::exception& l_error) {
-		std::cerr << "a simulation in the background ended by an exception: " << l_error.what() << std::endl;
-	} catch (...) { std::cerr << "a simulation in the background ended by an exception" << std::endl; }
+		std::cerr << "a simulation in the background ended by an exception: " << l_error.what() << '\n';
+	} catch (...) { std::cerr << "a simulation in the background ended by an exception\n"; }
 }
 
 void cam::Run::wait() {

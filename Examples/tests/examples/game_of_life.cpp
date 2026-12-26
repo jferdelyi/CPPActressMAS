@@ -53,10 +53,10 @@ namespace {
 	// The board after some generations: one turn for the setup, then one per generation
 	Rows run(const Rows& p_start, const int p_generations) {
 		cam::Environment l_environment({.m_turns = 1 + p_generations});
-		const life::Board& l_board =
-			life::populate(l_environment, static_cast<int>(p_start.size()), living_of(p_start));
+		const life::Board* const l_board =
+			&life::populate(l_environment, static_cast<int>(p_start.size()), living_of(p_start));
 		l_environment.start();
-		return rows_of(l_board);
+		return rows_of(*l_board);
 	}
 
 	constexpr int c_runs = 20;  // the threads never take the cells in the same order

@@ -95,7 +95,7 @@ namespace cam {
 			void skip() {
 				while (!is_over()) {
 					const detail::Shown<View>* const l_shown = (*m_look->m_all)[m_rank];
-					if (l_shown && &l_shown->m_owner.m_id != m_look->m_viewer &&
+					if (l_shown && &l_shown->m_owner.get_id() != m_look->m_viewer &&
 						l_shown->is_visible(*m_look->m_commons)) {
 						return;
 					}
@@ -142,7 +142,7 @@ namespace cam {
 			 **/
 			Seen<View> operator*() const {
 				const detail::Shown<View>& l_shown = *(*m_look->m_all)[m_rank];
-				return {l_shown.seen(*m_look->m_commons), l_shown.m_owner.m_id, l_shown.m_owner.m_name};
+				return {l_shown.seen(*m_look->m_commons), l_shown.m_owner.get_id(), l_shown.m_owner.get_name()};
 			}
 
 			/**

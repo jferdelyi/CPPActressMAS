@@ -191,7 +191,9 @@ namespace wanderers {
 						}
 						l_run = std::move(m_zones[i].m_run);
 					}
-					l_run->wait();
+					if (l_run) {
+						l_run->wait();
+					}
 				}
 			}
 

@@ -164,6 +164,11 @@ namespace cam::transport {
 		std::vector<TransportEvent> m_events;
 
 		/**
+		 * True while m_inbox or m_events holds something: a turn boundary with nothing to read takes no lock.
+		 **/
+		std::atomic<bool> m_has_incoming{false};
+
+		/**
 		 * Called after each deposit (set_wake), outside the lock of the inbox.
 		 **/
 		std::function<void()> m_wake;
@@ -177,6 +182,11 @@ namespace cam::transport {
 		 * Envelopes waiting for the next flush.
 		 **/
 		std::deque<Outgoing> m_outbox;
+
+		/**
+		 * True while m_outbox holds something: a turn that sends nothing takes no lock.
+		 **/
+		std::atomic<bool> m_has_outgoing{false};
 
 		/**
 		 * Last sequence sent, by destination key.
@@ -208,6 +218,11 @@ namespace cam::transport {
 		 * What is known of the other environments, by environment id.
 		 **/
 		std::map<std::string, EnvironmentInfo> m_environments;
+
+		/**
+		 * True until m_environments gets its first one; none ever leaves it.
+		 **/
+		std::atomic<bool> m_is_alone{true};
 
 		/**
 		 * Drains so far: the turn counter of the reordering delay.
@@ -547,6 +562,12 @@ namespace cam::transport {
 		 * @return Their snapshots, by id
 		 **/
 		[[nodiscard]] std::vector<EnvironmentInfo> environments() const;
+
+		/**
+		 * True if environments() is empty, without a lock: asked at every turn boundary.
+		 * @return True without another environment known
+		 **/
+		[[nodiscard]] bool is_alone() const { return m_is_alone; }
 
 		/**
 		 * True if the environment is known and online.

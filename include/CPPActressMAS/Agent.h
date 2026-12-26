@@ -33,6 +33,7 @@
 #include <CPPActressMAS/Message.h>
 #include <CPPActressMAS/Random.h>
 #include <CPPActressMAS/detail/AgentHost.h>
+#include <CPPActressMAS/detail/KeptApart.h>
 #include <CPPActressMAS/detail/MPSCQueue.hpp>
 #include <CPPActressMAS/detail/SharedValue.h>
 #include <CPPActressMAS/transport/Types.h>
@@ -72,18 +73,12 @@ namespace cam {
 		friend TurnPool;
 		friend Admin;
 		template<typename Space> friend class Situated;
+		/**
+		 * It puts the agents that show something in the order of their addition.
+		 **/
+		template<typename View> friend class detail::Table;
 
 	private:
-		/**
-		 * Unique ID: 15 base62 characters (see generate_agent_id), never allocated when copied.
-		 **/
-		AgentId m_id;
-
-		/**
-		 * Name of the agent; the messages it sends keep a copy, which outlives the agent.
-		 **/
-		std::string m_name;
-
 		/**
 		 * The environment where the agent is.
 		 **/
@@ -132,9 +127,14 @@ namespace cam {
 		std::atomic<std::uint8_t> m_state;
 
 		/**
-		 * Its rank among the agents ever inserted in its environment; the last one while it is not inserted.
+		 * True while a migration of this agent is in progress: the agent does not run, its messages wait.
 		 **/
-		std::uint64_t m_order = NOT_INSERTED;
+		bool m_in_transit;
+
+		/**
+		 * True while the others may see it: from its addition to an environment until it leaves.
+		 **/
+		bool m_is_enrolled = false;
 
 		/**
 		 * The order of an agent not inserted yet.
@@ -142,24 +142,34 @@ namespace cam {
 		static constexpr std::uint64_t NOT_INSERTED = static_cast<std::uint64_t>(-1);
 
 		/**
-		 * True while a migration of this agent is in progress: the agent does not run, its messages wait.
+		 * What seldom changes of an agent.
 		 **/
-		bool m_in_transit;
+		struct Identity {
+			/**
+			 * Its rank among the agents ever inserted in its environment; the last one while it is not inserted.
+			 **/
+			std::uint64_t m_order = NOT_INSERTED;
+
+			/**
+			 * Name of the agent; the messages it sends keep a copy, which outlives the agent.
+			 **/
+			std::string m_name;
+
+			/**
+			 * Unique ID: 15 base62 characters (see generate_agent_id), never allocated when copied.
+			 **/
+			AgentId m_id;
+		};
 
 		/**
-		 * Messages arrived.
+		 * Messages arrived, and the identity between the two ends of the queue: it keeps them apart, and the agent small.
 		 **/
-		MPSCQueue<MessagePointer> m_messages;
+		MPSCQueue<MessagePointer, Identity> m_messages;
 
 		/**
 		 * What the agent shows, the last type first; the others read the list while it grows.
 		 **/
 		std::atomic<detail::ShownView*> m_shown{nullptr};
-
-		/**
-		 * True while the others may see it: from its addition to an environment until it leaves.
-		 **/
-		bool m_is_enrolled = false;
 
 	public:
 		/**
@@ -185,14 +195,14 @@ namespace cam {
 		 * @return Id of the agent
 		 * @snippet usages/agent.cpp others
 		 **/
-		[[nodiscard]] const AgentId& get_id() const { return m_id; }
+		[[nodiscard]] const AgentId& get_id() const { return m_messages.m_between.m_id; }
 
 		/**
 		 * Return name.
 		 * @return Name of the agent
 		 * @snippet 01-hello/main.cpp agent
 		 **/
-		[[nodiscard]] const std::string& get_name() const { return m_name; }
+		[[nodiscard]] const std::string& get_name() const { return m_messages.m_between.m_name; }
 
 		/**
 		 * True once setup() has run.
@@ -648,7 +658,7 @@ namespace cam {
 				l_shown->show(p_view, m_is_enrolled ? m_commons : nullptr);
 				return;
 			}
-			detail::ShownView* const l_shown = new detail::Shown<View>(owner(), p_view, m_shown.load());
+			detail::ShownView* const l_shown = new detail::Shown<View>(*this, p_view, m_shown.load());
 			m_shown.store(l_shown);
 			if ((m_state.load() & DEAD) != 0) {
 				l_shown->set_stopped(true);  // stopped before the view was there to be told (mark_dead)
@@ -666,7 +676,7 @@ namespace cam {
 		 * @throw std::logic_error before the agent is in an environment
 		 * @snippet 05-observables/main.cpp see
 		 **/
-		template<typename View> [[nodiscard]] Look<View> look() const { return Look<View>(commons(), &m_id); }
+		template<typename View> [[nodiscard]] Look<View> look() const { return Look<View>(commons(), &get_id()); }
 
 		/**
 		 * Look at one agent, without going through the others.
@@ -799,6 +809,11 @@ namespace cam {
 		void internal_action();
 
 		/**
+		 * The same for an agent that has messages. Apart: most turns have none, and stay short without it.
+		 **/
+		CAM_KEPT_APART void internal_action_messages();
+
+		/**
 		 * The same for an agent that waits or waited: the replies go to their question, then what is due runs.
 		 **/
 		void internal_action_waiting();
@@ -818,10 +833,16 @@ namespace cam {
 		}
 
 		/**
-		 * The agent, as the others see it.
-		 * @return What its views refer to
+		 * Its rank among the agents ever inserted in its environment.
+		 * @return The rank, to read or to give
 		 **/
-		[[nodiscard]] detail::ShownView::Owner owner() const { return {m_id, m_name, m_order}; }
+		[[nodiscard]] std::uint64_t& order() { return m_messages.m_between.m_order; }
+
+		/**
+		 * The same, to read.
+		 * @return The rank
+		 **/
+		[[nodiscard]] std::uint64_t order() const { return m_messages.m_between.m_order; }
 
 		/**
 		 * The agent is stopped or removed, and what it shows is no longer seen (any thread).
@@ -979,7 +1000,6 @@ namespace cam {
 		 **/
 		transport::Result<void> broadcast_text(const Text& p_text, const transport::SendOptions& p_options) const;
 
-
 		/**
 		 * Run the phases of one turn (setup, action), without any check.
 		 * @param p_run_setup_separately If true, setup runs alone at the first turn; otherwise once, in the same turn as
@@ -1023,8 +1043,8 @@ namespace cam {
 		 * @param p_name The name
 		 **/
 		void set_identity(const AgentId& p_id, std::string p_name) {
-			m_id = p_id;
-			m_name = std::move(p_name);
+			m_messages.m_between.m_id = p_id;
+			m_messages.m_between.m_name = std::move(p_name);
 		}
 
 		/**

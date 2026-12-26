@@ -385,6 +385,13 @@ namespace cam {
 		}
 
 		/**
+		 * Delete a message, for its last pointer. In one place: its content may be of any type, too much code for every
+		 * agent that receives.
+		 * @param p_message The message
+		 **/
+		static void destroy(const Message* p_message) noexcept;
+
+		/**
 		 * Drop the share of this pointer: the last one deletes the message. A sole owner (counter at 1) cannot be
 		 * raced, since no other pointer exists to copy it: it deletes without an atomic decrement.
 		 **/
@@ -394,7 +401,7 @@ namespace cam {
 			}
 			if (m_message->m_references.load(std::memory_order_acquire) == 1 ||
 				m_message->m_references.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-				delete m_message;
+				destroy(m_message);
 			}
 		}
 

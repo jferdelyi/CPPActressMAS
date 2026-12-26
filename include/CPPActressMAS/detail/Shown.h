@@ -22,8 +22,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <mutex>
-#include <string>
 #include <type_traits>
 #include <typeindex>
 #include <typeinfo>
@@ -31,8 +31,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include <CPPActressMAS/AgentId.h>
 #include <CPPActressMAS/detail/Commons.h>
+
+namespace cam {
+	class Agent;
+} // namespace cam
 
 /**
  * CPPActressMAS, what a program does not call.
@@ -46,18 +49,9 @@ namespace cam::detail {
 	class ShownView {
 	public:
 		/**
-		 * The agent, as the others see it.
-		 **/
-		struct Owner {
-			const AgentId& m_id;
-			const std::string& m_name;
-			const std::uint64_t& m_order;  // that of its addition
-		};
-
-		/**
 		 * The agent that shows.
 		 **/
-		const Owner m_owner;
+		const Agent& m_owner;
 
 		/**
 		 * The type of the view.
@@ -76,6 +70,23 @@ namespace cam::detail {
 		 **/
 		std::atomic<bool> m_is_stopped{false};
 
+	protected:
+		/**
+		 * The rank of a view that waits for the next turn.
+		 **/
+		static constexpr std::uint32_t NOWHERE = static_cast<std::uint32_t>(-1);
+
+		/**
+		 * True once the others may see it in a Parallel turn.
+		 **/
+		bool m_is_listed = false;
+
+		/**
+		 * Its rank among those that show the same type of view. In 4 bytes, beside the two above: the smaller the agents,
+		 * the more of them in the cache.
+		 **/
+		std::uint32_t m_rank = NOWHERE;
+
 	public:
 		/**
 		 * Show something new.
@@ -83,7 +94,7 @@ namespace cam::detail {
 		 * @param p_type The type of the view
 		 * @param p_next What the agent shows already
 		 **/
-		ShownView(const Owner& p_owner, const std::type_index p_type, ShownView* const p_next) :
+		ShownView(const Agent& p_owner, const std::type_index p_type, ShownView* const p_next) :
 				m_owner(p_owner),
 				m_type(p_type),
 				m_next(p_next) {}
@@ -111,6 +122,20 @@ namespace cam::detail {
 		virtual void describe(nlohmann::json& p_fields) const = 0;
 
 		/**
+		 * Where an agent stands in the memory of a grid.
+		 **/
+		struct Place {
+			const void* m_cell = nullptr;  // null when it stands nowhere
+			std::size_t m_row_bytes = 0;  // from a cell to the same one in the next row
+		};
+
+		/**
+		 * Where the agent stands: a turn reads ahead what is around, for the agent will look there.
+		 * @return Its place
+		 **/
+		[[nodiscard]] virtual Place place() const { return {}; }
+
+		/**
 		 * True if the agent is stopped or removed.
 		 * @return True if it runs no more
 		 **/
@@ -134,24 +159,9 @@ namespace cam::detail {
 
 	private:
 		/**
-		 * The rank of a view that waits for the next turn.
-		 **/
-		static constexpr std::size_t NOWHERE = static_cast<std::size_t>(-1);
-
-		/**
 		 * Where the others find it, null outside an environment.
 		 **/
 		Table<View>* m_table = nullptr;
-
-		/**
-		 * Its rank there.
-		 **/
-		std::size_t m_rank = NOWHERE;
-
-		/**
-		 * True once the others may see it in a Parallel turn.
-		 **/
-		bool m_is_listed = false;
 
 		/**
 		 * The number of turns begun when a Parallel turn last changed the slot, then the slot of the last view (1 bit). At
@@ -171,7 +181,7 @@ namespace cam::detail {
 		 * @param p_view The view
 		 * @param p_next What the agent shows already
 		 **/
-		Shown(const Owner& p_owner, const View& p_view, ShownView* const p_next) :
+		Shown(const Agent& p_owner, const View& p_view, ShownView* const p_next) :
 				ShownView(p_owner, typeid(View), p_next),
 				m_views{p_view, p_view} {}
 
@@ -181,6 +191,10 @@ namespace cam::detail {
 		 * @param p_commons What the agents have in common, null outside an environment
 		 **/
 		void show(View p_view, const Commons* const p_commons) {
+			if (p_commons && !p_commons->had_parallel_turn()) {
+				m_views[0] = std::move(p_view);
+				return;
+			}
 			const std::uint64_t l_stamp = m_stamp.load(std::memory_order_relaxed);
 			std::uint64_t l_slot = l_stamp & 1;
 			if (p_commons && p_commons->is_parallel_turn() && (l_stamp >> 1) != p_commons->begun()) {
@@ -199,11 +213,12 @@ namespace cam::detail {
 		 **/
 		[[nodiscard]] const View& seen(const Commons& p_commons) const {
 			if (!p_commons.is_parallel_turn()) {
-				return m_views[m_stamp.load(std::memory_order_relaxed) & 1];  // no other thread shows
+				// The first one without reading the stamp when there never was another: a flock looks at many agents
+				return m_views[p_commons.had_parallel_turn() ? m_stamp.load(std::memory_order_relaxed) & 1U : 0U];
 			}
 			const std::uint64_t l_stamp = m_stamp.load(std::memory_order_acquire);
 			const bool l_is_new = (l_stamp >> 1) == p_commons.begun();
-			return m_views[(l_stamp & 1) ^ (l_is_new ? 1 : 0)];
+			return m_views[(l_stamp & 1U) ^ (l_is_new ? 1U : 0U)];
 		}
 
 		/**
@@ -217,7 +232,12 @@ namespace cam::detail {
 
 		void enrol(Commons& p_commons) override {
 			if (!m_table) {
-				m_stamp.store(m_stamp.load(std::memory_order_relaxed) & 1, std::memory_order_relaxed);
+				std::uint64_t l_slot = m_stamp.load(std::memory_order_relaxed) & 1;
+				if (l_slot == 1 && !p_commons.had_parallel_turn()) {
+					m_views[0] = std::move(m_views[1]);  // it comes from an environment that had Parallel turns
+					l_slot = 0;
+				}
+				m_stamp.store(l_slot, std::memory_order_relaxed);
 				p_commons.obtain<Table<View>>().first.add(*this);
 			}
 		}
@@ -288,7 +308,7 @@ namespace cam::detail {
 			}
 			const std::lock_guard l_lock(m_mutex);
 			for (Shown<View>* const l_shown: m_new) {
-				l_shown->m_rank = m_all.size();
+				l_shown->m_rank = static_cast<std::uint32_t>(m_all.size());
 				l_shown->m_is_listed = true;
 				m_all.push_back(l_shown);
 			}
@@ -307,12 +327,13 @@ namespace cam::detail {
 		 * The agents that outlive their environment show themselves nowhere.
 		 **/
 		~Table() override {
-			settle();
-			for (Shown<View>* const l_shown: m_all) {
-				if (l_shown) {
-					l_shown->m_rank = Shown<View>::NOWHERE;
-					l_shown->m_is_listed = false;
-					l_shown->m_table = nullptr;
+			for (const auto* const l_list: {&m_all, &m_new}) {
+				for (Shown<View>* const l_shown: *l_list) {
+					if (l_shown) {
+						l_shown->m_rank = Shown<View>::NOWHERE;
+						l_shown->m_is_listed = false;
+						l_shown->m_table = nullptr;
+					}
 				}
 			}
 		}
@@ -391,7 +412,7 @@ namespace cam::detail {
 		 **/
 		void rank_all() {
 			for (std::size_t i = 0; i < m_all.size(); i++) {
-				m_all[i]->m_rank = i;
+				m_all[i]->m_rank = static_cast<std::uint32_t>(i);
 			}
 		}
 
@@ -405,7 +426,7 @@ namespace cam::detail {
 			}
 			fill_holes();
 			// The threads of a Parallel turn show in any order: that of the agents makes each run the same
-			const auto l_order = [](const Shown<View>* p_shown) { return p_shown->m_owner.m_order; };
+			const auto l_order = [](const Shown<View>* p_shown) { return p_shown->m_owner.order(); };
 			if (!std::ranges::is_sorted(m_all, {}, l_order)) {
 				std::ranges::stable_sort(m_all, {}, l_order);
 				rank_all();
