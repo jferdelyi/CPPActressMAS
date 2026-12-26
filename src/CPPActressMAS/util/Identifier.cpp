@@ -17,6 +17,8 @@
 
 #include <CPPActressMAS/util/Identifier.h>
 
+#include <array>
+#include <bit>
 #include <cstdint>
 #include <random>
 #include <string_view>
@@ -26,18 +28,44 @@ namespace {
 	constexpr std::string_view HEX_DIGITS = "0123456789abcdef";
 	constexpr std::string_view BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-	// One generator per thread, seeded once from the system entropy (no random_device per character)
-	std::mt19937_64& generator() {
-		thread_local std::mt19937_64 s_generator = [] {
+	// xoshiro256** (Blackman and Vigna, public domain): 256 bits of state, from 128 bits of the system entropy
+	class Generator {
+	private:
+		std::array<std::uint64_t, 4> m_state{};
+
+	public:
+		Generator() {
 			std::random_device l_device;
-			std::seed_seq l_seed{l_device(), l_device(), l_device(), l_device(),
-								 l_device(), l_device(), l_device(), l_device()};
-			return std::mt19937_64(l_seed);
-		}();
+			const auto l_draw = [&] { return (static_cast<std::uint64_t>(l_device()) << 32) | l_device(); };
+			const std::uint64_t l_first = l_draw();
+			const std::uint64_t l_second = l_draw();
+			m_state = {l_first, l_second, l_first ^ 0x9E3779B97F4A7C15ULL, ~l_second};  // never all zero
+		}
+
+		std::uint64_t operator()() {
+			const std::uint64_t l_result = std::rotl(m_state[1] * 5, 7) * 9;
+			const std::uint64_t l_shifted = m_state[1] << 17;
+			m_state[2] ^= m_state[0];
+			m_state[3] ^= m_state[1];
+			m_state[1] ^= m_state[2];
+			m_state[0] ^= m_state[3];
+			m_state[2] ^= l_shifted;
+			m_state[3] = std::rotl(m_state[3], 45);
+			return l_result;
+		}
+	};
+
+	// One generator per thread, seeded once (no random_device per character)
+	Generator& generator() {
+		thread_local Generator s_generator;
 		return s_generator;
 	}
 
 } // namespace
+
+std::uint64_t cam::random_bits() {
+	return generator()();
+}
 
 std::string cam::generate_uuid() {
 	auto& l_generator = generator();

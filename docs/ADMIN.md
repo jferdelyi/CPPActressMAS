@@ -39,6 +39,9 @@ name in a message that comes through the transport (whatever environment it name
 service: from elsewhere, a request is addressed to the id of the environment, and has the role of the way it came
 (see Who can read and act).
 
+**From another program**, the environment is first open to it: `Protocol::Loopback` for those of this machine, a network
+for the others ([`NETWORK.md`](NETWORK.md)).
+
 From a terminal, `cam` does all of this (`cam env info site`, `cam agent info site sensor-1`, `cam env pause site`,
 `cam agent move site sensor-1 labo`:
 [`tools/cam`](../tools/cam/README.md)); the envelopes, the flows and the machine bus under a request are in

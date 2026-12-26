@@ -40,7 +40,6 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/un.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -101,31 +100,6 @@ namespace {
 		}
 		std::sort(l_durations.begin(), l_durations.end());
 		return l_durations[l_durations.size() / 2];
-	}
-
-	// The sockets of the processes of the machine in a namespace: their names.
-	std::vector<std::string> socket_names(const std::string& p_namespace) {
-		std::error_code l_ignored;
-		std::vector<std::string> l_names;
-		for (const auto& l_entry: std::filesystem::directory_iterator(
-				 cam::transport::MachineBus::rendezvous_folder(p_namespace), l_ignored)) {
-			if (l_entry.path().extension() == ".sock") {
-				l_names.push_back(l_entry.path().filename().string());
-			}
-		}
-		return l_names;
-	}
-	std::size_t sockets_in(const std::string& p_namespace) {
-		return socket_names(p_namespace).size();
-	}
-
-	// Opens a loopback of the machine, alone in its namespace, and lets it go: the socket it had.
-	std::string opened_and_left(const std::string& p_namespace) {
-		const auto l_transport = cam::transport::open_unshared("loopback://" + p_namespace);
-		REQUIRE(l_transport);
-		const auto l_names = socket_names(p_namespace);
-		REQUIRE(l_names.size() == 1);
-		return l_names.front();
 	}
 
 	double elapsed_ms(const std::chrono::steady_clock::time_point p_start) {
@@ -201,15 +175,12 @@ namespace {
 	}
 
 	// The peer: "loopback" (a loopback network in the namespace), "loopback-client" (the same, with a client),
-	// "none" (no configuration, the namespace default), "isolated" (a loopback network, in a rendezvous folder of its own)
+	// "isolated" (a loopback network, in a rendezvous folder of its own)
 	std::string peer_command(const std::string& p_scenario, const std::string& p_namespace) {
 		return "\"" + g_self + "\" --peer " + p_scenario + " " + p_namespace;
 	}
 
 	int run_peer(const std::string& p_scenario, const std::string& p_namespace) {
-		if (p_scenario == "none") {
-			return cam::test::peer::serve<Traveler>(cam::NetworkConfig{}, g_recorder, g_stop_keepers);
-		}
 		if (p_scenario == "isolated") {
 			cam::test::peer::leave_machine_bus();
 		} else if (p_scenario != "loopback" && p_scenario != "loopback-client") {
@@ -505,13 +476,14 @@ TEST_SUITE("machine") {
 	}
 #endif
 
-	TEST_CASE("without configuration, two processes of the machine meet in the namespace default") {
+	TEST_CASE("without a namespace, two processes that ask for the machine meet in the namespace default") {
 		g_recorder.clear();
-		cam::test::PeerProcess l_peer(peer_command("none", "default"));
+		cam::test::PeerProcess l_peer(peer_command("loopback", "default"));
 		REQUIRE(l_peer.started());
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
 		{
-			TestEnvironment l_parent("parent");  // no network: the loopback of the machine, namespace default
+			TestEnvironment l_parent("parent");
+			REQUIRE(l_parent.set_network(loopback("default")));
 			l_parent.add<Keeper>("keeper");
 			const bool l_met = run_until(
 				{&l_parent},
@@ -523,6 +495,43 @@ TEST_SUITE("machine") {
 		}  // the parent is gone: the peer sees it leave and ends
 		CHECK(l_peer.finish() == 0);
 		CHECK(l_peer.count("bye") == 1);
+	}
+
+	TEST_CASE("without a protocol, a program stays alone, until one of its environments asks for the machine") {
+		const std::string l_namespace = "cam-test-on-demand";
+		const auto l_other_program = cam::transport::open_unshared("loopback://" + l_namespace);  // a node of its own
+		REQUIRE(l_other_program);
+		cam::Environment l_other({.m_turns = 1, .m_network = {.m_namespace = l_namespace}});
+		l_other.add<Keeper>("keeper");
+		REQUIRE(l_other.connect(l_other_program.value(), {.m_name = "other"}));
+		const auto l_other_loopback =
+			std::dynamic_pointer_cast<cam::transport::LoopbackTransport>(l_other_program.value());
+		REQUIRE(l_other_loopback);
+
+		g_stop_keepers = false;
+		cam::Environment l_quiet(
+			{.m_turns = 1, .m_network = {.m_namespace = l_namespace}, .m_endpoint = {.m_name = "quiet"}});
+		l_quiet.add<Keeper>("keeper");
+		l_quiet.start();
+		CHECK(l_other_loopback->machine_nodes().empty());  // the link is made at the opening, never later
+		CHECK(l_quiet.environments().empty());
+
+		cam::Environment l_open({.m_turns = 1, .m_network = loopback(l_namespace), .m_endpoint = {.m_name = "open"}});
+		l_open.add<Keeper>("keeper");
+		l_open.start();
+		// Both programs know each other, the environment that was there before included
+		const auto l_knows = [](cam::Environment& p_environment, const std::string& p_name) {
+			return cam::test::wait_until(
+				[&] {
+					p_environment.start();
+					return environment_named(p_environment, p_name).has_value();
+				},
+				5s);
+		};
+		CHECK(l_knows(l_other, "open"));
+		CHECK(l_knows(l_other, "quiet"));
+		CHECK(l_knows(l_open, "other"));
+		CHECK(l_knows(l_quiet, "other"));
 	}
 
 	TEST_CASE("two rendezvous folders never meet") {
@@ -880,12 +889,13 @@ TEST_SUITE("machine") {
 	}
 
 	TEST_CASE("the end of an environment or a client of the machine does not wait for the reader of the machine bus") {
-		// Without configuration, both join the loopback of the machine, whose reader sleeps in poll() (50 ms at most)
+		// Both join the loopback of the machine, whose reader sleeps in poll() (50 ms at most)
 		// while nothing comes; closing the bus wakes it, so their end takes far less than half of that sleep
 		SUBCASE("an environment, as the benches") {
 			const double l_median = median_ms([] {
 				std::optional<cam::Environment> l_environment;
-				l_environment.emplace(cam::EnvironmentConfig{.m_turns = 1});
+				l_environment.emplace(
+					cam::EnvironmentConfig{.m_turns = 1, .m_network = {.m_protocol = cam::Protocol::Loopback}});
 				l_environment->add<OneTurn>("one-turn");
 				l_environment->start();
 				const auto l_start = std::chrono::steady_clock::now();
@@ -904,7 +914,7 @@ TEST_SUITE("machine") {
 			});
 			CHECK(l_median < 25.0);
 		}
-		SUBCASE("a bus that is not kept for the next transport") {
+		SUBCASE("the bus alone") {
 			const double l_median = median_ms([] {
 				cam::transport::MachineBus l_bus("cam-test-close", "closing-node", 0us, 1 << 20, {});
 				REQUIRE(l_bus.open());
@@ -918,65 +928,6 @@ TEST_SUITE("machine") {
 	}
 
 #if !defined(_WIN32)
-	TEST_CASE("the socket of a transport that ended serves the next one of the process, for a moment") {
-		const std::string l_namespace = "cam-test-kept";
-		const std::string l_first = opened_and_left(l_namespace);
-		CHECK(sockets_in(l_namespace) == 1);
-		SUBCASE("the next one takes it, and another process links with it") {
-			const auto l_next = cam::transport::open_unshared("loopback://" + l_namespace);
-			REQUIRE(l_next);
-			CHECK(socket_names(l_namespace) == std::vector{l_first});
-			cam::transport::MachineBus l_peer(l_namespace, "peer-node", 0us, 1 << 20, {});
-			REQUIRE(l_peer.open());
-			CHECK(cam::test::wait_until(
-				[&] { return l_peer.linked_nodes() == std::vector<std::string>{l_next.value()->node_id()}; }, 5s));
-			l_peer.close();
-		}
-		SUBCASE("nobody takes it: it leaves by itself") {
-			CHECK(cam::test::wait_until([&] { return sockets_in(l_namespace) == 0; }, 5s));
-			CHECK(opened_and_left(l_namespace) != l_first);
-		}
-		SUBCASE("another process comes: it finds nobody, and the next transport links with it") {
-			cam::transport::MachineBus l_peer(l_namespace, "peer-node", 0us, 1 << 20, {});
-			REQUIRE(l_peer.open());
-			CHECK(cam::test::wait_until([&] { return sockets_in(l_namespace) == 1; }, 500ms));
-			CHECK(l_peer.linked_nodes().empty());
-			const auto l_next = cam::transport::open_unshared("loopback://" + l_namespace);
-			REQUIRE(l_next);
-			const auto l_names = socket_names(l_namespace);
-			CHECK(std::find(l_names.begin(), l_names.end(), l_first) == l_names.end());
-			CHECK(cam::test::wait_until(
-				[&] { return l_peer.linked_nodes() == std::vector<std::string>{l_next.value()->node_id()}; }, 5s));
-			l_peer.close();
-		}
-		SUBCASE("another namespace does not take it") {
-			CHECK(opened_and_left("cam-test-kept-other") != l_first);
-			CHECK(sockets_in(l_namespace) == 0);
-		}
-		SUBCASE("a child of fork() that ends leaves it to its parent") {
-			const pid_t l_child = ::fork();
-			REQUIRE(l_child >= 0);
-			if (l_child == 0) {
-				::alarm(5);  // never waits for a thread that it does not have
-				std::exit(0);
-			}
-			int l_status = -1;
-			REQUIRE(::waitpid(l_child, &l_status, 0) == l_child);
-			CHECK(l_status == 0);
-			CHECK(sockets_in(l_namespace) == 1);
-			CHECK(opened_and_left(l_namespace) == l_first);
-		}
-	}
-
-	TEST_CASE("the socket of a transport that knew another process is closed with it") {
-		const std::string l_namespace = "cam-test-known";
-		cam::transport::MachineBus l_peer(l_namespace, "peer-node", 0us, 1 << 20, {});
-		REQUIRE(l_peer.open());
-		REQUIRE(cam::transport::open_unshared("loopback://" + l_namespace));
-		CHECK(sockets_in(l_namespace) == 1);  // the peer's
-		CHECK(cam::test::wait_until([&] { return l_peer.linked_nodes().empty(); }, 5s));
-		l_peer.close();
-	}
 	TEST_CASE("a rendezvous folder that other users could change is refused; an open folder of the user is closed") {
 		using std::filesystem::perms;
 		const auto l_closed = [](const std::filesystem::path& p_folder) {

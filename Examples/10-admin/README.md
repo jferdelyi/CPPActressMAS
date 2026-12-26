@@ -5,8 +5,8 @@ agents ([docs/ADMIN.md](../../docs/ADMIN.md)). A site of three sensors runs on i
 (`cam::Client`), a member of the namespace that hosts no agent, waits until it sees the site, then asks it for its
 environment, its agents with what they show, and the saved state of one sensor. Then the program stops the site.
 
-The site and the client have no protocol: they meet on the machine bus, in the namespace `admin-example`. The same
-requests reach an environment of another process, or of another machine through a network.
+The site opens itself to the machine (`Protocol::Loopback`) in the namespace `admin-example`: the client meets it there,
+and so does the tool `cam`. The same requests reach an environment of another process, or of another machine through a network.
 
 `Admin serve` keeps the site running, to read it from another terminal with the tool `cam`
 ([tools/cam](../../tools/cam/README.md)), which sends the same requests.
@@ -55,7 +55,7 @@ sensor-3  ·     alive  SdFPcsoaPcapl29
 
 | Function | Header | Role here |
 |---|---|---|
-| `NetworkConfig::m_namespace` | `CPPActressMAS/NetworkConfig.h` | The namespace where the site and the client meet |
+| `NetworkConfig` | `CPPActressMAS/NetworkConfig.h` | The protocol and the namespace where the site and the client meet |
 | `Client(network, endpoint)` | `CPPActressMAS/Client.h` | Joins the namespace without hosting an agent, and leaves it when destroyed |
 | `Client::wait_for_environment(name, delay)` | `CPPActressMAS/Client.h` | The id of the site, once the client sees it |
 | `Client::ask_environment(id, request, timeout)` | `CPPActressMAS/Client.h` | One request of the administration channel, and its answer |

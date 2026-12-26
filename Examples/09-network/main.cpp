@@ -16,9 +16,9 @@
  **************************************************************************/
 
 // Two processes talk. Start "Network pong" in a terminal, then "Network ping" in another: the ping agent asks the pong
-// agent for news, by its name, across the processes, and the pong agent answers twice. Without a protocol, the
-// processes of one machine meet on its machine bus, without any network; "zenoh" or "mqtt [host [port]]" after the
-// role takes them through that network instead.
+// agent for news, by its name, across the processes, and the pong agent answers twice. They meet on
+// this machine, without any network; "zenoh" or "mqtt [host [port]]" after the role takes them through that network
+// instead.
 
 #include <cstdint>
 #include <iostream>
@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
 
 	//! [network]
 	cam::transports::enable_all();  // the network transports of this build
-	cam::NetworkConfig l_network{.m_namespace = "network-example"};
+	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "network-example"};
 	if (argc > 2) {
 		const auto l_protocol = cam::protocol_of(argv[2]);
 		if (!l_protocol || *l_protocol == cam::Protocol::ActressMas) {
@@ -104,11 +104,9 @@ int main(int argc, char** argv) {
 	}
 	cam::Environment l_environment(
 		{.m_delay_after_turn = 50, .m_network = l_network, .m_endpoint = {.m_name = l_role}});
-	if (l_network.m_protocol != cam::Protocol::None) {
-		if (const auto l_connected = l_environment.connect(); !l_connected) {
-			std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
-			return 1;
-		}
+	if (const auto l_connected = l_environment.connect(); !l_connected) {
+		std::cerr << "cannot connect: " << l_connected.error().m_message << std::endl;
+		return 1;
 	}
 	//! [network]
 

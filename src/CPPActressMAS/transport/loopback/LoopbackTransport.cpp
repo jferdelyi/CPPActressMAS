@@ -51,69 +51,56 @@ namespace cam::transport {
 			m_config(std::move(p_config)),
 			m_options(std::move(p_options)),
 			m_codec(p_codec ? std::move(p_codec) : std::make_shared<ProtobufCodec>()),
-			m_node_id(cam::generate_uuid()) {}
+			m_node_id(cam::generate_uuid()),
+			m_bus(m_config.m_namespace, m_node_id, m_config.m_active_read, m_config.m_max_envelope_bytes,
+				  bus_handlers()) {}
 
 	Result<void> LoopbackTransport::open() {
 		if (!is_valid_namespace(m_config.m_namespace)) {
 			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "invalid namespace");
 		}
-		if (m_options.m_machine && !m_bus) {
-			MachineBus::Handlers l_handlers;
-			l_handlers.m_receive = [this](const Address& p_address, std::vector<std::uint8_t>&& p_bytes) {
-				receive_from_machine(p_address, std::move(p_bytes));
-			};
-			l_handlers.m_node_lost = [this](const std::string& p_node) { node_lost(p_node); };
-			l_handlers.m_snapshot = [this] {
-				// The new process learns the environments of this one
-				std::vector<std::pair<Address, std::vector<std::uint8_t>>> l_snapshot;
-				const std::lock_guard<std::mutex> l_lock(m_mutex);
-				for (const auto& [l_environment, l_presence]: m_retained_presence.all()) {
-					if (auto l_bytes = m_codec->encode(l_presence); l_bytes) {
-						l_snapshot.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment},
-												std::move(l_bytes.value()));
-					}
-				}
-				return l_snapshot;
-			};
-			// The one of the environments that just ended, when nobody came since
-			if (auto l_kept = MachineBus::take_parked(m_config.m_namespace, m_node_id, m_config.m_active_read,
-													  m_config.m_max_envelope_bytes, l_handlers)) {
-				m_bus = std::move(l_kept);
-				m_machine_error.reset();
-				m_open = true;
-				return {};
-			}
-			auto l_bus = std::make_unique<MachineBus>(m_config.m_namespace, m_node_id, m_config.m_active_read,
-													  m_config.m_max_envelope_bytes, std::move(l_handlers));
-			// A machine that cannot be joined (folder unusable, path too long) leaves the process scope working
-			if (const auto l_result = l_bus->open(); l_result) {
-				m_bus = std::move(l_bus);
-				m_machine_error.reset();
-			} else {
-				m_machine_error = l_result.error();
-			}
+		if (m_options.m_machine) {
+			join_machine();
 		}
 		m_open = true;
 		return {};
 	}
 
-	LoopbackTransport::~LoopbackTransport() {
-		try {
-			leave_machine();
-		} catch (...) {
-			// ignored: a destructor does not throw, and the bus closes with its owner
+	std::vector<std::pair<Address, std::vector<std::uint8_t>>> LoopbackTransport::encoded_presences() {
+		std::vector<std::pair<Address, std::vector<std::uint8_t>>> l_presences;
+		const std::lock_guard<std::mutex> l_lock(m_mutex);
+		for (const auto& [l_environment, l_presence]: m_retained_presence.all()) {
+			if (auto l_bytes = m_codec->encode(l_presence); l_bytes) {
+				l_presences.emplace_back(Address{AddressKind::EnvPresence, m_config.m_namespace, l_environment},
+										 std::move(l_bytes.value()));
+			}
 		}
+		return l_presences;
 	}
 
-	void LoopbackTransport::leave_machine() {
-		if (m_bus && !MachineBus::park(m_bus)) {
-			m_bus.reset();
+	MachineBus::Handlers LoopbackTransport::bus_handlers() {
+		MachineBus::Handlers l_handlers;
+		l_handlers.m_receive = [this](const Address& p_address, std::vector<std::uint8_t>&& p_bytes) {
+			receive_from_machine(p_address, std::move(p_bytes));
+		};
+		l_handlers.m_node_lost = [this](const std::string& p_node) { node_lost(p_node); };
+		l_handlers.m_snapshot = [this] { return encoded_presences(); };  // a new process learns those of this one
+		return l_handlers;
+	}
+
+	void LoopbackTransport::join_machine() {
+		if (m_bus.is_open()) {
+			return;
 		}
+		// A machine that cannot be joined (folder unusable, path too long) leaves the process scope working
+		const auto l_result = m_bus.open();
+		const std::lock_guard<std::mutex> l_lock(m_mutex);
+		m_machine_error = l_result ? std::nullopt : std::optional<Error>(l_result.error());
 	}
 
 	Result<void> LoopbackTransport::close(const std::chrono::milliseconds) {
 		m_open = false;
-		leave_machine();
+		m_bus.close();
 		const std::lock_guard<std::mutex> l_lock(m_mutex);
 		m_remote_presence.clear();
 		return {};
@@ -183,11 +170,12 @@ namespace cam::transport {
 	}
 
 	std::optional<Error> LoopbackTransport::machine_error() const {
+		const std::lock_guard<std::mutex> l_lock(m_mutex);
 		return m_machine_error;
 	}
 
 	std::vector<std::string> LoopbackTransport::machine_nodes() const {
-		return m_bus ? m_bus->linked_nodes() : std::vector<std::string>{};
+		return m_bus.linked_nodes();
 	}
 
 	Result<void> LoopbackTransport::attach(Endpoint& p_endpoint) {
@@ -228,7 +216,7 @@ namespace cam::transport {
 	void LoopbackTransport::distribute(const Endpoint* p_sender, const Address& p_address, const Envelope& p_envelope) {
 		// The other processes of the machine: what may be there (a broadcast, a presence, an environment not in this
 		// process), encoded once, and only for someone: a process that comes later is given what is retained
-		if (m_bus && m_bus->has_links()) {
+		if (m_bus.has_links()) {
 			const bool l_leaves =
 				p_address.m_kind == AddressKind::AllIn || p_address.m_kind == AddressKind::EnvPresence ||
 				((p_address.m_kind == AddressKind::EnvIn || p_address.m_kind == AddressKind::EnvAgent ||
@@ -236,7 +224,7 @@ namespace cam::transport {
 				 !m_registry.is_local(p_address.m_target));
 			if (l_leaves) {
 				if (const auto l_bytes = m_codec->encode(p_envelope); l_bytes) {
-					m_bus->publish(p_address, l_bytes.value());
+					m_bus.publish(p_address, l_bytes.value());
 				}
 			}
 		}
@@ -376,7 +364,7 @@ namespace cam::transport {
 		Capabilities l_capabilities;
 		l_capabilities.m_pubsub = true;
 		l_capabilities.m_request_reply = false;
-		l_capabilities.m_liveliness = m_options.m_machine;
+		l_capabilities.m_liveliness = m_bus.is_open();
 		l_capabilities.m_retained_presence = true;
 		l_capabilities.m_ordered_per_sender = m_options.m_reorder_window == 0;
 		l_capabilities.m_at_least_once = m_options.m_drop_every_n == 0 && !m_options.m_drop_if;

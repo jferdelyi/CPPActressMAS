@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <random>
 #include <shared_mutex>
 #include <stdexcept>
 #include <thread>
@@ -87,8 +86,9 @@ cam::Environment::Environment(const int p_no_turns, const EnvironmentMasMode& p_
 cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_no_turns(p_config.m_turns),
 		m_delay_after_turn(p_config.m_delay_after_turn),
-		m_agent_collection(p_config.m_mode, p_config.m_seed.value_or(std::random_device()()), p_config.m_random,
-						   p_config.m_run_setup_separately),
+		m_agent_collection(p_config.m_mode,
+						   p_config.m_seed ? *p_config.m_seed : static_cast<unsigned int>(random_bits()),
+						   p_config.m_random, p_config.m_run_setup_separately),
 		m_random(m_agent_collection.m_seed),
 		m_host(*this),
 		m_agent_host(*this),
@@ -148,9 +148,16 @@ void cam::Environment::remove(const AgentPointer& p_agent) {
 	// An agent added and not inserted yet leaves at once, as the immediate Remove of the C#; an inserted agent has left the
 	// table of the added agents before it was marked inserted, so the table is searched for the others only
 	const bool l_inserted = (p_agent->m_state.load(std::memory_order_relaxed) & Agent::INSERTED) != 0;
-	if (!l_inserted && m_agent_collection.take_pending(l_id)) {
-		announce_removal(*p_agent);
-		return;
+	if (!l_inserted) {
+		AgentPointer l_taken;
+		{
+			const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+			l_taken = m_agent_collection.take_pending(l_id);
+		}
+		if (l_taken) {
+			announce_removal(*p_agent);
+			return;
+		}
 	}
 	// During a simulation the collections change at turn boundaries only: the agent is marked, the boundary erases and
 	// announces it; outside a simulation it is erased at once, under the exclusive lock, whatever the thread
@@ -811,7 +818,9 @@ void cam::Environment::run_turns(const int p_no_turns) {
 	if (m_member.m_endpoint) {
 		m_member.flush_outbox();
 	}
-	m_stop_requested = false;
+	if (m_stop_requested.load()) {
+		m_stop_requested = false;
+	}
 	m_agent_collection.set_simulation_running(false);
 	m_commons.set_running(false);
 	simulation_finished();

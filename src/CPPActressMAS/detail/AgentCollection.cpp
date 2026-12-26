@@ -59,9 +59,7 @@ cam::AgentCollection::AgentCollection(const EnvironmentMasMode& p_environment_ma
 		m_environment_mas_mode(p_environment_mas_mode),
 		m_run_setup_separately(p_run_setup_separately),
 		m_seed(p_seed),
-		m_random_engine(p_random_engine),
-		m_mt19937(p_seed),
-		m_dotnet_random(static_cast<std::int32_t>(p_seed)) {}
+		m_random_engine(p_random_engine) {}
 
 bool cam::AgentCollection::is_empty() const {
 	return m_agents.size() == m_retired.load(std::memory_order_relaxed) && pending_count() == 0;
@@ -199,23 +197,35 @@ cam::AgentPointer cam::AgentCollection::take_pending(const AgentId& p_id) {
 	}
 	// A send that found it a moment ago skips it from now on
 	l_removed->mark_dead();
-	const std::lock_guard<std::mutex> l_lock(m_left_mutex);
-	if (m_simulation_running.load(std::memory_order_acquire)) {
-		m_left.push_back(l_removed);  // an agent may be looking at it: the boundary lets it go
-		m_has_left = true;
-	} else {
+	if (!m_simulation_running.load(std::memory_order_acquire)) {
 		l_removed->withdraw();
+		return l_removed;
+	}
+	{
+		const std::lock_guard<std::mutex> l_lock(m_left_mutex);
+		m_left.push_back(l_removed);  // an agent may be looking at it: the boundary lets it go
+	}
+	m_has_left = true;
+	// The simulation ended meanwhile: either its end sees m_has_left, or it is seen here, and the agent is taken back.
+	// None begins under the shared lock of the caller
+	if (!m_simulation_running) {
+		const std::lock_guard<std::mutex> l_lock(m_left_mutex);
+		if (std::erase(m_left, l_removed) != 0) {
+			l_removed->withdraw();
+		}
 	}
 	return l_removed;
 }
 
 void cam::AgentCollection::set_simulation_running(const bool p_running) {
-	{
+	if (p_running) {
+		// Under the exclusive lock: whoever removes an agent under it, or under the shared one, sees no simulation begin
 		const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
-		const std::lock_guard<std::mutex> l_left_lock(m_left_mutex);
-		m_simulation_running.store(p_running, std::memory_order_release);
+		m_simulation_running = true;
 		m_is_turn_kept = false;  // an agent may have been changed between two simulations
+		return;
 	}
+	m_simulation_running = false;  // before m_has_left is read (take_pending)
 	release_left();
 }
 
@@ -275,9 +285,9 @@ std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
 		const std::lock_guard<std::mutex> l_lock(m_random_mutex);
 		// The C# draws Next(0) then throws: the draw is kept, the exception is not
 		if (m_random_engine == RandomEngine::DotNet) {
-			m_dotnet_random.next(0);
+			dotnet_random().next(0);
 		} else {
-			(void) m_mt19937();
+			(void) mt19937()();
 		}
 		return {};
 	}
@@ -486,6 +496,10 @@ void cam::AgentCollection::run_turn(const bool p_reads_around) {
 cam::AgentCollection::BufferChanges cam::AgentCollection::process_buffers(const bool p_track_changes) {
 	BufferChanges l_changes;
 	release_left();
+	// Most turns change nothing: no lock for them; an agent that arrives meanwhile waits for the next boundary
+	if (m_retired.load(std::memory_order_relaxed) == 0 && pending_count() == 0) {
+		return l_changes;
+	}
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
 
 	// Erase the dead agents in one pass that keeps the insertion order (an erase per agent would shift the rest each
@@ -557,19 +571,27 @@ void cam::AgentCollection::shuffle(std::vector<Agent*>& p_agents) const {
 	}
 }
 
+std::mt19937& cam::AgentCollection::mt19937() const {
+	return m_mt19937 ? *m_mt19937 : m_mt19937.emplace(m_seed);
+}
+
+cam::DotnetRandom& cam::AgentCollection::dotnet_random() const {
+	return m_dotnet_random ? *m_dotnet_random : m_dotnet_random.emplace(static_cast<std::int32_t>(m_seed));
+}
+
 size_t cam::AgentCollection::next_index(const size_t p_bound) const {
 	if (m_random_engine == RandomEngine::DotNet) {
-		return static_cast<size_t>(m_dotnet_random.next(static_cast<std::int32_t>(p_bound)));
+		return static_cast<size_t>(dotnet_random().next(static_cast<std::int32_t>(p_bound)));
 	}
 	// Bounded draw of Lemire with rejection: the same numbers with every standard library, unlike
 	// uniform_int_distribution
 	const auto l_bound = static_cast<std::uint32_t>(p_bound);
-	std::uint64_t l_product = static_cast<std::uint64_t>(static_cast<std::uint32_t>(m_mt19937())) * l_bound;
+	std::uint64_t l_product = static_cast<std::uint64_t>(static_cast<std::uint32_t>(mt19937()())) * l_bound;
 	auto l_low = static_cast<std::uint32_t>(l_product);
 	if (l_low < l_bound) {
 		const std::uint32_t l_threshold = static_cast<std::uint32_t>(0U - l_bound) % l_bound;
 		while (l_low < l_threshold) {
-			l_product = static_cast<std::uint64_t>(static_cast<std::uint32_t>(m_mt19937())) * l_bound;
+			l_product = static_cast<std::uint64_t>(static_cast<std::uint32_t>(mt19937()())) * l_bound;
 			l_low = static_cast<std::uint32_t>(l_product);
 		}
 	}

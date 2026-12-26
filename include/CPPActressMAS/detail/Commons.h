@@ -252,14 +252,19 @@ namespace cam::detail {
 		 * @param p_is_between True when it enters
 		 **/
 		void set_between(const bool p_is_between) {
-			m_between.store(p_is_between ? std::this_thread::get_id() : std::thread::id());
+			m_between.store(p_is_between ? std::this_thread::get_id() : std::thread::id(),
+							std::memory_order_relaxed);  // each thread only looks for itself in it
 		}
 
 		/**
 		 * An agent stops, once its views say so (any thread); or those that stopped are about to leave (environment only).
 		 * @param p_has_stopped True when an agent stops
 		 **/
-		void set_stopped(const bool p_has_stopped) { m_has_stopped.store(p_has_stopped); }
+		void set_stopped(const bool p_has_stopped) {
+			if (has_stopped() != p_has_stopped) {
+				m_has_stopped.store(p_has_stopped);
+			}
+		}
 
 		/**
 		 * True if a stopped agent may still be in a space: false most of the time, which spares a look at each agent.
@@ -303,7 +308,8 @@ namespace cam::detail {
 		 * @return False if the change waits for the next turn
 		 **/
 		[[nodiscard]] bool is_free() const {
-			return !m_is_running.load() || m_between.load() == std::this_thread::get_id();
+			return !m_is_running.load(std::memory_order_acquire) ||
+				   m_between.load(std::memory_order_relaxed) == std::this_thread::get_id();
 		}
 
 		/**

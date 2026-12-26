@@ -17,8 +17,9 @@
 
 #include <CPPActressMAS/transport/Endpoint.h>
 
+#include <CPPActressMAS/util/Identifier.h>
+
 #include <algorithm>
-#include <random>
 
 namespace cam::transport {
 
@@ -34,8 +35,7 @@ namespace cam::transport {
 
 		// A random epoch of an endpoint, never 0
 		std::uint32_t random_epoch() {
-			std::random_device l_device;
-			std::uint32_t l_epoch = l_device();
+			const auto l_epoch = static_cast<std::uint32_t>(cam::random_bits());
 			return l_epoch == 0 ? 1 : l_epoch;
 		}
 

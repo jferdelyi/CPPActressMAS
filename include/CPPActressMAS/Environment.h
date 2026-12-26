@@ -27,7 +27,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <random>
 #include <tuple>
 #include <typeindex>
 #include <unordered_map>
@@ -61,6 +60,7 @@ using json = nlohmann::json;
 #include <CPPActressMAS/detail/Member.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/transport/Endpoint.h>
+#include <CPPActressMAS/util/Identifier.h>
 
 /**
  * CPPActressMAS
@@ -283,7 +283,8 @@ namespace cam {
 		 * @snippet 01-hello/main.cpp environment
 		 **/
 		explicit Environment(int p_no_turns = 0, const EnvironmentMasMode& p_mode = EnvironmentMasMode::Parallel,
-							 int p_delay_after_turn = 0, unsigned int p_seed = std::random_device()());
+							 int p_delay_after_turn = 0,
+							 unsigned int p_seed = static_cast<unsigned int>(random_bits()));
 
 		/**
 		 * Initializes a new instance of the Environment class from its configuration, for instance

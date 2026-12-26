@@ -288,12 +288,12 @@ cam::transport::Result<void> cam::Member::disconnect() {
 }
 
 void cam::Member::join_loopback() {
-	// Without configuration the environments of the process reach each other through the loopback of their namespace,
-	// as with loopback://; one that cannot join (namespace taken with another codec) stays alone, as offline, and
-	// reports why
+	// Without a protocol the environments of the process reach each other through the loopback of their namespace; one
+	// that cannot join (namespace taken with another codec) stays alone, as offline, and reports why
 	transport::TransportConfig l_config;
 	l_config.m_namespace = m_network.m_namespace;
-	auto l_transport = transport::open("loopback://", std::move(l_config));
+	l_config.m_machine = false;
+	auto l_transport = transport::open_loopback(std::move(l_config));
 	if (!l_transport) {
 		m_host.on_delivery_failure(l_transport.error());
 		return;
@@ -310,7 +310,7 @@ void cam::Member::join_loopback_beside(const std::string& p_namespace, const tra
 	transport::TransportConfig l_config;
 	l_config.m_namespace = p_namespace;
 	l_config.m_codec = name_of(m_network.m_codec);
-	auto l_transport = transport::open("loopback://", std::move(l_config));
+	auto l_transport = transport::open_loopback(std::move(l_config));
 	if (!l_transport) {
 		m_host.on_delivery_failure(l_transport.error());
 		return;

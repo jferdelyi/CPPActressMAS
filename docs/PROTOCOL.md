@@ -171,7 +171,7 @@ neither: the agent shows itself again in B, from its state. A 1.5 decoder reads 
 ## The machine bus
 
 The processes of one machine that share a namespace, linked by Unix domain sockets (AF_UNIX, under Windows too):
-the loopback of the machine, what an environment joins without a network configured. No relay, no daemon.
+the loopback of the machine, which an environment joins when it asks for it (`Protocol::Loopback`). No relay, no daemon.
 
 - **Rendezvous folder**: `CAM_LOCAL_DIR/<namespace>` when the variable is set; otherwise `/tmp/cam-<user id>/<namespace>`
   (macOS, Linux) or `<temporary folder>/cam/<namespace>` (Windows). It is the user's alone (0700).

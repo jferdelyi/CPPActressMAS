@@ -4,9 +4,9 @@ Two programs run apart and their agents talk. One process runs the `pong` agent,
 agent asks the pong agent for news, by its name, and the pong agent answers twice, to the id of its sender. When the
 ping agent has both answers, it says thanks, and both processes stop.
 
-Without a protocol, the processes of one machine meet on its machine bus (`docs/PROTOCOL.md`): sockets of the machine,
-no network, nothing to start. A protocol after the role takes them through a network instead, Zenoh or MQTT, with the
-host and the port of its meeting point when they are not the defaults. A network opens only when it is asked for.
+`Protocol::Loopback` makes the processes of one machine meet on its machine bus (`docs/PROTOCOL.md`): sockets of the
+machine, no network, nothing to start. A protocol after the role takes them through a network instead, Zenoh or MQTT, with the
+host and the port of its meeting point when they are not the defaults. A program that names no protocol stays alone.
 
 A message by name reaches the environments known when it leaves: the ping agent waits until its environment sees the
 one named `pong`, then asks. Started the other way round, ping before pong, the example works the same.
@@ -54,9 +54,9 @@ ping: the wind rises
 
 | Function | Header | Role here |
 |---|---|---|
-| `NetworkConfig` | `CPPActressMAS/NetworkConfig.h` | The namespace where the processes meet, and the protocol when there is one |
+| `NetworkConfig` | `CPPActressMAS/NetworkConfig.h` | The namespace where the processes meet, and the protocol |
 | `protocol_of(name)` | `CPPActressMAS/NetworkConfig.h` | The protocol named on the command line |
-| `Environment::connect()` | `CPPActressMAS/Environment.h` | Joins the network of the configuration; without protocol, the machine bus is joined at `start()` |
+| `Environment::connect()` | `CPPActressMAS/Environment.h` | Joins the network of the configuration, or says why it cannot; `start()` would do it too |
 | `Agent::find_environment(name)` | `CPPActressMAS/Agent.h` | The id of `pong`, once it is online |
 | `transport::SendOptions::m_scope` | `CPPActressMAS/transport/Types.h` | `Scope::Network`: the message by name leaves the process |
 | `Message::get_sender()` | `CPPActressMAS/Message.h` | The answer goes back to an id, in the other process |

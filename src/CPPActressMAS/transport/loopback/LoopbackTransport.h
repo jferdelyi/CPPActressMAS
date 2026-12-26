@@ -37,8 +37,8 @@ namespace cam::transport {
 	 **/
 	struct LoopbackOptions {
 		/**
-		 * True if the transport also reaches the other processes of the machine in its namespace (MachineBus): what the
-		 * facade opens. False keeps it to this process, as a transport built by hand in a test.
+		 * True if the transport also reaches the other processes of the machine in its namespace (MachineBus), as
+		 * join_machine(). False keeps it to this process.
 		 **/
 		bool m_machine = false;
 
@@ -118,7 +118,7 @@ namespace cam::transport {
 		EndpointRegistry m_registry;
 
 		/**
-		 * Guards the counters, the retained presences and the held publications.
+		 * Guards the counters, the retained presences, the held publications and m_machine_error.
 		 **/
 		mutable std::mutex m_mutex;
 
@@ -153,19 +153,27 @@ namespace cam::transport {
 		PresenceTable m_remote_presence;
 
 		/**
-		 * The other processes of the machine (machine scope only).
+		 * The presences of the environments of this process, encoded for the others.
+		 * @return The addresses and the bytes
 		 **/
-		std::unique_ptr<MachineBus> m_bus;
+		std::vector<std::pair<Address, std::vector<std::uint8_t>>> encoded_presences();
 
 		/**
-		 * Leave the bus of the machine: kept a moment for the next transport of the process, or closed.
-		 **/
-		void leave_machine();
-
-		/**
-		 * Why the machine could not be joined at open(), if it could not.
+		 * Why the machine could not be joined, if it could not.
 		 **/
 		std::optional<Error> m_machine_error;
+
+		/**
+		 * The other processes of the machine, closed until one asks for them (join_machine). Last: its reader ends
+		 * before what it uses.
+		 **/
+		MachineBus m_bus;
+
+		/**
+		 * What the bus calls, on its reader.
+		 * @return The handlers
+		 **/
+		MachineBus::Handlers bus_handlers();
 
 		/**
 		 * A publication of another process of the machine (reader thread of the bus).
@@ -230,14 +238,6 @@ namespace cam::transport {
 		explicit LoopbackTransport(TransportConfig p_config = {}, LoopbackOptions p_options = {},
 								   std::shared_ptr<const EnvelopeCodec> p_codec = nullptr);
 
-		LoopbackTransport(const LoopbackTransport&) = delete;
-		LoopbackTransport& operator=(const LoopbackTransport&) = delete;
-
-		/**
-		 * Leave the other processes of the machine.
-		 **/
-		~LoopbackTransport() override;
-
 		/**
 		 * Check the namespace; with the machine scope, join the other processes of the machine in it. A machine that
 		 * cannot be joined (folder unusable, socket path too long) leaves the transport to this process, and
@@ -245,6 +245,13 @@ namespace cam::transport {
 		 * @return Success, or InvalidConfiguration (namespace)
 		 **/
 		Result<void> open() override;
+
+		/**
+		 * Reach the other processes of the machine too, from now on: they learn the environments already here, and these
+		 * learn theirs. Nothing the second time. The publications may go on
+		 * meanwhile, from other threads; not from two threads at once.
+		 **/
+		void join_machine();
 
 		/**
 		 * Stop accepting attachments and publications; with the machine scope, leave the other processes.
@@ -326,7 +333,7 @@ namespace cam::transport {
 		[[nodiscard]] std::size_t dropped() const;
 
 		/**
-		 * Why the machine scope could not be joined at the last open().
+		 * Why the machine could not be joined at the last attempt.
 		 * @return The error, or nothing when it was joined or not asked for
 		 **/
 		[[nodiscard]] std::optional<Error> machine_error() const;

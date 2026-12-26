@@ -6,9 +6,10 @@ without changing anything else in the system. It is attached to an environment, 
 
 ## The model
 
-An environment has one local path, always (the loopback, in the process and on the machine), and at most one network
-path (Zenoh, MQTT or ActressMAS): these carry the protocol of CPPActressMAS between environments. An external bus is not
-a path: it speaks its own protocol, and an adapter translates. An environment has from zero to any number of adapters.
+An environment has one local path, always (the loopback, in the process, and on the machine when it asks for it with
+`Protocol::Loopback`), and at most one network path (Zenoh, MQTT or ActressMAS): these carry the protocol of
+CPPActressMAS between environments. An external bus is not a path: it speaks its own protocol, and an adapter
+translates. An environment has from zero to any number of adapters.
 
 Three gestures cross an adapter:
 

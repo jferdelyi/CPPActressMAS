@@ -223,7 +223,7 @@ namespace cam {
 		std::atomic<bool> m_has_left{false};
 
 		/**
-		 * Guards m_left, and the beginning and the end of a simulation for those who add to it.
+		 * Guards m_left. Those who add to it hold m_agents_mutex too, shared: no simulation begins meanwhile.
 		 **/
 		std::mutex m_left_mutex;
 
@@ -259,14 +259,14 @@ namespace cam {
 		RandomEngine m_random_engine;
 
 		/**
-		 * The mt19937 generator (RandomEngine::Mt19937).
+		 * The mt19937 generator (RandomEngine::Mt19937), made at its first draw: most simulations draw nothing.
 		 **/
-		mutable std::mt19937 m_mt19937;
+		mutable std::optional<std::mt19937> m_mt19937;
 
 		/**
-		 * The generator of .NET (RandomEngine::DotNet).
+		 * The generator of .NET (RandomEngine::DotNet), made at its first draw.
 		 **/
-		mutable DotnetRandom m_dotnet_random;
+		mutable std::optional<DotnetRandom> m_dotnet_random;
 
 		/**
 		 * Guards the generators: several threads of a Parallel turn may draw.
@@ -328,6 +328,18 @@ namespace cam {
 		 * @return The index
 		 **/
 		size_t next_index(size_t p_bound) const;
+
+		/**
+		 * The mt19937 generator, seeded at its first draw; the caller holds m_random_mutex.
+		 * @return The generator
+		 **/
+		std::mt19937& mt19937() const;
+
+		/**
+		 * The generator of .NET, seeded at its first draw; the caller holds m_random_mutex.
+		 * @return The generator
+		 **/
+		DotnetRandom& dotnet_random() const;
 
 		/**
 		 * The part of the agents added and not inserted yet of the calling thread.
@@ -423,7 +435,8 @@ namespace cam {
 												 const std::unordered_set<AgentId>* p_skip) const;
 
 		/**
-		 * Take out at once an agent added and not inserted yet (any thread), as the immediate Remove of the C#
+		 * Take out at once an agent added and not inserted yet (any thread), as the immediate Remove of the C#; the
+		 * caller holds m_agents_mutex, shared
 		 * @param p_id The agent id
 		 * @return The agent if it was waiting for its insertion, else nullptr: its last holder destroys it, outside the locks
 		 **/
@@ -438,8 +451,8 @@ namespace cam {
 		}
 
 		/**
-		 * Mark the start or the end of a simulation, under the exclusive lock: a removal from another thread then sees it
-		 * before it erases anything (simulation thread only).
+		 * Mark the start of a simulation, under the exclusive lock (a removal from another thread then sees it before it
+		 * erases anything), or its end (simulation thread only).
 		 * @param p_running True at the start, false at the end
 		 **/
 		void set_simulation_running(bool p_running);

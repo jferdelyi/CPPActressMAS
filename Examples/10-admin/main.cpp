@@ -106,8 +106,8 @@ int main(int argc, char** argv) {
 	const bool l_serve = argc > 1 && std::string(argv[1]) == "serve";
 
 	//! [site]
-	// No protocol: the site and the client meet on the machine bus, in the namespace "admin-example"
-	const cam::NetworkConfig l_network{.m_namespace = "admin-example"};
+	// The site and the client meet on this machine, as the tool cam does, in the namespace "admin-example"
+	const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "admin-example"};
 	cam::Environment l_site({.m_delay_after_turn = 100,
 							 .m_network = l_network,
 							 .m_endpoint = {.m_name = "site"},

@@ -111,9 +111,6 @@ namespace cam::transport {
 		// The reader sleeps at most that long while nothing comes; close() wakes it at once (wake_reader), and waits that
 		// long only when it cannot connect to the listening socket
 		constexpr int SLEEP_MS = 50;
-
-		// How long a bus without a transport waits for the next one (MachineBus::park)
-		constexpr auto PARKED_FOR = std::chrono::seconds(1);
 		// While active, the reader looks at the listening socket once every that many turns: a newcomer is let in even
 		// during a steady exchange
 		constexpr unsigned LISTENER_EVERY = 256;
@@ -219,40 +216,6 @@ namespace cam::transport {
 			const char* l_value = std::getenv("CAM_LOCAL_DIR");
 			return l_value != nullptr ? l_value : "";
 #endif
-		}
-
-		// This process, which fork() copies without its threads
-		long process_id() {
-#if defined(_WIN32)
-			return 0;
-#else
-			return static_cast<long>(::getpid());
-#endif
-		}
-
-		// The bus that waits for the next transport
-		struct Parking {
-			std::mutex m_mutex{};
-			std::unique_ptr<MachineBus> m_bus{};
-			long m_process = 0;  // that parked it: a child made by fork() has neither its reader nor its socket
-			bool m_over = false;
-		};
-
-		// Never destroyed: an environment may end after the static objects of this file
-		Parking& parking() {
-			static auto* const s_parking = new Parking();
-			// Closes the bus that waits when the program ends
-			static const struct Closer {
-				~Closer() {
-					std::unique_ptr<MachineBus> l_bus;
-					const std::lock_guard<std::mutex> l_lock(s_parking->m_mutex);
-					s_parking->m_over = true;
-					if (s_parking->m_process == process_id()) {
-						l_bus.swap(s_parking->m_bus);
-					}
-				}
-			} s_closer;
-			return *s_parking;
 		}
 
 		// Closes the folder of a namespace to the other users: the machine acts in the administration channel because only
@@ -451,10 +414,8 @@ namespace cam::transport {
 		for (const auto& l_link: l_links) {
 			close_link(*l_link);
 		}
-		if (!m_retired) {
-			close_native(to_native(m_listener));
-			m_listener = to_handle(INVALID_NATIVE);
-		}
+		close_native(to_native(m_listener));
+		m_listener = to_handle(INVALID_NATIVE);
 		stop_sockets();
 	}
 
@@ -476,6 +437,9 @@ namespace cam::transport {
 	}
 
 	bool MachineBus::has_links() const {
+		if (!m_open) {
+			return false;
+		}
 		const std::lock_guard<std::mutex> l_lock(m_links_mutex);
 		return !m_links.empty();
 	}
@@ -546,80 +510,6 @@ namespace cam::transport {
 						   make_frame(static_cast<std::uint8_t>(l_address.m_kind), l_address.m_target, l_bytes));
 			}
 		}
-	}
-
-	bool MachineBus::welcome(const bool p_someone) {
-		const std::lock_guard<std::mutex> l_lock(m_use_mutex);
-		if (!m_parked) {
-			if (p_someone) {
-				accept_link();
-			}
-			return true;
-		}
-		if (!p_someone && std::chrono::steady_clock::now() < m_parked_until) {
-			return true;
-		}
-		// The newcomer sees its connection end, as if this process had just left
-		m_retired = true;
-		std::error_code l_ignored;
-		std::filesystem::remove(m_socket_path, l_ignored);
-		close_native(to_native(m_listener));
-		m_listener = to_handle(INVALID_NATIVE);
-		return false;
-	}
-
-	bool MachineBus::park(std::unique_ptr<MachineBus>& p_bus) {
-#if defined(_WIN32)
-		return false;
-#else
-		Parking& l_parking = parking();
-		const std::lock_guard<std::mutex> l_lock(l_parking.m_mutex);
-		if (l_parking.m_over || l_parking.m_bus) {
-			return false;
-		}
-		{
-			const std::lock_guard<std::mutex> l_use(p_bus->m_use_mutex);
-			if (!p_bus->m_open || p_bus->m_links_version.load(std::memory_order_acquire) != 0) {
-				return false;
-			}
-			p_bus->m_handlers = {};
-			p_bus->m_parked = true;
-			p_bus->m_parked_until = std::chrono::steady_clock::now() + PARKED_FOR;
-		}
-		l_parking.m_bus = std::move(p_bus);
-		l_parking.m_process = process_id();
-		return true;
-#endif
-	}
-
-	std::unique_ptr<MachineBus> MachineBus::take_parked(const std::string& p_namespace, std::string p_node_id,
-														const std::chrono::microseconds p_active_read,
-														const std::size_t p_max_bytes, Handlers p_handlers) {
-		std::unique_ptr<MachineBus> l_bus;
-		{
-			Parking& l_parking = parking();
-			const std::lock_guard<std::mutex> l_lock(l_parking.m_mutex);
-			if (l_parking.m_process == process_id()) {
-				l_bus = std::move(l_parking.m_bus);
-			}
-		}
-		if (!l_bus) {
-			return nullptr;
-		}
-		std::error_code l_ignored;
-		const bool l_fits = l_bus->m_active_read == p_active_read && l_bus->m_max_bytes == p_max_bytes &&
-							l_bus->m_socket_path.parent_path() == rendezvous_folder(p_namespace) &&
-							std::filesystem::exists(l_bus->m_socket_path, l_ignored);
-		{
-			const std::lock_guard<std::mutex> l_use(l_bus->m_use_mutex);
-			if (l_fits && !l_bus->m_retired) {
-				l_bus->m_handlers = std::move(p_handlers);
-				l_bus->m_node_id = std::move(p_node_id);
-				l_bus->m_parked = false;
-				return l_bus;
-			}
-		}
-		return nullptr;  // closed here, the lock released
 	}
 
 	void MachineBus::accept_link() {
@@ -795,17 +685,14 @@ namespace cam::transport {
 				l_entries[1 + i].events = READABLE;
 			}
 			if (poll_native(l_entries.data(), l_entries.size(), SLEEP_MS) <= 0) {
-				if (!welcome(false)) {
-					return;
-				}
 				continue;
 			}
 			if (!m_open) {
 				break;  // woken by close(): its connection is not a process, never accepted
 			}
 			// NOLINTNEXTLINE(bugprone-signed-bitwise): the events of poll are a short
-			if ((l_entries[0].revents & READABLE) && !welcome(true)) {
-				return;
+			if (l_entries[0].revents & READABLE) {
+				accept_link();
 			}
 			for (std::size_t i = 0; i < l_links.size(); i++) {
 				if (l_entries[1 + i].revents == 0) {

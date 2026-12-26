@@ -796,10 +796,10 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M98"
 file = "src/CPPActressMAS/detail/AgentCollection.cpp"
-old = '''	if (m_simulation_running.load(std::memory_order_acquire)) {
-		m_left'''
-new = '''	if (false) {
-		m_left'''
+old = '''	if (!m_simulation_running.load(std::memory_order_acquire)) {
+		l_removed->withdraw();'''
+new = '''	if (true) {
+		l_removed->withdraw();'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 60 --output-on-failure'''
 
 # After a Parallel turn, the agents are seen in the order in which their threads showed them
@@ -908,7 +908,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M111"
 file = "src/CPPActressMAS/detail/AgentCollection.cpp"
-old = '''		m_has_left = true;
+old = '''	m_has_left = true;
 '''
 new = ''''''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_removal_tests && ctest --preset core -R '^unit[.]removal$' --timeout 60 --output-on-failure'''
@@ -929,48 +929,6 @@ file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
 old = '''		return !m_links.empty();'''
 new = '''		return false;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 60 --output-on-failure'''
-
-# A socket that had a link is kept, and the other process still believes this one is there
-[[mutation]]
-id = "M114"
-file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
-old = '''p_bus->m_links_version.load(std::memory_order_acquire) != 0'''
-new = '''p_bus->m_links_version.load(std::memory_order_acquire) == ~0ULL'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
-
-# A socket without a transport is kept for ever
-[[mutation]]
-id = "M115"
-file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
-old = '''std::chrono::steady_clock::now() < m_parked_until'''
-new = '''m_parked'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
-
-# A process that comes links with a program that has no environment any more
-[[mutation]]
-id = "M116"
-file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
-old = '''		if (!m_parked) {
-			if (p_someone) {'''
-new = '''		if (!m_parked || p_someone) {
-			if (p_someone) {'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
-
-# A child of fork() removes the socket of its parent
-[[mutation]]
-id = "M117"
-file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
-old = '''					if (s_parking->m_process == process_id()) {'''
-new = '''					if (s_parking->m_process != 0) {'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
-
-# The socket of a namespace serves another one
-[[mutation]]
-id = "M118"
-file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
-old = '''l_bus->m_socket_path.parent_path() == rendezvous_folder(p_namespace) &&'''
-new = '''!p_namespace.empty() &&'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
 
 # A long turn after a short one keeps the few threads of a short turn
 [[mutation]]
@@ -1004,14 +962,6 @@ old = '''m_commons.is_parallel_turn() || m_commons.has_stopped() || m_is_sharing
 new = '''m_commons.is_parallel_turn() || m_is_sharing'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
-# A transport that takes a socket kept open is announced under the name of the last one
-[[mutation]]
-id = "M123"
-file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
-old = '''l_bus->m_node_id = std::move(p_node_id);'''
-new = '''static_cast<void>(p_node_id);'''
-test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 120 --output-on-failure'''
-
 # A thread of the pool takes the call of the end for the one of a turn
 [[mutation]]
 id = "M124"
@@ -1042,3 +992,19 @@ file = "src/CPPActressMAS/Agent.cpp"
 old = '''RecyclingAllocator<json>(), std::move(p_message))'''
 new = '''RecyclingAllocator<json>(), std::as_const(p_message))'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
+
+# A program that asked for nothing is seen by the other programs of the machine
+[[mutation]]
+id = "M126"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''	l_config.m_machine = false;'''
+new = '''	l_config.m_machine = true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''
+
+# A program stays alone when the environment that asks for the machine is not its first one
+[[mutation]]
+id = "M127"
+file = "src/CPPActressMAS/transport/Facade.cpp"
+old = '''					l_loopback->join_machine();'''
+new = '''					(void) l_loopback;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 90 --output-on-failure'''

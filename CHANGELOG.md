@@ -14,11 +14,11 @@ No version is released yet. This page says what the first one will hold.
   All the agents of a parallel turn see the others as they were when it began.
 - A question asked from outside or by an agent, with its answers or its deadline.
 - A simulation in the background, one source of draws, and lines printed whole from any thread.
-- A grid for the agents that stand somewhere: one agent per cell, a ground, the agents around, a picture for a window. The
-  others do without.
+- A grid for the agents that stand somewhere: one agent per cell, a ground, the agents around, a picture for a window.
+  The others do without.
 
 **Between programs**
-- The environments of one machine meet with nothing to set up.
+- The environments of a program meet with nothing to set up, and those of one machine when they ask for it.
 - Three network transports: Zenoh, MQTT, and the server of ActressMAS in C#.
 - An agent moves with its state and its messages, and its origin keeps it until it has started on the other side.
 - A documented protocol, version 1.5, with test vectors for another language.

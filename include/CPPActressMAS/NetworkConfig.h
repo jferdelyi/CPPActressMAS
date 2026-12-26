@@ -30,8 +30,9 @@
 namespace cam {
 
 	/**
-	 * Protocol of an environment: None keeps it on the loopback of the process, joined without connect at its first
-	 * start(); Loopback connects it to that loopback explicitly; the others reach the environments of other processes.
+	 * Protocol of an environment: None keeps it in its process, where it meets the others at its first start(), without
+	 * connect; Loopback also meets the other processes of this machine, and opens its namespace to them for the whole
+	 * process; the others reach other machines.
 	 * Mqtts makes SIGPIPE ignored for the process when its action is still the default, a handler of the application
 	 * stays (transport::TransportConfig::m_tls).
 	 **/
@@ -77,7 +78,7 @@ namespace cam {
 	 **/
 	struct NetworkConfig {
 		/**
-		 * Protocol; None keeps the environment on the loopback of the process.
+		 * Protocol; None keeps the environment in its process.
 		 **/
 		Protocol m_protocol = Protocol::None;
 
@@ -92,7 +93,7 @@ namespace cam {
 		std::uint16_t m_port = 0;
 
 		/**
-		 * Namespace of the environment, on the loopback of the process as on the network ([a-z0-9-]{1,32}): the
+		 * Namespace of the environment, in its process as on the network ([a-z0-9-]{1,32}): the
 		 * environments of different namespaces never see each other.
 		 * @snippet 10-admin/main.cpp site
 		 **/

@@ -25,7 +25,8 @@ tools/target/release/cam-console
 macOS, Linux and Windows (10, version 1803 or later). Under Linux, the windows need X11 or Wayland, and OpenGL, to run;
 nothing more to build.
 
-On one machine, there is nothing to set: the tools find the environments of the namespace `default`. `-n <namespace>` reads
+On one machine, the tools find the environments of the namespace `default` that asked for `Protocol::Loopback`
+([docs/NETWORK.md](../docs/NETWORK.md#on-one-machine)). `-n <namespace>` reads
 another one, `--url <url>` a system over [Zenoh or MQTT](../docs/NETWORK.md).
 
 ## How they work

@@ -47,7 +47,7 @@ namespace cam {
 	 * Configuration of an environment, written with designated initializers:
 	 * cam::Environment l_environment({.m_turns = 100, .m_mode = cam::EnvironmentMasMode::Sequential});
 	 * m_turns: maximum number of turns, 0 for no limit; m_delay_after_turn: in milliseconds; m_seed: seed of the
-	 * random order, drawn from std::random_device when absent; m_random: its generator; m_network: protocol, host, port
+	 * random order, drawn at random when absent; m_random: its generator; m_network: protocol, host, port
 	 * and namespace, the environment connects at its first start() unless the protocol is None (an invalid namespace
 	 * throws std::invalid_argument); m_endpoint: name and limits of that connection; m_accepted_agent_types: wire names of the agent types that may arrive here by migration (every type
 	 * of the catalogue of the process when absent); m_run_setup_separately: false to run the setup of an agent in the
@@ -72,7 +72,7 @@ namespace cam {
 		int m_delay_after_turn = 0;
 
 		/**
-		 * Seed of the random order, drawn from std::random_device when absent.
+		 * Seed of the random order, drawn at random when absent.
 		 **/
 		std::optional<unsigned int> m_seed{};
 

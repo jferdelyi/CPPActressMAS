@@ -1,31 +1,34 @@
 # Linking programs
 
-An environment opens no network until you give it one.
+An environment opens nothing until you ask for it.
 
 | Your programs are | What to do |
 |---|---|
-| on one machine | nothing: they meet by themselves |
-| on several machines | choose Zenoh or MQTT |
+| one program, with several environments | nothing: they meet by themselves |
+| several, on one machine | choose `Loopback` |
+| several, on several machines | choose Zenoh or MQTT |
 | with a system in C# | join its ActressMAS server |
 
 Example: [09-network](../Examples/09-network/README.md).
 
 ## On one machine
 
-The environments of a machine meet when they start, whether they share a process or not: in memory within a process,
-through local sockets between processes. Only the programs of the same user meet.
-The link of a program stays open for a second at most after its last environment, ready for the next one (not under
-Windows).
-
-They all meet in the namespace `default`. **Name a namespace to keep two systems apart**:
+The environments of a program meet when they start, in memory. Those of several programs meet when each program asks
+for it, through local sockets:
 
 ``` cpp
-cam::Environment l_environment({.m_network = {.m_namespace = "my-simulation"}});
+cam::Environment l_environment({.m_network = {.m_protocol = cam::Protocol::Loopback}});
 ```
+
+Only the programs of the same user meet. One environment that asks opens its namespace for the whole program: the
+others see its other environments of that namespace too.
+
+They all meet in the namespace `default`. **Name a namespace to keep two systems apart**: `.m_namespace =
+"my-simulation"`.
 
 - The processes meet in `/tmp/cam-<user id>/<namespace>/`, in the temporary folder of the user under Windows, or in the
   folder that `CAM_LOCAL_DIR` names. A process that cannot use it stays alone.
-- `is_connected()` stays false: it speaks of a network.
+- Without a protocol, `is_connected()` stays false.
 - A namespace holds 1 to 32 characters among `a` to `z`, `0` to `9` and `-`; another one is refused.
 
 ## On several machines

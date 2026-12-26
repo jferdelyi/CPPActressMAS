@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 /**
@@ -29,6 +30,14 @@ namespace cam {
 	 * Length of a generated agent identifier, the capacity of cam::AgentId.
 	 **/
 	constexpr std::size_t AGENT_ID_LENGTH = 15;
+
+	/**
+	 * Draw 64 random bits, from what the identifiers are made of. Thread-safe: one generator per thread, seeded once
+	 * from the entropy of the system. Not for secrets.
+	 * @return The bits
+	 * @machinery
+	 **/
+	[[nodiscard]] std::uint64_t random_bits();
 
 	/**
 	 * Generate a random UUID of version 4 (RFC 9562): 36 lowercase hexadecimal digits and dashes. Used for

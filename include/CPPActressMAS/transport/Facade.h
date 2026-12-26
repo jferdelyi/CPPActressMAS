@@ -121,6 +121,14 @@ namespace cam::transport {
 	[[nodiscard]] Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config = {});
 
 	/**
+	 * Open the loopback of a namespace, the one open() gives for "loopback://", without a URL to read.
+	 * @param p_config Its configuration; its namespace is a valid one
+	 * @return The open transport, or an error (same namespace, another codec: InvalidConfiguration)
+	 * @machinery
+	 **/
+	[[nodiscard]] Result<std::shared_ptr<Transport>> open_loopback(TransportConfig p_config);
+
+	/**
 	 * Open a transport of its own from a URL: never shared with the environments of the process, even for
 	 * loopback (tests, benchmarks, two nodes in one process).
 	 * @param p_url The URL

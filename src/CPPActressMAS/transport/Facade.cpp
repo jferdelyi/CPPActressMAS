@@ -79,11 +79,11 @@ namespace cam::transport {
 			return p_scheme == "mqtt" || p_scheme == "mqtts";
 		}
 
-		// The loopback of a URL, which reaches the other processes of the machine too
+		// The loopback of a URL
 		Result<std::shared_ptr<Transport>> make_loopback(ParsedUrl& p_url,
 														 std::shared_ptr<const EnvelopeCodec> p_codec) {
 			LoopbackOptions l_options;
-			l_options.m_machine = true;  // the environments of the other processes of the machine too
+			l_options.m_machine = p_url.m_config.m_machine;
 			return std::shared_ptr<Transport>(std::make_shared<LoopbackTransport>(
 				std::move(p_url.m_config), std::move(l_options), std::move(p_codec)));
 		}
@@ -386,6 +386,9 @@ namespace cam::transport {
 		// The key a transport is shared by in the process: scheme, namespace, meeting point, then the options that change
 		// the session, with their defaults
 		std::string share_key(const ParsedUrl& p_url) {
+			if (p_url.m_scheme == "loopback") {
+				return "loopback " + p_url.m_config.m_namespace;  // no meeting point nor options
+			}
 			std::vector<std::string> l_options;
 			for (const auto& [l_key, l_value]: p_url.m_options) {
 				if (l_key != "listen" && l_key != "connect") {
@@ -432,6 +435,40 @@ namespace cam::transport {
 			return {};
 		}
 
+		// The transport of a parsed URL that the process shares, opened by the first one that names it
+		Result<std::shared_ptr<Transport>> open_shared(ParsedUrl& p_url) {
+			// The environments of one process that name the same namespace and meeting point share one transport: one node
+			// per process, and on the loopback, what lets them see each other. A reused one is already open; an entry dies
+			// with the last environment that holds its transport.
+			static std::mutex s_mutex;
+			static std::map<std::string, std::weak_ptr<Transport>> s_shared;
+			const std::lock_guard<std::mutex> l_lock(s_mutex);
+			std::erase_if(s_shared, [](const auto& p_entry) { return p_entry.second.expired(); });
+			const std::string l_key = share_key(p_url);
+			if (const auto l_found = s_shared.find(l_key); l_found != s_shared.end()) {
+				if (auto l_shared = l_found->second.lock()) {
+					if (const std::string l_conflict = conflict(p_url.m_scheme, l_shared->config(), p_url.m_config);
+						!l_conflict.empty()) {
+						return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+										  "the " + p_url.m_scheme + " transport of namespace " +
+											  p_url.m_config.m_namespace + " is already open in this process with " +
+											  l_conflict);
+					}
+					if (const auto l_loopback = std::dynamic_pointer_cast<LoopbackTransport>(l_shared);
+						l_loopback && p_url.m_config.m_machine) {
+						l_loopback->join_machine();
+					}
+					return l_shared;
+				}
+			}
+			auto l_transport = open_parsed(p_url);
+			if (!l_transport) {
+				return l_transport.error();
+			}
+			s_shared[l_key] = l_transport.value();
+			return l_transport;
+		}
+
 	} // namespace
 
 	Result<std::shared_ptr<Transport>> open(const std::string& p_url, TransportConfig p_config) {
@@ -439,36 +476,16 @@ namespace cam::transport {
 		if (!l_parsed) {
 			return l_parsed.error();
 		}
-		ParsedUrl& l_url = l_parsed.value();
-		if (l_url.m_scheme == "actressmas") {
-			return open_parsed(l_url);  // the container names the connection: never shared
-		}
-		// The environments of one process that name the same namespace and meeting point share one transport: one node
-		// per process, and on the loopback, what lets them see each other. A reused one is already open; an entry dies
-		// with the last environment that holds its transport.
-		static std::mutex s_mutex;
-		static std::map<std::string, std::weak_ptr<Transport>> s_shared;
-		const std::lock_guard<std::mutex> l_lock(s_mutex);
-		std::erase_if(s_shared, [](const auto& p_entry) { return p_entry.second.expired(); });
-		const std::string l_key = share_key(l_url);
-		if (const auto l_found = s_shared.find(l_key); l_found != s_shared.end()) {
-			if (auto l_shared = l_found->second.lock()) {
-				if (const std::string l_conflict = conflict(l_url.m_scheme, l_shared->config(), l_url.m_config);
-					!l_conflict.empty()) {
-					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-									  "the " + l_url.m_scheme + " transport of namespace " +
-										  l_url.m_config.m_namespace + " is already open in this process with " +
-										  l_conflict);
-				}
-				return l_shared;
-			}
-		}
-		auto l_transport = open_parsed(l_url);
-		if (!l_transport) {
-			return l_transport.error();
-		}
-		s_shared[l_key] = l_transport.value();
-		return l_transport;
+		// The container of ActressMAS names the connection: never shared
+		return l_parsed.value().m_scheme == "actressmas" ? open_parsed(l_parsed.value())
+														 : open_shared(l_parsed.value());
+	}
+
+	Result<std::shared_ptr<Transport>> open_loopback(TransportConfig p_config) {
+		ParsedUrl l_url;
+		l_url.m_scheme = "loopback";
+		l_url.m_config = std::move(p_config);
+		return open_shared(l_url);
 	}
 
 	Result<std::shared_ptr<Transport>> open_unshared(const std::string& p_url, TransportConfig p_config) {
