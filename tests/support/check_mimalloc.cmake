@@ -5,7 +5,7 @@
 # The project is configured in CAM_WORK with its examples and its benchmarks. Without CAM_MIMALLOC, no file of the build
 # folder names mimalloc, the entry of the option in the cache aside: no program links it, nothing was fetched. With it, a
 # build under a sanitizer is refused, whether CAM_SANITIZER or the flags say so, and so is any build on a system other
-# than macOS and Linux.
+# than macOS and Linux. The path of CAM_WORK, which the files of the build folder repeat, must not name mimalloc.
 cmake_minimum_required(VERSION 3.22)
 if (NOT CAM_ROOT OR NOT CAM_WORK OR NOT CAM_CC OR NOT CAM_CXX OR NOT CAM_GENERATOR)
 	message(FATAL_ERROR "usage: cmake -DCAM_ROOT=<source folder> -DCAM_WORK=<scratch folder> -DCAM_CC=<C compiler> "
@@ -40,8 +40,7 @@ list(LENGTH l_files l_count)
 foreach (l_file IN LISTS l_files)
 	file(RELATIVE_PATH l_shown "${CAM_WORK}/without" "${l_file}")
 	file(READ "${l_file}" l_text)
-	# The folders of the check and of the project may have any name
-	string(REPLACE "${CAM_WORK}" "" l_text "${l_text}")
+	# The folder of the project may have any name
 	string(REPLACE "${CAM_ROOT}" "" l_text "${l_text}")
 	if (l_shown STREQUAL "CMakeCache.txt")
 		# The entry of the option, and its description, which CMake cuts into several lines
