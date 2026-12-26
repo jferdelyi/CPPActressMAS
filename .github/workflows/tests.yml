@@ -136,6 +136,13 @@ jobs:
         run: cmake --build --preset core
       - name: Test
         run: ctest --preset core -j4
+      # The option CAM_MIMALLOC, in a build of its own: the program linked to it, and the benchmarks run once
+      - name: With mimalloc
+        if: matrix.arch == 'x86-64' && matrix.compiler == 'gcc' && matrix.build_type == 'Release'
+        run: |
+          cmake --preset bench -B build/mimalloc -DCAM_MIMALLOC=ON -DBUILD_EXAMPLES=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build/mimalloc -j4
+          ctest --test-dir build/mimalloc -L "unit|perf" -j2 --output-on-failure
 
   linux-sanitizers:
     name: Linux, gcc, ${{ matrix.sanitizer }}

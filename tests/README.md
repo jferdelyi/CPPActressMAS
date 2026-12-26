@@ -77,7 +77,7 @@ At every push ([`tests.yml`](../.github/workflows/tests.yml)), warnings as error
 |---|---|
 | Quick gate, clang-tidy, reference | `run.sh --quick`; clang-tidy; Doxygen without a warning |
 | macOS | the `core` preset, every type, the Rust tools; then the library for iOS |
-| Linux, x86-64 and arm64 | the `core` preset, every type, with gcc and clang, Debug and Release |
+| Linux, x86-64 and arm64 | the `core` preset, every type, with gcc and clang, Debug and Release; once more with mimalloc, `unit` and `perf` |
 | Linux, sanitizers | the `asan` and `tsan` presets, without MQTT nor Zenoh |
 | Linux, MQTT | everything but Zenoh, with a Mosquitto broker, TLS included |
 | Linux, Zenoh | everything but MQTT, in `debug` and `tsan` |
