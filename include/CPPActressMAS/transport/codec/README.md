@@ -13,5 +13,5 @@ How an envelope, and the content of its message, become bytes. A transport uses 
 Two more codecs are internal, in `src/CPPActressMAS/transport/codec/`: `CompactCodec.h`, with fixed fields, and `JsonCodec.h`,
 readable. `Codecs.cpp`, beside them, is the only file that knows all three.
 
-The format, and what each version from 1.0 to 1.4 added: [docs/PROTOCOL.md](../../../../docs/PROTOCOL.md). Its test vectors:
+The format, and what each version from 1.0 to 1.5 added: [docs/PROTOCOL.md](../../../../docs/PROTOCOL.md). Its test vectors:
 `tests/unit/vectors/envelope/`.

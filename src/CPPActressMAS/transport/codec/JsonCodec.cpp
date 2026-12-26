@@ -85,9 +85,7 @@ namespace cam::transport {
 					{"agent_name", l_transfer->m_agent_name},
 					{"state_encoding", enum_name(ENCODINGS, static_cast<std::uint8_t>(l_transfer->m_state_encoding))},
 					{"state", to_base64(l_transfer->m_state)},
-					{"queue", l_queue},
-					{"uses_observables", l_transfer->m_uses_observables},
-					{"observables", to_base64(l_transfer->m_observables)}};
+					{"queue", l_queue}};
 			}
 			if (const auto* l_control = std::get_if<AgentControl>(&p_envelope.m_payload)) {
 				json l_result = {{"transfer_id", l_control->m_transfer_id},
@@ -362,8 +360,6 @@ namespace cam::transport {
 					l_transfer.m_queue.push_back(std::move(l_decoded.value()));
 				}
 			}
-			l_transfer.m_uses_observables = p_reader.boolean(p_object, "uses_observables");
-			l_transfer.m_observables = p_reader.bytes(p_object, "observables");
 			return l_transfer;
 		}
 

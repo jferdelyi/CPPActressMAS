@@ -9,7 +9,6 @@
   "payload": {
     "agent_id": "11111111-2222-4333-8444-555555555555",
     "agent_name": "alice",
-    "observables": "81a178ca3fc00000",
     "queue": [
       {
         "content": "82a568656c6c6fa5776f726c64a16e07",
@@ -66,8 +65,7 @@
     "state_encoding": 4,
     "transfer_id": "t-0003",
     "type": "transfer",
-    "type_name": "MobileAgent",
-    "uses_observables": true
+    "type_name": "MobileAgent"
   },
   "priority": 0,
   "scope": 0,
@@ -80,5 +78,5 @@
   "target_kind": 0,
   "target_name": "",
   "version_major": 1,
-  "version_minor": 1
+  "version_minor": 5
 }

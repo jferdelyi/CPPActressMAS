@@ -104,8 +104,7 @@ message AgentTransfer {
   ContentEncoding state_encoding = 5;
   bytes state = 6;
   repeated Envelope queue = 7;
-  bool uses_observables = 8;
-  bytes observables = 9;
+  reserved 8, 9;  // until 1.4, what the agent showed: a reader skips them
 }
 
 // Since 1.4: how far an environment had delivered the messages of network scope of a sender (its stream to all).

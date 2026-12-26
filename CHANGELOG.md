@@ -16,7 +16,7 @@ No version is released yet. This page says what the first one will hold.
 - The environments of one machine meet with nothing to set up.
 - Three network transports: Zenoh, MQTT, and the server of ActressMAS in C#.
 - An agent moves with its state and its messages, and its origin keeps it until it has started on the other side.
-- A documented protocol, version 1.4, with test vectors for another language.
+- A documented protocol, version 1.5, with test vectors for another language.
 
 **Around a running system**
 - An administration channel: read a system, pause it, add, move and remove agents.

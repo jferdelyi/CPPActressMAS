@@ -50,8 +50,7 @@ fn describe(envelope: &Envelope) -> Value {
         Payload::Transfer(transfer) => json!({
             "type": "transfer", "transfer_id": transfer.transfer_id, "type_name": transfer.type_name, "agent_id": transfer.agent_id,
             "agent_name": transfer.agent_name, "state_encoding": transfer.state_encoding.to_wire(), "state": hex(&transfer.state),
-            "queue": transfer.queue.iter().map(describe).collect::<Vec<_>>(), "uses_observables": transfer.uses_observables,
-            "observables": hex(&transfer.observables)
+            "queue": transfer.queue.iter().map(describe).collect::<Vec<_>>()
         }),
         Payload::Control(control) => {
             let mut value = json!({
@@ -161,6 +160,17 @@ fn the_presence_of_a_client_carries_its_kind_and_the_presences_written_before_ar
     let mut unknown = bytes.clone();
     unknown[field + 1] = 0x02;
     assert!(protobuf::decode(&unknown, MAX_ENVELOPE_BYTES).is_err());
+}
+
+#[test]
+fn an_offer_written_before_1_5_still_reads_without_what_the_agent_showed() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/unit/vectors/envelope/protobuf/v1");
+    for (name, minor) in [("agent_offer_with_queue", 0), ("agent_offer_with_named_queue", 1)] {
+        let bytes = std::fs::read(folder.join("before_1_5").join(name).with_extension("bin")).unwrap();
+        let (_, _, mut expected) = vectors().into_iter().find(|(vector, _, _)| vector == name).unwrap();
+        expected["version_minor"] = json!(minor);
+        assert_eq!(describe(&protobuf::decode(&bytes, MAX_ENVELOPE_BYTES).unwrap()), expected, "{name}");
+    }
 }
 
 #[test]

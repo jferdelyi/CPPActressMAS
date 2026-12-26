@@ -1,4 +1,4 @@
-# The wire protocol (version 1.4)
+# The wire protocol (version 1.5)
 
 What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
 and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
@@ -26,7 +26,8 @@ fields in their number order, except `sender_name` (24), written last; a decoder
 - **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
   (`sender_name`), 2 since the kind of a presence (`kind`, below), 3 since the proof that a migrated agent started
   (`AGENT_COMMITTED`) and the hold of an acceptance (`hold_ms`, both under Migration), 4 since the positions of a
-  confirmation (`delivered`, under Migration). A 1.4 decoder reads a 1.0 to 1.3 envelope.
+  confirmation (`delivered`, under Migration), 5 since an agent moves without what it shows (under Migration). A 1.5
+  decoder reads a 1.0 to 1.4 envelope.
 - **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
 - **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
   characters among `a` to `z`, `0` to `9` and `-`.
@@ -35,7 +36,7 @@ fields in their number order, except `sender_name` (24), written last; a decoder
   its target kind; an offer carries a transfer, an accept, reject, commit, abort or committed a control, a presence a
   presence of a known kind, a directory event an event, each with valid identifiers.
 - **Vectors**: `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each; the protobuf
-  ones were checked against `protoc`. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
+  ones were checked against `protoc`. `before_1_5/` keeps the offers as they were written until 1.4, to read only. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
   bytes.
 
 ## Addresses and flows
@@ -157,6 +158,15 @@ the one of 1.3, and the agent may get in B a message of network scope it had in 
 
 In `compact`, the hold is written on its four bytes even when 0. Then come the count of the positions on four bytes and, for
 each, the environment id (a string), the epoch (four bytes) and the sequence (eight bytes), low first.
+
+Until 1.4, a transfer also carried what the agent showed the others: a flag, then MessagePack bytes. A 1.5 offer has
+neither: the agent shows itself again in B, from its state. A 1.5 decoder reads both in an older offer and leaves them.
+
+| Codec | What the agent showed, until 1.4 | A 1.5 offer read by a 1.4 decoder |
+|---|---|---|
+| compact | after the queue, one byte (0 or 1), then a byte array | refused (bytes missing): the agent stays in A, after the migration timeout |
+| protobuf | fields 8 and 9 of `AgentTransfer`, reserved since | read |
+| json | keys `"uses_observables"` and `"observables"` | read |
 
 ## The machine bus
 

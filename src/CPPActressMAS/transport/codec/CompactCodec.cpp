@@ -211,8 +211,10 @@ namespace cam::transport {
 					write_envelope_body(l_nested_writer, l_queued, p_codec);
 					p_writer.bytes(l_nested);
 				}
-				p_writer.u8(l_transfer->m_uses_observables ? 1 : 0);
-				p_writer.bytes(l_transfer->m_observables);
+				if (p_envelope.m_version_minor < 5) {  // until 1.4, what the agent showed: nothing
+					p_writer.u8(0);
+					p_writer.bytes({});
+				}
 			} else if (const auto* l_control = std::get_if<AgentControl>(&p_envelope.m_payload)) {
 				p_writer.u8(PAYLOAD_CONTROL);
 				p_writer.text(l_control->m_transfer_id);
@@ -298,7 +300,7 @@ namespace cam::transport {
 
 		// The agent that an offer carries; its queued envelopes cannot hold another transfer
 		AgentTransfer read_transfer(Reader& p_reader, const std::size_t p_max_bytes, const CompactCodec& p_codec,
-									const int p_depth) {
+									const std::uint8_t p_version_minor, const int p_depth) {
 			AgentTransfer l_transfer;
 			l_transfer.m_transfer_id = p_reader.text();
 			l_transfer.m_type_name = p_reader.text();
@@ -327,8 +329,10 @@ namespace cam::transport {
 				}
 				l_transfer.m_queue.push_back(std::move(l_decoded.value()));
 			}
-			l_transfer.m_uses_observables = p_reader.u8() != 0;
-			l_transfer.m_observables = p_reader.bytes(p_max_bytes);
+			if (p_version_minor < 5) {  // until 1.4, what the agent showed: it shows itself again
+				p_reader.u8();
+				p_reader.bytes(p_max_bytes);
+			}
 			return l_transfer;
 		}
 
@@ -406,7 +410,8 @@ namespace cam::transport {
 			switch (p_reader.u8()) {
 				case PAYLOAD_NONE: p_envelope.m_payload = std::monostate{}; break;
 				case PAYLOAD_TRANSFER:
-					p_envelope.m_payload = read_transfer(p_reader, p_max_bytes, p_codec, p_depth);
+					p_envelope.m_payload =
+						read_transfer(p_reader, p_max_bytes, p_codec, p_envelope.m_version_minor, p_depth);
 					break;
 				case PAYLOAD_CONTROL: p_envelope.m_payload = read_control(p_reader, p_envelope.m_version_minor); break;
 				case PAYLOAD_PRESENCE:

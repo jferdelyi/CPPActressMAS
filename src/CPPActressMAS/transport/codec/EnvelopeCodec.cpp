@@ -126,8 +126,7 @@ namespace cam::transport {
 				l_transfer->m_type_name.empty() || l_transfer->m_type_name.size() > ENVELOPE_MAX_STRING_BYTES) {
 				return invalid_envelope("invalid agent transfer");
 			}
-			if (l_transfer->m_state.size() > p_max_content_bytes ||
-				l_transfer->m_observables.size() > p_max_content_bytes) {
+			if (l_transfer->m_state.size() > p_max_content_bytes) {
 				return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
 								  "agent state larger than the configured maximum");
 			}

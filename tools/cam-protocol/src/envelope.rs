@@ -24,8 +24,8 @@ pub const VERSION_MAJOR: u8 = 1;
 
 /// The minor version written by this library: 1.1 carries the name of the sender agent, 1.2 the kind of a presence,
 /// 1.3 the proof that a migrated agent started and the hold announced by an acceptance, 1.4 the messages of network
-/// scope that a migrated agent got at its origin.
-pub const VERSION_MINOR: u8 = 4;
+/// scope that a migrated agent got at its origin, 1.5 an agent that moves without what it shows.
+pub const VERSION_MINOR: u8 = 5;
 
 /// The longest string of an envelope, in bytes.
 pub const MAX_STRING_BYTES: usize = 65535;
@@ -130,10 +130,6 @@ pub struct AgentTransfer {
     pub state: Vec<u8>,
     /// The messages not consumed yet.
     pub queue: Vec<Envelope>,
-    /// True when the agent publishes observables.
-    pub uses_observables: bool,
-    /// Its observables.
-    pub observables: Vec<u8>,
 }
 
 /// The payload of an accept, a reject, a commit or an abort of a transfer, and of the proof of arrival (since 1.3).
@@ -367,7 +363,7 @@ fn validate_offer(envelope: &Envelope, max_content_bytes: usize) -> Result<()> {
     if !is_valid_identifier(&transfer.transfer_id) || !is_valid_identifier(&transfer.agent_id) || transfer.type_name.is_empty() || transfer.type_name.len() > MAX_STRING_BYTES {
         return Err(Error::invalid("invalid agent transfer"));
     }
-    if transfer.state.len() > max_content_bytes || transfer.observables.len() > max_content_bytes {
+    if transfer.state.len() > max_content_bytes {
         return Err(Error::too_large("agent state larger than the configured maximum"));
     }
     Ok(())

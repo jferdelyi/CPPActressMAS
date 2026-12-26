@@ -106,16 +106,6 @@ namespace cam::transport {
 		 * Messages the agent had not consumed, in order.
 		 **/
 		std::vector<Envelope> m_queue;
-
-		/**
-		 * True if the agent uses observables.
-		 **/
-		bool m_uses_observables = false;
-
-		/**
-		 * Observables of the agent, in MessagePack.
-		 **/
-		std::vector<std::uint8_t> m_observables;
 	};
 
 	/**
@@ -261,9 +251,10 @@ namespace cam::transport {
 	/**
 	 * Minor version of the envelopes this library creates: 1 adds the name of the sender of a message, 2 the kind of a
 	 * presence, 3 the proof that a migrated agent started (AgentCommitted) and the hold of an acceptance, 4 the
-	 * messages of network scope that a migrated agent got at its origin (the positions of a confirmation).
+	 * messages of network scope that a migrated agent got at its origin (the positions of a confirmation), 5 an agent
+	 * that moves without what it shows.
 	 **/
-	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 4;
+	inline constexpr std::uint8_t ENVELOPE_VERSION_MINOR = 5;
 
 	/**
 	 * The envelope. Identifiers are the strings used by the core (canonical UUIDs for environments

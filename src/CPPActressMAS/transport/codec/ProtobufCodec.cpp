@@ -36,7 +36,7 @@ namespace cam::transport {
 									PRIORITY = 19, TRANSFER = 20, CONTROL = 21, PRESENCE = 22, DIRECTORY = 23,
 									SENDER_NAME = 24;
 			constexpr std::uint64_t TRANSFER_ID = 1, TYPE_NAME = 2, AGENT_ID = 3, AGENT_NAME = 4, STATE_ENCODING = 5,
-									STATE = 6, QUEUE = 7, USES_OBSERVABLES = 8, OBSERVABLES = 9;
+									STATE = 6, QUEUE = 7;
 			constexpr std::uint64_t CONTROL_TRANSFER_ID = 1, CONTROL_AGENT_ID = 2, ACCEPTED = 3, REASON = 4,
 									HOLD_MS = 5, DELIVERED = 6;
 			constexpr std::uint64_t POSITION_ENVIRONMENT_ID = 1, POSITION_EPOCH = 2, POSITION_SEQUENCE = 3;
@@ -303,8 +303,6 @@ namespace cam::transport {
 				write_envelope(l_nested_writer, l_queued);
 				l_writer.message(field::QUEUE, l_nested);
 			}
-			l_writer.boolean(field::USES_OBSERVABLES, p_transfer.m_uses_observables);
-			l_writer.bytes(field::OBSERVABLES, p_transfer.m_observables);
 			return l_out;
 		}
 
@@ -440,8 +438,6 @@ namespace cam::transport {
 						l_transfer.m_queue.push_back(std::move(l_decoded.value()));
 						break;
 					}
-					case field::USES_OBSERVABLES: l_transfer.m_uses_observables = l_reader.uint(l_wire) != 0; break;
-					case field::OBSERVABLES: l_transfer.m_observables = l_reader.bytes(l_wire, p_max_bytes); break;
 					default: l_reader.skip(l_wire); break;
 				}
 			}

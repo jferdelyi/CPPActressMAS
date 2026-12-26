@@ -26,6 +26,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <CPPActressMAS/transport/codec/CompactCodec.h>
@@ -85,9 +86,7 @@ namespace {
 					{"agent_name", l_transfer->m_agent_name},
 					{"state_encoding", static_cast<int>(l_transfer->m_state_encoding)},
 					{"state", hex(l_transfer->m_state)},
-					{"queue", l_queue},
-					{"uses_observables", l_transfer->m_uses_observables},
-					{"observables", hex(l_transfer->m_observables)}};
+					{"queue", l_queue}};
 		}
 		if (const auto* l_control = std::get_if<cam::transport::AgentControl>(&p_envelope.m_payload)) {
 			json l_result = {{"type", "control"},
@@ -207,8 +206,6 @@ namespace {
 			for (const auto& l_queued: l_payload.at("queue")) {
 				l_transfer.m_queue.push_back(from_json(l_queued));
 			}
-			l_transfer.m_uses_observables = l_payload.at("uses_observables").get<bool>();
-			l_transfer.m_observables = unhex(l_payload.at("observables").get<std::string>());
 			l_envelope.m_payload = std::move(l_transfer);
 		} else if (l_type == "control") {
 			cam::transport::AgentControl l_control;
@@ -385,8 +382,10 @@ namespace {
 		return l_envelope;
 	}
 
+	// Version 1.5: an agent moves without what it shows
 	cam::transport::Envelope agent_offer_with_queue() {
 		cam::transport::Envelope l_envelope;
+		l_envelope.m_version_minor = 5;
 		l_envelope.m_kind = cam::transport::EnvelopeKind::AgentOffer;
 		l_envelope.m_sender_environment = ENV_A;
 		l_envelope.m_epoch = 9;
@@ -402,8 +401,6 @@ namespace {
 		l_transfer.m_state = json::to_msgpack(json{{"counter", 3}});
 		l_transfer.m_queue.push_back(message_by_id());
 		l_transfer.m_queue.push_back(empty_message());
-		l_transfer.m_uses_observables = true;
-		l_transfer.m_observables = json::to_msgpack(json{{"x", 1.5}});
 		l_envelope.m_payload = std::move(l_transfer);
 		return l_envelope;
 	}
@@ -417,10 +414,9 @@ namespace {
 		return l_envelope;
 	}
 
-	// Version 1.1: the queue of a moving agent keeps the names of the senders
+	// The queue of a moving agent keeps, since version 1.1, the names of the senders
 	cam::transport::Envelope agent_offer_with_named_queue() {
 		cam::transport::Envelope l_envelope = agent_offer_with_queue();
-		l_envelope.m_version_minor = 1;
 		auto& l_transfer = std::get<cam::transport::AgentTransfer>(l_envelope.m_payload);
 		l_transfer.m_transfer_id = "t-0003";
 		for (auto& l_queued: l_transfer.m_queue) {
@@ -779,6 +775,30 @@ TEST_SUITE("envelope_codec") {
 			cam::transport::Envelope l_invalid = agent_commit_with_positions();
 			std::get<cam::transport::AgentControl>(l_invalid.m_payload).m_delivered[0].m_environment_id = "not an id";
 			CHECK_FALSE(l_codec->decode(encode(*l_codec, l_invalid), MAX_BYTES).has_value());
+		}
+	}
+
+	TEST_CASE("an offer written before version 1.5 still reads, without what the agent showed") {
+		for (const auto& l_name: cam::transport::codec_names()) {
+			const auto l_codec = cam::transport::make_codec(l_name);
+			const std::string l_directory = std::string(CAM_VECTORS_DIR) + "/envelope/" + l_name + "/v1/before_1_5/";
+			for (const auto& [l_vector, l_minor, l_make]:
+				 {std::tuple{"agent_offer_with_queue", 0, &agent_offer_with_queue},
+				  std::tuple{"agent_offer_with_named_queue", 1, &agent_offer_with_named_queue}}) {
+				CAPTURE(l_name);
+				CAPTURE(l_vector);
+				const auto l_bin = read_file(l_directory + l_vector + ".bin");
+				REQUIRE_FALSE(l_bin.empty());
+				const auto l_decoded = l_codec->decode(l_bin, MAX_BYTES);
+				REQUIRE_MESSAGE(l_decoded.has_value(), (l_decoded ? std::string() : l_decoded.error().m_message));
+				cam::transport::Envelope l_expected = l_make();
+				l_expected.m_version_minor = static_cast<std::uint8_t>(l_minor);
+				CHECK(to_json(l_decoded.value()) == to_json(l_expected));
+				// Written in its version, it reads in every version
+				const auto l_again = l_codec->decode(encode(*l_codec, l_expected), MAX_BYTES);
+				REQUIRE(l_again.has_value());
+				CHECK(to_json(l_again.value()) == to_json(l_expected));
+			}
 		}
 	}
 

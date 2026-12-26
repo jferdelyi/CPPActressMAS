@@ -808,3 +808,11 @@ file = "include/CPPActressMAS/detail/Shown.h"
 old = '''std::ranges::stable_sort(m_all, {}, l_order);'''
 new = '''static_cast<void>(0);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_order_tests && ctest --preset core -R '^unit[.]parallel_order$' --timeout 60 --output-on-failure'''
+
+# A compact offer written before 1.5 is refused
+[[mutation]]
+id = "M100"
+file = "src/CPPActressMAS/transport/codec/CompactCodec.cpp"
+old = '''			if (p_version_minor < 5) {'''
+new = '''			if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 60 --output-on-failure'''

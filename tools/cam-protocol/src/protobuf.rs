@@ -84,8 +84,6 @@ mod field {
     pub const STATE_ENCODING: u64 = 5;
     pub const STATE: u64 = 6;
     pub const QUEUE: u64 = 7;
-    pub const USES_OBSERVABLES: u64 = 8;
-    pub const OBSERVABLES: u64 = 9;
 
     pub const CONTROL_TRANSFER_ID: u64 = 1;
     pub const CONTROL_AGENT_ID: u64 = 2;
@@ -242,8 +240,6 @@ fn write_transfer(writer: &mut Writer<'_>, transfer: &AgentTransfer) {
     for queued in &transfer.queue {
         writer.message(field::QUEUE, &nested(|nested| write_envelope(nested, queued)));
     }
-    writer.boolean(field::USES_OBSERVABLES, transfer.uses_observables);
-    writer.bytes(field::OBSERVABLES, &transfer.observables);
 }
 
 fn write_control(writer: &mut Writer<'_>, control: &AgentControl) {
@@ -508,8 +504,6 @@ fn read_transfer(bytes: &[u8], max_bytes: usize, depth: u32) -> Result<AgentTran
         match number {
             field::TRANSFER_ID => transfer.transfer_id = reader.text(wire_type)?,
             field::QUEUE => read_queued(&mut transfer.queue, reader.message(wire_type)?, max_bytes, depth)?,
-            field::USES_OBSERVABLES => transfer.uses_observables = reader.uint(wire_type)? != 0,
-            field::OBSERVABLES => transfer.observables = reader.bytes(wire_type, max_bytes)?,
             _ => reader.skip(wire_type)?,
         }
     }
