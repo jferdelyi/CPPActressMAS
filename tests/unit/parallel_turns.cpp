@@ -289,6 +289,22 @@ TEST_SUITE("parallel_turns") {
 		CHECK(l_threads.size() > 4);
 	}
 
+	TEST_CASE("the threads of a pool that ends right after a turn end too, called in vain or not") {
+		// A thread may wake up for a call taken back, and find the one of the end: it must not take it for a turn. More
+		// threads than the processor has cores: some are often interrupted on the way
+		Thrower l_first("first", false);
+		Thrower l_second("second", false);
+		const std::vector<cam::Agent*> l_agents{&l_first, &l_second};
+		constexpr int c_pools = 8000;
+		for (int i = 0; i < c_pools; i++) {
+			cam::TurnPool l_pool(16);
+			for (int j = 0; j < i % 4 + 1; j++) {
+				l_pool.run(l_agents, true);
+			}
+		}
+		CHECK(l_first.m_actions + l_second.m_actions > c_pools);
+	}
+
 	TEST_CASE("the exceptions of a turn leave together, in the order of addition, once every agent has run") {
 		for (const int l_count: {5, 5000}) {
 			CAPTURE(l_count);

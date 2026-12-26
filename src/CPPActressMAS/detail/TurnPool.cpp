@@ -179,12 +179,13 @@ void cam::TurnPool::work(const std::size_t p_thread) {
 	std::atomic<Activity>& l_activity = m_workers[p_thread].m_activity;
 	while (true) {
 		wait_change(l_activity, WAITING);
-		if (m_stop.load(std::memory_order_acquire)) {
-			return;
-		}
 		Activity l_called = CALLED;
 		if (!l_activity.compare_exchange_strong(l_called, WORKING, std::memory_order_acq_rel)) {
 			continue;  // the call was taken back
+		}
+		// Read once the call is accepted: the one of a turn may have been taken back, and followed by the one of the end
+		if (m_stop.load(std::memory_order_acquire)) {
+			return;
 		}
 		call_two(2 * p_thread + 2);
 		run_agents(p_thread);

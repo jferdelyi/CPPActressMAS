@@ -1011,3 +1011,26 @@ file = "src/CPPActressMAS/transport/loopback/MachineBus.cpp"
 old = '''l_bus->m_node_id = std::move(p_node_id);'''
 new = '''static_cast<void>(p_node_id);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_machine_tests && ctest --preset core -R '^integration[.]machine$' --timeout 120 --output-on-failure'''
+
+# A thread of the pool takes the call of the end for the one of a turn
+[[mutation]]
+id = "M124"
+file = "src/CPPActressMAS/detail/TurnPool.cpp"
+old = '''		Activity l_called = CALLED;
+		if (!l_activity.compare_exchange_strong(l_called, WORKING, std::memory_order_acq_rel)) {
+			continue;  // the call was taken back
+		}
+		// Read once the call is accepted: the one of a turn may have been taken back, and followed by the one of the end
+		if (m_stop.load(std::memory_order_acquire)) {
+			return;
+		}
+'''
+new = '''		if (m_stop.load(std::memory_order_acquire)) {
+			return;
+		}
+		Activity l_called = CALLED;
+		if (!l_activity.compare_exchange_strong(l_called, WORKING, std::memory_order_acq_rel)) {
+			continue;  // the call was taken back
+		}
+'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 60 --output-on-failure'''
