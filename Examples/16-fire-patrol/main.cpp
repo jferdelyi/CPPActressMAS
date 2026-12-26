@@ -24,7 +24,6 @@
 #include <future>
 #include <memory>
 #include <string>
-#include <thread>
 #include <type_traits>
 
 #include <Window.hpp>
@@ -117,7 +116,7 @@ int main() {
 	Reply l_reply;
 	std::string l_status = "click on the terrain to light a fire";
 	l_environment.step();  // the turn of the setups, then it holds until Play or Step
-	std::thread l_simulation(&cam::Environment::start, &l_environment);
+	const cam::Run l_simulation = l_environment.start_in_background();
 	while (!WindowShouldClose()) {
 		light_on_click(l_environment, l_reply, l_status);
 		const fire::Mind l_mind = l_scene.mind();
@@ -131,7 +130,5 @@ int main() {
 	}
 	CloseWindow();
 
-	l_environment.stop();
-	l_simulation.join();
 	return 0;
 }

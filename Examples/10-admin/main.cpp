@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // A running multi-agent system, read from outside through its administration channel. A site of three sensors runs
-// on its own thread; a client (cam::Client), which hosts no agent, asks the site for its environment, its agents and
+// in the background; a client (cam::Client), which hosts no agent, asks the site for its environment, its agents and
 // their observables, then for the saved state of one sensor. "Admin serve" keeps the site running, to read it with the
 // tool cam from another terminal.
 
@@ -24,7 +24,6 @@
 #include <iostream>
 #include <optional>
 #include <string>
-#include <thread>
 
 #include <CPPActressMAS/Client.h>
 #include <CPPActressMAS/Environment.h>
@@ -63,14 +62,12 @@ namespace {
 	int read(const cam::Client& p_client) {
 		//! [client]
 		// The site appears once its presence reaches the client
-		for (int i = 0; i < 50 && p_client.environments().empty(); i++) {
-			std::this_thread::sleep_for(100ms);
-		}
-		if (p_client.environments().empty()) {
+		const auto l_found = p_client.wait_for_environment("site", 5s);
+		if (!l_found) {
 			std::cout << "no environment seen" << std::endl;
 			return 1;
 		}
-		const std::string l_site = p_client.environments().front().m_id;
+		const std::string& l_site = *l_found;
 		//! [client]
 
 		const auto l_environment = ask(p_client, l_site, {{"op", "environment"}});
@@ -108,12 +105,12 @@ int main(int argc, char** argv) {
 	for (int i = 1; i <= 3; i++) {
 		l_site.add<Sensor>("sensor-" + std::to_string(i), 19.5 + i);
 	}
-	std::thread l_simulation(&cam::Environment::start, &l_site);
+	cam::Run l_simulation = l_site.start_in_background();
 	//! [site]
 
 	if (l_serve) {
 		std::cout << "the site runs in the namespace admin-example: cam -n admin-example env list" << std::endl;
-		l_simulation.join();  // until the process is stopped
+		l_simulation.wait();  // until the process is stopped
 		return 0;
 	}
 	int l_result = 1;
@@ -124,7 +121,5 @@ int main(int argc, char** argv) {
 		//! [join]
 		l_result = read(l_client);
 	}
-	l_site.stop();
-	l_simulation.join();
 	return l_result;
 }

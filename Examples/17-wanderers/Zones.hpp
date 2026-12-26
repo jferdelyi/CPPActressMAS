@@ -35,7 +35,6 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -108,7 +107,7 @@ namespace wanderers {
 		return l_zones;
 	}
 
-	// The zones of the program, each run in its thread: those it opens, and those the window creates through the
+	// The zones of the program, each run in the background: those it opens, and those the window creates through the
 	// channel ("create", docs/ADMIN.md), empty. A zone the window stops ("stop") leaves the namespace, and the others
 	// take their neighbours again.
 	class Zones {
@@ -147,7 +146,7 @@ namespace wanderers {
 				}
 				//! [connect]
 				for (Zone& l_zone: m_zones) {
-					l_zone.m_thread = std::thread(&Zones::run, this, std::ref(l_zone));
+					run(l_zone);
 				}
 				return true;
 			}
@@ -164,7 +163,7 @@ namespace wanderers {
 						l_zone.m_environment->stop();
 					}
 				}
-				join_all();
+				wait_all();
 				print_counters();
 			}
 
@@ -175,23 +174,23 @@ namespace wanderers {
 							m_environment(std::move(p_environment)) {}
 					std::string m_name;
 					std::unique_ptr<cam::Environment> m_environment;
-					std::thread m_thread;
+					std::optional<cam::Run> m_run;
 					bool m_live = true;
 			};
 
-			// Joined one at a time, outside the lock that a zone takes when it ends; the last one closes the creations
-			void join_all() {
+			// Awaited one at a time, outside the lock that a zone takes when it ends; the last one closes the creations
+			void wait_all() {
 				for (std::size_t i = 0;; i++) {
-					std::thread l_thread;
+					std::optional<cam::Run> l_run;
 					{
 						const std::lock_guard<std::mutex> l_lock(m_mutex);
 						if (i == m_zones.size()) {
 							m_ending = true;
 							break;
 						}
-						l_thread = std::move(m_zones[i].m_thread);
+						l_run = std::move(m_zones[i].m_run);
 					}
-					l_thread.join();
+					l_run->wait();
 				}
 			}
 
@@ -224,14 +223,18 @@ namespace wanderers {
 					throw std::runtime_error(l_connected.error().m_message);
 				}
 				give_neighbours();
-				m_zones.back().m_thread = std::thread(&Zones::run, this, std::ref(m_zones.back()));
+				run(m_zones.back());
+			}
+
+			// The simulation of a zone, in the background
+			void run(Zone& p_zone) {
+				p_zone.m_run = p_zone.m_environment->start_in_background([this, &p_zone] { ended(p_zone); });
 			}
 
 			//! [disconnect]
-			// The simulation of a zone; stopped by the window (not by the end of the program, nor by its turns), it leaves the
+			// Once the simulation of a zone has ended: stopped by the window (not by the end of the program, nor by its turns), it leaves the
 			// namespace and the others take their neighbours again
-			void run(Zone& p_zone) {
-				p_zone.m_environment->start();
+			void ended(Zone& p_zone) {
 				const std::lock_guard<std::mutex> l_lock(m_mutex);
 				if (!m_ending && m_turns == 0) {
 					(void) p_zone.m_environment->disconnect();

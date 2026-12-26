@@ -148,7 +148,7 @@ TEST_CASE("an adapter joins a bus to the agents of an environment") {
 	cam::Environment l_environment({.m_stop_if_empty = false});
 	const cam::AgentId l_clerk = l_environment.add<Clerk>("clerk");
 	REQUIRE(l_environment.attach(l_adapter));
-	std::thread l_simulation(&cam::Environment::start, &l_environment);
+	cam::Run l_simulation = l_environment.start_in_background();
 
 	l_adapter->typed("ask", "clerk", "time?");
 	l_adapter->typed("tell", "clerk", "closed today");
@@ -158,7 +158,7 @@ TEST_CASE("an adapter joins a bus to the agents of an environment") {
 	CHECK(wait_until([&] { return l_line.written().size() == 5; }));
 
 	l_environment.stop();
-	l_simulation.join();
+	l_simulation.wait();
 	REQUIRE(l_environment.detach("line"));
 	CHECK(l_line.written() == std::vector<std::string>{"open as line", "noon", "noted: closed tod", "nobody: nobody",
 													   "noted: a question", "closed"});
@@ -168,7 +168,7 @@ TEST_CASE("a program without agents asks those of another, and lends them its bu
 	const cam::NetworkConfig l_network = {.m_namespace = "usages-client"};
 	cam::Environment l_environment({.m_network = l_network, .m_stop_if_empty = false});
 	const cam::AgentId l_clerk = l_environment.add<Clerk>("clerk");
-	std::thread l_simulation(&cam::Environment::start, &l_environment);
+	const cam::Run l_simulation = l_environment.start_in_background();
 
 	Line l_line;
 	{
@@ -191,7 +191,5 @@ TEST_CASE("a program without agents asks those of another, and lends them its bu
 		CHECK(l_client.get_id() != l_environment.get_id());  // its own in the namespace, for a log
 		//! [client_id]
 	}
-	l_environment.stop();
-	l_simulation.join();
 	CHECK(l_line.written() == std::vector<std::string>{"open as line", "closed"});
 }

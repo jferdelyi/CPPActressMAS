@@ -17,13 +17,12 @@
 
 // The world outside asks, an agent answers. The main thread asks the sensor for its reading and waits for the reply;
 // the sensor answers its sender as it answers anyone. A question it does not understand ends at its deadline, and a
-// name nobody has is told at once. The environment runs on its own thread, kept alive without a turn limit, and the
-// main thread ends it.
+// name nobody has is told at once. The environment runs in the background, kept alive without a turn limit, until the
+// end of the program.
 
 #include <chrono>
 #include <iostream>
 #include <string>
-#include <thread>
 
 #include <CPPActressMAS/Environment.h>
 
@@ -62,7 +61,7 @@ namespace {
 int main() {
 	cam::Environment l_environment({.m_stop_if_empty = false});  // runs until stop(), even with no agent
 	l_environment.add<Sensor>("sensor");
-	std::thread l_simulation(&cam::Environment::start, &l_environment);
+	cam::Run l_simulation = l_environment.start_in_background();  // stopped and awaited at the end of main
 
 	//! [ask]
 	// Each question waits for its reply, at most for its deadline
@@ -74,7 +73,5 @@ int main() {
 	std::cout << "reading? to a sensor that is not there: "
 			  << outcome(l_environment.ask_by_name("thermometer", std::string("reading?"), 2s).get()) << std::endl;
 
-	l_environment.stop();
-	l_simulation.join();
 	return 0;
 }

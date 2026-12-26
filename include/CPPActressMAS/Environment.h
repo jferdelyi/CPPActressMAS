@@ -50,6 +50,9 @@ using json = nlohmann::json;
 #include <CPPActressMAS/EnvironmentConfig.h>
 #include <CPPActressMAS/Message.h>
 #include <CPPActressMAS/NetworkConfig.h>
+#include <CPPActressMAS/Print.h>
+#include <CPPActressMAS/Random.h>
+#include <CPPActressMAS/Run.h>
 #include <CPPActressMAS/detail/AgentCollection.h>
 #include <CPPActressMAS/detail/EnvironmentRecords.h>
 #include <CPPActressMAS/detail/EnvironmentRelays.h>
@@ -117,6 +120,21 @@ namespace cam {
 		 * The agents in the environment.
 		 **/
 		AgentCollection m_agent_collection;
+
+		/**
+		 * The draws of the agents, but during a Parallel turn (random()).
+		 **/
+		Random m_random;
+
+		/**
+		 * True while a Parallel turn runs: each thread draws its own series.
+		 **/
+		bool m_is_parallel_turn = false;
+
+		/**
+		 * True once its destruction began: no agent is told anything any more.
+		 **/
+		bool m_is_closing = false;
 
 		/**
 		 * Information that agent can get about the environment.
@@ -521,6 +539,16 @@ namespace cam {
 		void start();
 
 		/**
+		 * Starts the simulation in a thread of its own and returns at once, for a program that has something else to do:
+		 * a window, questions to the agents, another environment.
+		 * @param p_then What to do once the simulation has ended, in its thread; not after an exception
+		 * @return The simulation, stopped and awaited when it goes away
+		 * @snippet 06-ask/main.cpp ask
+		 * @snippet 13-game-of-life/main.cpp window
+		 **/
+		[[nodiscard]] Run start_in_background(std::function<void()> p_then = {});
+
+		/**
 		 * Ends the simulation at its next turn boundary, from any thread, whether it runs turns or idles with no agent
 		 * (EnvironmentConfig::m_stop_if_empty); simulation_finished() is called as usual. A stop asked while no
 		 * simulation runs ends the next one at its first boundary. An agent arriving by migration whose confirmation has
@@ -635,6 +663,15 @@ namespace cam {
 		 * @snippet usages/environment.cpp random
 		 **/
 		[[nodiscard]] unsigned int seed() const { return m_agent_collection.m_seed; }
+
+		/**
+		 * The draws of the simulation, for its agents and for what prepares it. In the Sequential modes, one series: the
+		 * same run for the same seed. During a Parallel turn, one series per thread: which agent has which draws
+		 * depends on the threads. Not for a thread of the program while the simulation runs.
+		 * @return The draws
+		 * @snippet 13-game-of-life/main.cpp window
+		 **/
+		[[nodiscard]] Random& random();
 
 		/**
 		 * Get the id of the environment (UUID), online or offline.
@@ -759,6 +796,17 @@ namespace cam {
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
 
 		/**
+		 * Waits for another environment to be online, from a thread that does not run this one: this one must be
+		 * running (start_in_background()), for it takes in who joins between its turns.
+		 * @param p_name The name of the other environment
+		 * @param p_timeout How long to wait at most
+		 * @return Its id, or nothing after the delay
+		 * @snippet usages/environment_network.cpp admin
+		 **/
+		[[nodiscard]] std::optional<std::string> wait_for_environment(const std::string& p_name,
+																	  std::chrono::milliseconds p_timeout) const;
+
+		/**
 		 * Counters of the transport side of this environment: its transport and, beside a network, the loopback of
 		 * the process, which reaches the environments of this process.
 		 * @return The statistics, zero offline and on the loopback joined without configuration
@@ -842,6 +890,14 @@ namespace cam {
 		 * @machinery
 		 **/
 		void run_turn(int p_turn);
+
+		/**
+		 * An agent whose move did not take place goes on here, and is told so.
+		 * @param p_agent The agent
+		 * @param p_error Why
+		 * @machinery
+		 **/
+		void stay(Agent& p_agent, const transport::Error& p_error) const;
 
 		/**
 		 * Run the turns of start() or continue_simulation(), numbered from 0, with a turn boundary before each one.

@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
 		return 77;
 	}
 	//! [mqtt]
-	std::thread l_simulation(&cam::Environment::start, &l_site);
+	cam::Run l_simulation = l_site.start_in_background();
 
 	Field l_field(l_host, l_port);
 	l_field.publish(g_site + "/stations/07/power", "48.5");  // too much
@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
 	const auto [l_setpoint, l_answer] = l_field.wait(5s);
 
 	l_site.stop();
-	l_simulation.join();
+	l_simulation.wait();
 	std::cout << "station 07 setpoint: " << l_setpoint << std::endl;
 	std::cout << "operator answer: " << l_answer << std::endl;
 	const auto l_statistics = l_stations->statistics();

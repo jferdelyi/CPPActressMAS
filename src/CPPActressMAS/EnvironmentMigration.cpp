@@ -78,7 +78,7 @@ void cam::Environment::process_move_requests() {
 			continue;
 		}
 		if (!m_member.m_endpoint) {
-			l_agent->m_in_transit = false;
+			stay(*l_agent, make_error(ErrorCategory::State, ErrorCode::NotConnected, "disconnected before the move"));
 			continue;
 		}
 		// The offer goes through the endpoint that reaches the destination: the loopback for an environment of the process
@@ -222,10 +222,19 @@ void cam::Environment::restore_agent(const Transit& p_transit, const transport::
 		for (const auto& l_message: l_held) {
 			l_agent->post(l_message);
 		}
-		l_agent->m_in_transit = false;
 	}
 	m_member.m_endpoint->count_migration_failed();
 	on_delivery_failure(p_error);
+	if (l_agent) {
+		stay(*l_agent, p_error);
+	}
+}
+
+void cam::Environment::stay(Agent& p_agent, const transport::Error& p_error) const {
+	p_agent.m_in_transit = false;
+	if (!m_is_closing) {
+		p_agent.move_failed(p_error);
+	}
 }
 
 void cam::Environment::settle_departures() {

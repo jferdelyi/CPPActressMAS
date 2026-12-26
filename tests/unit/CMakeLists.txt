@@ -77,6 +77,15 @@ cam_add_doctest(pause cam_pause_tests pause.cpp)
 # and saved state; the errors; the answer in the encoding of the request; reading changes nothing.
 cam_add_doctest(admin cam_admin_tests admin.cpp)
 
+# A simulation in the background (Environment::start_in_background, Run), and the lines of print().
+cam_add_doctest(background cam_background_tests background.cpp)
+
+# The draws of a simulation (Random): their bounds, the same ones for the same seed, a series per thread.
+cam_add_doctest(random cam_random_tests random.cpp)
+
+# Environments that find each other: wait_for_environment, find_environment, and a move that did not take place.
+cam_add_doctest(meeting cam_meeting_tests meeting.cpp)
+
 # A client (cam::Client): joins a namespace, asks agents and environments, leaves when destroyed.
 cam_add_doctest(client cam_client_tests client.cpp)
 

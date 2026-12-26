@@ -19,9 +19,7 @@
 // "island", see each other without any configuration (the loopback of the process). The traveller waits until it may
 // move to the island, moves there with its souvenirs, gets a shell from the keeper, then sends a postcard home.
 
-#include <iostream>
 #include <string>
-#include <thread>
 
 #include <CPPActressMAS/Environment.h>
 
@@ -47,7 +45,7 @@ namespace {
 			// Run at home, then again on the island once it has arrived
 			void setup() override {
 				if (m_away) {
-					std::cout << get_name() << ": arrived on the island with " << m_souvenirs.dump() << std::endl;
+					cam::print(get_name(), ": arrived on the island with ", m_souvenirs.dump());
 					send_by_name("keeper", "hello");
 				}
 			}
@@ -57,26 +55,24 @@ namespace {
 				if (m_away) {
 					return;
 				}
-				for (const auto& l_environment: get_environment()->environments()) {
-					if (l_environment.m_name == "island" && can_move(l_environment.m_id)) {
-						std::cout << get_name() << ": leaving home" << std::endl;
-						m_away = true;
-						if (const auto l_moved = move(l_environment.m_id); !l_moved) {
-							std::cout << get_name() << ": cannot leave, " << l_moved.error().m_message << std::endl;
-							stop();
-						}
-						return;
-					}
+				if (const auto l_island = find_environment("island")) {
+					cam::print(get_name(), ": leaving home");
+					m_away = move(*l_island).has_value();
 				}
+			}
+
+			// The island refused it, or did not answer
+			void move_failed(const cam::transport::Error& p_error) override {
+				cam::print(get_name(), ": cannot leave, ", p_error.m_message);
+				stop();
 			}
 
 			// On the island: the keeper's gift, then a postcard to the friend left at home
 			void action(const cam::MessagePointer& p_message) override {
 				m_souvenirs.push_back(p_message->as_text());
-				std::cout << get_name() << ": now carries " << m_souvenirs.dump() << std::endl;
-				cam::transport::SendOptions l_network;
-				l_network.m_scope = cam::transport::Scope::Network;  // the other environments too
-				send_by_name("friend", "greetings from the island", true, l_network);
+				cam::print(get_name(), ": now carries ", m_souvenirs.dump());
+				// The other environments too
+				send_by_name("friend", "greetings from the island", true, {.m_scope = cam::transport::Scope::Network});
 				stop();
 			}
 	};
@@ -88,8 +84,7 @@ namespace {
 			explicit Keeper(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << ": " << p_message->as_text() << " from " << p_message->get_sender_name()
-						  << std::endl;
+				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
 				send(p_message->get_sender(), "a shell");
 				stop();
 			}
@@ -101,7 +96,7 @@ namespace {
 			explicit Friend(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << ": postcard \"" << p_message->as_text() << "\"" << std::endl;
+				cam::print(get_name(), ": postcard \"", p_message->as_text(), "\"");
 				stop();
 			}
 	};
@@ -123,10 +118,10 @@ int main() {
 	l_home.add<Friend>("friend");
 	l_island.add<Keeper>("keeper");
 
-	// One thread each: an environment runs its turns until it has no agent left
-	std::thread l_island_thread(&cam::Environment::start, &l_island);
+	// Both at once: an environment runs its turns until it has no agent left
+	cam::Run l_run = l_island.start_in_background();
 	l_home.start();
-	l_island_thread.join();
+	l_run.wait();
 	//! [environments]
 	return 0;
 }

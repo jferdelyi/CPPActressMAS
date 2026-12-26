@@ -88,10 +88,10 @@ int main() {
 		return 1;
 	}
 	//! [attach]
-	std::thread l_simulation(&cam::Environment::start, &l_site);
+	cam::Run l_simulation = l_site.start_in_background();
 	const Seen l_seen = play_the_clients(l_web->port());
 	l_site.stop();
-	l_simulation.join();
+	l_simulation.wait();
 
 	std::cout << "station 07 setpoint: " << l_seen.m_setpoint << std::endl;
 	std::cout << "operator answer: " << l_seen.m_answer << std::endl;

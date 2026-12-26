@@ -19,7 +19,6 @@
 // the ships, built to observe, see it through their perception filter and say what they see. Once the lighthouse
 // has stopped, a ship sees nothing more and stops too.
 
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -67,14 +66,13 @@ namespace {
 			void default_action() override {
 				if (m_seen.empty()) {
 					if (m_has_seen) {
-						std::cout << get_name() << ": the light is gone" << std::endl;
+						cam::print(get_name(), ": the light is gone");
 						stop();
 					}
 					return;
 				}
 				m_has_seen = true;
-				std::cout << get_name() << " sees the light " << m_seen.front()->at("light").get<std::string>()
-						  << std::endl;
+				cam::print(get_name(), " sees the light ", m_seen.front()->at("light").get<std::string>());
 			}
 	};
 	//! [see]

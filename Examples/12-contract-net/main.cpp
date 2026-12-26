@@ -21,7 +21,6 @@
 // The contractors answer in the same turn, from several threads: only the manager prints, once it has all the answers.
 
 #include <cstddef>
-#include <iostream>
 #include <map>
 #include <optional>
 #include <string>
@@ -42,8 +41,7 @@ namespace {
 				std::optional<std::string> l_best;
 				int l_best_price = 0;
 				for (const auto& [l_name, l_price]: m_answers) {
-					std::cout << l_name << (l_price ? " proposes " + std::to_string(*l_price) : " refuses")
-							  << std::endl;
+					cam::print(l_name, (l_price ? " proposes " + std::to_string(*l_price) : " refuses"));
 					if (l_price && (!l_best || *l_price < l_best_price)) {
 						l_best = l_name;
 						l_best_price = *l_price;
@@ -55,7 +53,7 @@ namespace {
 					}
 					const bool l_accepted = l_name == l_best;
 					send(m_ids[l_name], json{{"performative", l_accepted ? "accept-proposal" : "reject-proposal"}});
-					std::cout << (l_accepted ? "accept " : "reject ") << l_name << std::endl;
+					cam::print((l_accepted ? "accept " : "reject "), l_name);
 				}
 			}
 
@@ -63,7 +61,7 @@ namespace {
 			explicit Manager(const std::string& p_name) : Agent(p_name) {}
 
 			void setup() override {
-				std::cout << "cfp: carry 12 t to the port" << std::endl;
+				cam::print("cfp: carry 12 t to the port");
 				send_by_fragment_name("contractor-", json{{"performative", "cfp"}, {"task", "carry 12 t to the port"}},
 									  false);
 			}
@@ -72,8 +70,7 @@ namespace {
 				const json& l_content = p_message->as_json();
 				const std::string l_performative = l_content["performative"].get<std::string>();
 				if (l_performative == "inform") {
-					std::cout << p_message->get_sender_name() << ": " << l_content["result"].get<std::string>()
-							  << std::endl;
+					cam::print(p_message->get_sender_name(), ": ", l_content["result"].get<std::string>());
 					stop();
 					return;
 				}

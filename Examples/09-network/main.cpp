@@ -41,20 +41,15 @@ namespace {
 			// Asks once the environment of the pong agent is seen: a message by name reaches only the environments
 			// known when it leaves
 			void default_action() override {
-				if (m_asked) {
-					return;
-				}
-				for (const auto& l_environment: get_environment()->environments()) {
-					if (l_environment.m_name == "pong" && l_environment.m_online) {
-						cam::transport::SendOptions l_options;
-						l_options.m_scope = cam::transport::Scope::Network;  // beyond this process
-						m_asked = static_cast<bool>(send_by_name("pong", "any news?", true, l_options));
-					}
+				if (!m_asked && find_environment("pong")) {
+					// Beyond this process
+					const cam::transport::SendOptions l_network{.m_scope = cam::transport::Scope::Network};
+					m_asked = send_by_name("pong", "any news?", true, l_network).has_value();
 				}
 			}
 
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << ": " << p_message->as_text() << std::endl;
+				cam::print(get_name(), ": ", p_message->as_text());
 				if (++m_answers == 2) {
 					send(p_message->get_sender(), "thanks");
 					stop();
@@ -69,8 +64,7 @@ namespace {
 			explicit Pong(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << ": " << p_message->as_text() << " from " << p_message->get_sender_name()
-						  << std::endl;
+				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
 				if (p_message->as_text() == "thanks") {
 					stop();
 					return;

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <CPPActressMAS/Message.h>
+#include <CPPActressMAS/Random.h>
 #include <CPPActressMAS/detail/AgentHost.h>
 #include <CPPActressMAS/detail/MPSCQueue.hpp>
 #include <CPPActressMAS/transport/Types.h>
@@ -632,6 +633,31 @@ namespace cam {
 			return m_environment;
 		}
 
+		/**
+		 * The draws of the simulation (Environment::random): the same run for the same seed in the Sequential modes.
+		 * @return The draws
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 14-predator-prey/PredatorPrey.hpp birth
+		 **/
+		[[nodiscard]] Random& random() const;
+
+		/**
+		 * Find another environment that is online, by its name, to move or write there.
+		 * @param p_name The name
+		 * @return Its id, or nothing while it is not there
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 08-migration/main.cpp move
+		 **/
+		[[nodiscard]] std::optional<std::string> find_environment(const std::string& p_name) const;
+
+		/**
+		 * Called when a move that move() accepted did not take place: the destination refused the agent, did not answer
+		 * or went away. The agent goes on here, with its messages. Between two turns.
+		 * @param p_error Why
+		 * @snippet 08-migration/main.cpp move
+		 **/
+		virtual void move_failed([[maybe_unused]] const transport::Error& p_error) {}
+
 	private:
 		/**
 		 * Run one turn (for one agent): nothing if the agent is dead or in transit; once begun, every phase runs,
@@ -732,6 +758,13 @@ namespace cam {
 			assert(m_host);
 			return m_host;
 		}
+
+		/**
+		 * The same, for what a program may ask by mistake before the agent is in an environment.
+		 * @return The host
+		 * @throw std::logic_error when there is none
+		 **/
+		[[nodiscard]] AgentHost* checked_host() const;
 
 		/**
 		 * Set environment.

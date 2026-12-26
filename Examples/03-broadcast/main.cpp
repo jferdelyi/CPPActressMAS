@@ -19,16 +19,11 @@
 // team alone, by the fragment "red-" that their names share, to bring the ball. A player stops at its first turn
 // without a message once it has heard something.
 
-#include <iostream>
-#include <mutex>
 #include <string>
 
 #include <CPPActressMAS/Environment.h>
 
 namespace {
-
-	// The players print in the same turn, from several threads: one at a time
-	std::mutex s_console;
 
 	//! [broadcast]
 	class Coach final : public cam::Agent {
@@ -52,8 +47,8 @@ namespace {
 
 			void action(const cam::MessagePointer& p_message) override {
 				m_heard++;
-				const std::lock_guard l_lock(s_console);
-				std::cout << get_name() << " heard: " << p_message->as_text() << std::endl;
+				// The players print in the same turn, from several threads: each line stays whole
+				cam::print(get_name(), " heard: ", p_message->as_text());
 			}
 
 			// A turn without a message: nothing more is coming

@@ -72,6 +72,11 @@ std::vector<cam::transport::EnvironmentInfo> cam::Client::environments() const {
 	return m_member.environments();
 }
 
+std::optional<std::string> cam::Client::wait_for_environment(const std::string& p_name,
+															 const std::chrono::milliseconds p_timeout) const {
+	return m_member.wait_for_environment(p_name, p_timeout);
+}
+
 std::future<cam::transport::Result<cam::MessagePointer>>
 cam::Client::ask(const AgentId& p_receiver_id, MessageContent p_content, const std::chrono::milliseconds p_timeout,
 				 const transport::SendOptions& p_options) const {

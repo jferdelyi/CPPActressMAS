@@ -89,6 +89,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_delay_after_turn(p_config.m_delay_after_turn),
 		m_agent_collection(p_config.m_mode, p_config.m_seed.value_or(std::random_device()()), p_config.m_random,
 						   p_config.m_run_setup_separately),
+		m_random(m_agent_collection.m_seed),
 		m_host(*this),
 		m_agent_host(*this),
 		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint,
@@ -100,6 +101,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_admin_rights(p_config.m_admin_rights) {}
 
 cam::Environment::~Environment() {
+	m_is_closing = true;
 	m_member.close_adapters();
 	m_member.cancel_asks();
 	if (m_member.m_endpoint) {
@@ -722,6 +724,27 @@ void cam::Environment::start() {
 	run_turns(m_no_turns);
 }
 
+cam::Run cam::Environment::start_in_background(std::function<void()> p_then) {
+	return {[this, l_then = std::move(p_then)] {
+				start();
+				if (l_then) {
+					l_then();
+				}
+			},
+			[this] { stop(); },
+			// The simulation may have ended before the stop: the next one is not to end for it
+			[this] { m_stop_requested = false; }};
+}
+
+cam::Random& cam::Environment::random() {
+	if (!m_is_parallel_turn) {
+		return m_random;
+	}
+	static std::atomic<std::uint64_t> s_threads{0};
+	thread_local Random s_random(m_agent_collection.m_seed, ++s_threads);
+	return s_random;
+}
+
 void cam::Environment::run_turns(const int p_no_turns) {
 	// Marked under the exclusive lock: a removal from another thread sees it before it erases anything
 	m_agent_collection.set_simulation_running(true);
@@ -1054,7 +1077,9 @@ cam::Environment::get_list_of_observable_agents(const Agent* p_perceiving_agent)
 
 
 void cam::Environment::run_turn(const int p_turn) {
+	m_is_parallel_turn = m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel;
 	m_agent_collection.run_turn();
+	m_is_parallel_turn = false;
 	process_move_requests();
 	if (m_member.m_endpoint) {
 		m_member.flush_outbox();
@@ -1110,14 +1135,15 @@ cam::transport::Result<void> cam::Environment::disconnect() {
 }
 
 void cam::Environment::before_detach() {
+	std::vector<MoveRequest> l_requests;
 	{
 		const std::lock_guard<std::mutex> l_lock(m_move_mutex);
-		for (const auto& l_request: m_move_requests) {
-			if (const AgentPointer l_agent = m_agent_collection.get(l_request.m_agent_id); l_agent) {
-				l_agent->m_in_transit = false;
-			}
+		l_requests.swap(m_move_requests);
+	}
+	for (const auto& l_request: l_requests) {
+		if (const AgentPointer l_agent = m_agent_collection.get(l_request.m_agent_id); l_agent) {
+			stay(*l_agent, make_error(ErrorCategory::State, ErrorCode::NotConnected, "disconnected before the move"));
 		}
-		m_move_requests.clear();
 	}
 	// Sent before the transport goes: a last confirmation, the releases
 	for (const auto& [l_transfer_id, l_transit]: m_transits) {
@@ -1150,6 +1176,11 @@ bool cam::Environment::is_connected() const {
 
 std::vector<cam::transport::EnvironmentInfo> cam::Environment::environments() const {
 	return m_member.environments();
+}
+
+std::optional<std::string> cam::Environment::wait_for_environment(const std::string& p_name,
+																  const std::chrono::milliseconds p_timeout) const {
+	return m_member.wait_for_environment(p_name, p_timeout);
 }
 
 cam::transport::Statistics cam::Environment::statistics() const {

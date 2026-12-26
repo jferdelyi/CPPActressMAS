@@ -35,6 +35,7 @@
  **/
 namespace cam {
 	class Agent;
+	class Random;
 
 	/**
 	 * Represents the observable properties of an agent. They depend on the set of
@@ -123,6 +124,19 @@ namespace cam {
 		 * @return Their descriptions
 		 **/
 		[[nodiscard]] virtual std::vector<transport::EnvironmentInfo> environments() const = 0;
+
+		/**
+		 * Find another environment that is online, by its name.
+		 * @param p_name The name
+		 * @return Its id, or nothing
+		 **/
+		[[nodiscard]] virtual std::optional<std::string> find_environment(const std::string& p_name) const = 0;
+
+		/**
+		 * The draws of the environment.
+		 * @return The draws
+		 **/
+		[[nodiscard]] virtual Random& random() = 0;
 
 		/**
 		 * Count the agents of the environment.

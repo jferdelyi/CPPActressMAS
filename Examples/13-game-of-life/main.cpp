@@ -20,7 +20,6 @@
 // hold its turns, Step runs one generation.
 
 #include <random>
-#include <thread>
 #include <vector>
 
 #include <Window.hpp>
@@ -52,7 +51,7 @@ int main() {
 	}
 
 	l_environment.step();  // the turn of the setups, then it holds until Play or Step
-	std::thread l_simulation(&cam::Environment::start, &l_environment);
+	const cam::Run l_simulation = l_environment.start_in_background();
 	while (!WindowShouldClose()) {
 		BeginDrawing();
 		ClearBackground(window::c_night);
@@ -69,8 +68,6 @@ int main() {
 	}
 	CloseWindow();
 
-	l_environment.stop();
-	l_simulation.join();
 	//! [window]
 	return 0;
 }

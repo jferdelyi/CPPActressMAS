@@ -18,7 +18,6 @@
 // A type of your own in a message. An order travels as a JSON value: to_json and from_json say how, and the shop reads
 // it back as an Order. Between the agents of one process, the value is passed as it is, never encoded.
 
-#include <iostream>
 #include <string>
 
 #include <CPPActressMAS/Environment.h>
@@ -50,7 +49,7 @@ namespace {
 			void setup() override { send_by_name("shop", json(Order{"apple", 3})); }
 
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << " got: " << p_message->as_text() << std::endl;
+				cam::print(get_name(), " got: ", p_message->as_text());
 				stop();
 			}
 	};
@@ -64,7 +63,7 @@ namespace {
 			void action(const cam::MessagePointer& p_message) override {
 				const auto l_order = p_message->as_json().get<Order>();
 				const std::string l_what = std::to_string(l_order.m_quantity) + " x " + l_order.m_item;
-				std::cout << get_name() << ": " << p_message->get_sender_name() << " orders " << l_what << std::endl;
+				cam::print(get_name(), ": ", p_message->get_sender_name(), " orders ", l_what);
 				send(p_message->get_sender(), "ready: " + l_what);
 				stop();
 			}

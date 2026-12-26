@@ -21,6 +21,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <thread>
@@ -84,6 +85,16 @@ namespace cam {
 		 * @snippet 10-admin/main.cpp client
 		 **/
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
+
+		/**
+		 * Waits for an environment to be online.
+		 * @param p_name The name of the environment
+		 * @param p_timeout How long to wait at most
+		 * @return Its id, or nothing after the delay
+		 * @snippet 10-admin/main.cpp client
+		 **/
+		[[nodiscard]] std::optional<std::string> wait_for_environment(const std::string& p_name,
+																	  std::chrono::milliseconds p_timeout) const;
 
 		/**
 		 * Ask an agent and get its reply (Environment::ask).

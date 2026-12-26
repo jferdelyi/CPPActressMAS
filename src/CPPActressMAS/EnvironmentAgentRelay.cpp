@@ -61,6 +61,14 @@ std::vector<cam::transport::EnvironmentInfo> cam::EnvironmentAgentRelay::environ
 	return m_environment.environments();
 }
 
+std::optional<std::string> cam::EnvironmentAgentRelay::find_environment(const std::string& p_name) const {
+	return m_environment.m_member.find_environment(p_name);
+}
+
+cam::Random& cam::EnvironmentAgentRelay::random() {
+	return m_environment.random();
+}
+
 size_t cam::EnvironmentAgentRelay::count_agents() const {
 	return m_environment.count_agents();
 }

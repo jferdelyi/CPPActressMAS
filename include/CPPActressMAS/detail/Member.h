@@ -378,6 +378,21 @@ namespace cam {
 		mutable bool m_wake_pending = false;
 
 		/**
+		 * Guards m_joins.
+		 **/
+		mutable std::mutex m_joins_mutex;
+
+		/**
+		 * Wakes the threads that wait for an environment (wait_for_environment()).
+		 **/
+		mutable std::condition_variable m_joins_condition;
+
+		/**
+		 * How many times an environment came online.
+		 **/
+		std::uint64_t m_joins = 0;
+
+		/**
 		 * Pace of the drains of an idle host while an endpoint holds envelopes behind a missing sequence: they are given
 		 * out after EndpointConfig::m_reorder_turns drains, as between turns.
 		 **/
@@ -483,6 +498,22 @@ namespace cam {
 		 * @return The environments, empty offline
 		 **/
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
+
+		/**
+		 * Find another environment that is online, by its name.
+		 * @param p_name The name
+		 * @return Its id, or nothing
+		 **/
+		[[nodiscard]] std::optional<std::string> find_environment(const std::string& p_name) const;
+
+		/**
+		 * Wait for another environment to be online, from a thread that does not run the host.
+		 * @param p_name The name
+		 * @param p_timeout How long to wait at most
+		 * @return Its id, or nothing after the delay
+		 **/
+		[[nodiscard]] std::optional<std::string> wait_for_environment(const std::string& p_name,
+																	  std::chrono::milliseconds p_timeout) const;
 
 		/**
 		 * Counters of the transport side of this member: its transport and, beside a network, the loopback of the

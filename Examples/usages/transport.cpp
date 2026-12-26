@@ -281,8 +281,8 @@ TEST_CASE("two environments joined by a transport of one's own") {
 	CHECK(l_first.value()->node_id() != l_second.value()->node_id());
 
 	l_harbour.add<Operator>("operator");
-	std::thread l_harbour_thread(&cam::Environment::start, &l_harbour);
-	std::thread l_ship_thread(&cam::Environment::start, &l_ship);
+	cam::Run l_harbour_run = l_harbour.start_in_background();
+	cam::Run l_ship_run = l_ship.start_in_background();
 	CHECK(wait_until([&] { return l_ship.environments().size() == 1; }));
 	CHECK(wait_until([&] { return l_harbour.environments().size() == 1; }));
 
@@ -292,8 +292,8 @@ TEST_CASE("two environments joined by a transport of one's own") {
 
 	l_ship.stop();
 	l_harbour.stop();
-	l_ship_thread.join();
-	l_harbour_thread.join();
+	l_ship_run.wait();
+	l_harbour_run.wait();
 	(void) l_ship.disconnect();
 	(void) l_harbour.disconnect();
 	// The scheme outlives this test: it no longer refers to its radio

@@ -19,7 +19,6 @@
 // (save_state) and sends it to the archive before it stops. The archive builds a new counter, gives it the saved state
 // (load_state) and adds it to the environment: the new counter goes on from three.
 
-#include <iostream>
 #include <memory>
 #include <string>
 
@@ -42,9 +41,9 @@ namespace {
 
 			void default_action() override {
 				m_count++;
-				std::cout << get_name() << ": " << m_count << std::endl;
+				cam::print(get_name(), ": ", m_count);
 				if (m_count == 3) {
-					std::cout << get_name() << ": saved " << save_state().dump() << std::endl;
+					cam::print(get_name(), ": saved ", save_state().dump());
 					send_by_name("archive", save_state());
 					stop();
 				} else if (m_count == 6) {
@@ -63,7 +62,7 @@ namespace {
 				auto l_counter = std::make_shared<Counter>("counter");
 				l_counter->load_state(p_message->as_json());
 				get_environment()->add(l_counter);  // a new agent, with a new id, from the next turn
-				std::cout << get_name() << ": restored " << p_message->as_json().dump() << std::endl;
+				cam::print(get_name(), ": restored ", p_message->as_json().dump());
 				stop();
 			}
 	};

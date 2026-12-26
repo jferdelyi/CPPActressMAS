@@ -18,6 +18,7 @@
 #include <CPPActressMAS/Agent.h>
 
 #include <algorithm>
+#include <stdexcept>
 #include <thread>
 
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
@@ -298,6 +299,21 @@ bool cam::Agent::can_move(const std::string& p_environment_id) const {
 					   [&p_environment_id](const transport::EnvironmentInfo& p_info) {
 						   return p_info.m_online && p_info.m_id == p_environment_id;
 					   });
+}
+
+cam::AgentHost* cam::Agent::checked_host() const {
+	if (!m_host) {
+		throw std::logic_error("the agent " + m_name + " is in no environment yet: do this from setup() on");
+	}
+	return m_host;
+}
+
+cam::Random& cam::Agent::random() const {
+	return checked_host()->random();
+}
+
+std::optional<std::string> cam::Agent::find_environment(const std::string& p_name) const {
+	return checked_host()->find_environment(p_name);
 }
 
 std::string cam::Agent::format(const MessagePointer& p_message) const {

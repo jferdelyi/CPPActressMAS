@@ -24,7 +24,6 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -118,33 +117,27 @@ TEST_CASE("an environment is told who joins and who leaves") {
 }
 
 TEST_CASE("one environment reads another") {
-	cam::Environment l_site({.m_network = loopback("usages-admin"), .m_stop_if_empty = false});
+	cam::Environment l_site(
+		{.m_network = loopback("usages-admin"), .m_endpoint = {.m_name = "site"}, .m_stop_if_empty = false});
 	l_site.add<Rover>("rover");
 	REQUIRE(l_site.connect());
-	std::thread l_site_thread(&cam::Environment::start, &l_site);
+	const cam::Run l_site_run = l_site.start_in_background();
 
 	cam::Environment l_office({.m_network = loopback("usages-admin"), .m_stop_if_empty = false});
 	REQUIRE(l_office.connect());
-	std::thread l_office_thread(&cam::Environment::start, &l_office);
-	const auto l_until = std::chrono::steady_clock::now() + 10s;
-	while (l_office.environments().empty() && std::chrono::steady_clock::now() < l_until) {
-		std::this_thread::sleep_for(5ms);
-	}
+	const cam::Run l_office_run = l_office.start_in_background();
 
 	//! [admin]
-	// The id of the other one: here its own, in a real program one of environments()
-	const std::string l_id = l_site.get_id();
-	const auto l_answer = l_office.ask_environment(l_id, {{"cam-admin", 1}, {"op", "agents"}}, 5s).get();
+	const auto l_id = l_office.wait_for_environment("site", 10s);
+	REQUIRE(l_id);
+	const auto l_answer = l_office.ask_environment(*l_id, {{"cam-admin", 1}, {"op", "agents"}}, 5s).get();
 	if (l_answer) {
 		std::cout << l_answer.value()->as_json().dump(2) << std::endl;
 	} else {
 		std::cout << "no answer: " << l_answer.error().m_message << std::endl;
 	}
 	//! [admin]
-	l_office.stop();
-	l_office_thread.join();
-	l_site.stop();
-	l_site_thread.join();
+	CHECK(l_id == l_site.get_id());
 	REQUIRE(l_answer);
 	CHECK(l_answer.value()->as_json().dump().find("rover") != std::string::npos);
 }

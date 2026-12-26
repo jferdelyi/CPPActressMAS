@@ -12,6 +12,7 @@ Each name links to its header, where every parameter is described. The same text
 | [`Agent`](#agent) | what you write: it receives messages, sends some, and stops |
 | [`Environment`](#environment) | runs the agents turn by turn, and links them to the other programs |
 | [`Message`](#message) | what an agent receives |
+| [`Run`](#environment), [`Random`](#random), [`print`](#agent) | a simulation in the background; its draws; a line printed whole |
 | [`Client`](#client) | talks to agents without running any |
 | [`Adapter`](#adapter) | joins an environment to an external bus |
 | [The settings](#the-settings) | `EnvironmentConfig`, `NetworkConfig`, `SendOptions`... |
@@ -31,6 +32,7 @@ Each name links to its header, where every parameter is described. The same text
 | `default_action()` | at a turn without any message |
 | `see(agents)` | before the actions of each turn, with the observables of the others |
 | `perception_filter(observed)` | to choose which of the others `see` receives |
+| `move_failed(error)` | when a move did not take place: the agent goes on here |
 | `save_state()`, `load_state(state)` | when the agent moves, or when you save it |
 
 **What you call**
@@ -44,6 +46,9 @@ Each name links to its header, where every parameter is described. The same text
 | `broadcast(content)` | sends to every other agent |
 | `stop()` | leaves the environment |
 | `move(environment_id)`, `can_move(environment_id)` | moves to another environment; says whether it may |
+| `find_environment(name)` | the id of another environment, once it is online |
+| `random()` | the [draws](#random) of the simulation |
+| `cam::print(parts...)` | prints one line, whole, whatever the other threads print |
 | `get_id()`, `get_name()` | its identity |
 | `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find the others |
 | `get_agent_name(id)`, `agents_count()` | the name of another agent; how many there are |
@@ -67,6 +72,7 @@ copy, made at the end of each of its turns; in `Parallel`, all the agents of a t
 | Function | What it does |
 |---|---|
 | `start()` | runs the turns, until the last one, `stop()`, or no agent left |
+| `start_in_background()` | the same in a thread of its own; gives a `Run` |
 | `continue_simulation(turns)` | runs further once it ended |
 | `stop()` | ends at the next turn boundary, from any thread |
 | `pause()`, `step(turns)`, `resume()`, `is_paused()` | hold the turns, play some, go on |
@@ -80,7 +86,7 @@ copy, made at the end of each of its turns; in `Parallel`, all the agents of a t
 | `remove(id)`, `get(id)` | removes an agent; gives an agent, to a class derived from the environment |
 | `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find agents |
 | `get_agent_name(id)`, `agents_count()`, `random_agent()` | a name; how many; one at random |
-| `seed()`, `get_id()` | the seed of its random order; its id |
+| `seed()`, `random()`, `get_id()` | the seed of its random order; its [draws](#random); its id |
 | `set_global_data(key, value)`, `get_global_data(key)`, `remove_global_data(key)` | data every agent may read |
 
 **From outside the agents**
@@ -100,6 +106,9 @@ copy, made at the end of each of its turns; in `Parallel`, all the agents of a t
 - **An exception of an agent** leaves `start()`: at once in the sequential modes; in `Parallel`, at the end of the turn,
   with those of the others, in an `AggregateException`.
 
+A [`Run`](include/CPPActressMAS/Run.h) stops its simulation and waits for its end when it goes away: declare it after its
+environment. `wait()` waits without stopping, and gives the exception that ended the simulation, if any.
+
 **With other programs** ([docs/NETWORK.md](docs/NETWORK.md))
 
 | Function | What it does |
@@ -107,10 +116,24 @@ copy, made at the end of each of its turns; in `Parallel`, all the agents of a t
 | `connect()`, `connect(transport)`, `disconnect()`, `is_connected()` | joins its network, leaves it |
 | `set_network(network)`, `get_network()` | the network it uses |
 | `environments()` | the other environments it knows |
+| `wait_for_environment(name, delay)` | waits for one of them; its id, or nothing after the delay |
 | `statistics()` | what it sent, received, lost |
 | `register_agent_type<T>(name)`, `is_agent_type_registered(name)` | the types of agent that may arrive |
 | `set_transport_factory(factory)`, `set_environment_factory(factory)` | opens a transport of yours; creates an environment when a tool asks |
 | `on_environment_joined(...)`, `on_environment_left(...)`, `on_transport_event(...)`, `on_delivery_failure(...)` | to override: what happens on the network |
+
+## Random
+
+[`Random.h`](include/CPPActressMAS/Random.h). `random()` in an agent, or that of its environment: in the sequential modes, the
+same run for the same seed. In `Parallel`, each thread draws its own series.
+
+| Function | What it gives |
+|---|---|
+| `below(count)` | an integer from 0 to `count - 1` |
+| `between(low, high)` | a number from `low` to `high`, `high` excluded |
+| `chance(probability)` | true that often: 0.3 is three times out of ten |
+| `pick(list)` | one of a list, or nothing when it is empty |
+| `next()` | 64 bits |
 
 ## Message
 
@@ -137,7 +160,7 @@ It is written in JSON as a string (`to_json`, `from_json`).
 
 | Function | What it does |
 |---|---|
-| `environments()` | the environments of the namespace |
+| `environments()`, `wait_for_environment(name, delay)` | the environments of the namespace; waits for one of them |
 | `ask(...)`, `ask_by_name(...)`, `ask_environment(...)` | as those of the [environment](#environment) |
 | `attach(adapter)`, `detach(name)` | carries an adapter: a gateway |
 | `get_id()` | its id |

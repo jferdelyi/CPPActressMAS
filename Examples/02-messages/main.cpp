@@ -18,7 +18,6 @@
 // Two agents write to each other by name. Alice sends "ping" to Bob, Bob answers its sender with "pong", three times;
 // then Alice says goodbye and both stop.
 
-#include <iostream>
 #include <string>
 
 #include <CPPActressMAS/Environment.h>
@@ -32,8 +31,7 @@ namespace {
 
 			// Each message received, one call per message
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << ": " << p_message->as_text() << " from " << p_message->get_sender_name()
-						  << std::endl;
+				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
 				if (p_message->as_text() == "goodbye") {
 					stop();
 				} else {
@@ -54,8 +52,7 @@ namespace {
 			void setup() override { send_by_name("bob", "ping 1"); }
 
 			void action(const cam::MessagePointer& p_message) override {
-				std::cout << get_name() << ": " << p_message->as_text() << " from " << p_message->get_sender_name()
-						  << std::endl;
+				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
 				if (m_round == 3) {
 					send_by_name("bob", "goodbye");
 					stop();

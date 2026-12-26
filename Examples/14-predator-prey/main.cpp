@@ -21,7 +21,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include <Window.hpp>
@@ -90,7 +89,7 @@ int main() {
 	}
 
 	l_world.step();  // the turn of the setups, then it holds until Play or Step
-	std::thread l_simulation(&wild::World::start, &l_world);
+	const cam::Run l_simulation = l_world.start_in_background();
 	while (!WindowShouldClose()) {
 		BeginDrawing();
 		ClearBackground(window::c_night);
@@ -101,7 +100,5 @@ int main() {
 	}
 	CloseWindow();
 
-	l_world.stop();
-	l_simulation.join();
 	return 0;
 }

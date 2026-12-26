@@ -383,6 +383,35 @@ std::vector<cam::transport::EnvironmentInfo> cam::Member::environments() const {
 	return l_environments;
 }
 
+std::optional<std::string> cam::Member::find_environment(const std::string& p_name) const {
+	for (auto& l_environment: environments()) {
+		if (l_environment.m_online && l_environment.m_name == p_name) {
+			return std::move(l_environment.m_id);
+		}
+	}
+	return std::nullopt;
+}
+
+std::optional<std::string> cam::Member::wait_for_environment(const std::string& p_name,
+															 const std::chrono::milliseconds p_timeout) const {
+	const auto l_deadline = std::chrono::steady_clock::now() + p_timeout;
+	while (true) {
+		// Counted before the search: who comes in meanwhile is searched again
+		std::uint64_t l_joins = 0;
+		{
+			const std::lock_guard<std::mutex> l_lock(m_joins_mutex);
+			l_joins = m_joins;
+		}
+		if (auto l_found = find_environment(p_name)) {
+			return l_found;
+		}
+		std::unique_lock<std::mutex> l_lock(m_joins_mutex);
+		if (!m_joins_condition.wait_until(l_lock, l_deadline, [this, l_joins] { return m_joins != l_joins; })) {
+			return std::nullopt;
+		}
+	}
+}
+
 cam::transport::Statistics cam::Member::statistics() const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	if (!m_endpoint || m_implicit_loopback) {
@@ -543,6 +572,13 @@ void cam::Member::apply_presence(const transport::Presence& p_presence, transpor
 	const bool l_known = knows_environment(p_presence.m_environment_id);
 	p_from.update_environment(p_presence);
 	const bool l_known_now = knows_environment(p_presence.m_environment_id);
+	if (l_known_now) {
+		{
+			const std::lock_guard<std::mutex> l_lock(m_joins_mutex);
+			m_joins++;
+		}
+		m_joins_condition.notify_all();
+	}
 	if (p_presence.m_online && !l_known_here) {
 		// A newcomer on this path may hold a stale picture of this member: answer with a fresh presence.
 		announce_presence(p_from, true);
