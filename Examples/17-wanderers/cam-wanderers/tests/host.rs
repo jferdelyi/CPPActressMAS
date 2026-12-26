@@ -166,6 +166,28 @@ fn enabled(harness: &Harness<'_, WanderersApp>, name: &str) -> bool {
     harness.query_by_role_and_label(Role::Button, name).is_some_and(|button| !button.accesskit_node().is_disabled())
 }
 
+/// Whether the pointer on this wanderer finds it, and still will a few turns later: no other is drawn within three
+/// disks, for the pointer takes the one drawn above.
+fn stands_apart(harness: &Harness<'_, WanderersApp>, name: &str) -> bool {
+    let drawn = elements(harness);
+    let Some((_, rect)) = drawn.iter().find(|(said, _)| said == name) else { return false };
+    drawn.iter().all(|(said, other)| said == name || !said.starts_with("wanderer-") || other.center().distance(rect.center()) > 3.0 * rect.width())
+}
+
+/// Freeze the map while this wanderer stands apart, to drag it.
+fn freeze_apart(harness: &mut Harness<'_, WanderersApp>, name: &str) {
+    let deadline = Instant::now() + PATIENCE;
+    while Instant::now() < deadline {
+        assert!(draw_until(harness, |harness| stands_apart(harness, name)), "{:?}", elements(harness));
+        click(harness, "Figer l'affichage");
+        if stands_apart(harness, name) {
+            return;
+        }
+        click(harness, "Figer l'affichage");
+    }
+    panic!("{name} never frozen apart from the others: {:?}", elements(harness));
+}
+
 /// Drag with the pointer from a place to another, a frame for each step.
 fn drag(harness: &mut Harness<'_, WanderersApp>, from: Pos2, to: Pos2) {
     harness.hover_at(from);
@@ -304,7 +326,7 @@ fn from_a_network_that_only_reads_a_drop_is_refused_and_why_over_zenoh() {
     let host = Host::start(&folder, &["wanderers-zenoh", "zenoh", "17493"]);
     let mut harness = window("zenoh://127.0.0.1:17493/wanderers-zenoh", None);
     assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17493") && names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
-    click(&mut harness, "Figer l'affichage");
+    freeze_apart(&mut harness, "wanderer-2, zone-1");
     let (from, to) = (centre(&harness, "wanderer-2, zone-1"), centre(&harness, "zone-4, 3 agents"));
     drag(&mut harness, from, to);
     assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
@@ -343,7 +365,7 @@ fn a_wanderer_dropped_at_a_point_of_zone_4_lands_there_and_walks_on_from_there()
     let (_, id, (x0, y0)) = readings.last().and_then(|reading| found(reading, "wanderer-2")).expect("wanderer-2 and its place in a reading");
     let place = (if x0 < 0.5 { 0.85 } else { 0.15 }, if y0 < 0.5 { 0.85 } else { 0.15 });
     harness.run_steps(2);
-    click(&mut harness, "Figer l'affichage");
+    freeze_apart(&mut harness, "wanderer-2, zone-1");
     let (from, to) = (centre(&harness, "wanderer-2, zone-1"), point_in(&harness, "zone-4, 3 agents", place));
     drag(&mut harness, from, to);
     let dropped = mark(&watcher, &mut readings);
@@ -407,7 +429,7 @@ fn drop_in_its_own_zone(harness: &mut Harness<'_, WanderersApp>, watcher: &Reade
     let (_, id, (x0, y0)) = readings.last().and_then(|reading| found(reading, "wanderer-2")).expect("wanderer-2 and its place in a reading");
     let place = (if x0 < 0.5 { 0.85 } else { 0.15 }, if y0 < 0.5 { 0.85 } else { 0.15 });
     harness.run_steps(2);
-    click(harness, "Figer l'affichage");
+    freeze_apart(harness, "wanderer-2, zone-1");
     let (from, to) = (centre(harness, "wanderer-2, zone-1"), point_in(harness, "zone-1, 3 agents", place));
     drag(harness, from, to);
     let dropped = mark(watcher, &mut readings);
@@ -521,6 +543,7 @@ fn a_wanderer_under_the_pointer_stands_still_and_walks_on_half_a_second_after_th
 
     // The pointer on it: past the readings begun before, it stands where the pointer found it, five readings in a row
     // (a slow machine takes a few readings to hold it)
+    assert!(draw_until(&mut harness, |harness| stands_apart(harness, "wanderer-2, zone-1")), "{:?}", elements(&harness));
     harness.hover_at(centre(&harness, "wanderer-2, zone-1"));
     while watcher.next(Duration::ZERO).is_some() {}
     let last_five = |seen: &[(Instant, (f64, f64))]| -> Vec<(f64, f64)> { seen.iter().rev().take(5).map(|(_, place)| *place).collect() };
