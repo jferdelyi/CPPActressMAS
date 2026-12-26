@@ -257,9 +257,12 @@ namespace cam::detail {
 
 		void describe([[maybe_unused]] nlohmann::json& p_fields) const override {
 			if constexpr (std::is_constructible_v<nlohmann::json, const View&>) {
-				if (const nlohmann::json l_view = m_views[m_stamp.load(std::memory_order_acquire) & 1];
-					l_view.is_object()) {
-					p_fields.update(l_view);
+				const nlohmann::json l_view = m_views[m_stamp.load(std::memory_order_acquire) & 1];
+				// Not update(): gcc 13 at -O3 warns that it may read a text as an object
+				if (const auto* const l_fields = l_view.template get_ptr<const nlohmann::json::object_t*>()) {
+					for (const auto& [l_name, l_value]: *l_fields) {
+						p_fields[l_name] = l_value;
+					}
 				}
 			}
 		}

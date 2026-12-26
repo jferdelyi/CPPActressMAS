@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <cassert>
 #include <cstddef>
 #include <iterator>
 #include <string>
@@ -151,6 +152,7 @@ namespace cam {
 			 * @return The view, the id and the name
 			 **/
 			Seen<View> operator*() const {
+				assert(m_shown && "read after the last agent");
 				return {m_shown->seen(m_now), m_shown->m_owner.get_id(), m_shown->m_owner.get_name()};
 			}
 
