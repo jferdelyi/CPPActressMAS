@@ -132,6 +132,9 @@ cam_add_doctest(identifier cam_identifier_tests identifier.cpp)
 # Worker of the network transports: the jobs posted before the start run in order, a stop drops the pending ones.
 cam_add_doctest(worker cam_worker_tests worker.cpp)
 
+# Alone: one measures a cost, the other starts 128 000 threads, and a machine busy with other tests fails them
+set_tests_properties(unit.transport unit.parallel_turns PROPERTIES RUN_SERIAL ON)
+
 # The launcher of the tests that pass on a regular expression (support/run_checked.cmake): the output of a command that
 # succeeds goes through, an error exit code is reported.
 add_test(NAME unit.run_checked_passes COMMAND ${CAM_RUN_CHECKED} ${CMAKE_COMMAND} -E echo "launcher ok")
