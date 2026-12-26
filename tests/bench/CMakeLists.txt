@@ -29,7 +29,7 @@ cam_add_bench(WsgGrid)
 cam_add_bench(FlockersGrid)
 # Agents added and removed at every turn: the guard of their cost against a complexity regression (perf.scaling.Churn)
 cam_add_bench(Churn)
-# One kind of work per run: light or uneven agents, perception, random agents, births, broadcast
+# One kind of work per run: the parts of a turn, one by one (the list is at the top of the file)
 cam_add_bench(Turns)
 # Micro-benchmark of the envelope codecs (encode, decode, bytes on the wire), linked to the core only.
 cam_add_bench(Envelope)
@@ -92,7 +92,8 @@ if (CAM_BUILD_TESTS)
 	set_tests_properties(perf.smoke.Churn PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^200 agents\n" TIMEOUT 300)
 	# What the agents of Turns count does not depend on the mode. 100 agents on a grid of 10 by 10 have 684
 	# neighbours in all
-	foreach (l_case IN ITEMS "light 1900" "uneven 1900" "perception 12996" "random 1900" "births 100" "broadcast 1782")
+	foreach (l_case IN ITEMS "light 1900" "uneven 1900" "perception 12996" "random 1900" "births 100" "broadcast 1782"
+		"many 90000" "item 1800" "shared 1900" "stop 1045" "filter 20900")
 		separate_arguments(l_words UNIX_COMMAND "${l_case}")
 		list(GET l_words 0 l_work)
 		list(GET l_words 1 l_count)

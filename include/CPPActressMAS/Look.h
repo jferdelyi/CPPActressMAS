@@ -90,24 +90,29 @@ namespace cam {
 			std::size_t m_rank = 0;
 
 			/**
+			 * The turn, read once: it does not change while an agent goes through the others.
+			 **/
+			detail::Commons::Now m_now{};
+
+			/**
+			 * This one, null after the last: read once from the list, which may grow meanwhile outside a Parallel turn.
+			 **/
+			const detail::Shown<View>* m_shown = nullptr;
+
+			/**
 			 * Go to the first agent seen from this rank on.
 			 **/
 			void skip() {
-				while (!is_over()) {
-					const detail::Shown<View>* const l_shown = (*m_look->m_all)[m_rank];
-					if (l_shown && &l_shown->m_owner.get_id() != m_look->m_viewer &&
-						l_shown->is_visible(*m_look->m_commons)) {
+				const std::size_t l_size = m_look->m_all->size();
+				const detail::Shown<View>* const* const l_all = m_look->m_all->data();
+				for (; m_rank < l_size; m_rank++) {
+					m_shown = l_all[m_rank];
+					if (m_shown && &m_shown->m_owner.get_id() != m_look->m_viewer && m_shown->is_visible(m_now)) {
 						return;
 					}
-					m_rank++;
 				}
+				m_shown = nullptr;
 			}
-
-			/**
-			 * True after the last agent.
-			 * @return True at the end
-			 **/
-			[[nodiscard]] bool is_over() const { return !m_look->m_all || m_rank >= m_look->m_all->size(); }
 
 		public:
 			/**
@@ -134,15 +139,19 @@ namespace cam {
 			 * The first agent seen.
 			 * @param p_look The agents
 			 **/
-			explicit Iterator(const Look& p_look) : m_look(&p_look) { skip(); }
+			explicit Iterator(const Look& p_look) : m_look(&p_look) {
+				if (p_look.m_all) {
+					m_now = p_look.m_commons->now();
+					skip();
+				}
+			}
 
 			/**
 			 * What is seen of the agent.
 			 * @return The view, the id and the name
 			 **/
 			Seen<View> operator*() const {
-				const detail::Shown<View>& l_shown = *(*m_look->m_all)[m_rank];
-				return {l_shown.seen(*m_look->m_commons), l_shown.m_owner.get_id(), l_shown.m_owner.get_name()};
+				return {m_shown->seen(m_now), m_shown->m_owner.get_id(), m_shown->m_owner.get_name()};
 			}
 
 			/**
@@ -164,7 +173,7 @@ namespace cam {
 			 * True after the last agent.
 			 * @return True at the end
 			 **/
-			bool operator==(std::default_sentinel_t) const { return is_over(); }
+			bool operator==(std::default_sentinel_t) const { return !m_shown; }
 		};
 
 		/**

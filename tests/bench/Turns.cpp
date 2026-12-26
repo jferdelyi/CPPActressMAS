@@ -22,13 +22,20 @@
 //   random      agents that ask for a random agent
 //   births      one agent that adds all the others in one turn, and writes to each at once
 //   broadcast   one agent that writes a text of 2 000 characters to all the others
+//   many        agents that each write to the ten next ones
+//   item        agents by pairs that send each other a structure
+//   shared      agents that read a value of the environment
+//   stop        agents that stop one after the other
+//   filter      agents that look for the others by a part of their name
 // The stopwatch covers start(). Options: --agents N (1 000 by default), --turns T (20 by default, the setup turn
 // included), --sequential, --random. Prints what the agents counted, which the smoke tests check.
 
 #include <atomic>
 #include <cmath>
 #include <iomanip>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "common.hpp"
 
@@ -130,6 +137,117 @@ namespace {
 		}
 	};
 
+	// Writes to the ten next agents at each action but the last, so that every text is read.
+	class Lister final : public Counter {
+	private:
+		const std::vector<cam::AgentId>& m_ids;
+		std::vector<cam::AgentId> m_receivers{};
+		int m_rank;
+		int m_texts;
+
+		// Writes once more, if it still has to
+		void write() {
+			if (m_texts-- > 0) {
+				send_to_many(m_receivers, std::string("hello"));
+			}
+		}
+
+	public:
+		Lister(const std::string& p_name, const std::vector<cam::AgentId>& p_ids, const int p_rank, const int p_texts) :
+				Counter(p_name),
+				m_ids(p_ids),
+				m_rank(p_rank),
+				m_texts(p_texts) {}
+		void setup() override {
+			for (int i = 1; i <= 10; i++) {
+				m_receivers.push_back(m_ids[static_cast<std::size_t>(m_rank + i) % m_ids.size()]);
+			}
+		}
+		void default_action() override { write(); }
+		void action(const cam::MessagePointer& p_message) override {
+			m_count += static_cast<long long>(p_message->as_text().size());
+			write();
+		}
+	};
+
+	// What the agents of a pair send each other
+	struct Item {
+		int m_number = 0;
+		std::string m_name;
+	};
+	void to_json(nlohmann::json& p_json, const Item& p_item) {
+		p_json["number"] = p_item.m_number;
+		p_json["name"] = p_item.m_name;
+	}
+	void from_json(const nlohmann::json& p_json, Item& p_item) {
+		p_json.at("number").get_to(p_item.m_number);
+		p_json.at("name").get_to(p_item.m_name);
+	}
+
+	// Sends an item to the other agent of its pair at each action but the last.
+	class Giver final : public Counter {
+	private:
+		const std::vector<cam::AgentId>& m_ids;
+		std::size_t m_other;
+		int m_items;
+
+		// Gives once more, if it still has to
+		void give() {
+			if (m_items-- > 0 && m_other < m_ids.size()) {
+				send(m_ids[m_other], nlohmann::json(Item{1, "item"}));
+			}
+		}
+
+	public:
+		Giver(const std::string& p_name, const std::vector<cam::AgentId>& p_ids, const int p_rank, const int p_items) :
+				Counter(p_name),
+				m_ids(p_ids),
+				m_other(static_cast<std::size_t>(p_rank ^ 1)),
+				m_items(p_items) {}
+		void default_action() override { give(); }
+		void action(const cam::MessagePointer& p_message) override {
+			m_count += p_message->as_json().get<Item>().m_number;
+			give();
+		}
+	};
+
+	// What the environment shares
+	struct Step {
+		int m_step;
+	};
+
+	// Reads the shared value at each action.
+	class Knower final : public Counter {
+	public:
+		explicit Knower(const std::string& p_name) : Counter(p_name) {}
+		void default_action() override { m_count += shared<Step>().m_step; }
+	};
+
+	// Stops after some turns.
+	class Mortal final : public Counter {
+	private:
+		int m_turns;
+
+	public:
+		Mortal(const std::string& p_name, const int p_turns) : Counter(p_name), m_turns(p_turns) {}
+		void default_action() override {
+			m_count++;
+			if (--m_turns <= 0) {
+				stop();
+			}
+		}
+	};
+
+	// Looks at each action for the agents whose name holds "a1".
+	class Finder final : public Counter {
+	public:
+		explicit Finder(const std::string& p_name) : Counter(p_name) {}
+		void default_action() override { m_count += static_cast<long long>(get_filtered_agents("a1").size()); }
+	};
+
+	// The ids of the agents, in the order of their addition
+	std::vector<cam::AgentId> s_ids;
+
 	// Adds the agents of a work; false if its name is unknown
 	bool add_agents(cam::Environment& p_environment, const std::string& p_work, const bench::Options& p_options) {
 		const int l_agents = p_options.m_agents;
@@ -137,6 +255,9 @@ namespace {
 		if (p_work == "births") {
 			p_environment.add<Mother>("mother", l_agents);
 			return true;
+		}
+		if (p_work == "shared") {
+			p_environment.share(Step{1});
 		}
 		for (int i = 0; i < l_agents; i++) {
 			const std::string l_name = "a" + std::to_string(i);
@@ -152,6 +273,16 @@ namespace {
 				p_environment.add<Speaker>(l_name, p_options.m_turns - 2);
 			} else if (p_work == "broadcast") {
 				p_environment.add<Reader>(l_name);
+			} else if (p_work == "many") {
+				s_ids.push_back(p_environment.add<Lister>(l_name, s_ids, i, p_options.m_turns - 2));
+			} else if (p_work == "item") {
+				s_ids.push_back(p_environment.add<Giver>(l_name, s_ids, i, p_options.m_turns - 2));
+			} else if (p_work == "shared") {
+				p_environment.add<Knower>(l_name);
+			} else if (p_work == "stop") {
+				p_environment.add<Mortal>(l_name, 1 + i % p_options.m_turns);
+			} else if (p_work == "filter") {
+				p_environment.add<Finder>(l_name);
 			} else {
 				return false;
 			}
@@ -179,7 +310,8 @@ int main(int argc, char** argv) {
 	{
 		cam::Environment l_environment({.m_turns = l_options.m_turns, .m_mode = l_mode, .m_seed = 1});
 		if (!add_agents(l_environment, l_work, l_options)) {
-			std::cerr << "usage: " << argv[0] << " light|uneven|perception|random|births|broadcast [options]\n";
+			std::cerr << "usage: " << argv[0]
+					  << " light|uneven|perception|random|births|broadcast|many|item|shared|stop|filter [options]\n";
 			return 2;
 		}
 		const bench::Stopwatch l_stopwatch;

@@ -99,6 +99,42 @@ namespace cam::detail {
 	 * environment is detached from it.
 	 **/
 	class Commons final {
+	public:
+		/**
+		 * What the turns are: one value, for a flock asks it at each agent it sees.
+		 **/
+		enum class Turns : std::uint8_t {
+			OneByOne,  // never at once so far: a view has one state only
+			Between,  // at once before, not now
+			AtOnce  // a Parallel turn runs
+		};
+
+		/**
+		 * The turn. Whoever goes through many agents keeps a copy: a loop reads it faster than what the agents share.
+		 **/
+		struct Now {
+			std::uint64_t m_begun = 0;  // the number of turns begun
+			Turns m_turns = Turns::OneByOne;
+
+			/**
+			 * How many turns began, the current one included.
+			 * @return 0 before the first turn
+			 **/
+			[[nodiscard]] std::uint64_t begun() const { return m_begun; }
+
+			/**
+			 * True while the agents of a Parallel turn run.
+			 * @return True during such a turn
+			 **/
+			[[nodiscard]] bool is_parallel_turn() const { return m_turns == Turns::AtOnce; }
+
+			/**
+			 * Whether a Parallel turn ever began.
+			 * @return True from the first Parallel turn on
+			 **/
+			[[nodiscard]] bool had_parallel_turn() const { return m_turns != Turns::OneByOne; }
+		};
+
 	private:
 		/**
 		 * Guards m_questions: opened and closed by the agents of the turn, read by whoever sends.
@@ -116,23 +152,9 @@ namespace cam::detail {
 		std::atomic<std::size_t> m_open{0};
 
 		/**
-		 * The number of turns begun.
+		 * The turn.
 		 **/
-		std::uint64_t m_begun = 0;
-
-		/**
-		 * What the turns are: one value, for a flock asks it at each agent it sees.
-		 **/
-		enum class Turns : std::uint8_t {
-			OneByOne,  // never at once so far: a view has one state only
-			Between,  // at once before, not now
-			AtOnce  // a Parallel turn runs
-		};
-
-		/**
-		 * What the turns are now.
-		 **/
-		Turns m_turns = Turns::OneByOne;
+		Now m_now;
 
 		/**
 		 * True once a space gives places to the agents (ShownView::place).
@@ -177,8 +199,8 @@ namespace cam::detail {
 		 * No agent runs at once any more.
 		 **/
 		void leave_parallel_turn() {
-			if (m_turns == Turns::AtOnce) {
-				m_turns = Turns::Between;
+			if (m_now.m_turns == Turns::AtOnce) {
+				m_now.m_turns = Turns::Between;
 			}
 		}
 
@@ -249,19 +271,25 @@ namespace cam::detail {
 		 * How many turns began in this environment, the current one included.
 		 * @return 0 before the first turn
 		 **/
-		[[nodiscard]] std::uint64_t begun() const { return m_begun; }
+		[[nodiscard]] std::uint64_t begun() const { return m_now.begun(); }
 
 		/**
 		 * True while the agents of a Parallel turn run: what one changes, the others read at the next turn.
 		 * @return True during such a turn
 		 **/
-		[[nodiscard]] bool is_parallel_turn() const { return m_turns == Turns::AtOnce; }
+		[[nodiscard]] bool is_parallel_turn() const { return m_now.is_parallel_turn(); }
 
 		/**
 		 * Whether a Parallel turn ever began: without one, what the agents show is in its first place.
 		 * @return True from the first Parallel turn on
 		 **/
-		[[nodiscard]] bool had_parallel_turn() const { return m_turns != Turns::OneByOne; }
+		[[nodiscard]] bool had_parallel_turn() const { return m_now.had_parallel_turn(); }
+
+		/**
+		 * The turn, to copy.
+		 * @return It
+		 **/
+		[[nodiscard]] const Now& now() const { return m_now; }
 
 		/**
 		 * Whether agents may stand on a grid: a turn then reads ahead what is around them.
@@ -342,7 +370,7 @@ namespace cam::detail {
 		 * The turn that runs, or the last one between two turns: 0 for the first.
 		 * @return Its number
 		 **/
-		[[nodiscard]] std::uint64_t turn() const { return m_begun == 0 ? 0 : m_begun - 1; }
+		[[nodiscard]] std::uint64_t turn() const { return m_now.m_begun == 0 ? 0 : m_now.m_begun - 1; }
 
 		/**
 		 * Give the replies sent to an address to an agent, until close(): it closes its questions before its destruction.

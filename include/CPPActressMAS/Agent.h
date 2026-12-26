@@ -256,7 +256,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void> send(const AgentId& p_receiver_id, const json& p_message,
+		transport::Result<void> send(const AgentId& p_receiver_id, json p_message,
 									 const transport::SendOptions& p_options = {}) const;
 
 		/**
@@ -315,7 +315,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const json& p_message,
+		transport::Result<void> send_by_name(const std::string& p_receiver_name, json p_message,
 											 bool p_first_only = true,
 											 const transport::SendOptions& p_options = {}) const;
 
@@ -381,7 +381,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const json& p_message,
+		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, json p_message,
 													  bool p_first_only = true,
 													  const transport::SendOptions& p_options = {}) const;
 
@@ -442,7 +442,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> broadcast(const json& p_message, const transport::SendOptions& p_options = {}) const;
+		transport::Result<void> broadcast(json p_message, const transport::SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text to all agents, as the bytes overload does.
@@ -483,13 +483,7 @@ namespace cam {
 		template<typename C>
 		transport::Result<void> send_to_many(const std::vector<AgentId>& p_receiver_ids, const C& p_content,
 											 const transport::SendOptions& p_options = {}) const {
-			transport::Result<void> l_result;
-			for (const AgentId& l_receiver_id: p_receiver_ids) {
-				if (auto l_sent = send(l_receiver_id, p_content, p_options); !l_sent && l_result) {
-					l_result = std::move(l_sent);
-				}
-			}
-			return l_result;
+			return send_content_to_many(p_receiver_ids, content_of(p_content), p_options);
 		}
 
 		/**
@@ -931,7 +925,18 @@ namespace cam {
 		 * @param p_message The value
 		 * @return The content
 		 **/
-		static MessageContent content_of(const json& p_message);
+		static MessageContent content_of(json p_message);
+
+		/**
+		 * Send one content to several agents: a JSON value is made once and shared by all of them.
+		 * @param p_receiver_ids The ids of the receivers
+		 * @param p_content The content
+		 * @param p_options Send options
+		 * @return Success, or the first error
+		 **/
+		transport::Result<void> send_content_to_many(const std::vector<AgentId>& p_receiver_ids,
+													 const MessageContent& p_content,
+													 const transport::SendOptions& p_options) const;
 
 		/**
 		 * Bytes, a shared text or a content already made as the content of a message.

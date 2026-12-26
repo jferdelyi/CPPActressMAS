@@ -988,6 +988,43 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("distributor:names:nobody-1") == 1);
 	}
 
+	TEST_CASE("a JSON value given away is not copied, one kept is, and send_to_many makes one for all") {
+		struct Giver final : cam::Agent {
+			explicit Giver(const std::string& p_name) : Agent(p_name) {}
+			using Agent::send;
+			using Agent::send_to_many;
+		};
+		// Keeps what it receives: where a text of a JSON value stands tells whether the value was copied
+		struct Keeper final : cam::Agent {
+			explicit Keeper(const std::string& p_name) : Agent(p_name) {}
+			void action(const cam::MessagePointer& p_message) override { m_kept.push_back(p_message); }
+			[[nodiscard]] const char* text(const std::size_t p_rank) const {
+				return m_kept.at(p_rank)->as_json().get_ref<const std::string&>().data();
+			}
+			std::vector<cam::MessagePointer> m_kept;
+		};
+		cam::Environment l_env(2, Mode::Sequential);
+		const auto l_giver = std::make_shared<Giver>("giver");
+		const auto l_first = std::make_shared<Keeper>("first");
+		const auto l_second = std::make_shared<Keeper>("second");
+		const std::vector<cam::AgentId> l_ids{l_env.add(l_first), l_env.add(l_second)};
+		l_env.add(l_giver);
+		json l_given = std::string(100, 'g');
+		const char* const l_place = l_given.get_ref<const std::string&>().data();
+		const json l_kept = std::string(100, 'k');
+		REQUIRE(l_giver->send(l_ids[0], std::move(l_given)));
+		REQUIRE(l_giver->send(l_ids[0], l_kept));
+		REQUIRE(l_giver->send_to_many(l_ids, l_kept));
+		l_env.start();
+		REQUIRE(l_first->m_kept.size() == 3);
+		REQUIRE(l_second->m_kept.size() == 1);
+		CHECK(l_first->text(0) == l_place);
+		CHECK(l_first->text(1) != l_kept.get_ref<const std::string&>().data());
+		CHECK(l_first->text(2) == l_second->text(0));
+		CHECK(l_kept == std::string(100, 'k'));
+		CHECK(l_first->m_kept[2]->as_json() == l_kept);
+	}
+
 	TEST_CASE(
 		"all_agents gives every living agent in its order, the agents not inserted yet last, as AllAgents of the C#") {
 		g_recorder.clear();

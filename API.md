@@ -39,7 +39,7 @@ Each name links to its header, where every parameter is described. The same text
 | Function | What it does |
 |---|---|
 | `send(id, content)` | sends to one agent |
-| `send_to_many(ids, content)` | sends to each agent of a list |
+| `send_to_many(ids, content)` | sends to each agent of a list; a JSON value is made once for all |
 | `send_by_name(name, content)` | sends to the first agent of that name, or to all of them |
 | `send_by_fragment_name(fragment, content)` | the same, for the names that hold a fragment |
 | `broadcast(content)` | sends to every other agent |

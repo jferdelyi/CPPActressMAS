@@ -219,7 +219,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 # send_to_many gives the error of its last failing receiver, not of its first
 [[mutation]]
 id = "M27"
-file = "include/CPPActressMAS/Agent.h"
+file = "src/CPPActressMAS/Agent.cpp"
 old = '''!l_sent && l_result'''
 new = '''!l_sent'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
@@ -1034,3 +1034,11 @@ new = '''		if (m_stop.load(std::memory_order_acquire)) {
 		}
 '''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 60 --output-on-failure'''
+
+# A JSON value given away is copied into the message
+[[mutation]]
+id = "M125"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''RecyclingAllocator<json>(), std::move(p_message))'''
+new = '''RecyclingAllocator<json>(), std::as_const(p_message))'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''

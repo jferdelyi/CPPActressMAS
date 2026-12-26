@@ -46,12 +46,12 @@ void cam::detail::Commons::set_running(const bool p_is_running) {
 }
 
 void cam::detail::Commons::begin_turn(const bool p_is_parallel) {
-	m_begun++;
+	m_now.m_begun++;
 	for (const Node* l_node = m_spaces.load(); l_node; l_node = l_node->m_next) {
 		l_node->m_space->begin_turn(p_is_parallel);
 	}
 	if (p_is_parallel) {
-		m_turns = Turns::AtOnce;
+		m_now.m_turns = Turns::AtOnce;
 	}
 }
 

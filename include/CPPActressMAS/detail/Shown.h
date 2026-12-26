@@ -208,10 +208,10 @@ namespace cam::detail {
 
 		/**
 		 * What the others see now.
-		 * @param p_commons What the agents have in common
+		 * @param p_commons What the agents have in common, or only its turn (Commons::Now)
 		 * @return The last view, or in a Parallel turn the last one before that turn
 		 **/
-		[[nodiscard]] const View& seen(const Commons& p_commons) const {
+		[[nodiscard]] const View& seen(const auto& p_commons) const {
 			if (!p_commons.is_parallel_turn()) {
 				// The first one without reading the stamp when there never was another: a flock looks at many agents
 				return m_views[p_commons.had_parallel_turn() ? m_stamp.load(std::memory_order_relaxed) & 1U : 0U];
@@ -223,10 +223,10 @@ namespace cam::detail {
 
 		/**
 		 * True if the others may see it now.
-		 * @param p_commons What the agents have in common
+		 * @param p_commons What the agents have in common, or only its turn (Commons::Now)
 		 * @return False for an agent stopped, or that shows it since this Parallel turn only
 		 **/
-		[[nodiscard]] bool is_visible(const Commons& p_commons) const {
+		[[nodiscard]] bool is_visible(const auto& p_commons) const {
 			return p_commons.is_parallel_turn() ? m_is_listed : m_table && !is_stopped();
 		}
 
