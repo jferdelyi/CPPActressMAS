@@ -49,12 +49,26 @@ namespace cam::transport {
 		}
 
 		/**
-		 * The other way: zenoh-c frees a closure once its last callback is over, which ThreadSanitizer cannot see
-		 * either. zenoh-cpp calls this just before it frees the closure: what the callbacks did, up to the end of
-		 * their CallbackGuard, happens before. Only the address of the counter is used, never its value.
+		 * What zenoh-cpp calls just before it frees a closure. It marks the two ways of the closure it goes with: zenoh-cpp
+		 * stores it last in the object it allocates, before the hand-over, so all that the closure holds happens before its
+		 * callbacks, even one that runs before the declaration returns; and zenoh-c frees a closure once its last callback
+		 * is over, so what the callbacks did, up to the end of their CallbackGuard, happens before that. Only the address of
+		 * the counter is used, never its value.
 		 **/
-		auto acquire_from_callbacks(void* p_sync) {
-			return [p_sync] { acquire_from_declarer(p_sync); };
+		class ClosureEnd {
+		public:
+			explicit ClosureEnd(void* p_sync) : m_sync(p_sync) {}
+			ClosureEnd(const ClosureEnd& p_other) : m_sync(p_other.m_sync) { release_to_callbacks(m_sync); }
+			ClosureEnd& operator=(const ClosureEnd&) = delete;
+			~ClosureEnd() = default;
+			void operator()() const { acquire_from_declarer(m_sync); }
+
+		private:
+			void* m_sync;
+		};
+
+		ClosureEnd acquire_from_callbacks(void* p_sync) {
+			return ClosureEnd(p_sync);
 		}
 
 		// JSON5 array of strings for the endpoints of the configuration.
