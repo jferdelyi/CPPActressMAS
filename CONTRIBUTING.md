@@ -108,7 +108,7 @@ with such a test still has the defect.
 - A README is short: what the folder is for, how to use it, one line per file. The test `structure.readme` refuses a line
   over 300 characters, a README over 150 lines, a broken link, a main folder without a README.
 - What a file does in detail is written at the top of that file; what a function does, in its header.
-- A public function is on [`API.md`](API.md); the test `structure.docs` compares that page with the headers.
+- A public function and a setting are on [`API.md`](API.md); the test `structure.docs` compares that page with the headers.
 
 ## Code
 
@@ -124,7 +124,7 @@ with such a test still has the defect.
 
 - One commit per theme; each builds and passes the tests alone.
 - A short title in English, with a prefix: `[FCT]` feature, `[FIX]` local fix, `[BUG]` fix of a behaviour, `[QA]`
-  quality, refactoring, documentation; prefixes combine (`[QA/FIX]`).
+  quality, refactoring, documentation. One prefix per commit.
 
 ## Not to be touched
 

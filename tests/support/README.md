@@ -27,7 +27,7 @@ They check the repository, not the behaviour. Each is a script here, unless said
 | `structure.openssl` | an MQTT transport that does not build against each OpenSSL given |
 | `structure.release_flags` | a Release made for this machine only, unless asked |
 | `structure.mimalloc` | mimalloc in a build that did not ask for it, or accepted where it does not work |
-| `structure.docs` | a public function without a comment or a usage, or missing from `API.md`; a warning of Doxygen |
+| `structure.docs` | a public function without a comment or a usage, a function or a setting missing from `API.md`; a warning of Doxygen |
 | `structure.readme` | a broken link, a main folder without a README, a line too long, a test that does not exist |
 | `structure.text_files` | CRLF line endings, a file executable for no reason |
 | `structure.test_types` | a type of test that a script or a preset does not know |

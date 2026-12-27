@@ -81,6 +81,21 @@ class Reference(unittest.TestCase):
                 f.write(f'<doxygen>{GOOD}{function("run_turn", "")}{function("secret", "", prot="private")}</doxygen>')
             self.assertEqual(check_docs.read_names(folder), {'send', 'run_turn'})
 
+    def test_a_setting_that_the_page_forgets_is_named(self):
+        def field(name, prot='public'):
+            return (f'<memberdef kind="variable" id="{name}" prot="{prot}"><name>{name}</name><qualifiedname>'
+                    f'cam::RunConfig::{name}</qualifiedname><location file="Run.h" line="5"/></memberdef>')
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ('RunConfig', 'Run'):
+                with open(os.path.join(folder, f'{name}.xml'), 'w', encoding='utf-8') as f:
+                    f.write(f'<doxygen><compounddef kind="struct" id="{name}"><compoundname>cam::{name}</compoundname>'
+                            f'{field("m_turns")}{field("m_secret", "private")}</compounddef></doxygen>')
+            settings = check_docs.read_settings(folder)
+        self.assertEqual(settings, {'cam::RunConfig::m_turns': ('Run.h:5', True)})
+        self.assertEqual(check_docs.compare_page('`m_turns`', settings, set()), [])
+        self.assertEqual(check_docs.compare_page('its turns', settings, set()),
+                         ['FAIL Run.h:5: cam::RunConfig::m_turns is not on API.md'])
+
     def test_a_page_that_shows_the_source_folder_is_named(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(check_docs.find_folder(folder, '/home/me/cam'), ['FAIL no page read in the reference'])

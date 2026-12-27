@@ -4,7 +4,8 @@
 # protected entry without a comment, and on a function that a program calls without a usage (@snippet). The functions
 # marked @machinery, or members of a class marked so, run behind those: a comment is enough. A constructor, a destructor
 # and an operator need no usage; the overloads of a function share theirs. It also compares the reference with API.md, the
-# public API on one page: that page names every function a program calls, and no function that the headers do not have.
+# public API on one page: that page names every function a program calls and every setting (the public fields of a class
+# whose name ends in Config, Options or Rights), and no function that the headers do not have.
 # No page may show the source folder, a path of the machine that made it. With a folder of pages, a reference that passes
 # is kept there, in HTML, to be published.
 # Another version of Doxygen warns of other things: without this one, the check is skipped (exit code 77).
@@ -67,6 +68,18 @@ def read_names(folder):
                 names.add(text(member.find('name')))
     return names
 
+def read_settings(folder):
+    """The fields a program sets: their full name, and where."""
+    settings = {}
+    for file in sorted(f for f in os.listdir(folder) if f.endswith('.xml')):
+        for compound in ET.parse(os.path.join(folder, file)).getroot().iter('compounddef'):
+            if not text(compound.find('compoundname')).endswith(('Config', 'Options', 'Rights')):
+                continue
+            for member in compound.iter('memberdef'):
+                if member.get('kind') == 'variable' and member.get('prot') == 'public':
+                    settings[text(member.find('qualifiedname'))] = (place(member), True)
+    return settings
+
 def read_transports(root):
     """The names that the headers of transports/ declare with a parenthesis: they are not in the reference."""
     names = set()
@@ -77,13 +90,14 @@ def read_transports(root):
                     names.update(re.findall(r'^\s[^*/]*?\b(\w+)\(', f.read(), flags=re.M))
     return names
 
-def compare_page(page, functions, names):
-    """What API.md forgets, and what it names that does not exist: a function is named in code, as `send` or `send(id)`."""
+def compare_page(page, entries, names):
+    """What API.md forgets of these functions and settings, and the functions it names that do not exist: each one is
+    named in code, as `send`, `send(id)` or `m_turns`."""
     page = re.sub(r'```.*?```', '', page, flags=re.S)
     code = [c for c in re.findall(r'`([^`]+)`', page)]
     words = set(word for c in code for word in re.findall(r'\w+', c))
     called = set(name for c in code for name in re.findall(r'(\w+)(?:<\w+>)?\(', c))
-    lines = [f'FAIL {where}: {name} is not on API.md' for name, (where, _) in sorted(functions.items())
+    lines = [f'FAIL {where}: {name} is not on API.md' for name, (where, _) in sorted(entries.items())
              if name.split('::')[-1] not in words]
     return lines + [f'FAIL API.md: no function {name} in the reference' for name in sorted(called - names)]
 
@@ -149,10 +163,14 @@ def main(arguments):
         names = read_names(xml) | read_transports(root)
         with open(os.path.join(root, 'API.md'), encoding='utf-8') as f:
             page = f.read()
-        lines = report(warnings, bare, functions) + compare_page(page, functions, names) + find_folder(pages, root)
+        settings = read_settings(xml)
+        lines = report(warnings, bare, functions) + find_folder(pages, root)
+        lines += compare_page(page, functions | settings, names)
+        if not settings:  # the witness, as for the functions
+            lines.append('FAIL no setting read in the reference')
         if kept and not lines:
             shutil.copytree(pages, kept)
-    print('\n'.join(lines + [f'docs: {len(functions)} functions read, {"wrong" if lines else "all with a usage and on API.md"}']))
+    print('\n'.join(lines + [f'docs: {len(functions)} functions and {len(settings)} settings read, {"wrong" if lines else "all with a usage and on API.md"}']))
     return 1 if lines else 0
 
 if __name__ == '__main__':
