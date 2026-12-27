@@ -115,6 +115,19 @@ else()
 		"mutations: skipped")
 endif()
 
+# The check of the commits itself, on small repositories made for each case (tools/practices/practices_test.py): it needs
+# Python 3.11 (tomllib) and a git hook, as only macOS and Linux run it; skipped otherwise. The quick gate runs the check
+if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11 AND NOT WIN32)
+	add_test(NAME structure.practices_check
+		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/tools/practices/practices_test.py)
+	set_tests_properties(structure.practices_check PROPERTIES LABELS structure TIMEOUT 120)
+else()
+	add_test(NAME structure.practices_check
+		COMMAND ${CMAKE_COMMAND} -E echo "practices: skipped, Windows or no Python 3.11")
+	set_tests_properties(structure.practices_check PROPERTIES LABELS structure SKIP_REGULAR_EXPRESSION
+		"practices: skipped")
+endif()
+
 # Each mutation of mutations.toml still applies to the code: its file is there and its line is there once
 # (tools/mutate.py --applies, which copies and builds nothing); without Python 3.11, the check is skipped
 if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)

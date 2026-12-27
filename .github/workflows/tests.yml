@@ -25,7 +25,10 @@ jobs:
     name: Quick gate, format included
     runs-on: ubuntu-24.04
     steps:
+      # The whole history: the gate reads what each commit brings
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       # The version of .clang-format, from PyPI; rustfmt of the version of tools/Cargo.toml
       - name: clang-format 23.1.4 and Rust 1.100 with rustfmt
         run: >-

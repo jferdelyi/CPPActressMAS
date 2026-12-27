@@ -1,0 +1,4 @@
+# What each commit must bring, read by tests/tools/practices/practices.py: the rules are in CONTRIBUTING.md
+since = "ee44883"
+prefixes = ["FCT", "FIX", "BUG", "QA", "WIP"]
+mutations = "tests/mutations.toml"

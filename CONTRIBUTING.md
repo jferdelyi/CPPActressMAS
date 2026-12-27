@@ -17,7 +17,7 @@ These rules hold for every change, by hand or generated. The rules of the tests 
 Before a commit:
 
 ```sh
-tests/run.sh --quick      # builds nothing: line endings and modes, READMEs, test types, ports, the ratchet, the format
+tests/run.sh --quick      # builds nothing: line endings and modes, READMEs, test types, ports, the ratchet, the commits, the format
 tests/run.sh              # the debug preset: build, every test, then clippy and clang-tidy
 ```
 
@@ -52,6 +52,28 @@ survives is a missing test, written before the milestone closes; one that no tes
 observable, is retired with its reason in the list. A change of a mutated line updates its mutation in the same
 commit: the gate fails when one no longer applies. A fix of a behaviour also adds the mutation that brings the bug
 back; a fix of form does not. When no mutation can, the message of the commit says why.
+
+## The commits
+
+The title starts with one tag: `[FCT]` a feature, `[FIX]` or `[BUG]` a correction, `[QA]` quality and documentation,
+`[WIP]` work in progress. The gate reads each commit made after the one `practices.toml` names:
+
+| A commit that | Must also change |
+|---|---|
+| adds a feature to the code, `[FCT]` | a test |
+| corrects the code, `[FIX]` or `[BUG]` | a test, and `tests/mutations.toml` |
+| removes or skips a test | nothing, but its message says why |
+
+An exception is a line of the message, with its reason: `No-test: …`, `No-mutation: …` or `Tests-removed: …`. In a test,
+a draw without a seed carries the comment `unseeded: …`, with its reason too.
+
+To be told before the commit exists, write this in `.git/hooks/commit-msg` and make the file executable:
+
+```sh
+#!/bin/sh
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec python3 -I tests/tools/practices/practices.py . practices.toml --message "$1" >&2
+```
 
 ## What the gate does not check
 

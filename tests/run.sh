@@ -15,8 +15,8 @@
 #             build/linux-<compiler>-cargo-target
 #   --quick   the checks that build nothing, in a few seconds, one line PASS, FAIL or NOT RUN each: line endings
 #             and modes, types of tests, ports, pins of the CI, READMEs, the ratchet of tests/metrics.txt, the
-#             mutations of tests/mutations.toml (each still applies), the format of the C++ (clang-format 23.1.4, the version the
-#             CI installs) and of the Rust (rustfmt); fails if one fails
+#             mutations of tests/mutations.toml (each still applies), what each commit brings (practices.toml), the format of the
+#             C++ (clang-format 23.1.4, the version the CI installs) and of the Rust (rustfmt); fails if one fails
 # The network tests skip without their broker: CAM_MQTT_HOST and CAM_MQTT_PORT give it. The perf.vs_csharp tests skip
 # without the C# reference of the machine: CAM_BENCH_REFERENCE (tests/bench/README.md).
 #
@@ -68,6 +68,17 @@ cam_check() {
 	fi
 }
 
+# What each commit must bring (practices.toml); 77 when the clone does not hold the commits to read
+cam_practices() {
+	local l_output l_code=0
+	l_output="$(python3 -I tests/tools/practices/practices.py . practices.toml)" || l_code=$?
+	printf '%s\n' "$l_output"
+	if [ "$l_code" = 0 ] && printf '%s\n' "$l_output" | grep '^NOT RUN  commits'; then
+		return 77
+	fi
+	return "$l_code"
+}
+
 # The quick gate: each check of the structure that builds nothing, run where it is, without a CMake build folder
 if [ "$l_quick" = 1 ]; then
 	cd "$s_root"
@@ -80,8 +91,10 @@ if [ "$l_quick" = 1 ]; then
 	# The runner of the mutations reads its list with tomllib, of Python 3.11
 	if python3 -I -c 'import tomllib' > /dev/null 2>&1; then
 		cam_check mutations python3 -I tests/tools/mutate.py --applies . tests/mutations.toml
+		cam_check practices cam_practices
 	else
 		echo "NOT RUN  mutations (Python 3.11 not found)"
+		echo "NOT RUN  practices (Python 3.11 not found)"
 	fi
 	# The format: every C++ file git tracks or would track, by the first clang-format of the PATH that is of the version
 	# the CI installs (another one formats otherwise); the Rust of the workspace of tools/
