@@ -33,7 +33,7 @@ namespace {
 
 	using cam::transport::ActressMasCodec;
 	using cam::transport::ContainerMessage;
-	using cam::transport::ErrorCode;
+	using cam::ErrorCode;
 	using cam::transport::RemoteMessage;
 	using json = nlohmann::json;
 

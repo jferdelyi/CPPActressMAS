@@ -64,7 +64,7 @@ namespace {
 			}
 
 			// The island refused it, or did not answer
-			void move_failed(const cam::transport::Error& p_error) override {
+			void move_failed(const cam::Error& p_error) override {
 				cam::print(name(), ": cannot leave, ", p_error.m_message);
 				stop();
 			}
@@ -74,7 +74,7 @@ namespace {
 				m_souvenirs.push_back(p_message->as_text());
 				cam::print(name(), ": now carries ", m_souvenirs.dump());
 				// The other environments too
-				send_by_name("friend", "greetings from the island", true, {.m_scope = cam::transport::Scope::Network});
+				send_by_name("friend", "greetings from the island", true, {.m_scope = cam::Scope::Network});
 				stop();
 			}
 	};

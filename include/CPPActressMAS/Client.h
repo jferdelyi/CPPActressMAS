@@ -52,10 +52,10 @@ namespace cam {
 		 * machine in that namespace.
 		 * @param p_network The network; its namespace is the one joined (default without one)
 		 * @param p_endpoint The name of the client and the settings of its endpoint
-		 * @throws transport::TransportError when the network cannot be joined
+		 * @throws TransportError when the network cannot be joined
 		 * @snippet 10-admin/main.cpp join
 		 **/
-		explicit Client(NetworkConfig p_network = {}, transport::EndpointConfig p_endpoint = {});
+		explicit Client(NetworkConfig p_network = {}, EndpointConfig p_endpoint = {});
 
 		/**
 		 * Not copied.
@@ -84,7 +84,7 @@ namespace cam {
 		 * @return The environments
 		 * @snippet 10-admin/main.cpp client
 		 **/
-		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
+		[[nodiscard]] std::vector<EnvironmentInfo> environments() const;
 
 		/**
 		 * Waits for an environment to be online.
@@ -105,9 +105,8 @@ namespace cam {
 		 * @return The reply, or UnknownDestination, Timeout, Cancelled
 		 * @snippet usages/adapter.cpp client
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>>
-		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout,
-			const transport::SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+									  std::chrono::milliseconds p_timeout, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Ask the first agent of a name and get its reply (Environment::ask_by_name).
@@ -119,9 +118,9 @@ namespace cam {
 		 * @return The reply, or UnknownDestination, NotConnected, Timeout, Cancelled
 		 * @snippet usages/adapter.cpp client
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>>
-		ask_by_name(const std::string& p_receiver_name, MessageContent p_content, std::chrono::milliseconds p_timeout,
-					const transport::SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+											  std::chrono::milliseconds p_timeout,
+											  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Ask an environment through the administration channel (Environment::ask_environment, docs/ADMIN.md).
@@ -132,9 +131,9 @@ namespace cam {
 		 * @return The answer, or UnknownDestination (a client among them), Timeout, Cancelled
 		 * @snippet 10-admin/main.cpp ask
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>>
-		ask_environment(const std::string& p_environment_id, json p_request, std::chrono::milliseconds p_timeout,
-						const transport::SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask_environment(const std::string& p_environment_id, json p_request,
+												  std::chrono::milliseconds p_timeout,
+												  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Attach an adapter (Environment::attach, docs/ADAPTERS.md): a gateway between an external bus and the agents of
@@ -144,7 +143,7 @@ namespace cam {
 		 * @return Its id, or InvalidConfiguration, AlreadyExists, or the error of its open()
 		 * @snippet usages/adapter.cpp client_adapter
 		 **/
-		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter);
+		Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter);
 
 		/**
 		 * Detach an adapter (Environment::detach).
@@ -152,7 +151,7 @@ namespace cam {
 		 * @return Success, or NotAttached
 		 * @snippet usages/adapter.cpp client_adapter
 		 **/
-		transport::Result<void> detach(const std::string& p_name);
+		Result<void> detach(const std::string& p_name);
 
 	private:
 		/**
@@ -186,17 +185,16 @@ namespace cam {
 			/**
 			 * Relayed to Client::send().
 			 **/
-			transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-												 const AgentId& p_receiver_id, MessageContent p_content) override {
+			Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+									  const AgentId& p_receiver_id, MessageContent p_content) override {
 				return m_client.send(p_adapter_id, p_adapter_name, p_receiver_id, std::move(p_content), {});
 			}
 
 			/**
 			 * Relayed to Client::send_by_name(), its adapters and, once connected, the environments.
 			 **/
-			transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-														 const std::string& p_receiver_name,
-														 MessageContent p_content) override {
+			Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+											  const std::string& p_receiver_name, MessageContent p_content) override {
 				return m_client.send_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content),
 											 m_client.adapter_options());
 			}
@@ -204,9 +202,8 @@ namespace cam {
 			/**
 			 * Relayed to Client::ask().
 			 **/
-			std::future<transport::Result<MessagePointer>> adapter_ask(const AgentId& p_receiver_id,
-																	   MessageContent p_content,
-																	   std::chrono::milliseconds p_timeout) override {
+			FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
+									std::chrono::milliseconds p_timeout) override {
 				return m_client.ask(p_receiver_id, std::move(p_content), p_timeout);
 			}
 
@@ -214,9 +211,8 @@ namespace cam {
 			 * Relayed to Client::ask_by_name(), its adapters and, once connected, the environments; the role is unused: a
 			 * client has no administration service.
 			 **/
-			std::future<transport::Result<MessagePointer>>
-			adapter_ask_by_name(AdminRole, const std::string& p_receiver_name, MessageContent p_content,
-								std::chrono::milliseconds p_timeout) override {
+			FutureReply adapter_ask_by_name(AdminRole, const std::string& p_receiver_name, MessageContent p_content,
+											std::chrono::milliseconds p_timeout) override {
 				return m_client.ask_by_name(p_receiver_name, std::move(p_content), p_timeout,
 											m_client.adapter_options());
 			}
@@ -224,22 +220,22 @@ namespace cam {
 			/**
 			 * A client has no handler.
 			 **/
-			void on_transport_event(transport::TransportEvent) override {}
+			void on_transport_event(TransportEvent) override {}
 
 			/**
 			 * A client has no handler.
 			 **/
-			void on_environment_joined(const transport::EnvironmentInfo&) override {}
+			void on_environment_joined(const EnvironmentInfo&) override {}
 
 			/**
 			 * A client has no handler.
 			 **/
-			void on_environment_left(const transport::EnvironmentInfo&) override {}
+			void on_environment_left(const EnvironmentInfo&) override {}
 
 			/**
 			 * A client has no handler: a failed publication is counted by its endpoint.
 			 **/
-			void on_delivery_failure(const transport::Error&) override {}
+			void on_delivery_failure(const Error&) override {}
 
 		private:
 			/**
@@ -272,9 +268,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the send
 		 **/
-		transport::Result<void> send(const AgentId& p_sender_id, const std::string& p_sender_name,
-									 const AgentId& p_receiver_id, MessageContent p_content,
-									 const transport::SendOptions& p_options) const;
+		Result<void> send(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
+						  MessageContent p_content, const SendOptions& p_options) const;
 
 		/**
 		 * Send to the first holder of a name: an adapter of the client and, with the network scope, the environments.
@@ -285,15 +280,15 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the send
 		 **/
-		transport::Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-											 const std::string& p_receiver_name, MessageContent&& p_content,
-											 const transport::SendOptions& p_options) const;
+		Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+								  const std::string& p_receiver_name, MessageContent&& p_content,
+								  const SendOptions& p_options) const;
 
 		/**
 		 * The options of a send by name of an adapter: the network scope once connected.
 		 * @return The options
 		 **/
-		[[nodiscard]] transport::SendOptions adapter_options() const;
+		[[nodiscard]] SendOptions adapter_options() const;
 
 		/**
 		 * Guards the endpoints of the member: swapped under the exclusive lock, read by the sends under the shared one.

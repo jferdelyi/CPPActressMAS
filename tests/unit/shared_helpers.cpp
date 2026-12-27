@@ -30,17 +30,17 @@
 TEST_SUITE("unit") {
 
 	TEST_CASE("an invalid envelope is a validation error that keeps its message") {
-		const cam::transport::Error l_error = cam::transport::invalid_envelope("truncated header");
-		CHECK(l_error.m_category == cam::transport::ErrorCategory::Validation);
-		CHECK(l_error.m_code == cam::transport::ErrorCode::InvalidEnvelope);
+		const cam::Error l_error = cam::transport::invalid_envelope("truncated header");
+		CHECK(l_error.m_category == cam::ErrorCategory::Validation);
+		CHECK(l_error.m_code == cam::ErrorCode::InvalidEnvelope);
 		CHECK(l_error.m_message == "truncated header");
 		CHECK(l_error.m_native == 0);
 	}
 
 	TEST_CASE("a failed transport is a transport error that keeps its message and its native code") {
-		const cam::transport::Error l_error = cam::transport::transport_failure("connection refused", 111);
-		CHECK(l_error.m_category == cam::transport::ErrorCategory::Transport);
-		CHECK(l_error.m_code == cam::transport::ErrorCode::TransportFailure);
+		const cam::Error l_error = cam::transport::transport_failure("connection refused", 111);
+		CHECK(l_error.m_category == cam::ErrorCategory::Transport);
+		CHECK(l_error.m_code == cam::ErrorCode::TransportFailure);
 		CHECK(l_error.m_message == "connection refused");
 		CHECK(l_error.m_native == 111);
 		CHECK(cam::transport::transport_failure("closed").m_native == 0);

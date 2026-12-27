@@ -43,7 +43,7 @@ namespace {
 			void default_action() override {
 				if (!m_asked && find_environment("pong")) {
 					// Beyond this process
-					const cam::transport::SendOptions l_network{.m_scope = cam::transport::Scope::Network};
+					const cam::SendOptions l_network{.m_scope = cam::Scope::Network};
 					m_asked = send_by_name("pong", "any news?", true, l_network).has_value();
 				}
 			}

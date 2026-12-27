@@ -54,21 +54,18 @@ namespace cam {
 		void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) override;
 		void list_present_agents(std::vector<std::pair<std::string, std::string>>& p_agents) const override;
 		void before_detach() override;
-		transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-											 const AgentId& p_receiver_id, MessageContent p_content) override;
-		transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-													 const std::string& p_receiver_name,
-													 MessageContent p_content) override;
-		std::future<transport::Result<MessagePointer>> adapter_ask(const AgentId& p_receiver_id,
-																   MessageContent p_content,
-																   std::chrono::milliseconds p_timeout) override;
-		std::future<transport::Result<MessagePointer>>
-		adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
-							std::chrono::milliseconds p_timeout) override;
-		void on_transport_event(transport::TransportEvent p_event) override;
-		void on_environment_joined(const transport::EnvironmentInfo& p_environment) override;
-		void on_environment_left(const transport::EnvironmentInfo& p_environment) override;
-		void on_delivery_failure(const transport::Error& p_error) override;
+		Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+								  const AgentId& p_receiver_id, MessageContent p_content) override;
+		Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+										  const std::string& p_receiver_name, MessageContent p_content) override;
+		FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
+								std::chrono::milliseconds p_timeout) override;
+		FutureReply adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
+										std::chrono::milliseconds p_timeout) override;
+		void on_transport_event(TransportEvent p_event) override;
+		void on_environment_joined(const EnvironmentInfo& p_environment) override;
+		void on_environment_left(const EnvironmentInfo& p_environment) override;
+		void on_delivery_failure(const Error& p_error) override;
 
 	private:
 		/**
@@ -90,21 +87,19 @@ namespace cam {
 		 **/
 		explicit EnvironmentAgentRelay(Environment& p_environment) : m_environment(p_environment) {}
 
-		transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-											 const AgentId& p_receiver_id, MessageContent&& p_content,
-											 const transport::SendOptions& p_options) const override;
-		transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-													 const std::string& p_receiver_name, MessageContent&& p_content,
-													 bool p_is_fragment, bool p_first_only,
-													 const transport::SendOptions& p_options) const override;
-		transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-												  MessageContent&& p_content,
-												  const transport::SendOptions& p_options) const override;
-		transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
-											 const transport::SendOptions& p_options) override;
+		Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+								  const AgentId& p_receiver_id, MessageContent&& p_content,
+								  const SendOptions& p_options) const override;
+		Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+										  const std::string& p_receiver_name, MessageContent&& p_content,
+										  bool p_is_fragment, bool p_first_only,
+										  const SendOptions& p_options) const override;
+		Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+									   MessageContent&& p_content, const SendOptions& p_options) const override;
+		Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id) override;
 		[[nodiscard]] bool has_endpoint() const override;
 		[[nodiscard]] const std::string& id() const override;
-		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const override;
+		[[nodiscard]] std::vector<EnvironmentInfo> environments() const override;
 		[[nodiscard]] std::optional<std::string> find_environment(const std::string& p_name) const override;
 		[[nodiscard]] Random& random() override;
 		[[nodiscard]] detail::Commons& commons() override;

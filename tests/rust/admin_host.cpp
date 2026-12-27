@@ -86,7 +86,7 @@ namespace {
 	}
 
 	// "others <n> <names>": the environments listed beside the one of the given id (a client is never among them).
-	void print_others(const std::vector<cam::transport::EnvironmentInfo>& p_environments, const std::string& p_own_id) {
+	void print_others(const std::vector<cam::EnvironmentInfo>& p_environments, const std::string& p_own_id) {
 		std::string l_names;
 		std::size_t l_count = 0;
 		for (const auto& l_environment: p_environments) {
@@ -105,7 +105,7 @@ namespace {
 			std::cout << "ready " << l_desk.id() << std::endl;
 			wait_for_the_end_of_input();
 			print_others(l_desk.environments(), l_desk.id());
-		} catch (const cam::transport::TransportError& p_error) {
+		} catch (const cam::TransportError& p_error) {
 			std::cerr << "cannot connect: " << p_error.what() << std::endl;
 			return 1;
 		}

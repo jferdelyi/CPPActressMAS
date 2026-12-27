@@ -713,9 +713,9 @@ TEST_SUITE("unit") {
 		CHECK(wire_encoding(l_raw.content(), {}).value() == cam::ContentEncoding::Raw);
 		CHECK(wire_encoding(l_message.content(), {}).value() == cam::ContentEncoding::MessagePack);
 		const auto l_refused =
-			wire_encoding(l_message.content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
+			wire_encoding(l_message.content(), cam::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidEnvelope);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::InvalidEnvelope);
 		for (const auto l_format:
 			 {cam::ContentEncoding::MessagePack, cam::ContentEncoding::Cbor, cam::ContentEncoding::Bson,
 			  cam::ContentEncoding::Ubjson, cam::ContentEncoding::BjData, cam::ContentEncoding::Json}) {

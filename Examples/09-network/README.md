@@ -58,7 +58,7 @@ ping: the wind rises
 | `protocol_of(name)` | `CPPActressMAS/NetworkConfig.h` | The protocol named on the command line |
 | `Environment::connect()` | `CPPActressMAS/Environment.h` | Joins the network of the configuration, or says why it cannot; `start()` would do it too |
 | `Agent::find_environment(name)` | `CPPActressMAS/Agent.h` | The id of `pong`, once it is online |
-| `transport::SendOptions::m_scope` | `CPPActressMAS/transport/Types.h` | `Scope::Network`: the message by name leaves the process |
+| `SendOptions::m_scope` | `CPPActressMAS/Network.h` | `Scope::Network`: the message by name leaves the process |
 | `Message::sender()` | `CPPActressMAS/Message.h` | The answer goes back to an id, in the other process |
 
 Its test, `examples.Network` ([`tests/examples/network.cpp`](../tests/examples/network.cpp)), starts both processes

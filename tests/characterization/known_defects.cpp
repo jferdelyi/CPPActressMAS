@@ -341,8 +341,8 @@ TEST_SUITE("characterization") {
 		const cam::Message l_text("s", "r", std::string("hello"));
 		CHECK(l_text.kind() == cam::ContentKind::Text);
 		CHECK(l_text.to_string() == "hello");
-		const auto l_refused = cam::transport::wire_encoding(
-			l_message.content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
+		const auto l_refused = cam::transport::wire_encoding(l_message.content(),
+															 cam::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
 		CHECK_FALSE(l_refused);  // used to be silently encoded in MessagePack and tagged Raw
 	}
 
@@ -352,7 +352,7 @@ TEST_SUITE("characterization") {
 		explicit Mover(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			const auto l_result = move("nowhere");
-			g_move_results.emplace_back(l_result ? "ok" : cam::transport::to_string(l_result.error().m_code));
+			g_move_results.emplace_back(l_result ? "ok" : cam::to_string(l_result.error().m_code));
 		}
 	};
 

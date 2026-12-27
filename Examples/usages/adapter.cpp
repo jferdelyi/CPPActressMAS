@@ -70,7 +70,7 @@ namespace {
 			[[nodiscard]] const std::string& name() const override { return m_name; }
 
 			// Attached: connect to the bus here, and keep the context to talk to the agents
-			cam::transport::Result<void> open(cam::AdapterContext& p_context) override {
+			cam::Result<void> open(cam::AdapterContext& p_context) override {
 				m_context = &p_context;
 				m_line.write("open as " + p_context.name());
 				return {};  // an error here, and the adapter is not attached
@@ -175,7 +175,7 @@ TEST_CASE("a program without agents asks those of another, and lends them its bu
 		cam::Client l_client(l_network);
 		REQUIRE(wait_until([&] { return l_client.ask(l_clerk, std::string("time?"), 5s).get().has_value(); }));
 		//! [client]
-		const cam::transport::SendOptions l_everywhere = {.m_scope = cam::transport::Scope::Network};
+		const cam::SendOptions l_everywhere = {.m_scope = cam::Scope::Network};
 		const auto l_by_name = l_client.ask_by_name("clerk", std::string("time?"), 5s, l_everywhere).get();
 		CHECK(l_by_name.value()->as_text() == "noon");
 

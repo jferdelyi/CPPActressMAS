@@ -61,9 +61,9 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the send
 		 **/
-		virtual transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-													 const AgentId& p_receiver_id, MessageContent&& p_content,
-													 const transport::SendOptions& p_options) const = 0;
+		virtual Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+										  const AgentId& p_receiver_id, MessageContent&& p_content,
+										  const SendOptions& p_options) const = 0;
 
 		/**
 		 * Send a content to the agents of a name, or whose name contains a fragment.
@@ -76,10 +76,10 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the send
 		 **/
-		virtual transport::Result<void>
-		send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-							 const std::string& p_receiver_name, MessageContent&& p_content, bool p_is_fragment,
-							 bool p_first_only, const transport::SendOptions& p_options) const = 0;
+		virtual Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+												  const std::string& p_receiver_name, MessageContent&& p_content,
+												  bool p_is_fragment, bool p_first_only,
+												  const SendOptions& p_options) const = 0;
 
 		/**
 		 * Send a content to every other agent.
@@ -89,19 +89,16 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the send
 		 **/
-		virtual transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-														  MessageContent&& p_content,
-														  const transport::SendOptions& p_options) const = 0;
+		virtual Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+											   MessageContent&& p_content, const SendOptions& p_options) const = 0;
 
 		/**
 		 * Ask to move an agent to another environment.
 		 * @param p_agent The agent
 		 * @param p_environment_id The destination
-		 * @param p_options Send options
 		 * @return Success if the move is asked, or why not
 		 **/
-		virtual transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
-													 const transport::SendOptions& p_options) = 0;
+		virtual Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id) = 0;
 
 		/**
 		 * True if the environment has an endpoint in a space.
@@ -119,7 +116,7 @@ namespace cam {
 		 * The environments of the space.
 		 * @return Their descriptions
 		 **/
-		[[nodiscard]] virtual std::vector<transport::EnvironmentInfo> environments() const = 0;
+		[[nodiscard]] virtual std::vector<EnvironmentInfo> environments() const = 0;
 
 		/**
 		 * Find another environment that is online, by its name.

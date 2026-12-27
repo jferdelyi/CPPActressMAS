@@ -37,7 +37,7 @@ namespace {
 
 	using namespace std::chrono_literals;
 	using cam::Mode;
-	using cam::transport::ErrorCode;
+	using cam::ErrorCode;
 
 	cam::test::Recorder g_recorder;
 
@@ -63,8 +63,7 @@ namespace {
 		void default_action() override {
 			if (m_slow_sender && std::chrono::steady_clock::now() >= m_slow_at) {
 				const auto l_sent = send(*m_slow_sender, std::string("re:slow"));
-				g_recorder.record(l_sent ? "late:sent"
-										 : std::string("late:") + cam::transport::to_string(l_sent.error().m_code));
+				g_recorder.record(l_sent ? "late:sent" : std::string("late:") + cam::to_string(l_sent.error().m_code));
 				m_slow_sender.reset();
 			}
 			if (g_stop.load()) {
@@ -93,13 +92,12 @@ namespace {
 	};
 
 	// The reply, or the code of the error
-	std::string outcome(std::future<cam::transport::Result<cam::MessagePointer>>& p_reply) {
+	std::string outcome(cam::FutureReply& p_reply) {
 		if (p_reply.wait_for(10s) != std::future_status::ready) {
 			return "not resolved";
 		}
 		const auto l_result = p_reply.get();
-		return l_result ? l_result.value()->as_text()
-						: std::string("error:") + cam::transport::to_string(l_result.error().m_code);
+		return l_result ? l_result.value()->as_text() : std::string("error:") + cam::to_string(l_result.error().m_code);
 	}
 
 }  // namespace
@@ -155,7 +153,7 @@ TEST_CASE("a reply after the deadline is dropped and its sender told") {
 }
 
 TEST_CASE("a request still waiting when the environment ends is cancelled") {
-	std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
+	cam::FutureReply l_reply;
 	{
 		cam::Environment l_environment(cam::EnvironmentConfig{.m_turns = 0, .m_mode = Mode::Parallel});
 		const cam::AgentId l_answerer = l_environment.add<Answerer>("answerer");

@@ -355,7 +355,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				broadcast(std::string("hear"), cam::transport::SendOptions{.m_include_sender = m_include_sender});
+				broadcast(std::string("hear"), cam::SendOptions{.m_include_sender = m_include_sender});
 			}
 		}
 
@@ -391,7 +391,7 @@ namespace {
 				m_done = true;
 				const auto l_result = send_to_many(m_receivers, std::string("share"));
 				g_recorder.record(name() + ":" +
-								  (l_result ? std::string("ok") : cam::transport::to_string(l_result.error().m_code)));
+								  (l_result ? std::string("ok") : cam::to_string(l_result.error().m_code)));
 			}
 		}
 

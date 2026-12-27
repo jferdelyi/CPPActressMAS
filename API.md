@@ -174,7 +174,7 @@ meadow.add<Sheep>({2, 5});                                    // its id, or noth
 | `beside(cell, condition)`, `free_beside(cell)` | those of the four cells beside that fit; that are free |
 | `count(condition)` | how many agents show something that fits |
 | `ground(cell)`, `change_ground(cell, function)`, `change_all_ground(function)` | reads, changes the ground |
-| `share(cell)` | lets several agents stand in that cell |
+| `allow_many(cell)` | lets several agents stand in that cell |
 | `picture()` | a copy of the whole grid, for a window, from any thread |
 
 - **A `Cell`** is `{column, row}`, from 0. **`Cells`** holds four of them at most: `begin()`, `end()`, `size()`, `empty()`,
@@ -278,18 +278,18 @@ cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam:
 | `m_ca_file`, `m_certificate_file`, `m_key_file`, `m_verify_peer` | the system, none, none, true | MQTT over TLS |
 | `m_container` | none | the name on an ActressMAS server |
 
-**[`SendOptions`](include/CPPActressMAS/transport/Types.h)**, the last parameter of every send: `m_scope`
-(`Scope::Network` to reach the other environments), `m_encoding`, `m_include_sender`, `m_priority` (reserved).
+**[`SendOptions`](include/CPPActressMAS/Network.h)**, the last parameter of every send: `m_scope`
+(`Scope::Network` to reach the other environments), `m_encoding`, `m_include_sender`.
 
 ## The network
 
-In the namespace `cam::transport`, for a program that handles its network itself.
+The first three names are in `cam`, the others in `cam::transport`, for a program that handles its network itself.
 
 | Name | What it is |
 |---|---|
-| [`Result<T>`](include/CPPActressMAS/transport/Types.h) | a value or an `Error`: `has_value()`, `value()`, `error()`; an `if` tells them apart |
-| [`EnvironmentInfo`, `Statistics`](include/CPPActressMAS/transport/Types.h) | another environment; the counters |
-| [`TransportError`](include/CPPActressMAS/transport/Types.h) | thrown by `start()` when the network cannot be joined |
+| [`Result<T>`](include/CPPActressMAS/Result.h) | a value or an `Error`: `has_value()`, `value()`, `error()`; an `if` tells them apart |
+| [`EnvironmentInfo`, `Statistics`](include/CPPActressMAS/Network.h) | another environment; the counters |
+| [`TransportError`](include/CPPActressMAS/Result.h) | thrown by `start()` when the network cannot be joined |
 | [`open(url)`, `open_unshared(url)`](include/CPPActressMAS/transport/Facade.h) | a transport opened by hand |
 | [`enable_all()`](transports/transport/all/Transports.h) | in `cam::transports`: to call once, before the first connection over a network |
 | [`Transport`](include/CPPActressMAS/transport/Transport.h), [`register_scheme(...)`](include/CPPActressMAS/transport/Facade.h) | to write a transport ([how](docs/NETWORK.md#adding-a-transport)) |
@@ -304,7 +304,7 @@ In the namespace `cam::transport`, for a program that handles its network itself
 | [`Worker`](include/CPPActressMAS/transport/network/Worker.h) | a thread and its jobs: `start`, `stop`, `post` |
 | [`Facade.h`](include/CPPActressMAS/transport/Facade.h) | the URLs: `parse_url(url)`, `schemes()` |
 | [`Types.h`](include/CPPActressMAS/transport/Types.h) | `Address` (`to_key()`, `parse(key)`), `Capabilities`, `TransportConfig` |
-| [`Types.h`](include/CPPActressMAS/transport/Types.h), errors | `make_error(...)`, `transport_failure(...)`, `invalid_envelope(...)`, `to_string(...)` |
+| Errors | `make_error(...)`, `to_string(...)` ([`Result.h`](include/CPPActressMAS/Result.h)); `transport_failure(...)`, `invalid_envelope(...)` ([`Types.h`](include/CPPActressMAS/transport/Types.h)) |
 | [`Envelope.h`](include/CPPActressMAS/transport/Envelope.h) | what travels: `Envelope` (`effective_sender_environment()`), `to_address_kind(...)`, `to_stream_kind(...)` |
 | Checks of a text | `is_valid_namespace(text)`, `is_valid_identifier(text)`, `is_canonical_uuid(text)` |
 

@@ -72,10 +72,10 @@ namespace cam::test {
 
 		[[nodiscard]] const std::string& name() const override { return m_name; }
 
-		cam::transport::Result<void> open(cam::AdapterContext& p_context) override {
+		cam::Result<void> open(cam::AdapterContext& p_context) override {
 			if (m_refuse) {
-				return cam::transport::make_error(cam::transport::ErrorCategory::Transport,
-												  cam::transport::ErrorCode::TransportFailure, "the bus refuses");
+				return cam::make_error(cam::ErrorCategory::Transport, cam::ErrorCode::TransportFailure,
+									   "the bus refuses");
 			}
 			m_context = &p_context;
 			m_opened.fetch_add(1);

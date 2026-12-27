@@ -163,8 +163,8 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				cam::transport::SendOptions l_options;
-				l_options.m_scope = cam::transport::Scope::Network;
+				cam::SendOptions l_options;
+				l_options.m_scope = cam::Scope::Network;
 				(void) broadcast(cam::json("wave"), l_options);
 			}
 			if (g_stop_keepers.load()) {
@@ -180,8 +180,8 @@ namespace {
 	struct Streamer final : cam::Agent {
 		explicit Streamer(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			cam::transport::SendOptions l_options;
-			l_options.m_scope = cam::transport::Scope::Network;
+			cam::SendOptions l_options;
+			l_options.m_scope = cam::Scope::Network;
 			const std::string l_text = "w" + std::to_string(m_next++);
 			(void) broadcast(l_text, l_options);
 			g_recorder.record(name() + ":" + l_text);
@@ -198,8 +198,8 @@ namespace {
 	struct Flooder final : cam::Agent {
 		explicit Flooder(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			cam::transport::SendOptions l_options;
-			l_options.m_scope = cam::transport::Scope::Network;
+			cam::SendOptions l_options;
+			l_options.m_scope = cam::Scope::Network;
 			for (int i = 0; i < 50; i++) {
 				(void) broadcast("flood", l_options);
 			}
@@ -282,16 +282,16 @@ namespace {
 				m_label(std::move(p_label)) {}
 
 	protected:
-		void on_transport_event(const cam::transport::TransportEvent p_event) override {
+		void on_transport_event(const cam::TransportEvent p_event) override {
 			g_recorder.record(m_label + ":transport:" + to_string(p_event));
 		}
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":left:" + p_info.m_name);
 		}
-		void on_delivery_failure(const cam::transport::Error& p_error) override {
+		void on_delivery_failure(const cam::Error& p_error) override {
 			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
 		}
 
@@ -307,7 +307,7 @@ namespace {
 
 	// Through a factory of the environment: a Zenoh session of its own, without the loopback of the process beside it,
 	// so that two environments of this process talk through Zenoh.
-	cam::transport::Result<void> connect(cam::Environment& p_environment, cam::NetworkConfig p_network) {
+	cam::Result<void> connect(cam::Environment& p_environment, cam::NetworkConfig p_network) {
 		p_environment.set_transport_factory([](const std::string& p_url, cam::transport::TransportConfig p_config) {
 			return cam::transport::open_unshared(p_url, std::move(p_config));
 		});
@@ -318,7 +318,7 @@ namespace {
 	}
 
 	// Without a factory: Zenoh, and the loopback of the process beside it.
-	cam::transport::Result<void> connect_beside(cam::Environment& p_environment, cam::NetworkConfig p_network) {
+	cam::Result<void> connect_beside(cam::Environment& p_environment, cam::NetworkConfig p_network) {
 		if (auto l_result = p_environment.set_network(std::move(p_network)); !l_result) {
 			return l_result;
 		}
@@ -375,8 +375,8 @@ namespace {
 	}
 
 	// The environment of the test seen from it, by name
-	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
-																	 const std::string& p_name) {
+	std::optional<cam::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
+														  const std::string& p_name) {
 		for (const auto& l_info: p_environment.environments()) {
 			if (l_info.m_name == p_name) {
 				return l_info;
@@ -425,7 +425,7 @@ TEST_SUITE("zenoh") {
 		// An unknown codec, named in a URL of the facade, is refused before anything opens.
 		const auto l_unknown = cam::transport::open("zenoh://?listen=tcp/127.0.0.1:17454&ns=cam-test-codec&codec=cbor");
 		REQUIRE_FALSE(l_unknown);
-		CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::UnsupportedCodec);
+		CHECK(l_unknown.error().m_code == cam::ErrorCode::UnsupportedCodec);
 	}
 
 	TEST_CASE("a message sent by id to an agent of another peer is delivered") {
@@ -602,7 +602,7 @@ TEST_SUITE("zenoh") {
 	TEST_CASE("the facade refuses a zenoh URL without any endpoint") {
 		const auto l_result = cam::transport::open("zenoh:///cam-test-none");
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_result.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		const auto l_parsed = cam::transport::parse_url(
 			"zenoh://127.0.0.1:7447/lab?mode=client&listen=tcp/127.0.0.1:7448,tcp/127.0.0.1:7449");
 		REQUIRE(l_parsed);
@@ -649,9 +649,8 @@ TEST_SUITE("zenoh") {
 		CHECK(g_recorder.count_of("receiver:\"hello from afar\"") == 1);
 		const auto l_environments = l_env_a.environments();
 		CHECK(std::count_if(l_environments.begin(), l_environments.end(),
-							[&l_env_b](const cam::transport::EnvironmentInfo& p_info) {
-								return p_info.m_id == l_env_b.id();
-							}) == 1);
+							[&l_env_b](const cam::EnvironmentInfo& p_info) { return p_info.m_id == l_env_b.id(); }) ==
+			  1);
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
 	}
@@ -725,7 +724,7 @@ TEST_SUITE("zenoh") {
 		// The same key with another codec is refused; open_unshared never shares
 		const auto l_codec = cam::transport::open("zenoh://127.0.0.1:17467/cam-test-share?codec=json");
 		REQUIRE_FALSE(l_codec);
-		CHECK(l_codec.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_codec.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		const auto l_own = cam::transport::open_unshared("zenoh://127.0.0.1:17467/cam-test-share");
 		REQUIRE(l_own);
 		CHECK(l_own.value() != l_first.value());
@@ -761,7 +760,7 @@ TEST_SUITE("zenoh") {
 		REQUIRE(connect_beside(l_env_a, zenoh(17475, "cam-test-codec-clash", cam::Codec::Json)));
 		const auto l_refused = connect_beside(l_env_b, zenoh(17475, "cam-test-codec-clash", cam::Codec::Protobuf));
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		// A configuration error is not a port taken: no second attempt by connection
 		CHECK(l_refused.error().m_message.find("failed too") == std::string::npos);
 		CHECK_FALSE(l_env_b.is_connected());
@@ -912,7 +911,7 @@ TEST_SUITE("zenoh") {
 		l_parent.add<Keeper>("keeper");
 		// Asked from this thread while the parent runs, as a service does; asked again while its directory does not
 		// know the echo yet. The echo answers an address no directory knows, through the network the request came by
-		std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
+		cam::FutureReply l_reply;
 		std::optional<std::string> l_answer;
 		const bool l_done = run_until(
 			{&l_parent},
@@ -924,7 +923,7 @@ TEST_SUITE("zenoh") {
 					return false;
 				}
 				const auto l_result = l_reply.get();
-				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+				if (!l_result && l_result.error().m_code == cam::ErrorCode::UnknownDestination) {
 					return false;
 				}
 				l_answer = l_result ? l_result.value()->to_string()
@@ -1167,7 +1166,7 @@ TEST_SUITE("zenoh") {
 		const std::string l_sender = cam::generate_uuid();
 		const auto l_loopback = cam::transport::open("loopback://cam-test-one-path");  // the loopback R joined
 		REQUIRE(l_loopback);
-		cam::transport::Endpoint l_on_loopback(l_sender, cam::transport::EndpointConfig{.m_name = "S"});
+		cam::transport::Endpoint l_on_loopback(l_sender, cam::EndpointConfig{.m_name = "S"});
 		REQUIRE(l_on_loopback.attach(l_loopback.value()));
 		cam::transport::Envelope l_presence_envelope;
 		l_presence_envelope.m_kind = cam::transport::EnvelopeKind::Presence;
@@ -1189,7 +1188,7 @@ TEST_SUITE("zenoh") {
 			l_presence_envelope));
 		const auto l_zenoh = cam::transport::open_unshared("zenoh://127.0.0.1:17480/cam-test-one-path");
 		REQUIRE(l_zenoh);
-		cam::transport::Endpoint l_on_zenoh(l_sender, cam::transport::EndpointConfig{.m_name = "S"});
+		cam::transport::Endpoint l_on_zenoh(l_sender, cam::EndpointConfig{.m_name = "S"});
 		REQUIRE(l_on_zenoh.attach(l_zenoh.value()));
 		cam::transport::Envelope l_message;
 		l_message.m_kind = cam::transport::EnvelopeKind::Message;

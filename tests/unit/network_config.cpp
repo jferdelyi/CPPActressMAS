@@ -41,12 +41,12 @@ namespace {
 
 		cam::Environment::TransportFactory factory() {
 			return [this](const std::string& p_url, cam::transport::TransportConfig p_config)
-					   -> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
+					   -> cam::Result<std::shared_ptr<cam::transport::Transport>> {
 				m_urls.push_back(p_url);
 				m_configs.push_back(p_config);
 				if (!m_refused.empty() && p_url.find(m_refused) != std::string::npos) {
-					return make_error(cam::transport::ErrorCategory::Transport,
-									  cam::transport::ErrorCode::TransportFailure, "refused by the test");
+					return make_error(cam::ErrorCategory::Transport, cam::ErrorCode::TransportFailure,
+									  "refused by the test");
 				}
 				auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(std::move(p_config));
 				if (const auto l_opened = l_transport->open(); !l_opened) {
@@ -148,7 +148,7 @@ TEST_SUITE("network_config") {
 		l_alone.set_transport_factory(l_refusing.factory());
 		const auto l_result = l_alone.connect();
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_result.error().m_code == cam::ErrorCode::TransportFailure);
 		CHECK(l_result.error().m_message.find("listening on 127.0.0.1:17470") != std::string::npos);
 		CHECK(l_refusing.m_urls.size() == 2);
 	}
@@ -157,18 +157,18 @@ TEST_SUITE("network_config") {
 		cam::Environment l_env;
 		const auto l_none = l_env.connect();
 		REQUIRE_FALSE(l_none);
-		CHECK(l_none.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_none.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		Recording l_recording;
 		cam::Environment l_actressmas({.m_network = {.m_protocol = Protocol::ActressMas}});
 		l_actressmas.set_transport_factory(l_recording.factory());
 		const auto l_no_container = l_actressmas.connect();
 		REQUIRE_FALSE(l_no_container);
-		CHECK(l_no_container.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_no_container.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		CHECK(l_recording.m_urls.empty());
 		cam::Environment l_no_host({.m_network = {.m_protocol = Protocol::Mqtt, .m_host = ""}});
 		const auto l_refused = l_no_host.connect();
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		CHECK(l_refused.error().m_message.find("mqtt URL without host") != std::string::npos);
 	}
 
@@ -177,7 +177,7 @@ TEST_SUITE("network_config") {
 		cam::Environment l_env;
 		const auto l_result = l_env.set_network({.m_namespace = "UPPER"});
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_result.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		CHECK(l_env.network().m_namespace == "default");
 	}
 
@@ -187,7 +187,7 @@ TEST_SUITE("network_config") {
 		const auto l_connected =
 			l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"});
 		REQUIRE_FALSE(l_connected);
-		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
+		CHECK(l_connected.error().m_code == cam::ErrorCode::AlreadyConnected);
 		CHECK(l_env.network().m_namespace == "unit-network-set");
 		REQUIRE(l_env.disconnect());
 		REQUIRE(l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"}));
@@ -204,7 +204,7 @@ TEST_SUITE("network_config") {
 		cam::Environment l_default;
 		const auto l_refused = l_default.connect(l_transport);
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		CHECK_FALSE(l_default.is_connected());
 		cam::Environment l_same({.m_network = {.m_namespace = "unit-network-other"}});
 		REQUIRE(l_same.connect(l_transport));

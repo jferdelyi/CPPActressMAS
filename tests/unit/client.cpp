@@ -61,10 +61,10 @@ namespace {
 		explicit Observed(cam::NetworkConfig p_network) :
 				Environment(cam::EnvironmentConfig{
 					.m_mode = Mode::Parallel, .m_network = std::move(p_network), .m_stop_if_empty = false}) {}
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record("joined:" + p_info.m_id);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record("left:" + p_info.m_id);
 		}
 	};
@@ -108,28 +108,28 @@ namespace {
 					return true;
 				}
 				const auto l_result = l_reply.get();
-				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+				if (!l_result && l_result.error().m_code == cam::ErrorCode::UnknownDestination) {
 					l_outcome = "error:unknown destination";
 					return false;
 				}
 				l_outcome = l_result ? l_result.value()->to_string()
-									 : std::string("error:") + cam::transport::to_string(l_result.error().m_code);
+									 : std::string("error:") + cam::to_string(l_result.error().m_code);
 				return true;
 			},
 			10s);
 		return l_outcome;
 	}
 
-	std::string outcome(std::future<cam::transport::Result<cam::MessagePointer>> p_reply) {
+	std::string outcome(cam::FutureReply p_reply) {
 		if (p_reply.wait_for(10s) != std::future_status::ready) {
 			return "not resolved";
 		}
 		const auto l_result = p_reply.get();
 		return l_result ? l_result.value()->to_string()
-						: std::string("error:") + cam::transport::to_string(l_result.error().m_code);
+						: std::string("error:") + cam::to_string(l_result.error().m_code);
 	}
 
-	bool listed(const std::vector<cam::transport::EnvironmentInfo>& p_environments, const std::string& p_id) {
+	bool listed(const std::vector<cam::EnvironmentInfo>& p_environments, const std::string& p_id) {
 		return std::any_of(p_environments.begin(), p_environments.end(),
 						   [&p_id](const auto& p_info) { return p_info.m_id == p_id; });
 	}
@@ -137,7 +137,7 @@ namespace {
 	// An endpoint of the test on the loopback of a namespace: it sees the envelopes as they travel, and sends its own.
 	struct Watcher {
 		explicit Watcher(const std::string& p_namespace) :
-				m_endpoint(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "watcher"}) {
+				m_endpoint(cam::generate_uuid(), cam::EndpointConfig{.m_name = "watcher"}) {
 			const auto l_loopback = cam::transport::open("loopback://" + p_namespace);
 			REQUIRE(l_loopback);
 			REQUIRE(m_endpoint.attach(l_loopback.value()));
@@ -225,8 +225,8 @@ TEST_CASE(
 		l_client_id = l_client.id();
 		REQUIRE(knows(l_client, l_observed.id()));
 		CHECK(ask_agent(l_client, l_answerer, "hello") == "re:hello");
-		CHECK(outcome(l_client.ask_by_name("answerer", std::string("again"), 5s,
-										   {.m_scope = cam::transport::Scope::Network})) == "re:again");
+		CHECK(outcome(l_client.ask_by_name("answerer", std::string("again"), 5s, {.m_scope = cam::Scope::Network})) ==
+			  "re:again");
 		auto l_agents = l_client.ask_environment(l_observed.id(), cam::json{{"cam-admin", 1}, {"op", "agents"}}, 5s);
 		REQUIRE(l_agents.wait_for(10s) == std::future_status::ready);
 		const auto l_answer = l_agents.get();
@@ -244,9 +244,8 @@ TEST_CASE(
 	const auto l_presences = l_watcher.presences_of(l_client_id);
 	REQUIRE_FALSE(l_presences.empty());
 	CHECK(l_presences.front().m_online);
-	CHECK(std::all_of(l_presences.begin(), l_presences.end(), [](const auto& p_presence) {
-		return p_presence.m_kind == cam::transport::PresenceKind::Client;
-	}));
+	CHECK(std::all_of(l_presences.begin(), l_presences.end(),
+					  [](const auto& p_presence) { return p_presence.m_kind == cam::PresenceKind::Client; }));
 	// The observed environment reads that presence at its turn boundary, and calls no hook for a client
 	std::this_thread::sleep_for(500ms);
 	CHECK_FALSE(g_recorder.contains("joined:" + l_client_id));
@@ -263,7 +262,7 @@ TEST_CASE("a client without a protocol joins the loopback of the machine in its 
 }
 
 TEST_CASE("a client asked nothing ends at once, and its waiting requests end with Cancelled") {
-	std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
+	cam::FutureReply l_reply;
 	Observed l_observed({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-end"});
 	l_observed.add<Answerer>("answerer");
 	REQUIRE(l_observed.connect());  // connected, never started: no turn boundary answers
@@ -336,7 +335,7 @@ TEST_CASE(
 	REQUIRE(l_from_client.wait_for(0s) == std::future_status::ready);
 	CHECK(outcome(std::move(l_from_client)) == "error:unknown destination");
 	// The administration service is the one of an environment, asked by its id: a client has none of its own
-	for (const auto l_scope: {cam::transport::Scope::Local, cam::transport::Scope::Network}) {
+	for (const auto l_scope: {cam::Scope::Local, cam::Scope::Network}) {
 		CAPTURE(static_cast<int>(l_scope));
 		auto l_by_name =
 			l_probe.ask_by_name("cam-admin", std::make_shared<const cam::json>(l_request), 5s, {.m_scope = l_scope});

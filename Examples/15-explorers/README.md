@@ -42,7 +42,7 @@ The count at the bottom goes up to 30 of 30, then the simulation ends.
 | `Agent::default_action()` | `CPPActressMAS/Agent.h` | The rules, at each turn |
 | `Situated::move_to(cell)` | `CPPActressMAS/Grid.h` | A step; false on an obstacle |
 | `Grid::ground(cell)`, `change_ground()` | `CPPActressMAS/Grid.h` | The samples of a cell, seen, taken, dropped |
-| `Grid::share(cell)` | `CPPActressMAS/Grid.h` | The base, where several explorers may stand |
+| `Grid::allow_many(cell)` | `CPPActressMAS/Grid.h` | The base, where several explorers may stand |
 | `Environment::turn_finished()`, `stop()` | `CPPActressMAS/Environment.h` | The planet ends the simulation once every sample is home |
 
 Its test, `examples.Explorers` ([`tests/examples/explorers.cpp`](../tests/examples/explorers.cpp)), runs the explorers

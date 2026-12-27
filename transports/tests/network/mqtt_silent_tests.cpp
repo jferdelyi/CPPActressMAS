@@ -256,7 +256,7 @@ TEST_SUITE("mqtt_silent") {
 		const auto l_opened = l_transport.open();
 		CHECK(Clock::now() - l_start < s_bound);
 		REQUIRE_FALSE(l_opened);
-		CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
+		CHECK(l_opened.error().m_code == cam::ErrorCode::Timeout);
 	}
 
 	TEST_CASE("the opening of the transport gives up at its delay when the address never answers") {
@@ -270,7 +270,7 @@ TEST_SUITE("mqtt_silent") {
 			const auto l_opened = l_transport.open();
 			CHECK(Clock::now() - l_start < s_connection_bound);
 			REQUIRE_FALSE(l_opened);
-			CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
+			CHECK(l_opened.error().m_code == cam::ErrorCode::Timeout);
 		}
 		// The connection succeeds once the transport is gone: its thread, left alone, ends without it (sanitizers)
 		l_crowd.leave();
@@ -289,7 +289,7 @@ TEST_SUITE("mqtt_silent") {
 			const auto l_opened = l_transport.open();
 			CHECK(Clock::now() - l_start < s_bound);
 			REQUIRE_FALSE(l_opened);
-			CHECK(l_opened.error().m_code == cam::transport::ErrorCode::TransportFailure);
+			CHECK(l_opened.error().m_code == cam::ErrorCode::TransportFailure);
 			// Each says why
 			CHECK(l_opened.error().m_message.starts_with("connection refused by the broker: ") ==
 				  (l_mood == Mood::Refuses));
@@ -310,7 +310,7 @@ TEST_SUITE("mqtt_silent") {
 			l_config.*l_file = "some.pem";
 			const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 			REQUIRE_FALSE(l_attached);
-			CHECK(l_attached.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+			CHECK(l_attached.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		}
 		CHECK(l_broker.connections().empty());
 	}
@@ -324,7 +324,7 @@ TEST_SUITE("mqtt_silent") {
 		cam::Environment l_environment;
 		const auto l_alone = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 		REQUIRE_FALSE(l_alone);
-		CHECK(l_alone.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_alone.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		l_config.m_ca_file = "no-such-authority.crt";
 		const auto l_absent = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 		REQUIRE_FALSE(l_absent);
@@ -356,7 +356,7 @@ TEST_SUITE("mqtt_silent") {
 		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 		CHECK(Clock::now() - l_start < s_bound);
 		REQUIRE_FALSE(l_attached);
-		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_attached.error().m_code == cam::ErrorCode::TransportFailure);
 		CHECK(l_broker.connections().size() == 1);
 	}
 
@@ -371,7 +371,7 @@ TEST_SUITE("mqtt_silent") {
 		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 		CHECK(Clock::now() - l_start < s_bound);
 		REQUIRE_FALSE(l_attached);
-		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_attached.error().m_code == cam::ErrorCode::TransportFailure);
 		CHECK(l_broker.connections().size() == 1);
 	}
 
@@ -386,7 +386,7 @@ TEST_SUITE("mqtt_silent") {
 		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 		CHECK(Clock::now() - l_start < s_bound);
 		REQUIRE_FALSE(l_attached);
-		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::Timeout);
+		CHECK(l_attached.error().m_code == cam::ErrorCode::Timeout);
 	}
 
 	TEST_CASE("the opening of the adapter gives up at its delay when the address never answers") {
@@ -402,7 +402,7 @@ TEST_SUITE("mqtt_silent") {
 		const auto l_attached = l_environment.attach(std::make_shared<cam::MqttAdapter>("bus", l_config));
 		CHECK(Clock::now() - l_start < s_connection_bound);
 		REQUIRE_FALSE(l_attached);
-		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::Timeout);
+		CHECK(l_attached.error().m_code == cam::ErrorCode::Timeout);
 	}
 #endif
 
@@ -410,7 +410,7 @@ TEST_SUITE("mqtt_silent") {
 		"a transport opened again starts afresh: a refusal ends the attempts, a first connection is no recovery") {
 		SmallBroker l_broker(Mood::Answers);
 		// An endpoint hears of a recovery only after a gap
-		cam::transport::Endpoint l_endpoint(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "again"});
+		cam::transport::Endpoint l_endpoint(cam::generate_uuid(), cam::EndpointConfig{.m_name = "again"});
 		const auto l_transport = std::make_shared<cam::transport::MqttTransport>(
 			config(l_broker, 3s), cam::transport::MqttOptions{.m_reconnect_min = 1s, .m_reconnect_max = 1s});
 		REQUIRE(l_transport->open());
@@ -419,7 +419,7 @@ TEST_SUITE("mqtt_silent") {
 		REQUIRE(l_transport->open());
 		std::this_thread::sleep_for(100ms);
 		for (const auto l_event: l_endpoint.take_events()) {
-			CHECK(l_event != cam::transport::TransportEvent::Reconnected);
+			CHECK(l_event != cam::TransportEvent::Reconnected);
 		}
 		REQUIRE(l_transport->close(1s));
 		const std::size_t l_before = l_broker.connections().size();

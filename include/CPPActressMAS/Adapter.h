@@ -84,7 +84,7 @@ namespace cam {
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
 		 * @snippet usages/adapter.cpp context_id
 		 **/
-		virtual transport::Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) = 0;
+		virtual Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) = 0;
 
 		/**
 		 * Send a message to the first agent (or adapter) of a name in each environment, as Agent::send_by_name does: here
@@ -95,7 +95,7 @@ namespace cam {
 		 *         them all; the send of an agent drops such a message instead); or the error of the network
 		 * @snippet usages/adapter.cpp context
 		 **/
-		virtual transport::Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) = 0;
+		virtual Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) = 0;
 
 		/**
 		 * Ask an agent and get its reply (Environment::ask).
@@ -105,8 +105,8 @@ namespace cam {
 		 * @return The reply, or an error (UnknownDestination, Timeout, Cancelled)
 		 * @snippet usages/adapter.cpp context_id
 		 **/
-		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>>
-		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
+		[[nodiscard]] virtual FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+											  std::chrono::milliseconds p_timeout) = 0;
 
 		/**
 		 * Ask the first agent of a name and get its reply (Environment::ask_by_name).
@@ -116,9 +116,8 @@ namespace cam {
 		 * @return The reply, or an error (UnknownDestination, NotConnected, Timeout, Cancelled)
 		 * @snippet usages/adapter.cpp context
 		 **/
-		[[nodiscard]] virtual std::future<transport::Result<MessagePointer>>
-		ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
-					std::chrono::milliseconds p_timeout) = 0;
+		[[nodiscard]] virtual FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+													  std::chrono::milliseconds p_timeout) = 0;
 	};
 
 	/**
@@ -149,7 +148,7 @@ namespace cam {
 		 * @return Success, or the error that keeps it from being attached
 		 * @snippet usages/adapter.cpp adapter
 		 **/
-		virtual transport::Result<void> open(AdapterContext& p_context) = 0;
+		virtual Result<void> open(AdapterContext& p_context) = 0;
 
 		/**
 		 * Close the adapter when it is detached or its environment ends: the context is not used any more.

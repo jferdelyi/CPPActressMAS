@@ -246,8 +246,8 @@ namespace cam {
 		 * @snippet 02-messages/main.cpp reply
 		 * @snippet 12-contract-net/main.cpp contractor
 		 **/
-		transport::Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr,
-									 const size_t& p_length = 0, const transport::SendOptions& p_options = {}) const;
+		Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr, const size_t& p_length = 0,
+						  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a JSON value by ID, as the bytes overload does.
@@ -256,8 +256,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void> send(const AgentId& p_receiver_id, json p_message,
-									 const transport::SendOptions& p_options = {}) const;
+		Result<void> send(const AgentId& p_receiver_id, json p_message, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text by ID, as the bytes overload does.
@@ -266,8 +265,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void> send(const AgentId& p_receiver_id, std::string p_text,
-									 const transport::SendOptions& p_options = {}) const;
+		Result<void> send(const AgentId& p_receiver_id, std::string p_text, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text by ID, as the bytes overload does.
@@ -276,8 +274,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void> send(const AgentId& p_receiver_id, const char* p_text,
-									 const transport::SendOptions& p_options = {}) const;
+		Result<void> send(const AgentId& p_receiver_id, const char* p_text, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a shared text by ID, as the bytes overload does. The overloads for Text are templates: a braced JSON list
@@ -288,8 +285,7 @@ namespace cam {
 		 * @return Success, or UnknownDestination
 		 **/
 		template<std::same_as<Text> T>
-		transport::Result<void> send(const AgentId& p_receiver_id, const T& p_text,
-									 const transport::SendOptions& p_options = {}) const {
+		Result<void> send(const AgentId& p_receiver_id, const T& p_text, const SendOptions& p_options = {}) const {
 			return send_text(p_receiver_id, p_text, p_options);
 		}
 
@@ -303,9 +299,9 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet 02-messages/main.cpp send
 		 **/
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const uint8_t* p_message = nullptr,
-											 const size_t& p_length = 0, bool p_first_only = true,
-											 const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_name(const std::string& p_receiver_name, const uint8_t* p_message = nullptr,
+								  const size_t& p_length = 0, bool p_first_only = true,
+								  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a JSON value by name, as the bytes overload does.
@@ -315,9 +311,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, json p_message,
-											 bool p_first_only = true,
-											 const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_name(const std::string& p_receiver_name, json p_message, bool p_first_only = true,
+								  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text by name, as the bytes overload does.
@@ -327,9 +322,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, std::string p_text,
-											 bool p_first_only = true,
-											 const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_name(const std::string& p_receiver_name, std::string p_text, bool p_first_only = true,
+								  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a shared text by name, as the bytes overload does.
@@ -340,9 +334,8 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
 		template<std::same_as<Text> T>
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const T& p_text,
-											 const bool p_first_only = true,
-											 const transport::SendOptions& p_options = {}) const {
+		Result<void> send_by_name(const std::string& p_receiver_name, const T& p_text, const bool p_first_only = true,
+								  const SendOptions& p_options = {}) const {
 			return send_text_by_name(p_receiver_name, p_text, false, p_first_only, p_options);
 		}
 
@@ -354,9 +347,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_name(const std::string& p_receiver_name, const char* p_text,
-											 bool p_first_only = true,
-											 const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_name(const std::string& p_receiver_name, const char* p_text, bool p_first_only = true,
+								  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a new message by fragment name: local agents, and with the network scope every connected environment.
@@ -368,10 +360,9 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet 03-broadcast/main.cpp broadcast
 		 **/
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name,
-													  const uint8_t* p_message = nullptr, const size_t& p_length = 0,
-													  bool p_first_only = true,
-													  const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_fragment_name(const std::string& p_fragment_name, const uint8_t* p_message = nullptr,
+										   const size_t& p_length = 0, bool p_first_only = true,
+										   const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a JSON value by fragment name, as the bytes overload does.
@@ -381,9 +372,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, json p_message,
-													  bool p_first_only = true,
-													  const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_fragment_name(const std::string& p_fragment_name, json p_message, bool p_first_only = true,
+										   const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text by fragment name, as the bytes overload does.
@@ -393,9 +383,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
-													  bool p_first_only = true,
-													  const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
+										   bool p_first_only = true, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text by fragment name, as the bytes overload does.
@@ -405,9 +394,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
-													  bool p_first_only = true,
-													  const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
+										   bool p_first_only = true, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a shared text by fragment name, as the bytes overload does.
@@ -418,9 +406,8 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
 		template<std::same_as<Text> T>
-		transport::Result<void> send_by_fragment_name(const std::string& p_fragment_name, const T& p_text,
-													  const bool p_first_only = true,
-													  const transport::SendOptions& p_options = {}) const {
+		Result<void> send_by_fragment_name(const std::string& p_fragment_name, const T& p_text,
+										   const bool p_first_only = true, const SendOptions& p_options = {}) const {
 			return send_text_by_name(p_fragment_name, p_text, true, p_first_only, p_options);
 		}
 
@@ -433,8 +420,8 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet 03-broadcast/main.cpp broadcast
 		 **/
-		transport::Result<void> broadcast(const uint8_t* p_message = nullptr, const size_t& p_length = 0,
-										  const transport::SendOptions& p_options = {}) const;
+		Result<void> broadcast(const uint8_t* p_message = nullptr, const size_t& p_length = 0,
+							   const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a JSON value to all agents, as the bytes overload does.
@@ -442,7 +429,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> broadcast(json p_message, const transport::SendOptions& p_options = {}) const;
+		Result<void> broadcast(json p_message, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text to all agents, as the bytes overload does.
@@ -450,7 +437,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> broadcast(std::string p_text, const transport::SendOptions& p_options = {}) const;
+		Result<void> broadcast(std::string p_text, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a text to all agents, as the bytes overload does.
@@ -458,7 +445,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> broadcast(const char* p_text, const transport::SendOptions& p_options = {}) const;
+		Result<void> broadcast(const char* p_text, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a shared text to all agents, as the bytes overload does.
@@ -467,7 +454,7 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
 		template<std::same_as<Text> T>
-		transport::Result<void> broadcast(const T& p_text, const transport::SendOptions& p_options = {}) const {
+		Result<void> broadcast(const T& p_text, const SendOptions& p_options = {}) const {
 			return broadcast_text(p_text, p_options);
 		}
 
@@ -481,8 +468,8 @@ namespace cam {
 		 * @snippet usages/agent.cpp many
 		 **/
 		template<typename C>
-		transport::Result<void> send_to_many(const std::vector<AgentId>& p_receiver_ids, const C& p_content,
-											 const transport::SendOptions& p_options = {}) const {
+		Result<void> send_to_many(const std::vector<AgentId>& p_receiver_ids, const C& p_content,
+								  const SendOptions& p_options = {}) const {
 			return send_content_to_many(p_receiver_ids, content_of(p_content), p_options);
 		}
 
@@ -497,11 +484,10 @@ namespace cam {
 		 * If the move fails or the destination releases it, it resumes here, at its place among the agents, without
 		 * setup().
 		 * @param p_environment_id Destination environment id
-		 * @param p_options Send options (priority)
 		 * @return Success (move started), or NotConnected, UnknownDestination, UnknownAgentType, InTransit
 		 * @snippet 08-migration/main.cpp move
 		 **/
-		transport::Result<void> move(const std::string& p_environment_id, const transport::SendOptions& p_options = {});
+		Result<void> move(const std::string& p_environment_id);
 
 		/**
 		 * True if this agent may move to that environment, as CanMove of the C#: its environment is connected (the
@@ -777,7 +763,7 @@ namespace cam {
 		 * @param p_error Why
 		 * @snippet 08-migration/main.cpp move
 		 **/
-		virtual void move_failed([[maybe_unused]] const transport::Error& p_error) {}
+		virtual void move_failed([[maybe_unused]] const Error& p_error) {}
 
 	private:
 		/**
@@ -930,9 +916,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the first error
 		 **/
-		transport::Result<void> send_content_to_many(const std::vector<AgentId>& p_receiver_ids,
-													 const MessageContent& p_content,
-													 const transport::SendOptions& p_options) const;
+		Result<void> send_content_to_many(const std::vector<AgentId>& p_receiver_ids, const MessageContent& p_content,
+										  const SendOptions& p_options) const;
 
 		/**
 		 * Bytes, a shared text or a content already made as the content of a message.
@@ -978,8 +963,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or UnknownDestination
 		 **/
-		transport::Result<void> send_text(const AgentId& p_receiver_id, const Text& p_text,
-										  const transport::SendOptions& p_options) const;
+		Result<void> send_text(const AgentId& p_receiver_id, const Text& p_text, const SendOptions& p_options) const;
 
 		/**
 		 * Send a shared text by name or by fragment of name.
@@ -990,8 +974,8 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the network scope
 		 **/
-		transport::Result<void> send_text_by_name(const std::string& p_name, const Text& p_text, bool p_is_fragment,
-												  bool p_first_only, const transport::SendOptions& p_options) const;
+		Result<void> send_text_by_name(const std::string& p_name, const Text& p_text, bool p_is_fragment,
+									   bool p_first_only, const SendOptions& p_options) const;
 
 		/**
 		 * Send a shared text to every other agent.
@@ -999,7 +983,7 @@ namespace cam {
 		 * @param p_options Send options
 		 * @return Success, or the error of the network scope
 		 **/
-		transport::Result<void> broadcast_text(const Text& p_text, const transport::SendOptions& p_options) const;
+		Result<void> broadcast_text(const Text& p_text, const SendOptions& p_options) const;
 
 		/**
 		 * Run the phases of one turn (setup, action), without any check.

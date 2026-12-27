@@ -188,8 +188,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				(void) broadcast(cam::json("wave"),
-								 cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});
+				(void) broadcast(cam::json("wave"), cam::SendOptions{.m_scope = cam::Scope::Network});
 			}
 			if (g_stop_keepers.load()) {
 				stop();
@@ -205,7 +204,7 @@ namespace {
 		explicit Streamer(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			const std::string l_text = "w" + std::to_string(m_next++);
-			(void) broadcast(l_text, cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});
+			(void) broadcast(l_text, cam::SendOptions{.m_scope = cam::Scope::Network});
 			g_recorder.record(name() + ":" + l_text);
 			if (g_stop_keepers.load()) {
 				stop();
@@ -293,16 +292,16 @@ namespace {
 				m_label(std::move(p_label)) {}
 
 	protected:
-		void on_transport_event(const cam::transport::TransportEvent p_event) override {
+		void on_transport_event(const cam::TransportEvent p_event) override {
 			g_recorder.record(m_label + ":transport:" + to_string(p_event));
 		}
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":left:" + p_info.m_name);
 		}
-		void on_delivery_failure(const cam::transport::Error& p_error) override {
+		void on_delivery_failure(const cam::Error& p_error) override {
 			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
 		}
 
@@ -339,7 +338,7 @@ namespace {
 
 	// Through a factory of the environment: an MQTT client of its own, without the loopback of the process beside it,
 	// so that two environments of this process talk through the broker.
-	cam::transport::Result<void> connect(cam::Environment& p_environment, cam::NetworkConfig p_network) {
+	cam::Result<void> connect(cam::Environment& p_environment, cam::NetworkConfig p_network) {
 		p_environment.set_transport_factory([](const std::string& p_url, cam::transport::TransportConfig p_config) {
 			p_config.m_connect_timeout = CONNECT_TIMEOUT;
 			return cam::transport::open_unshared(p_url, std::move(p_config));
@@ -351,7 +350,7 @@ namespace {
 	}
 
 	// Without a factory: MQTT, and the loopback of the process beside it.
-	cam::transport::Result<void> connect_beside(cam::Environment& p_environment, cam::NetworkConfig p_network) {
+	cam::Result<void> connect_beside(cam::Environment& p_environment, cam::NetworkConfig p_network) {
 		if (auto l_result = p_environment.set_network(std::move(p_network)); !l_result) {
 			return l_result;
 		}
@@ -414,7 +413,7 @@ namespace {
 		const auto l_elapsed = std::chrono::steady_clock::now() - l_start;
 		REQUIRE_FALSE(l_refused);
 		INFO(l_refused.error().m_message);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::TransportFailure);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::TransportFailure);
 		CHECK(l_refused.error().m_message.find("certificate") != std::string::npos);
 		CHECK(l_elapsed < 2s);
 	}
@@ -697,8 +696,8 @@ namespace {
 	}
 
 	// The environment of the test seen from it, by name
-	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
-																	 const std::string& p_name) {
+	std::optional<cam::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
+														  const std::string& p_name) {
 		for (const auto& l_info: p_environment.environments()) {
 			if (l_info.m_name == p_name) {
 				return l_info;
@@ -774,7 +773,7 @@ TEST_SUITE("mqtt") {
 		REQUIRE(l_opened);
 		const auto l_again = l_opened.value()->open();
 		CHECK_FALSE(l_again);
-		CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
+		CHECK(l_again.error().m_code == cam::ErrorCode::AlreadyConnected);
 		CHECK(l_opened.value()->close(2s));
 		// Nothing listens on port 1: the connection is refused at once, no broker involved.
 		const auto l_refused = cam::transport::open("mqtt://127.0.0.1:1/cam-test-open");
@@ -797,7 +796,7 @@ TEST_SUITE("mqtt") {
 			cam::transport::MqttTransport l_transport(l_config, {.m_mqtt5 = l_mqtt5});
 			const auto l_opened = l_transport.open();
 			REQUIRE_FALSE(l_opened);
-			CHECK(l_opened.error().m_category == cam::transport::ErrorCategory::Transport);
+			CHECK(l_opened.error().m_category == cam::ErrorCategory::Transport);
 			CHECK(l_opened.error().m_message.starts_with("connection refused by the broker: "));
 			// "Not authorized" or "not authorised": each version of MQTT has its own table of reasons
 			CHECK(l_opened.error().m_message.find("ot authori") != std::string::npos);
@@ -811,7 +810,7 @@ TEST_SUITE("mqtt") {
 			{.m_namespace = "cam-test-silent", .m_endpoint = l_silent.endpoint(), .m_connect_timeout = 200ms});
 		const auto l_opened = l_transport.open();
 		REQUIRE_FALSE(l_opened);
-		CHECK(l_opened.error().m_code == cam::transport::ErrorCode::Timeout);
+		CHECK(l_opened.error().m_code == cam::ErrorCode::Timeout);
 		CHECK(l_opened.error().m_message == "no answer from the broker " + l_silent.endpoint());
 	}
 
@@ -829,7 +828,7 @@ TEST_SUITE("mqtt") {
 		};
 		const auto l_alone = l_open("");
 		REQUIRE_FALSE(l_alone);
-		CHECK(l_alone.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_alone.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		const auto l_absent = l_open("no-such-authority.crt");
 		REQUIRE_FALSE(l_absent);
 		CHECK(l_absent.error().m_message.starts_with("TLS configuration failed: "));
@@ -916,7 +915,7 @@ TEST_SUITE("mqtt") {
 		SUBCASE("a certificate of the client without the file of the authority: refused before connecting") {
 			const auto l_refused = cam::transport::open_unshared(l_url + "?cert=" + g_ca_file + "&key=" + g_ca_file);
 			REQUIRE_FALSE(l_refused);
-			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+			CHECK(l_refused.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		}
 	}
 
@@ -1019,9 +1018,9 @@ TEST_SUITE("mqtt") {
 		REQUIRE(l_sending);
 		const std::string l_large_id(128, 'l');
 		const std::string l_exact_id(128, 'e');
-		cam::transport::Endpoint l_large(l_large_id, cam::transport::EndpointConfig{});
-		cam::transport::Endpoint l_exact(l_exact_id, cam::transport::EndpointConfig{});
-		cam::transport::Endpoint l_sender(std::string(128, 's'), cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_large(l_large_id, cam::EndpointConfig{});
+		cam::transport::Endpoint l_exact(l_exact_id, cam::EndpointConfig{});
+		cam::transport::Endpoint l_sender(std::string(128, 's'), cam::EndpointConfig{});
 		REQUIRE(l_large.attach(l_receiving.value()));
 		REQUIRE(l_exact.attach(l_receiving.value()));
 		REQUIRE(l_sender.attach(l_sending.value()));
@@ -1298,7 +1297,7 @@ TEST_SUITE("mqtt") {
 			CAPTURE(l_query);
 			const auto l_other = cam::transport::open(l_url + l_query);
 			REQUIRE_FALSE(l_other);
-			CHECK(l_other.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+			CHECK(l_other.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		}
 		// open_unshared never shares
 		const auto l_own = cam::transport::open_unshared(l_url);
@@ -1434,7 +1433,7 @@ TEST_SUITE("mqtt") {
 		l_parent.add<Keeper>("keeper");
 		// Asked from this thread while the parent runs, as a service does; asked again while its directory does not
 		// know the echo yet. The echo answers an address no directory knows, through the network the request came by
-		std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
+		cam::FutureReply l_reply;
 		std::optional<std::string> l_answer;
 		const bool l_done = run_until(
 			{&l_parent},
@@ -1446,7 +1445,7 @@ TEST_SUITE("mqtt") {
 					return false;
 				}
 				const auto l_result = l_reply.get();
-				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+				if (!l_result && l_result.error().m_code == cam::ErrorCode::UnknownDestination) {
 					return false;
 				}
 				l_answer = l_result ? l_result.value()->to_string()

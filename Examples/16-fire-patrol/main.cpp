@@ -38,7 +38,6 @@ namespace {
 	constexpr int c_width = c_size * c_cell;
 	constexpr int c_top = c_cell;  // the terrain, under the row where the patrol walks
 
-	using Reply = std::future<cam::transport::Result<cam::MessagePointer>>;
 
 	// A list on one line, cut when it is too long for the window
 	template<class T> std::string line(const std::string& p_title, const T& p_items) {
@@ -88,7 +87,7 @@ namespace {
 
 	//! [click]
 	// A click on a cell of the terrain asks for a fire there; the reply is read when it comes
-	void light_on_click(const cam::Environment& p_environment, Reply& p_reply, std::string& p_status) {
+	void light_on_click(const cam::Environment& p_environment, cam::FutureReply& p_reply, std::string& p_status) {
 		const Vector2 l_mouse = GetMousePosition();
 		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && l_mouse.y >= c_top && l_mouse.y < c_top + c_cell) {
 			const int l_cell = static_cast<int>(l_mouse.x) / c_cell;
@@ -114,7 +113,7 @@ int main() {
 		return 1;
 	}
 
-	Reply l_reply;
+	cam::FutureReply l_reply;
 	std::string l_status = "click on the terrain to light a fire";
 	l_environment.step();  // the turn of the setups, then it holds until Play or Step
 	const cam::Run l_simulation = l_environment.start_in_background();

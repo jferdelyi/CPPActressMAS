@@ -127,7 +127,7 @@ namespace {
 				l_result["turn"] = *l_presence->m_turn;
 			}
 			// Since 1.2, and only for a client: the descriptions of the vectors written before have no such key
-			if (l_presence->m_kind != cam::transport::PresenceKind::Environment) {
+			if (l_presence->m_kind != cam::PresenceKind::Environment) {
 				l_result["kind"] = static_cast<int>(l_presence->m_kind);
 			}
 			return l_result;
@@ -189,7 +189,7 @@ namespace {
 		l_envelope.m_target_id = p_json.at("target_id").get<std::string>();
 		l_envelope.m_target_name = p_json.at("target_name").get<std::string>();
 		l_envelope.m_first_only = p_json.at("first_only").get<bool>();
-		l_envelope.m_scope = static_cast<cam::transport::Scope>(p_json.at("scope").get<int>());
+		l_envelope.m_scope = static_cast<cam::Scope>(p_json.at("scope").get<int>());
 		l_envelope.m_content_encoding = static_cast<cam::ContentEncoding>(p_json.at("content_encoding").get<int>());
 		l_envelope.m_content = unhex(p_json.at("content").get<std::string>());
 		l_envelope.m_priority = p_json.at("priority").get<std::uint32_t>();
@@ -238,7 +238,7 @@ namespace {
 												 l_agent.at("name").get<std::string>());
 			}
 			if (l_payload.contains("kind")) {
-				l_presence.m_kind = static_cast<cam::transport::PresenceKind>(l_payload.at("kind").get<int>());
+				l_presence.m_kind = static_cast<cam::PresenceKind>(l_payload.at("kind").get<int>());
 			}
 			l_envelope.m_payload = std::move(l_presence);
 		} else if (l_type == "directory") {
@@ -280,7 +280,7 @@ namespace {
 		l_envelope.m_target_id.clear();
 		l_envelope.m_target_name = "worker 1";
 		l_envelope.m_first_only = true;
-		l_envelope.m_scope = cam::transport::Scope::Network;
+		l_envelope.m_scope = cam::Scope::Network;
 		l_envelope.m_content_encoding = cam::ContentEncoding::Raw;
 		l_envelope.m_content = bytes("ping");
 		return l_envelope;
@@ -295,7 +295,7 @@ namespace {
 		l_envelope.m_conversation_id = "conv-1";
 		l_envelope.m_target_kind = cam::transport::TargetKind::Broadcast;
 		l_envelope.m_target_id.clear();
-		l_envelope.m_scope = cam::transport::Scope::Network;
+		l_envelope.m_scope = cam::Scope::Network;
 		l_envelope.m_content_encoding = cam::ContentEncoding::Cbor;
 		l_envelope.m_content = cam::json::to_cbor(cam::json::array({1, 2, 3}));
 		l_envelope.m_priority = 5;
@@ -435,7 +435,7 @@ namespace {
 		auto& l_presence = std::get<cam::transport::Presence>(l_envelope.m_payload);
 		l_presence.m_environment_id = ENV_B;
 		l_presence.m_environment_name = "probe";
-		l_presence.m_kind = cam::transport::PresenceKind::Client;
+		l_presence.m_kind = cam::PresenceKind::Client;
 		l_presence.m_turn.reset();
 		l_presence.m_agents = {{AGENT_2, "bus"}};
 		return l_envelope;
@@ -648,8 +648,7 @@ TEST_SUITE("envelope_codec") {
 			const auto l_codec = cam::transport::make_codec(l_name);
 			const auto l_decoded = l_codec->decode(encode(*l_codec, presence_client()), MAX_BYTES);
 			REQUIRE(l_decoded.has_value());
-			CHECK(std::get<cam::transport::Presence>(l_decoded.value().m_payload).m_kind ==
-				  cam::transport::PresenceKind::Client);
+			CHECK(std::get<cam::transport::Presence>(l_decoded.value().m_payload).m_kind == cam::PresenceKind::Client);
 			// The presences pinned before 1.2 are read as those of environments
 			for (const std::string l_vector: {"presence_online", "presence_offline"}) {
 				CAPTURE(l_vector);
@@ -659,7 +658,7 @@ TEST_SUITE("envelope_codec") {
 				const auto l_pinned = l_codec->decode(l_bin, MAX_BYTES);
 				REQUIRE(l_pinned.has_value());
 				CHECK(std::get<cam::transport::Presence>(l_pinned.value().m_payload).m_kind ==
-					  cam::transport::PresenceKind::Environment);
+					  cam::PresenceKind::Environment);
 			}
 			// A 1.1 presence has no kind: the compact codec does not even write one
 			cam::transport::Envelope l_old = presence_client();
@@ -668,7 +667,7 @@ TEST_SUITE("envelope_codec") {
 			REQUIRE(l_old_decoded.has_value());
 			if (l_name == "compact") {
 				CHECK(std::get<cam::transport::Presence>(l_old_decoded.value().m_payload).m_kind ==
-					  cam::transport::PresenceKind::Environment);
+					  cam::PresenceKind::Environment);
 			}
 		}
 	}
@@ -676,7 +675,7 @@ TEST_SUITE("envelope_codec") {
 	TEST_CASE(
 		"the kind of a client costs one byte in compact, a field in protobuf and a key in JSON; an environment writes none") {
 		cam::transport::Envelope l_environment = presence_client();
-		std::get<cam::transport::Presence>(l_environment.m_payload).m_kind = cam::transport::PresenceKind::Environment;
+		std::get<cam::transport::Presence>(l_environment.m_payload).m_kind = cam::PresenceKind::Environment;
 		SUBCASE("compact: one byte at the end of the presence, a value it does not know refused") {
 			const cam::transport::CompactCodec l_codec;
 			const auto l_client = encode(l_codec, presence_client());
@@ -877,7 +876,7 @@ TEST_SUITE("envelope_codec") {
 			l_bytes.push_back(1);
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidEnvelope);
+			CHECK(l_result.error().m_code == cam::ErrorCode::InvalidEnvelope);
 		}
 		SUBCASE("a missing version is refused") {
 			// Everything but field 1: rebuild from the sample with version 0, which proto3 omits.
@@ -887,7 +886,7 @@ TEST_SUITE("envelope_codec") {
 			REQUIRE(l_bytes);
 			const auto l_result = l_codec.decode(l_bytes.value(), MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::UnsupportedVersion);
+			CHECK(l_result.error().m_code == cam::ErrorCode::UnsupportedVersion);
 		}
 		SUBCASE("defaults are omitted") {
 			// A Raw empty content writes neither the encoding (0) nor the content (empty): the bare message
@@ -952,15 +951,15 @@ TEST_SUITE("envelope_codec") {
 			l_other[1] = static_cast<std::uint8_t>(l_codec->id() + 1);
 			const auto l_other_result = l_codec->decode(l_other, MAX_BYTES);
 			REQUIRE_FALSE(l_other_result);
-			CHECK(l_other_result.error().m_code == cam::transport::ErrorCode::UnsupportedCodec);
+			CHECK(l_other_result.error().m_code == cam::ErrorCode::UnsupportedCodec);
 			auto l_version = l_good;
 			l_version[2] = 2;
 			const auto l_version_result = l_codec->decode(l_version, MAX_BYTES);
 			REQUIRE_FALSE(l_version_result);
-			CHECK(l_version_result.error().m_code == cam::transport::ErrorCode::UnsupportedVersion);
+			CHECK(l_version_result.error().m_code == cam::ErrorCode::UnsupportedVersion);
 			const auto l_large = l_codec->decode(l_good, l_good.size() - 1);
 			REQUIRE_FALSE(l_large);
-			CHECK(l_large.error().m_code == cam::transport::ErrorCode::TooLarge);
+			CHECK(l_large.error().m_code == cam::ErrorCode::TooLarge);
 			// A cut inside the first string field never decodes; compact, with its fixed layout, refuses any
 			// cut, while a proto3 or JSON prefix ending on a field boundary may still be a valid envelope.
 			const std::vector<std::uint8_t> l_inside(l_good.begin(),
@@ -1010,7 +1009,7 @@ TEST_SUITE("envelope_codec") {
 			l_bytes.push_back(0);
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidEnvelope);
+			CHECK(l_result.error().m_code == cam::ErrorCode::InvalidEnvelope);
 		}
 		SUBCASE("bad magic") {
 			auto l_bytes = l_good;
@@ -1022,14 +1021,14 @@ TEST_SUITE("envelope_codec") {
 			l_bytes[1] = 2;
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::UnsupportedCodec);
+			CHECK(l_result.error().m_code == cam::ErrorCode::UnsupportedCodec);
 		}
 		SUBCASE("other major version") {
 			auto l_bytes = l_good;
 			l_bytes[2] = 2;
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::UnsupportedVersion);
+			CHECK(l_result.error().m_code == cam::ErrorCode::UnsupportedVersion);
 		}
 		SUBCASE("unknown enum values") {
 			auto l_bytes = l_good;
@@ -1039,7 +1038,7 @@ TEST_SUITE("envelope_codec") {
 		SUBCASE("larger than the configured maximum") {
 			const auto l_result = l_codec.decode(l_good, l_good.size() - 1);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::TooLarge);
+			CHECK(l_result.error().m_code == cam::ErrorCode::TooLarge);
 		}
 		SUBCASE("absurd string length") {
 			auto l_bytes = l_good;
@@ -1050,7 +1049,7 @@ TEST_SUITE("envelope_codec") {
 			l_bytes[9] = 0x7F;
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::TooLarge);
+			CHECK(l_result.error().m_code == cam::ErrorCode::TooLarge);
 		}
 		SUBCASE("unknown payload tag") {
 			// Each byte in turn takes a value that no tag has: the one of the payload tag is refused by name, wherever it is
@@ -1120,8 +1119,7 @@ TEST_SUITE("envelope_codec") {
 		}
 		SUBCASE("presence of a kind no version knows") {
 			cam::transport::Envelope l_presence = presence_client();
-			std::get<cam::transport::Presence>(l_presence.m_payload).m_kind =
-				static_cast<cam::transport::PresenceKind>(2);
+			std::get<cam::transport::Presence>(l_presence.m_payload).m_kind = static_cast<cam::PresenceKind>(2);
 			CHECK_FALSE(validate_envelope(l_presence, MAX_BYTES));
 		}
 		SUBCASE("presence with an invalid namespace") {
@@ -1133,7 +1131,7 @@ TEST_SUITE("envelope_codec") {
 			l_envelope.m_version_major = 2;
 			const auto l_result = validate_envelope(l_envelope, MAX_BYTES);
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::UnsupportedVersion);
+			CHECK(l_result.error().m_code == cam::ErrorCode::UnsupportedVersion);
 		}
 		SUBCASE("kinds, scope and encoding out of their enumerations") {
 			// Values a decoder may read from the wire, beyond the last one of each enumeration
@@ -1147,7 +1145,7 @@ TEST_SUITE("envelope_codec") {
 			l_target.m_target_kind = static_cast<cam::transport::TargetKind>(200);
 			CHECK_FALSE(validate_envelope(l_target, MAX_BYTES));
 			cam::transport::Envelope l_scope = l_envelope;
-			l_scope.m_scope = static_cast<cam::transport::Scope>(200);
+			l_scope.m_scope = static_cast<cam::Scope>(200);
 			CHECK_FALSE(validate_envelope(l_scope, MAX_BYTES));
 			cam::transport::Envelope l_encoding = l_envelope;
 			l_encoding.m_content_encoding = static_cast<cam::ContentEncoding>(200);
@@ -1287,7 +1285,7 @@ TEST_SUITE("envelope_codec") {
 	}
 
 	TEST_CASE("each error code has its words") {
-		using cam::transport::ErrorCode;
+		using cam::ErrorCode;
 		const std::vector<std::pair<ErrorCode, std::string>> l_words{
 			{ErrorCode::None, "none"},
 			{ErrorCode::NotConnected, "not connected"},

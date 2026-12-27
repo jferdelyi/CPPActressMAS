@@ -884,7 +884,7 @@ namespace cam {
 		 * @throw std::out_of_range if the grid has no such cell
 		 * @snippet 15-explorers/Explorers.hpp planet
 		 **/
-		void share(const Cell p_cell) {
+		void allow_many(const Cell p_cell) {
 			m_commons.refuse_during_turn();
 			const std::size_t l_rank = checked_rank(p_cell);
 			m_shared.resize(m_cells.size(), false);

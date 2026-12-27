@@ -48,7 +48,7 @@ namespace {
 		return reinterpret_cast<const std::uint8_t*>(p_text.data());
 	}
 
-	std::string code(const cam::transport::Result<void>& p_result) {
+	std::string code(const cam::Result<void>& p_result) {
 		return p_result ? "ok" : to_string(p_result.error().m_code);
 	}
 
@@ -63,9 +63,7 @@ namespace {
 				m_label(std::move(p_label)) {
 			g_labels[id()] = m_label;
 		}
-		void on_environment_joined(const cam::transport::EnvironmentInfo&) override {
-			g_recorder.record(m_label + ":joined");
-		}
+		void on_environment_joined(const cam::EnvironmentInfo&) override { g_recorder.record(m_label + ":joined"); }
 
 	private:
 		std::string m_label;
@@ -76,10 +74,10 @@ namespace {
 	}
 
 	// The environments known online: one that left stays known, offline.
-	std::size_t online(const std::vector<cam::transport::EnvironmentInfo>& p_environments) {
+	std::size_t online(const std::vector<cam::EnvironmentInfo>& p_environments) {
 		return static_cast<std::size_t>(
 			std::count_if(p_environments.begin(), p_environments.end(),
-						  [](const cam::transport::EnvironmentInfo& p_info) { return p_info.m_online; }));
+						  [](const cam::EnvironmentInfo& p_info) { return p_info.m_online; }));
 	}
 
 	// Records every message it receives as "<name>:<content>".
@@ -115,13 +113,12 @@ namespace {
 				return;
 			}
 			m_done = true;
+			g_recorder.record(name() + ":by name:" +
+							  code(send_by_name("r", raw(s_hello), s_hello.size(), false,
+												cam::SendOptions{.m_scope = cam::Scope::Network})));
 			g_recorder.record(
-				name() + ":by name:" +
-				code(send_by_name("r", raw(s_hello), s_hello.size(), false,
-								  cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network})));
-			g_recorder.record(name() + ":broadcast:" +
-							  code(broadcast(raw(s_hello), s_hello.size(),
-											 cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network})));
+				name() + ":broadcast:" +
+				code(broadcast(raw(s_hello), s_hello.size(), cam::SendOptions{.m_scope = cam::Scope::Network})));
 		}
 
 	private:
@@ -327,7 +324,7 @@ TEST_SUITE("transparent_loopback") {
 		REQUIRE(l_b.environments().size() == 1);
 		const auto l_result = l_a.disconnect();
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::NotConnected);  // as before: it was not connected
+		CHECK(l_result.error().m_code == cam::ErrorCode::NotConnected);  // as before: it was not connected
 		l_b.start();
 		l_a.start();
 		CHECK(online(l_b.environments()) == 0);  // A left
@@ -353,10 +350,9 @@ TEST_SUITE("transparent_loopback") {
 		CHECK(online(l_b.environments()) == 0);  // A left the default namespace
 		CHECK(online(l_c.environments()) == 1);  // and joined C
 		const auto l_environments = l_a.environments();
-		CHECK(std::any_of(l_environments.begin(), l_environments.end(),
-						  [&l_c](const cam::transport::EnvironmentInfo& p_info) {
-							  return p_info.m_online && p_info.m_id == l_c.id();
-						  }));
+		CHECK(std::any_of(l_environments.begin(), l_environments.end(), [&l_c](const cam::EnvironmentInfo& p_info) {
+			return p_info.m_online && p_info.m_id == l_c.id();
+		}));
 	}
 
 	TEST_CASE("the Loopback protocol connects an environment to the loopback of its namespace, visibly") {
@@ -451,7 +447,7 @@ TEST_SUITE("transparent_loopback") {
 		l_a.start();
 		const auto l_result = l_reply.get();
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::Timeout);
+		CHECK(l_result.error().m_code == cam::ErrorCode::Timeout);
 		const std::uint64_t l_unknown = l_a.statistics().m_unknown_destination;
 		l_b.start();  // the answer goes back to A
 		l_a.start();
@@ -460,6 +456,6 @@ TEST_SUITE("transparent_loopback") {
 		// No message ever came from this address: no route to it
 		const auto l_nowhere = l_b.send("ext", cam::AgentId::generate(), raw(s_hello), s_hello.size());
 		REQUIRE_FALSE(l_nowhere);
-		CHECK(l_nowhere.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+		CHECK(l_nowhere.error().m_code == cam::ErrorCode::UnknownDestination);
 	}
 }

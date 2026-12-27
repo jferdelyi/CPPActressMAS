@@ -210,8 +210,8 @@ TEST_CASE("an adapter of another environment of the process is reached by name a
 	const cam::AgentId l_sender = cam::AgentId::generate();
 	CHECK(cam::test::wait_until(
 		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("by id"))); }, 5s));
-	cam::transport::SendOptions l_network;
-	l_network.m_scope = cam::transport::Scope::Network;
+	cam::SendOptions l_network;
+	l_network.m_scope = cam::Scope::Network;
 	REQUIRE(l_other.send_content_by_name(l_sender, "bus", std::string("by name"), false, true, l_network));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 2; }, 5s));
 	// Two streams (to the environment, and to every environment for the name): their order is not kept between them
@@ -242,10 +242,10 @@ TEST_CASE("a detached adapter is closed and unreachable; a name taken and an ada
 	REQUIRE(l_id);
 	const auto l_twin = l_host.attach(std::make_shared<MemoryAdapter>("bus"));
 	REQUIRE_FALSE(l_twin);
-	CHECK(l_twin.error().m_code == cam::transport::ErrorCode::AlreadyExists);
+	CHECK(l_twin.error().m_code == cam::ErrorCode::AlreadyExists);
 	const auto l_refused = l_host.attach(std::make_shared<MemoryAdapter>("refusing", true));
 	REQUIRE_FALSE(l_refused);
-	CHECK(l_refused.error().m_code == cam::transport::ErrorCode::TransportFailure);
+	CHECK(l_refused.error().m_code == cam::ErrorCode::TransportFailure);
 	CHECK(l_host.attach(std::make_shared<MemoryAdapter>("refusing")));  // its name is free again
 	CHECK_FALSE(l_host.attach(nullptr));
 	CountingEnvironment l_other(loopback("adapter-detach"));
@@ -257,12 +257,12 @@ TEST_CASE("a detached adapter is closed and unreachable; a name taken and an ada
 	REQUIRE(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 	REQUIRE(l_host.detach("bus"));
 	CHECK(l_bus->m_closed.load() == 1);
-	CHECK(l_host.detach("bus").error().m_code == cam::transport::ErrorCode::NotAttached);
+	CHECK(l_host.detach("bus").error().m_code == cam::ErrorCode::NotAttached);
 	// Its removal reaches the directory of the other environment: the id is not known there any more
 	CHECK(cam::test::wait_until(
 		[&] {
 			const auto l_sent = l_other.send_content(l_sender, l_id.value(), std::string("after"));
-			return !l_sent && l_sent.error().m_code == cam::transport::ErrorCode::UnknownDestination;
+			return !l_sent && l_sent.error().m_code == cam::ErrorCode::UnknownDestination;
 		},
 		5s));
 	std::this_thread::sleep_for(100ms);
@@ -388,8 +388,8 @@ TEST_CASE("the administration service answers its name from its own environment 
 	REQUIRE(l_probe->context()->send_by_name(
 		"cam-admin", std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "environment"}})));
 	// The name as a fragment, here and through the network: the agents whose name holds it, never a service
-	cam::transport::SendOptions l_network;
-	l_network.m_scope = cam::transport::Scope::Network;
+	cam::SendOptions l_network;
+	l_network.m_scope = cam::Scope::Network;
 	REQUIRE(l_second.send_content_by_name(l_probe_id.value(), "cam-admin", std::string("by fragment"), true, false,
 										  l_network));
 	REQUIRE(cam::test::wait_until([&l_probe] { return l_probe->received().size() == 2; }, 5s));
@@ -418,7 +418,7 @@ TEST_CASE("the name of the administration service is reserved: no agent nor adap
 	CHECK(l_environment.agents_count() == 0);
 	const auto l_adapter = l_environment.attach(std::make_shared<MemoryAdapter>("cam-admin"));
 	REQUIRE_FALSE(l_adapter);
-	CHECK(l_adapter.error().m_code == cam::transport::ErrorCode::AlreadyExists);
+	CHECK(l_adapter.error().m_code == cam::ErrorCode::AlreadyExists);
 	// A name that holds it is free
 	l_environment.add<Answerer>("my-cam-admin", l_leave);
 	CHECK(l_environment.attach(std::make_shared<MemoryAdapter>("cam-admin-bus")));
@@ -430,8 +430,8 @@ TEST_CASE("an ask by name with the local scope reaches an adapter of that name")
 	const auto l_echo = std::make_shared<MemoryAdapter>("echo", false, true);
 	REQUIRE(l_environment.attach(l_echo));
 	const Started l_started(l_environment);
-	cam::transport::SendOptions l_local;
-	l_local.m_scope = cam::transport::Scope::Local;
+	cam::SendOptions l_local;
+	l_local.m_scope = cam::Scope::Local;
 	auto l_reply = l_environment.ask_by_name("echo", std::string("question"), 5s, l_local);
 	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 	const auto l_result = l_reply.get();
@@ -471,7 +471,7 @@ TEST_CASE("offline, an adapter is refused a name no agent nor adapter has, and r
 	REQUIRE(l_context);
 	const auto l_unknown = l_context->send_by_name("nobody", std::string("lost"));
 	REQUIRE_FALSE(l_unknown);
-	CHECK(l_unknown.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+	CHECK(l_unknown.error().m_code == cam::ErrorCode::UnknownDestination);
 	CHECK(l_context->send_by_name("other", std::string("kept")));
 	CHECK(cam::test::wait_until([&l_other] { return l_other->received().size() == 1; }, 5s));
 }

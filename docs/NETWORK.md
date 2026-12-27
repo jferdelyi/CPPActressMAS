@@ -40,7 +40,7 @@ cam::transports::enable_all();
 cam::Environment l_environment({.m_network = {.m_protocol = cam::Protocol::Zenoh,
 											  .m_host = "10.0.0.2",
 											  .m_namespace = "my-simulation"}});
-l_environment.start();   // connects first; throws cam::transport::TransportError when it cannot
+l_environment.start();   // connects first; throws cam::TransportError when it cannot
 ```
 
 | Protocol | Meeting point | Port | Built with |
@@ -63,7 +63,7 @@ By id, a message finds its agent wherever it is. **By name, by fragment or to al
 you ask for the network:
 
 ``` cpp
-send_by_name("supervisor", "ready", true, {.m_scope = cam::transport::Scope::Network});
+send_by_name("supervisor", "ready", true, {.m_scope = cam::Scope::Network});
 ```
 
 What arrives is given to the agents between two turns. `environments()` lists the others, `statistics()` counts what was

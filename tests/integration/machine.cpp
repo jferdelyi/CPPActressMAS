@@ -158,10 +158,10 @@ namespace {
 				m_label(std::move(p_label)) {}
 
 	protected:
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":left:" + p_info.m_name);
 		}
 
@@ -207,8 +207,8 @@ namespace {
 		return l_result;
 	}
 
-	std::optional<cam::transport::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
-																	 const std::string& p_name) {
+	std::optional<cam::EnvironmentInfo> environment_named(const cam::Environment& p_environment,
+														  const std::string& p_name) {
 		for (const auto& l_info: p_environment.environments()) {
 			if (l_info.m_name == p_name) {
 				return l_info;
@@ -295,7 +295,7 @@ TEST_SUITE("machine") {
 		l_parent.add<Keeper>("keeper");
 		// Asked from this thread while the parent runs, as a service does; asked again while its directory does not
 		// know the echo yet
-		std::future<cam::transport::Result<cam::MessagePointer>> l_reply;
+		cam::FutureReply l_reply;
 		std::optional<std::string> l_answer;
 		const bool l_done = run_until(
 			{&l_parent},
@@ -307,7 +307,7 @@ TEST_SUITE("machine") {
 					return false;
 				}
 				const auto l_result = l_reply.get();
-				if (!l_result && l_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+				if (!l_result && l_result.error().m_code == cam::ErrorCode::UnknownDestination) {
 					return false;
 				}
 				l_answer = l_result ? l_result.value()->to_string()
@@ -809,7 +809,7 @@ TEST_SUITE("machine") {
 			l_envelope.m_payload = std::move(l_directory);
 			return l_envelope;
 		};
-		cam::transport::Endpoint l_peer(l_peer_id, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_peer(l_peer_id, cam::EndpointConfig{});
 		REQUIRE(l_peer.attach(l_a.value()));
 		cam::transport::Presence l_announced;
 		l_announced.m_node_id = l_a.value()->node_id();
@@ -834,7 +834,7 @@ TEST_SUITE("machine") {
 		using Agents = std::vector<std::pair<std::string, std::string>>;
 		const auto l_b = cam::transport::open_unshared("loopback://cam-test-directory");
 		REQUIRE(l_b);
-		cam::transport::Endpoint l_watcher("cccccccc-0000-4000-8000-000000000003", cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_watcher("cccccccc-0000-4000-8000-000000000003", cam::EndpointConfig{});
 		REQUIRE(l_watcher.attach(l_b.value()));
 		auto l_ready = l_next(l_watcher);
 		REQUIRE(l_ready.size() == 1);
@@ -846,7 +846,7 @@ TEST_SUITE("machine") {
 		CHECK(sequences_of(l_next(l_watcher)) == std::vector<std::uint64_t>{3});
 
 		cam::transport::Endpoint l_newcomer("aaaaaaaa-0000-4000-8000-000000000001",
-											cam::transport::EndpointConfig{.m_reorder_turns = 1});
+											cam::EndpointConfig{.m_reorder_turns = 1});
 		REQUIRE(l_newcomer.attach(l_b.value()));
 		l_ready = l_newcomer.drain();
 		REQUIRE(l_ready.size() == 1);
@@ -874,7 +874,7 @@ TEST_SUITE("machine") {
 		const auto l_loopback = std::dynamic_pointer_cast<cam::transport::LoopbackTransport>(l_opened.value());
 		REQUIRE(l_loopback);
 		REQUIRE(l_loopback->machine_error());
-		CHECK(l_loopback->machine_error()->m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_loopback->machine_error()->m_code == cam::ErrorCode::InvalidConfiguration);
 		// The environments of the process still meet through it
 		cam::Environment l_a({.m_turns = 1, .m_endpoint = {.m_name = "A"}});
 		cam::Environment l_b({.m_turns = 1, .m_endpoint = {.m_name = "B"}});
@@ -950,7 +950,7 @@ TEST_SUITE("machine") {
 			const ScopedVariable l_local("CAM_LOCAL_DIR", l_parent.string());
 			const auto l_error = l_machine_error("cam-test-open");
 			REQUIRE(l_error);
-			CHECK(l_error->m_code == cam::transport::ErrorCode::InvalidConfiguration);
+			CHECK(l_error->m_code == cam::ErrorCode::InvalidConfiguration);
 			CHECK(l_error->m_message ==
 				  "the rendezvous folder " + l_parent.string() + " is refused: other users may write in it");
 			CHECK(std::filesystem::status(l_parent).permissions() ==

@@ -213,7 +213,7 @@ TEST_CASE("an idle environment sends a request from outside and receives its rep
 	const Started l_server_started(l_server);
 	const Started l_tool_started(l_tool);
 	// Asked again while the directory of the tool does not know the answerer yet
-	std::optional<cam::transport::Result<cam::MessagePointer>> l_result;
+	std::optional<cam::Result<cam::MessagePointer>> l_result;
 	CHECK(cam::test::wait_until(
 		[&] {
 			auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 5s);
@@ -221,7 +221,7 @@ TEST_CASE("an idle environment sends a request from outside and receives its rep
 				return false;
 			}
 			auto l_got = l_reply.get();
-			if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+			if (!l_got && l_got.error().m_code == cam::ErrorCode::UnknownDestination) {
 				return false;
 			}
 			l_result = std::move(l_got);
@@ -244,7 +244,7 @@ TEST_CASE("an idle environment that joins after an agent was announced learns it
 	REQUIRE(cam::test::wait_until([&l_server] { return l_server.m_turns.load() > 2; }, 5s));
 	CountingEnvironment l_tool(false, loopback("idle-late"));
 	const Started l_tool_started(l_tool);
-	std::optional<cam::transport::Result<cam::MessagePointer>> l_result;
+	std::optional<cam::Result<cam::MessagePointer>> l_result;
 	CHECK(cam::test::wait_until(
 		[&] {
 			auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 2s);
@@ -252,7 +252,7 @@ TEST_CASE("an idle environment that joins after an agent was announced learns it
 				return false;
 			}
 			auto l_got = l_reply.get();
-			if (!l_got && l_got.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+			if (!l_got && l_got.error().m_code == cam::ErrorCode::UnknownDestination) {
 				return false;
 			}
 			l_result = std::move(l_got);

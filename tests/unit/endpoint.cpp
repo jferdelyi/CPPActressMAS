@@ -130,7 +130,7 @@ namespace {
 TEST_SUITE("endpoint") {
 
 	TEST_CASE("sending: not attached, sequences per destination key, stamping") {
-		cam::transport::Endpoint l_sender(PEER, cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_sender(PEER, cam::EndpointConfig{.m_name = "peer"});
 		CHECK_FALSE(l_sender.is_attached());
 		CHECK(l_sender.ns() == "default");
 
@@ -141,10 +141,10 @@ TEST_SUITE("endpoint") {
 
 		const auto l_result = l_sender.enqueue(in_address(), std::move(l_envelope));
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::NotAttached);
+		CHECK(l_result.error().m_code == cam::ErrorCode::NotAttached);
 
 		auto l_transport = open_loopback();
-		cam::transport::Endpoint l_receiver(ME, cam::transport::EndpointConfig{.m_name = "me"});
+		cam::transport::Endpoint l_receiver(ME, cam::EndpointConfig{.m_name = "me"});
 		REQUIRE(l_receiver.attach(l_transport));
 		REQUIRE(l_sender.attach(l_transport));
 		CHECK(l_sender.is_attached());
@@ -177,21 +177,21 @@ TEST_SUITE("endpoint") {
 
 	TEST_CASE("sending: outbox bounded") {
 		auto l_transport = open_loopback();
-		cam::transport::Endpoint l_sender(PEER, cam::transport::EndpointConfig{.m_outbox_capacity = 2});
+		cam::transport::Endpoint l_sender(PEER, cam::EndpointConfig{.m_outbox_capacity = 2});
 		REQUIRE(l_sender.attach(l_transport));
 		REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
 		REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
 		const auto l_third = l_sender.enqueue(in_address(), message(0, 0));
 		REQUIRE_FALSE(l_third);
-		CHECK(l_third.error().m_code == cam::transport::ErrorCode::OutboxFull);
+		CHECK(l_third.error().m_code == cam::ErrorCode::OutboxFull);
 		CHECK(l_sender.statistics().m_outbox_overflow == 1);
 		REQUIRE(l_sender.detach());
 	}
 
 	TEST_CASE("sending: what a bounded flush leaves goes with the next ones, and a later envelope too") {
 		auto l_transport = open_loopback();
-		cam::transport::Endpoint l_receiver(ME, cam::transport::EndpointConfig{});
-		cam::transport::Endpoint l_sender(PEER, cam::transport::EndpointConfig{.m_flush_max_messages = 2});
+		cam::transport::Endpoint l_receiver(ME, cam::EndpointConfig{});
+		cam::transport::Endpoint l_sender(PEER, cam::EndpointConfig{.m_flush_max_messages = 2});
 		REQUIRE(l_receiver.attach(l_transport));
 		REQUIRE(l_sender.attach(l_transport));
 		for (int i = 0; i < 3; i++) {
@@ -213,14 +213,14 @@ TEST_SUITE("endpoint") {
 	TEST_CASE("sending: an endpoint destroyed while attached leaves its transport") {
 		// Before, the transport kept a pointer to the destroyed endpoint and wrote in its freed inbox
 		auto l_transport = open_loopback();
-		cam::transport::Endpoint l_sender(PEER, cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_sender(PEER, cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_sender.attach(l_transport));
-		auto l_gone = std::make_unique<cam::transport::Endpoint>(ME, cam::transport::EndpointConfig{.m_name = "me"});
+		auto l_gone = std::make_unique<cam::transport::Endpoint>(ME, cam::EndpointConfig{.m_name = "me"});
 		REQUIRE(l_gone->attach(l_transport));
 		l_gone.reset();
 
 		// The same environment comes back: it is attached once, and gets each message once
-		cam::transport::Endpoint l_back(ME, cam::transport::EndpointConfig{.m_name = "me"});
+		cam::transport::Endpoint l_back(ME, cam::EndpointConfig{.m_name = "me"});
 		REQUIRE(l_back.attach(l_transport));
 		REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
 		CHECK(l_sender.flush_outbox().empty());
@@ -232,7 +232,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: in order, reordered within the window, duplicates") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 
 		SUBCASE("in order") {
 			for (std::uint64_t i = 1; i <= 3; i++) {
@@ -267,7 +267,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: a gap is released after the configured turns and counted as lost") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_turns = 2});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{.m_reorder_turns = 2});
 		l_endpoint.deliver(in_address(), message(1, 1));
 		l_endpoint.deliver(in_address(), message(1, 3));
 		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{1});
@@ -289,7 +289,7 @@ TEST_SUITE("endpoint") {
 	TEST_CASE("receiving: a presence closes the gap before it, without a loss") {
 		// A newcomer starts the stream of PEER at the presence its broker retained; the fresh one comes after events
 		// it never saw, and holds the whole environment: nothing is missing in between
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_turns = 2});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{.m_reorder_turns = 2});
 		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "default", PEER};
 		l_endpoint.deliver(l_stream, presence(PEER, true, 5));
 		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{5});
@@ -318,7 +318,7 @@ TEST_SUITE("endpoint") {
 
 	TEST_CASE("receiving: a presence older than the one delivered is dropped") {
 		// A presence retained, read after the fresh one reached the newcomer: the older state never replaces the newer
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "default", PEER};
 		l_endpoint.deliver(l_stream, presence(PEER, true, 9));
 		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{9});
@@ -380,7 +380,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: the reorder buffer is bounded") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_capacity = 2});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{.m_reorder_capacity = 2});
 		l_endpoint.deliver(in_address(), message(1, 1));
 		l_endpoint.deliver(in_address(), message(1, 3));
 		l_endpoint.deliver(in_address(), message(1, 4));
@@ -390,7 +390,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: a flow under way keeps its bound, and a copy of a message that waits is dropped") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_reorder_capacity = 2});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{.m_reorder_capacity = 2});
 		l_endpoint.deliver(in_address(), message(1, 1));
 		CHECK(sequences(l_endpoint.drain()) == std::vector<std::uint64_t>{1});
 		l_endpoint.deliver(in_address(), message(1, 3));
@@ -404,7 +404,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: epochs are separate flows, echoes are dropped") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		l_endpoint.deliver(in_address(), message(1, 5));
 		l_endpoint.deliver(in_address(), message(2, 1));
 		l_endpoint.deliver(in_address(), message(1, 6, ME));  // from myself
@@ -415,7 +415,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: inbox bounded, invalid envelopes rejected") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{.m_inbox_capacity = 2});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{.m_inbox_capacity = 2});
 		CHECK(l_endpoint.deliver(in_address(), message(1, 1)));
 		CHECK(l_endpoint.deliver(in_address(), message(1, 2)));
 		CHECK_FALSE(l_endpoint.deliver(in_address(), message(1, 3)));
@@ -431,7 +431,7 @@ TEST_SUITE("endpoint") {
 
 	TEST_CASE("receiving: bytes are decoded with the transport codec at the turn boundary") {
 		const cam::transport::ProtobufCodec l_codec;  // the default codec of a transport
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		auto l_encoded = l_codec.encode(message(1, 1));
 		REQUIRE(l_encoded);
 
@@ -454,7 +454,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: control and presence come before messages") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		l_endpoint.deliver(in_address(), message(1, 1));
 		l_endpoint.deliver(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER},
 						   presence(PEER, true, 1));
@@ -465,17 +465,17 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("receiving: an event and an envelope that wait together are both read, whichever is read first") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		CHECK(l_endpoint.take_events().empty());
 		CHECK(l_endpoint.drain().empty());
 
-		l_endpoint.push_event(cam::transport::TransportEvent::Reconnected);
+		l_endpoint.push_event(cam::TransportEvent::Reconnected);
 		REQUIRE(l_endpoint.deliver(in_address(), message(1, 1)));
 		CHECK(l_endpoint.take_events().size() == 1);
 		CHECK(l_endpoint.drain().size() == 1);
 
 		REQUIRE(l_endpoint.deliver(in_address(), message(1, 2)));
-		l_endpoint.push_event(cam::transport::TransportEvent::Reconnected);
+		l_endpoint.push_event(cam::TransportEvent::Reconnected);
 		CHECK(l_endpoint.drain().size() == 1);
 		CHECK(l_endpoint.take_events().size() == 1);
 
@@ -484,7 +484,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("directory and presence tables") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		CHECK(l_endpoint.is_alone());
 		CHECK_FALSE(l_endpoint.locate_agent("a"));
 		l_endpoint.set_agent_location("a", PEER);
@@ -528,7 +528,7 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("a presence replaces the agents of its environment, and leaves those of the others") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		auto l_three = std::get<cam::transport::Presence>(presence(PEER, true, 1).m_payload);
 		l_three.m_agents = {{"a", "a"}, {"b", "b"}, {"m", "m"}};
 		l_endpoint.update_environment(l_three);
@@ -545,16 +545,16 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("the presence tables keep the kind a member announced online, a client as well as an environment") {
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
-		CHECK(cam::transport::EnvironmentInfo{}.m_kind == cam::transport::PresenceKind::Environment);
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
+		CHECK(cam::EnvironmentInfo{}.m_kind == cam::PresenceKind::Environment);
 		auto l_client = std::get<cam::transport::Presence>(presence(PEER, true, 1).m_payload);
-		l_client.m_kind = cam::transport::PresenceKind::Client;
+		l_client.m_kind = cam::PresenceKind::Client;
 		l_endpoint.update_environment(l_client);
 		// Routed to as any member: what it announced (the adapters of a client) is located there
 		CHECK(l_endpoint.knows_environment(PEER));
 		CHECK(l_endpoint.locate_agent("agent-x") == PEER);
 		REQUIRE(l_endpoint.environments().size() == 1);
-		CHECK(l_endpoint.environments()[0].m_kind == cam::transport::PresenceKind::Client);
+		CHECK(l_endpoint.environments()[0].m_kind == cam::PresenceKind::Client);
 
 		// An offline presence made by a transport (end of a liveliness) has no kind: the one announced online stays
 		auto l_ended = std::get<cam::transport::Presence>(presence(PEER, false, 2).m_payload);
@@ -562,21 +562,21 @@ TEST_SUITE("endpoint") {
 		l_endpoint.update_environment(l_ended);
 		CHECK_FALSE(l_endpoint.knows_environment(PEER));
 		REQUIRE(l_endpoint.environments().size() == 1);
-		CHECK(l_endpoint.environments()[0].m_kind == cam::transport::PresenceKind::Client);
+		CHECK(l_endpoint.environments()[0].m_kind == cam::PresenceKind::Client);
 
 		// Back online as an environment: the kind follows
 		l_endpoint.update_environment(std::get<cam::transport::Presence>(presence(PEER, true, 3).m_payload));
-		CHECK(l_endpoint.environments()[0].m_kind == cam::transport::PresenceKind::Environment);
+		CHECK(l_endpoint.environments()[0].m_kind == cam::PresenceKind::Environment);
 
 		// A member first seen offline takes the kind it says
 		auto l_first = std::get<cam::transport::Presence>(presence(OTHER, false, 1).m_payload);
-		l_first.m_kind = cam::transport::PresenceKind::Client;
+		l_first.m_kind = cam::PresenceKind::Client;
 		l_endpoint.update_environment(l_first);
 		bool l_found = false;
 		for (const auto& l_info: l_endpoint.environments()) {
 			if (l_info.m_id == OTHER) {
 				l_found = true;
-				CHECK(l_info.m_kind == cam::transport::PresenceKind::Client);
+				CHECK(l_info.m_kind == cam::PresenceKind::Client);
 			}
 		}
 		CHECK(l_found);
@@ -587,12 +587,12 @@ TEST_SUITE("endpoint") {
 			cam::transport::LoopbackTransport l_transport(cam::transport::TransportConfig{.m_namespace = "Bad Name"});
 			const auto l_result = l_transport.open();
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+			CHECK(l_result.error().m_code == cam::ErrorCode::InvalidConfiguration);
 		}
 		SUBCASE("attach needs an open transport; publish outside the namespace is refused") {
 			auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
 				cam::transport::TransportConfig{.m_namespace = "lab-1"});
-			cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 			CHECK_FALSE(l_endpoint.attach(l_transport));
 			REQUIRE(l_transport->open());
 			REQUIRE(l_endpoint.attach(l_transport));
@@ -600,7 +600,7 @@ TEST_SUITE("endpoint") {
 			CHECK(l_endpoint.address(cam::transport::AddressKind::AllIn).to_key() == "cam/v1/lab-1/all/in");
 			const auto l_result = l_transport->publish(l_endpoint, in_address(PEER), message(1, 1));
 			REQUIRE_FALSE(l_result);
-			CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidTarget);
+			CHECK(l_result.error().m_code == cam::ErrorCode::InvalidTarget);
 			CHECK(l_transport->capabilities().m_pubsub);
 			CHECK(l_transport->capabilities().m_retained_presence);
 			CHECK(l_transport->codec()->name() == std::string("protobuf"));
@@ -609,13 +609,13 @@ TEST_SUITE("endpoint") {
 		}
 		SUBCASE("retained presence reaches a newcomer, offline presence clears it") {
 			auto l_transport = open_loopback();
-			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{});
 			REQUIRE(l_peer.attach(l_transport));
 			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvPresence, "default", PEER},
 								   presence(PEER, true, 0)));
 			CHECK(l_peer.flush_outbox().empty());
 
-			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_me(ME, cam::EndpointConfig{});
 			REQUIRE(l_me.attach(l_transport));
 			auto l_ready = l_me.drain();
 			REQUIRE(l_ready.size() == 1);
@@ -629,7 +629,7 @@ TEST_SUITE("endpoint") {
 			REQUIRE(l_ready.size() == 1);
 			CHECK_FALSE(std::get<cam::transport::Presence>(l_ready[0].m_payload).m_online);
 
-			cam::transport::Endpoint l_other(OTHER, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_other(OTHER, cam::EndpointConfig{});
 			REQUIRE(l_other.attach(l_transport));
 			CHECK(l_other.drain().empty());
 			REQUIRE(l_peer.detach());
@@ -642,8 +642,8 @@ TEST_SUITE("endpoint") {
 			l_options.m_duplicate_every_n = 1;
 			l_options.m_hold_if = [](const cam::transport::Envelope& p_envelope) { return p_envelope.m_sequence == 2; };
 			auto l_transport = open_loopback(l_options);
-			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
-			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{});
+			cam::transport::Endpoint l_me(ME, cam::EndpointConfig{});
 			REQUIRE(l_peer.attach(l_transport));
 			REQUIRE(l_me.attach(l_transport));
 			for (int i = 0; i < 3; i++) {
@@ -664,8 +664,8 @@ TEST_SUITE("endpoint") {
 			cam::transport::LoopbackOptions l_options;
 			l_options.m_reorder_window = 3;
 			auto l_transport = open_loopback(l_options);
-			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
-			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{});
+			cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{});
+			cam::transport::Endpoint l_me(ME, cam::EndpointConfig{});
 			REQUIRE(l_peer.attach(l_transport));
 			REQUIRE(l_me.attach(l_transport));
 			for (int i = 0; i < 3; i++) {
@@ -681,8 +681,8 @@ TEST_SUITE("endpoint") {
 			cam::transport::LoopbackOptions l_options;
 			l_options.m_drop_every_n = 2;
 			auto l_transport = open_loopback(l_options);
-			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
-			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{.m_reorder_turns = 0});
+			cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{});
+			cam::transport::Endpoint l_me(ME, cam::EndpointConfig{.m_reorder_turns = 0});
 			REQUIRE(l_peer.attach(l_transport));
 			REQUIRE(l_me.attach(l_transport));
 			for (int i = 0; i < 5; i++) {
@@ -700,8 +700,8 @@ TEST_SUITE("endpoint") {
 			cam::transport::LoopbackOptions l_options;
 			l_options.m_drop_if = [](const cam::transport::Envelope& p_envelope) { return p_envelope.m_sequence == 1; };
 			auto l_transport = open_loopback(l_options);
-			cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{.m_reorder_turns = 1});
-			cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{.m_reorder_turns = 1});
+			cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{.m_reorder_turns = 1});
+			cam::transport::Endpoint l_me(ME, cam::EndpointConfig{.m_reorder_turns = 1});
 			REQUIRE(l_peer.attach(l_transport));
 			REQUIRE(l_me.attach(l_transport));
 			REQUIRE(l_peer.enqueue(in_address(), message(0, 0)));
@@ -723,13 +723,13 @@ TEST_SUITE("endpoint") {
 		// event, so the next event follows without a gap, neither lost nor held
 		auto l_transport = open_loopback();
 		const cam::transport::Address l_stream{cam::transport::AddressKind::EnvPresence, "default", PEER};
-		cam::transport::Endpoint l_peer(PEER, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{});
 		REQUIRE(l_peer.attach(l_transport));
 		REQUIRE(l_peer.enqueue(l_stream, presence(PEER, true, 0)));
 		REQUIRE(l_peer.enqueue(l_stream, directory("y", 0)));
 		CHECK(l_peer.flush_outbox().empty());
 
-		cam::transport::Endpoint l_me(ME, cam::transport::EndpointConfig{.m_reorder_turns = 1});
+		cam::transport::Endpoint l_me(ME, cam::EndpointConfig{.m_reorder_turns = 1});
 		REQUIRE(l_me.attach(l_transport));
 		auto l_ready = l_me.drain();
 		REQUIRE(l_ready.size() == 1);
@@ -745,7 +745,7 @@ TEST_SUITE("endpoint") {
 		CHECK(l_me.statistics().m_out_of_order == 0);
 
 		// A later newcomer: x gone
-		cam::transport::Endpoint l_other(OTHER, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_other(OTHER, cam::EndpointConfig{});
 		REQUIRE(l_other.attach(l_transport));
 		l_ready = l_other.drain();
 		REQUIRE(l_ready.size() == 1);
@@ -838,7 +838,7 @@ TEST_SUITE("endpoint") {
 		"the directory and the known environments are read by other threads while the turn boundary writes them") {
 		// A service sends by id from its own thread while the environment applies presences and directory events: under
 		// ThreadSanitizer, a directory without its lock is a data race
-		cam::transport::Endpoint l_endpoint(ME, cam::transport::EndpointConfig{});
+		cam::transport::Endpoint l_endpoint(ME, cam::EndpointConfig{});
 		std::atomic<bool> l_stop{false};
 		std::atomic<int> l_reads{0};
 		std::atomic<int> l_ready{0};
@@ -887,9 +887,9 @@ TEST_SUITE("endpoint") {
 	}
 
 	TEST_CASE("the error of a success throws, with or without a value") {
-		const cam::transport::Result<void> l_void;
+		const cam::Result<void> l_void;
 		CHECK_THROWS_AS((void) l_void.error(), std::bad_optional_access);
-		const cam::transport::Result<int> l_value(1);
+		const cam::Result<int> l_value(1);
 		CHECK_THROWS_AS((void) l_value.error(), std::bad_variant_access);
 	}
 }

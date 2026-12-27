@@ -28,6 +28,7 @@
 #include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/util/Identifier.h>
 
+using namespace cam;
 using namespace cam::transport;
 
 namespace {

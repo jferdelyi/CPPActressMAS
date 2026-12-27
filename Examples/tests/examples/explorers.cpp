@@ -66,7 +66,7 @@ namespace {
 
 			Scene() {
 				m_environment.share(mars::Base{{5, 5}});
-				m_map.share({5, 5});
+				m_map.allow_many({5, 5});
 			}
 			void put_sample(const cam::Cell p_cell) {
 				m_map.change_ground(p_cell, [](mars::Soil& p_soil) { p_soil.m_samples++; });

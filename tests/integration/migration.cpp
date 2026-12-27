@@ -46,7 +46,7 @@ namespace {
 		return reinterpret_cast<const std::uint8_t*>(p_text.data());
 	}
 
-	std::string code(const cam::transport::Result<void>& p_result) {
+	std::string code(const cam::Result<void>& p_result) {
 		return p_result ? "ok" : to_string(p_result.error().m_code);
 	}
 
@@ -73,13 +73,13 @@ namespace {
 				m_label(std::move(p_label)) {
 			g_labels[id()] = m_label;
 		}
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":left:" + p_info.m_name);
 		}
-		void on_delivery_failure(const cam::transport::Error& p_error) override {
+		void on_delivery_failure(const cam::Error& p_error) override {
 			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
 		}
 
@@ -297,8 +297,8 @@ namespace {
 				m_prefix(std::move(p_prefix)),
 				m_receiver_name(std::move(p_receiver_name)) {}
 		void default_action() override {
-			cam::transport::SendOptions l_options;
-			l_options.m_scope = cam::transport::Scope::Network;
+			cam::SendOptions l_options;
+			l_options.m_scope = cam::Scope::Network;
 			const std::string l_text = m_prefix + std::to_string(++m_count);
 			const auto l_result = m_receiver_name.empty() ? broadcast(l_text, l_options)
 														  : send_by_name(m_receiver_name, l_text, true, l_options);
@@ -377,11 +377,10 @@ namespace {
 		return l_transport;
 	}
 
-	cam::transport::EndpointConfig config(const std::string& p_name,
-										  const std::chrono::milliseconds p_migration_timeout = 5000ms,
-										  const std::chrono::milliseconds p_accept_hold = 15000ms,
-										  const std::chrono::milliseconds p_commit_retry = 1000ms) {
-		cam::transport::EndpointConfig l_config;
+	cam::EndpointConfig config(const std::string& p_name, const std::chrono::milliseconds p_migration_timeout = 5000ms,
+							   const std::chrono::milliseconds p_accept_hold = 15000ms,
+							   const std::chrono::milliseconds p_commit_retry = 1000ms) {
+		cam::EndpointConfig l_config;
 		l_config.m_name = p_name;
 		l_config.m_migration_timeout = p_migration_timeout;
 		l_config.m_accept_hold_timeout = p_accept_hold;
@@ -757,7 +756,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_a.agents_count() == 0);
 
 		// A peer that still believes r at A
-		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_envelope.m_sender_agent = "ext";

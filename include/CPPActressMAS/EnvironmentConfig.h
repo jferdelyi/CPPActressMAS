@@ -90,7 +90,7 @@ namespace cam {
 		/**
 		 * Name and limits of that connection.
 		 **/
-		transport::EndpointConfig m_endpoint{};
+		EndpointConfig m_endpoint{};
 
 		/**
 		 * Wire names of the agent types that may arrive by migration (every type of the catalogue when absent).

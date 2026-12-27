@@ -76,7 +76,7 @@ namespace cam {
 		/**
 		 * Statistics of its transport, as statistics() gives them.
 		 **/
-		transport::Statistics m_statistics;
+		Statistics m_statistics;
 
 		/**
 		 * True if paused (Environment::is_paused()).

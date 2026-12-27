@@ -270,7 +270,7 @@ TEST_CASE("the agents walk, eat, give birth and die: the grid holds the living o
 		CAPTURE(l_seed);
 		Hooked l_environment({.m_turns = 60, .m_seed = l_seed});
 		Field& l_field = l_environment.create_space<Field>(16, 16);
-		l_field.share({0, 0});
+		l_field.allow_many({0, 0});
 		std::atomic<int> l_births{0};
 		std::atomic<int> l_eaten{0};
 		std::function<void(Walker&)> l_live = [&](Walker& p_walker) {
@@ -379,7 +379,7 @@ namespace {
 				m_from = here();
 			}
 		}
-		void move_failed(const cam::transport::Error&) override {
+		void move_failed(const cam::Error&) override {
 			s_refused++;
 			s_back += space().view(here()) ? 1 : 0;  // in its cell again
 		}

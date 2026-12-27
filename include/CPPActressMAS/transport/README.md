@@ -10,7 +10,7 @@ You want to link programs? Read [docs/NETWORK.md](../../../docs/NETWORK.md) firs
 | `Transport.h` | the interface a transport implements, and the registry that serves the environments of the process |
 | `Endpoint.h` | the side of an environment: what leaves, what arrives, in order and once |
 | `Envelope.h` | what travels |
-| `Types.h` | addresses, options, settings, counters, `Error` and `Result` |
+| `Types.h` | addresses, capabilities, settings |
 | `Facade.h` | opens a transport from a URL, and registers a new scheme |
 
 | Folder | What it holds |

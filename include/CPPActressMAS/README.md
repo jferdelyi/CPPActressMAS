@@ -8,6 +8,8 @@ Every function on one page: [API.md](../../API.md).
 | `Environment.h` | runs the agents turn by turn, delivers their messages, joins a network |
 | `EnvironmentConfig.h` | its settings: how many turns, in which order, which rights |
 | `NetworkConfig.h` | its network: the protocol, the meeting point, the namespace, the credentials |
+| `Network.h` | how far a send goes, what is known of the other environments, the counters |
+| `Result.h` | the value of an operation, or its error |
 | `Agent.h` | the base class of your agents |
 | `Look.h` | what an agent sees of the others |
 | `Grid.h` | cells where agents stand, for those that need a place; to include when used |

@@ -64,9 +64,9 @@ namespace {
 				g_recorder.record(m_is_gone ? "leaves" : "cannot leave");
 			}
 		}
-		void move_failed(const cam::transport::Error& p_error) override {
+		void move_failed(const cam::Error& p_error) override {
 			g_recorder.record(is_in_transit() ? "still in transit" : "stays");
-			g_recorder.record(cam::transport::to_string(p_error.m_code));
+			g_recorder.record(cam::to_string(p_error.m_code));
 			(void) send(id(), "after");  // it acts as in a turn
 		}
 		void action(const cam::MessagePointer& p_message) override { g_recorder.record(p_message->as_text()); }

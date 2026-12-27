@@ -29,7 +29,7 @@
 namespace {
 
 	// The loopback, with the configuration of its URL, in place of a Zenoh transport
-	cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
+	cam::Result<std::shared_ptr<cam::transport::Transport>>
 	make_test_transport(cam::transport::ParsedUrl& p_url,
 						std::shared_ptr<const cam::transport::EnvelopeCodec> p_codec) {
 		return std::shared_ptr<cam::transport::Transport>(std::make_shared<cam::transport::LoopbackTransport>(

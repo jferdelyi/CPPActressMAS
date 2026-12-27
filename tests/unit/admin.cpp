@@ -109,19 +109,14 @@ namespace {
 	// The loopback of the process, told as a network: what arrives through it comes from the network for the channel.
 	struct NetworkLike final : cam::transport::Transport {
 		explicit NetworkLike(std::shared_ptr<Transport> p_inner) : m_inner(std::move(p_inner)) {}
-		cam::transport::Result<void> open() override { return m_inner->open(); }
-		cam::transport::Result<void> close(const std::chrono::milliseconds p_timeout) override {
+		cam::Result<void> open() override { return m_inner->open(); }
+		cam::Result<void> close(const std::chrono::milliseconds p_timeout) override {
 			return m_inner->close(p_timeout);
 		}
-		cam::transport::Result<void> attach(cam::transport::Endpoint& p_endpoint) override {
-			return m_inner->attach(p_endpoint);
-		}
-		cam::transport::Result<void> detach(cam::transport::Endpoint& p_endpoint) override {
-			return m_inner->detach(p_endpoint);
-		}
-		cam::transport::Result<void> publish(const cam::transport::Endpoint& p_sender,
-											 const cam::transport::Address& p_address,
-											 const cam::transport::Envelope& p_envelope) override {
+		cam::Result<void> attach(cam::transport::Endpoint& p_endpoint) override { return m_inner->attach(p_endpoint); }
+		cam::Result<void> detach(cam::transport::Endpoint& p_endpoint) override { return m_inner->detach(p_endpoint); }
+		cam::Result<void> publish(const cam::transport::Endpoint& p_sender, const cam::transport::Address& p_address,
+								  const cam::transport::Envelope& p_envelope) override {
 			return m_inner->publish(p_sender, p_address, p_envelope);
 		}
 		[[nodiscard]] cam::transport::Capabilities capabilities() const override {
@@ -388,10 +383,10 @@ TEST_CASE("an environment unknown, or the tool itself, is refused at once") {
 	const Started l_tool_started(l_tool);
 	auto l_unknown = l_tool.ask_environment(cam::generate_uuid(), request("environment"), 5s);
 	REQUIRE(l_unknown.wait_for(0s) == std::future_status::ready);
-	CHECK(l_unknown.get().error().m_code == cam::transport::ErrorCode::UnknownDestination);
+	CHECK(l_unknown.get().error().m_code == cam::ErrorCode::UnknownDestination);
 	auto l_itself = l_tool.ask_environment(l_tool.id(), request("environment"), 5s);
 	REQUIRE(l_itself.wait_for(0s) == std::future_status::ready);
-	CHECK(l_itself.get().error().m_code == cam::transport::ErrorCode::InvalidTarget);
+	CHECK(l_itself.get().error().m_code == cam::ErrorCode::InvalidTarget);
 }
 
 TEST_CASE("an environment with the administration off answers that it is off") {
@@ -413,7 +408,7 @@ TEST_CASE("the answer takes the content encoding of the request") {
 	const auto l_loopback = cam::transport::open("loopback://admin-codec");
 	REQUIRE(l_loopback);
 	const std::string l_client_id = cam::generate_uuid();
-	cam::transport::Endpoint l_client(l_client_id, cam::transport::EndpointConfig{.m_name = "client"});
+	cam::transport::Endpoint l_client(l_client_id, cam::EndpointConfig{.m_name = "client"});
 	REQUIRE(l_client.attach(l_loopback.value()));
 	// The presence of the observed environment says it is on the loopback
 	REQUIRE(cam::test::wait_until(
@@ -844,7 +839,7 @@ TEST_CASE("a request by name that comes through the transport never reaches the 
 	for (const std::string l_origin: {"own", "this environment", "none"}) {
 		CAPTURE(l_origin);
 		cam::transport::Endpoint l_client(l_origin == "none" ? std::string() : cam::generate_uuid(),
-										  cam::transport::EndpointConfig{.m_name = "client"});
+										  cam::EndpointConfig{.m_name = "client"});
 		REQUIRE(l_client.attach(l_loopback));
 		// What the client got, said if the presence does not come: the kind of each envelope and its sender
 		std::string l_seen;
@@ -897,7 +892,7 @@ TEST_CASE("an agent named as the administration service is refused when it arriv
 	// An endpoint of the test plays another implementation of the protocol that offers such an agent
 	const auto l_loopback = cam::transport::open("loopback://admin-reserved");
 	REQUIRE(l_loopback);
-	cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+	cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 	REQUIRE(l_peer.attach(l_loopback.value()));
 	REQUIRE(cam::test::wait_until(
 		[&] {

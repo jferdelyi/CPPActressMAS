@@ -232,7 +232,7 @@ TEST_CASE("without a token, listening beyond the machine is refused, unless anyo
 		l_config.m_host = l_host;
 		const auto l_attached = l_site.attach(std::make_shared<cam::RestAdapter>("web", l_config));
 		REQUIRE_FALSE(l_attached);
-		CHECK(l_attached.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
+		CHECK(l_attached.error().m_code == cam::ErrorCode::InvalidConfiguration);
 	}
 	for (const char* l_host: {"localhost", "127.0.0.1"}) {
 		CAPTURE(l_host);
@@ -419,7 +419,7 @@ TEST_CASE("an adapter already open is refused by another environment, and goes o
 	const std::uint16_t l_port = l_web->port();
 	const auto l_again = l_other.attach(l_web);
 	REQUIRE_FALSE(l_again);
-	CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
+	CHECK(l_again.error().m_code == cam::ErrorCode::AlreadyConnected);
 	CHECK(l_web->port() == l_port);
 	httplib::Client l_client("127.0.0.1", l_port);
 	CHECK(l_client.Get("/v1/anything"));
@@ -432,7 +432,7 @@ TEST_CASE("a port taken by another server is refused, and a detached adapter no 
 	const std::uint16_t l_port = l_first->port();
 	const auto l_second = l_site.attach(std::make_shared<cam::RestAdapter>("second", web(l_port)));
 	REQUIRE_FALSE(l_second);
-	CHECK(l_second.error().m_code == cam::transport::ErrorCode::TransportFailure);
+	CHECK(l_second.error().m_code == cam::ErrorCode::TransportFailure);
 	{
 		const Started l_started(l_site);
 		httplib::Client l_client("127.0.0.1", l_port);

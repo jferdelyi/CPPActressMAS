@@ -30,7 +30,7 @@ reading? to a sensor that is not there: nobody of that name
 | Function | Header | Role here |
 |---|---|---|
 | `Environment::ask_by_name(name, content, timeout)` | `CPPActressMAS/Environment.h` | Asks the first agent of that name; a `std::future` of the reply |
-| `transport::Result`, `ErrorCode::Timeout`, `ErrorCode::UnknownDestination` | `CPPActressMAS/transport/Types.h` | The reply, or why there is none |
+| `Result`, `ErrorCode::Timeout`, `ErrorCode::UnknownDestination` | `CPPActressMAS/Result.h` | The reply, or why there is none |
 | `EnvironmentConfig::m_stop_if_empty` | `CPPActressMAS/EnvironmentConfig.h` | Keeps the environment running until `stop()` |
 | `Environment::start_in_background()`, `Environment::stop()` | `CPPActressMAS/Environment.h` | The turns on their own thread, ended from `main` |
 

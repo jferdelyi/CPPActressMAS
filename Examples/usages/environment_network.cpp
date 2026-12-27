@@ -48,21 +48,21 @@ namespace {
 			using Environment::Environment;
 
 		protected:
-			void on_environment_joined(const cam::transport::EnvironmentInfo& p_environment) override {
+			void on_environment_joined(const cam::EnvironmentInfo& p_environment) override {
 				m_log.push_back(p_environment.m_name + " joined");
 			}
 
-			void on_environment_left(const cam::transport::EnvironmentInfo& p_environment) override {
+			void on_environment_left(const cam::EnvironmentInfo& p_environment) override {
 				m_log.push_back(p_environment.m_name + " left");
 			}
 
 			// The connection itself: connected, lost, found again
-			void on_transport_event(const cam::transport::TransportEvent p_event) override {
-				m_log.push_back(std::string("network ") + cam::transport::to_string(p_event));
+			void on_transport_event(const cam::TransportEvent p_event) override {
+				m_log.push_back(std::string("network ") + cam::to_string(p_event));
 			}
 
 			// What could not leave: a message the network refused, an agent whose move failed
-			void on_delivery_failure(const cam::transport::Error& p_error) override {
+			void on_delivery_failure(const cam::Error& p_error) override {
 				m_log.push_back("failure: " + p_error.m_message);
 			}
 	};
@@ -80,7 +80,7 @@ namespace {
 
 		public:
 			[[nodiscard]] const std::string& name() const override { return m_name; }
-			cam::transport::Result<void> open(cam::AdapterContext&) override { return {}; }
+			cam::Result<void> open(cam::AdapterContext&) override { return {}; }
 			void close() override {}
 			void receive(const cam::MessagePointer&) override {}
 	};
@@ -147,7 +147,7 @@ TEST_CASE("a transport of one's own, chosen by a factory") {
 	//! [factory]
 	cam::Environment l_environment({.m_network = loopback("usages-factory")});
 	l_environment.set_transport_factory([&l_opened](const std::string& p_url, cam::transport::TransportConfig p_config)
-											-> cam::transport::Result<std::shared_ptr<cam::transport::Transport>> {
+											-> cam::Result<std::shared_ptr<cam::transport::Transport>> {
 		l_opened.push_back(p_url);
 		// Return a transport of your own for the URL you handle, and leave the others to the library
 		return cam::transport::open(p_url, std::move(p_config));

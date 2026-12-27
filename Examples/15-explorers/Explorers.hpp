@@ -121,7 +121,7 @@ namespace mars {
 					m_base{p_size / 2, p_size / 2},
 					m_samples(p_samples) {
 				share(Base{m_base});
-				m_map.share(m_base);  // several explorers may stand there
+				m_map.allow_many(m_base);  // several explorers may stand there
 				for (int i = 0; i < p_samples;) {
 					const int l_x = random().below(p_size);
 					const cam::Cell l_cell{l_x, random().below(p_size)};

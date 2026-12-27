@@ -17,8 +17,6 @@
 
 #include <CPPActressMAS/transport/codec/EnvelopeCodec.h>
 
-#include <array>
-
 namespace cam::transport {
 
 	// ---------------------------------------------------------------- header and validation (EnvelopeCodec.h)
@@ -263,45 +261,6 @@ namespace cam::transport {
 			}
 		}
 		return true;
-	}
-
-	const char* to_string(const TransportEvent p_event) {
-		switch (p_event) {
-			case TransportEvent::Connected: return "connected";
-			case TransportEvent::Disconnected: return "disconnected";
-			case TransportEvent::Reconnected: return "reconnected";
-			case TransportEvent::Error:
-			default: return "error";
-		}
-	}
-
-	const char* to_string(const ErrorCode p_code) {
-		// In the order of ErrorCode
-		static constexpr std::array NAMES{
-			"none",
-			"not connected",
-			"already connected",
-			"not attached",
-			"unknown destination",
-			"too large",
-			"outbox full",
-			"inbox full",
-			"invalid target",
-			"invalid envelope",
-			"unsupported codec",
-			"unsupported version",
-			"timeout",
-			"transport failure",
-			"unknown agent type",
-			"invalid configuration",
-			"not supported",
-			"agent in transit",
-			"cancelled",
-			"already exists",
-		};
-		static_assert(NAMES.size() == static_cast<std::size_t>(ErrorCode::AlreadyExists) + 1);
-		const auto l_place = static_cast<std::size_t>(p_code);
-		return l_place < NAMES.size() ? NAMES[l_place] : "unknown";
 	}
 
 	// ---------------------------------------------------------------- addresses (Types.h)

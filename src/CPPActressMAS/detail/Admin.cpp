@@ -140,7 +140,7 @@ cam::json cam::Admin::paused(const std::string& p_operation, const bool p_paused
 }
 
 cam::json cam::Admin::environment(const AdminEnvironment& p_environment) {
-	const transport::Statistics& l_statistics = p_environment.m_statistics;
+	const Statistics& l_statistics = p_environment.m_statistics;
 	return {{KEY, VERSION},
 			{"op", "environment"},
 			{"id", p_environment.m_id},

@@ -166,7 +166,7 @@ namespace wanderers {
 			}
 
 			// The side it wanted to go through was a wall after all: it turns back
-			void move_failed(const cam::transport::Error&) override {
+			void move_failed(const cam::Error&) override {
 				if (m_crossing) {
 					m_heading = m_crossing->m_heading_back;
 					m_crossing.reset();

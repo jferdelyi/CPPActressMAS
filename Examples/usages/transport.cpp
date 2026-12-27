@@ -44,6 +44,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
+	using namespace cam;
 	using namespace cam::transport;
 
 	using Bytes = std::vector<std::uint8_t>;

@@ -188,25 +188,25 @@ namespace {
 
 	// Broadcasts once, from its second turn, with the given scope.
 	struct Broadcaster final : cam::Agent {
-		Broadcaster(const std::string& p_name, const cam::transport::Scope p_scope) : Agent(p_name), m_scope(p_scope) {}
+		Broadcaster(const std::string& p_name, const cam::Scope p_scope) : Agent(p_name), m_scope(p_scope) {}
 		void default_action() override {
 			if (m_done) {
 				return;
 			}
 			m_done = true;
-			const auto l_result = broadcast(raw("all"), 3, cam::transport::SendOptions{.m_scope = m_scope});
+			const auto l_result = broadcast(raw("all"), 3, cam::SendOptions{.m_scope = m_scope});
 			g_recorder.record(name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
 		}
 
 	private:
-		cam::transport::Scope m_scope;
+		cam::Scope m_scope;
 		bool m_done = false;
 	};
 
 	// Sends once by name (or fragment) with the given scope and first_only flag.
 	struct Namer final : cam::Agent {
 		Namer(const std::string& p_name, std::string p_target, const bool p_fragment, const bool p_first_only,
-			  const cam::transport::Scope p_scope) :
+			  const cam::Scope p_scope) :
 				Agent(p_name),
 				m_target(std::move(p_target)),
 				m_fragment(p_fragment),
@@ -217,7 +217,7 @@ namespace {
 				return;
 			}
 			m_done = true;
-			const cam::transport::SendOptions l_options{.m_scope = m_scope};
+			const cam::SendOptions l_options{.m_scope = m_scope};
 			const auto l_result = m_fragment ? send_by_fragment_name(m_target, raw("hi"), 2, m_first_only, l_options)
 											 : send_by_name(m_target, raw("hi"), 2, m_first_only, l_options);
 			g_recorder.record(name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
@@ -227,7 +227,7 @@ namespace {
 		std::string m_target;
 		bool m_fragment;
 		bool m_first_only;
-		cam::transport::Scope m_scope;
+		cam::Scope m_scope;
 		bool m_done = false;
 	};
 
@@ -238,13 +238,13 @@ namespace {
 		explicit TestEnvironment(std::string p_label) :
 				Environment({.m_turns = 1, .m_mode = Mode::Sequential}),
 				m_label(std::move(p_label)) {}
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":left:" + p_info.m_name);
 		}
-		void on_delivery_failure(const cam::transport::Error& p_error) override {
+		void on_delivery_failure(const cam::Error& p_error) override {
 			g_recorder.record(m_label + ":failure:" + to_string(p_error.m_code));
 		}
 
@@ -289,8 +289,8 @@ namespace {
 
 	// These tests count turns: a generous flush budget keeps every envelope in its turn on a slow build (the json codec
 	// takes about 25 ms per envelope under gcc ASan with its fake stacks, against a budget of 50 ms by default).
-	cam::transport::EndpointConfig named(const std::string& p_name) {
-		return cam::transport::EndpointConfig{.m_name = p_name, .m_flush_max_time = std::chrono::seconds(60)};
+	cam::EndpointConfig named(const std::string& p_name) {
+		return cam::EndpointConfig{.m_name = p_name, .m_flush_max_time = std::chrono::seconds(60)};
 	}
 
 	// Two environments, a receiver in B, a sender in A: the message crosses the transport.
@@ -392,13 +392,13 @@ TEST_SUITE("loopback") {
 
 		const auto l_twice = l_env.disconnect();
 		REQUIRE_FALSE(l_twice);
-		CHECK(l_twice.error().m_code == cam::transport::ErrorCode::NotConnected);
+		CHECK(l_twice.error().m_code == cam::ErrorCode::NotConnected);
 
 		REQUIRE(l_env.connect(l_transport, named("solo")));
 		CHECK(l_env.is_connected());
 		const auto l_again = l_env.connect(l_transport);
 		REQUIRE_FALSE(l_again);
-		CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
+		CHECK(l_again.error().m_code == cam::ErrorCode::AlreadyConnected);
 		CHECK_FALSE(l_env.connect(std::shared_ptr<cam::transport::Transport>()));  // a null transport is refused
 		REQUIRE(l_env.disconnect());
 		CHECK_FALSE(l_env.is_connected());
@@ -419,7 +419,7 @@ TEST_SUITE("loopback") {
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const auto l_refused = l_env.connect(l_transport, named("closed"));
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotConnected);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::NotConnected);
 		CHECK_FALSE(l_env.is_connected());
 		REQUIRE(l_transport->open());
 		CHECK(l_env.connect(l_transport, named("reopened")));
@@ -554,13 +554,13 @@ TEST_SUITE("loopback") {
 		TestEnvironment l_a("A");
 		const auto l_offline = l_a.send("ext", "nobody", raw("x"), 1);
 		REQUIRE_FALSE(l_offline);
-		CHECK(l_offline.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+		CHECK(l_offline.error().m_code == cam::ErrorCode::UnknownDestination);
 
 		auto l_transport = open_loopback();
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		const auto l_online = l_a.send("ext", "nobody", raw("x"), 1);
 		REQUIRE_FALSE(l_online);
-		CHECK(l_online.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+		CHECK(l_online.error().m_code == cam::ErrorCode::UnknownDestination);
 		CHECK(l_a.statistics().m_unknown_destination == 1);
 
 		// A local agent is always reached directly, connected or not.
@@ -576,23 +576,21 @@ TEST_SUITE("loopback") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("r");
-		const auto l_result =
-			l_env.broadcast("ext", raw("x"), 1, cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});
+		const auto l_result = l_env.broadcast("ext", raw("x"), 1, cam::SendOptions{.m_scope = cam::Scope::Network});
 		REQUIRE_FALSE(l_result);
-		CHECK(l_result.error().m_code == cam::transport::ErrorCode::NotConnected);
+		CHECK(l_result.error().m_code == cam::ErrorCode::NotConnected);
 		l_env.start();
 		const auto l_by_name =
-			l_env.send_by_name("ext", "r", raw("y"), 1, false, true,
-							   cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});
+			l_env.send_by_name("ext", "r", raw("y"), 1, false, true, cam::SendOptions{.m_scope = cam::Scope::Network});
 		REQUIRE_FALSE(l_by_name);
-		CHECK(l_by_name.error().m_code == cam::transport::ErrorCode::NotConnected);
+		CHECK(l_by_name.error().m_code == cam::ErrorCode::NotConnected);
 		l_env.start();
 		CHECK(g_recorder.contains("r:y"));
 	}
 
 	TEST_CASE("broadcast: network scope reaches every agent of the other environment, local scope does not") {
 		auto l_transport = open_loopback();
-		for (const cam::transport::Scope l_scope: {cam::transport::Scope::Network, cam::transport::Scope::Local}) {
+		for (const cam::Scope l_scope: {cam::Scope::Network, cam::Scope::Local}) {
 			g_recorder.clear();
 			CAPTURE(static_cast<int>(l_scope));
 			TestEnvironment l_a("A");
@@ -611,8 +609,8 @@ TEST_SUITE("loopback") {
 			l_b.start();  // rb1, rb2 handle it (network scope only)
 			CHECK(g_recorder.count_of("ra:all") == 1);
 			CHECK(g_recorder.count_of("bc:all") == 0);
-			CHECK(g_recorder.count_of("rb1:all") == (l_scope == cam::transport::Scope::Network ? 1 : 0));
-			CHECK(g_recorder.count_of("rb2:all") == (l_scope == cam::transport::Scope::Network ? 1 : 0));
+			CHECK(g_recorder.count_of("rb1:all") == (l_scope == cam::Scope::Network ? 1 : 0));
+			CHECK(g_recorder.count_of("rb2:all") == (l_scope == cam::Scope::Network ? 1 : 0));
 			REQUIRE(l_a.disconnect());
 			REQUIRE(l_b.disconnect());
 		}
@@ -628,9 +626,9 @@ TEST_SUITE("loopback") {
 		l_b.add<Receiver>("worker");
 		l_b.add<Receiver>("worker");
 		l_b.add<Receiver>("other");
-		l_a.add<Namer>("n1", "worker", false, true, cam::transport::Scope::Network);
-		l_a.add<Namer>("n2", "work", true, false, cam::transport::Scope::Network);
-		l_a.add<Namer>("n3", "other", false, false, cam::transport::Scope::Local);
+		l_a.add<Namer>("n1", "worker", false, true, cam::Scope::Network);
+		l_a.add<Namer>("n2", "work", true, false, cam::Scope::Network);
+		l_a.add<Namer>("n3", "other", false, false, cam::Scope::Local);
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		l_b.start();
@@ -666,7 +664,7 @@ TEST_SUITE("loopback") {
 		l_a.start();  // A forgets r
 		const auto l_gone = l_a.send("ext", l_receiver, raw("2"), 1);
 		REQUIRE_FALSE(l_gone);
-		CHECK(l_gone.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+		CHECK(l_gone.error().m_code == cam::ErrorCode::UnknownDestination);
 
 		// An agent that stops itself is removed at the boundary and announced as well.
 		struct Quitter final : cam::Agent {
@@ -699,7 +697,7 @@ TEST_SUITE("loopback") {
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		l_a.start();
 
-		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		const auto l_announce = [&] {
 			cam::transport::Presence l_presence;
@@ -737,7 +735,7 @@ TEST_SUITE("loopback") {
 		l_a.start();  // A knows that r is in B
 
 		// An environment that r left, whose event comes after the arrival of r in B
-		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		cam::transport::DirectoryEvent l_removed;
 		l_removed.m_event = cam::transport::DirectoryEventKind::AgentRemoved;
@@ -770,7 +768,7 @@ TEST_SUITE("loopback") {
 		l_b.start();  // r inserted
 
 		// A peer sends to r, first with a 36-character sender identifier, then with a short one
-		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		const auto l_send = [&](const std::string& p_sender, const std::string& p_text) {
 			cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
@@ -804,7 +802,7 @@ TEST_SUITE("loopback") {
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		l_b.start();  // r inserted
 
-		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		cam::transport::Envelope l_envelope = l_peer.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_envelope.m_sender_agent = "ext";
@@ -837,7 +835,7 @@ TEST_SUITE("loopback") {
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		l_b.start();
 
-		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_peer(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"});
 		REQUIRE(l_peer.attach(l_transport));
 		const auto l_ask = [&](const std::string& p_environment) {
 			const std::string l_request = R"({"cam-admin":1,"op":"agents"})";
@@ -894,7 +892,7 @@ TEST_SUITE("loopback") {
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
 		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
-		cam::transport::EndpointConfig l_config = named("B");
+		cam::EndpointConfig l_config = named("B");
 		l_config.m_reorder_turns = 2;
 		REQUIRE(l_b.connect(l_transport, l_config));
 		REQUIRE(l_a.connect(l_transport, named("A")));
@@ -977,7 +975,7 @@ TEST_SUITE("loopback") {
 		for (const cam::AgentId& l_gone: {l_by_id, l_by_pointer}) {
 			const auto l_refused = l_a.send("ext", l_gone, raw("w"), 1);
 			REQUIRE_FALSE(l_refused);
-			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::UnknownDestination);
+			CHECK(l_refused.error().m_code == cam::ErrorCode::UnknownDestination);
 		}
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
@@ -1011,7 +1009,7 @@ TEST_SUITE("loopback") {
 		TestEnvironment l_c("C");
 		l_b.add<Receiver>("rb");
 		l_c.add<Receiver>("rc");
-		l_a.add<Broadcaster>("bc", cam::transport::Scope::Network);
+		l_a.add<Broadcaster>("bc", cam::Scope::Network);
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		REQUIRE(l_c.connect(l_transport, named("C")));

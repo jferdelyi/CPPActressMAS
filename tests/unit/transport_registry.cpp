@@ -34,7 +34,7 @@ namespace {
 
 
 	// A transport for a scheme of the tests: the loopback, with the configuration of its URL
-	cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
+	cam::Result<std::shared_ptr<cam::transport::Transport>>
 	make_test_transport(cam::transport::ParsedUrl& p_url,
 						std::shared_ptr<const cam::transport::EnvelopeCodec> p_codec) {
 		return std::shared_ptr<cam::transport::Transport>(std::make_shared<cam::transport::LoopbackTransport>(
@@ -59,7 +59,7 @@ TEST_SUITE("transport registry") {
 			CAPTURE(l_url);
 			const auto l_refused = cam::transport::open(l_url);
 			REQUIRE_FALSE(l_refused);
-			CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotSupported);
+			CHECK(l_refused.error().m_code == cam::ErrorCode::NotSupported);
 			CHECK(l_refused.error().m_message.find(l_call) != std::string::npos);
 		}
 	}
@@ -68,14 +68,14 @@ TEST_SUITE("transport registry") {
 		CHECK(listed("actressmas") == 0);
 		const auto l_refused = cam::transport::open("actressmas://127.0.0.1:1/Container1");
 		REQUIRE_FALSE(l_refused);
-		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotSupported);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::NotSupported);
 		CHECK(l_refused.error().m_message.find("cam::transport::actressmas::enable()") != std::string::npos);
 		// Through the network of an environment, the same refusal
 		cam::Environment l_env(
 			{.m_network = {.m_protocol = cam::Protocol::ActressMas, .m_port = 1, .m_container = "Container1"}});
 		const auto l_connected = l_env.connect();
 		REQUIRE_FALSE(l_connected);
-		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::NotSupported);
+		CHECK(l_connected.error().m_code == cam::ErrorCode::NotSupported);
 		CHECK_FALSE(l_env.is_connected());
 	}
 

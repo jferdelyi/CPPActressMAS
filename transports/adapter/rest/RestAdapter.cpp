@@ -30,9 +30,9 @@
 
 namespace {
 
-	using cam::transport::ErrorCategory;
-	using cam::transport::ErrorCode;
-	using cam::transport::make_error;
+	using cam::ErrorCategory;
+	using cam::ErrorCode;
+	using cam::make_error;
 
 	// How often a question waiting for its reply looks whether the adapter closes
 	constexpr std::chrono::milliseconds POLL{20};
@@ -363,7 +363,7 @@ const std::string& cam::RestAdapter::name() const {
 	return m_name;
 }
 
-cam::transport::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
+cam::Result<void> cam::RestAdapter::open(AdapterContext& p_context) {
 	if (m_server) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "REST adapter already open");
 	}

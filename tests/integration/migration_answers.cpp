@@ -68,7 +68,7 @@ namespace {
 		explicit Site(const std::shared_ptr<cam::transport::Transport>& p_transport) :
 				Environment({.m_turns = 1, .m_mode = cam::Mode::Sequential}) {
 			register_agent_type<Visitor>("Visitor");
-			REQUIRE(connect(p_transport, cam::transport::EndpointConfig{.m_name = "site"}));
+			REQUIRE(connect(p_transport, cam::EndpointConfig{.m_name = "site"}));
 		}
 	};
 
@@ -76,7 +76,7 @@ namespace {
 	class Peer final {
 	public:
 		Peer(const std::shared_ptr<cam::transport::Transport>& p_transport, std::string p_site) :
-				m_endpoint(cam::generate_uuid(), cam::transport::EndpointConfig{.m_name = "peer"}),
+				m_endpoint(cam::generate_uuid(), cam::EndpointConfig{.m_name = "peer"}),
 				m_site(std::move(p_site)) {
 			REQUIRE(m_endpoint.attach(p_transport));
 			cam::transport::Envelope l_presence = m_endpoint.make_envelope(EnvelopeKind::Presence);

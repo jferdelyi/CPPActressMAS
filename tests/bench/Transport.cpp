@@ -162,8 +162,8 @@ namespace {
 	// a network transport goes through a factory of the environment: a transport of its own, without the loopback of the
 	// process beside it, so that the two environments of this process talk through the network. With --shared, the
 	// environment connects through its network alone, as a program does.
-	cam::transport::Result<void> connect(cam::Environment& p_environment, const Settings& p_settings,
-										 const std::shared_ptr<cam::transport::Transport>& p_loopback) {
+	cam::Result<void> connect(cam::Environment& p_environment, const Settings& p_settings,
+							  const std::shared_ptr<cam::transport::Transport>& p_loopback) {
 		if (p_settings.m_transport == "loopback" && !p_settings.m_shared && !p_settings.m_other_process) {
 			return p_environment.connect(p_loopback);
 		}
@@ -190,7 +190,7 @@ namespace {
 		std::atomic<int> m_departures{0};
 
 	protected:
-		void on_environment_left(const cam::transport::EnvironmentInfo&) override { m_departures.fetch_add(1); }
+		void on_environment_left(const cam::EnvironmentInfo&) override { m_departures.fetch_add(1); }
 	};
 
 	// --idle-cpu: this process and another one (--serve-idle) linked by the loopback of the machine, quiet; the processor

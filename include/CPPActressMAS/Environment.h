@@ -85,7 +85,7 @@ namespace cam {
 		 * mqtts://, actressmas://) and its configuration: the default one is cam::transport::open; a custom one can
 		 * replace the transport of a protocol and fall back on cam::transport::open for the others.
 		 **/
-		using TransportFactory = std::function<transport::Result<std::shared_ptr<transport::Transport>>(
+		using TransportFactory = std::function<Result<std::shared_ptr<transport::Transport>>(
 			const std::string& p_url, transport::TransportConfig p_config)>;
 
 		/**
@@ -340,9 +340,8 @@ namespace cam {
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
 		 * @snippet usages/environment.cpp outside
 		 **/
-		transport::Result<void> send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id,
-											 MessageContent p_content,
-											 const transport::SendOptions& p_options = {}) const;
+		Result<void> send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id, MessageContent p_content,
+								  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Sends bytes by id (see send_content).
@@ -354,8 +353,8 @@ namespace cam {
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
 		 * @snippet usages/environment.cpp bytes
 		 **/
-		transport::Result<void> send(const AgentId& p_sender_id, const AgentId& p_receiver_id, const uint8_t* p_message,
-									 const size_t& p_length, const transport::SendOptions& p_options = {}) const;
+		Result<void> send(const AgentId& p_sender_id, const AgentId& p_receiver_id, const uint8_t* p_message,
+						  const size_t& p_length, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Sends a message by name: to the local agents, then, with the network scope,
@@ -369,9 +368,9 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet usages/environment.cpp outside
 		 **/
-		transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-													 MessageContent p_content, bool p_is_fragment, bool p_first_only,
-													 const transport::SendOptions& p_options = {}) const;
+		Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
+										  MessageContent p_content, bool p_is_fragment, bool p_first_only,
+										  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Sends bytes by name (see send_content_by_name).
@@ -385,9 +384,9 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet usages/environment.cpp bytes
 		 **/
-		transport::Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-											 const uint8_t* p_message, const size_t& p_length, bool p_is_fragment,
-											 bool p_first_only, const transport::SendOptions& p_options = {}) const;
+		Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
+								  const uint8_t* p_message, const size_t& p_length, bool p_is_fragment,
+								  bool p_first_only, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Send a new message to all agents: the local ones except the sender, in the order of all_agents(), then,
@@ -398,8 +397,8 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet usages/environment.cpp outside
 		 **/
-		transport::Result<void> broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
-												  const transport::SendOptions& p_options = {}) const;
+		Result<void> broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
+									   const SendOptions& p_options = {}) const;
 
 		/**
 		 * Broadcast bytes (see broadcast_content).
@@ -410,8 +409,8 @@ namespace cam {
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet usages/environment.cpp bytes
 		 **/
-		transport::Result<void> broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
-										  const transport::SendOptions& p_options = {}) const;
+		Result<void> broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
+							   const SendOptions& p_options = {}) const;
 
 		/**
 		 * Asks an agent from the outside of the multiagent system and gives its reply. The request leaves with a reply
@@ -427,9 +426,8 @@ namespace cam {
 		 * deadline has passed, Cancelled when the environment ends first
 		 * @snippet 06-ask/main.cpp ask
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>>
-		ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout,
-			const transport::SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+									  std::chrono::milliseconds p_timeout, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Asks the first agent of a name (see ask). With the network scope, every connected environment that has one
@@ -444,9 +442,9 @@ namespace cam {
 		 * @snippet 06-ask/main.cpp ask
 		 * @snippet 16-fire-patrol/main.cpp click
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>>
-		ask_by_name(const std::string& p_receiver_name, MessageContent p_content, std::chrono::milliseconds p_timeout,
-					const transport::SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+											  std::chrono::milliseconds p_timeout,
+											  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Asks another environment through the administration channel (cam-admin, docs/ADMIN.md), as ask asks an agent:
@@ -462,9 +460,9 @@ namespace cam {
 		 * Cancelled
 		 * @snippet usages/environment_network.cpp admin
 		 **/
-		[[nodiscard]] std::future<transport::Result<MessagePointer>>
-		ask_environment(const std::string& p_environment_id, json p_request, std::chrono::milliseconds p_timeout,
-						const transport::SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask_environment(const std::string& p_environment_id, json p_request,
+												  std::chrono::milliseconds p_timeout,
+												  const SendOptions& p_options = {}) const;
 
 		/**
 		 * Attaches an adapter (docs/ADAPTERS.md): it gets the id and the name of an agent, is announced as one at the next
@@ -478,7 +476,7 @@ namespace cam {
 		 * attached, or the error of its open()
 		 * @snippet 11-adapter/main.cpp attach
 		 **/
-		transport::Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter, AdminRole p_role = AdminRole::Read);
+		Result<AgentId> attach(std::shared_ptr<Adapter> p_adapter, AdminRole p_role = AdminRole::Read);
 
 		/**
 		 * Detaches an adapter: it is closed, announced as removed at the next turn boundary, and the messages that wait
@@ -487,7 +485,7 @@ namespace cam {
 		 * @return Success, or NotAttached when no adapter has that name
 		 * @snippet usages/environment_network.cpp detach
 		 **/
-		transport::Result<void> detach(const std::string& p_name);
+		Result<void> detach(const std::string& p_name);
 
 		/**
 		 * Starts the simulation. An exception thrown by an agent leaves it, as in the C#: at once in the Sequential modes,
@@ -727,7 +725,7 @@ namespace cam {
 		 * first)
 		 * @snippet usages/environment_network.cpp network
 		 **/
-		transport::Result<void> set_network(NetworkConfig p_network);
+		Result<void> set_network(NetworkConfig p_network);
 
 		/**
 		 * Replace the factory that opens the transport of the network (extension point: a transport of your own for a
@@ -754,7 +752,7 @@ namespace cam {
 		 * @snippet 09-network/main.cpp network
 		 * @snippet 17-wanderers/Zones.hpp connect
 		 **/
-		transport::Result<void> connect();
+		Result<void> connect();
 
 		/**
 		 * Connect the environment to a transport built elsewhere: attach an endpoint, announce the
@@ -766,8 +764,7 @@ namespace cam {
 		 * @param p_config The endpoint configuration (name, capacities, delays)
 		 * @return Success, or an error (another namespace, already connected, transport closed...)
 		 **/
-		transport::Result<void> connect(std::shared_ptr<transport::Transport> p_transport,
-										transport::EndpointConfig p_config = {});
+		Result<void> connect(std::shared_ptr<transport::Transport> p_transport, EndpointConfig p_config = {});
 
 		/**
 		 * Disconnect from the transport: flush the pending envelopes, announce the
@@ -776,7 +773,7 @@ namespace cam {
 		 * @return Success, or NotConnected
 		 * @snippet 17-wanderers/Zones.hpp disconnect
 		 **/
-		transport::Result<void> disconnect();
+		Result<void> disconnect();
 
 		/**
 		 * True if connected to a transport (not the loopback joined without configuration).
@@ -791,7 +788,7 @@ namespace cam {
 		 * @return The environments, empty offline
 		 * @snippet 08-migration/main.cpp move
 		 **/
-		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const;
+		[[nodiscard]] std::vector<EnvironmentInfo> environments() const;
 
 		/**
 		 * Waits for another environment to be online, from a thread that does not run this one: this one must be
@@ -810,7 +807,7 @@ namespace cam {
 		 * @return The statistics, zero offline and on the loopback joined without configuration
 		 * @snippet 17-wanderers/Zones.hpp statistics
 		 **/
-		[[nodiscard]] transport::Statistics statistics() const;
+		[[nodiscard]] Statistics statistics() const;
 
 		/**
 		 * Give the agent type T a stable wire name in the catalogue of the process (AgentTypes) and accept it here
@@ -895,7 +892,7 @@ namespace cam {
 		 * @param p_error Why
 		 * @machinery
 		 **/
-		void stay(Agent& p_agent, const transport::Error& p_error) const;
+		void stay(Agent& p_agent, const Error& p_error) const;
 
 		/**
 		 * Run the turns of start() or continue_simulation(), numbered from 0, with a turn boundary before each one.
@@ -957,21 +954,21 @@ namespace cam {
 		 * @param p_event The event
 		 * @snippet usages/environment_network.cpp handlers
 		 **/
-		virtual void on_transport_event([[maybe_unused]] transport::TransportEvent p_event) {}
+		virtual void on_transport_event([[maybe_unused]] TransportEvent p_event) {}
 
 		/**
 		 * Handler called when another environment appears on the transport.
 		 * @param p_environment The environment
 		 * @snippet usages/environment_network.cpp handlers
 		 **/
-		virtual void on_environment_joined([[maybe_unused]] const transport::EnvironmentInfo& p_environment) {}
+		virtual void on_environment_joined([[maybe_unused]] const EnvironmentInfo& p_environment) {}
 
 		/**
 		 * Handler called when another environment leaves the transport, or when its node dies.
 		 * @param p_environment The environment
 		 * @snippet usages/environment_network.cpp handlers
 		 **/
-		virtual void on_environment_left([[maybe_unused]] const transport::EnvironmentInfo& p_environment) {}
+		virtual void on_environment_left([[maybe_unused]] const EnvironmentInfo& p_environment) {}
 
 		/**
 		 * Handler called when an envelope could not be published at the end of a turn, when a migration started
@@ -981,7 +978,7 @@ namespace cam {
 		 * @param p_error The error
 		 * @snippet usages/environment_network.cpp handlers
 		 **/
-		virtual void on_delivery_failure([[maybe_unused]] const transport::Error& p_error) {}
+		virtual void on_delivery_failure([[maybe_unused]] const Error& p_error) {}
 
 	private:
 		/**
@@ -1091,8 +1088,8 @@ namespace cam {
 		 * @param p_content The content
 		 * @return Success, or the error of the send
 		 **/
-		transport::Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-											 const AgentId& p_receiver_id, MessageContent p_content);
+		Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+								  const AgentId& p_receiver_id, MessageContent p_content);
 
 		/**
 		 * An adapter sends to the first agent of a name: here and, once connected, in the other environments
@@ -1103,8 +1100,8 @@ namespace cam {
 		 * @param p_content The content
 		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name; or the error of the send
 		 **/
-		transport::Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-													 const std::string& p_receiver_name, MessageContent p_content);
+		Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+										  const std::string& p_receiver_name, MessageContent p_content);
 
 		/**
 		 * An adapter asks an agent (AdapterContext::ask).
@@ -1113,8 +1110,8 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error
 		 **/
-		std::future<transport::Result<MessagePointer>>
-		adapter_ask(const AgentId& p_receiver_id, MessageContent p_content, std::chrono::milliseconds p_timeout);
+		FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
+								std::chrono::milliseconds p_timeout);
 
 		/**
 		 * An adapter asks the first agent of a name, or the administration service with the role it was attached with
@@ -1125,10 +1122,8 @@ namespace cam {
 		 * @param p_timeout How long the reply is awaited
 		 * @return The reply, or an error
 		 **/
-		std::future<transport::Result<MessagePointer>> adapter_ask_by_name(AdminRole p_role,
-																		   const std::string& p_receiver_name,
-																		   MessageContent p_content,
-																		   std::chrono::milliseconds p_timeout);
+		FutureReply adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
+										std::chrono::milliseconds p_timeout);
 
 		/**
 		 * True if the environment has an endpoint, the loopback joined without configuration included.
@@ -1145,16 +1140,16 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-											 const AgentId& p_receiver_id, MessageContent&& p_content,
-											 const transport::SendOptions& p_options) const;
+		Result<void> send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+								  const AgentId& p_receiver_id, MessageContent&& p_content,
+								  const SendOptions& p_options) const;
 
 		/**
 		 * The same for a receiver that is not in the collection. Apart: few messages, and much code.
 		 **/
-		transport::Result<void> send_elsewhere(const AgentId& p_sender_id, const std::string& p_sender_name,
-											   const AgentId& p_receiver_id, MessageContent&& p_content,
-											   const transport::SendOptions& p_options) const;
+		Result<void> send_elsewhere(const AgentId& p_sender_id, const std::string& p_sender_name,
+									const AgentId& p_receiver_id, MessageContent&& p_content,
+									const SendOptions& p_options) const;
 
 		/**
 		 * Send a message of an agent by name (see the public send_content_by_name): the message keeps the name of its
@@ -1168,10 +1163,9 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-													 const std::string& p_receiver_name, MessageContent&& p_content,
-													 bool p_is_fragment, bool p_first_only,
-													 const transport::SendOptions& p_options) const;
+		Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
+										  const std::string& p_receiver_name, MessageContent&& p_content,
+										  bool p_is_fragment, bool p_first_only, const SendOptions& p_options) const;
 
 		/**
 		 * Broadcast a message of an agent (see the public broadcast_content): the messages keep the name of their sender.
@@ -1181,9 +1175,8 @@ namespace cam {
 		 * @param p_options Send options (scope, encoding, priority)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 **/
-		transport::Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
-												  MessageContent&& p_content,
-												  const transport::SendOptions& p_options) const;
+		Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
+									   MessageContent&& p_content, const SendOptions& p_options) const;
 
 		/**
 		 * Answer a request of the administration channel received at the turn boundary, in the content encoding of the
@@ -1348,11 +1341,9 @@ namespace cam {
 		 * Called by Agent::move from the agent's thread: checks, then queues the move for the end of the turn.
 		 * @param p_agent The agent that moves
 		 * @param p_environment_id The environment it moves to
-		 * @param p_options Send options of the offer
 		 * @return Success, or the reason the move is refused
 		 **/
-		transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
-											 const transport::SendOptions& p_options);
+		Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id);
 
 		/**
 		 * End of turn: send an AgentOffer for every move asked during the turn.
@@ -1416,7 +1407,7 @@ namespace cam {
 		 * @param p_unproved Without the proof that the destination started it, why: counted apart and reported to
 		 * on_delivery_failure()
 		 **/
-		void complete_departure(const Transit& p_transit, const std::optional<transport::Error>& p_unproved);
+		void complete_departure(const Transit& p_transit, const std::optional<Error>& p_unproved);
 
 		/**
 		 * End of an arrival without the confirmation of its origin: counted failed, and an origin that speaks 1.3 gets
@@ -1434,7 +1425,7 @@ namespace cam {
 		 * @param p_transit The transit
 		 * @param p_error Why it failed, reported to on_delivery_failure()
 		 **/
-		void restore_agent(const Transit& p_transit, const transport::Error& p_error);
+		void restore_agent(const Transit& p_transit, const Error& p_error);
 
 		/**
 		 * Forward to the new host of an agent the messages it received here while leaving.

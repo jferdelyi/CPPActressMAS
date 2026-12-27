@@ -56,11 +56,6 @@ namespace cam {
 			 * Environment it moves to.
 			 **/
 			std::string m_target;
-
-			/**
-			 * Priority of the move, copied to its offer (reserved, 0 today).
-			 **/
-			std::uint32_t m_priority = 0;
 		};
 
 		/**

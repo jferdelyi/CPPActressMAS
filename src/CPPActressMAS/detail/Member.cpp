@@ -29,9 +29,9 @@
 
 namespace {
 
-	using cam::transport::ErrorCategory;
-	using cam::transport::ErrorCode;
-	using cam::transport::make_error;
+	using cam::ErrorCategory;
+	using cam::ErrorCode;
+	using cam::make_error;
 
 	// The name of the sender of a message sent from outside the agents: unknown
 	const std::string s_no_name;
@@ -53,8 +53,8 @@ namespace {
 	}
 
 	// The counters of two endpoints of a member, added
-	void add(cam::transport::Statistics& p_total, const cam::transport::Statistics& p_part) {
-		static_assert(sizeof(cam::transport::Statistics) == 16 * sizeof(std::uint64_t), "a counter is not added below");
+	void add(cam::Statistics& p_total, const cam::Statistics& p_part) {
+		static_assert(sizeof(cam::Statistics) == 16 * sizeof(std::uint64_t), "a counter is not added below");
 		p_total.m_sent += p_part.m_sent;
 		p_total.m_received += p_part.m_received;
 		p_total.m_delivered += p_part.m_delivered;
@@ -97,7 +97,7 @@ namespace {
 } // namespace
 
 cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfig p_network,
-					transport::EndpointConfig p_endpoint_config, transport::PresenceKind p_kind) :
+					EndpointConfig p_endpoint_config, PresenceKind p_kind) :
 		m_host(p_host),
 		m_id(generate_uuid()),
 		m_kind(p_kind),
@@ -114,7 +114,7 @@ cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfi
 //	Joining the space
 //###############################################################
 
-cam::transport::Result<void> cam::Member::connect() {
+cam::Result<void> cam::Member::connect() {
 	if (m_network.m_protocol != Protocol::None) {
 		return connect_network();
 	}
@@ -122,8 +122,7 @@ cam::transport::Result<void> cam::Member::connect() {
 					  "nothing to connect to: give a network protocol");
 }
 
-cam::transport::Result<void> cam::Member::connect(std::shared_ptr<transport::Transport> p_transport,
-												  transport::EndpointConfig p_config) {
+cam::Result<void> cam::Member::connect(std::shared_ptr<transport::Transport> p_transport, EndpointConfig p_config) {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
@@ -136,7 +135,7 @@ cam::transport::Result<void> cam::Member::connect(std::shared_ptr<transport::Tra
 	return attach_transport(std::move(p_transport), std::move(p_config));
 }
 
-cam::transport::Result<void> cam::Member::set_network(NetworkConfig p_network) {
+cam::Result<void> cam::Member::set_network(NetworkConfig p_network) {
 	if (!transport::is_valid_namespace(p_network.m_namespace)) {
 		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
 						  "invalid namespace " + p_network.m_namespace);
@@ -155,7 +154,7 @@ cam::transport::Result<void> cam::Member::set_network(NetworkConfig p_network) {
 	return {};
 }
 
-cam::transport::Result<void> cam::Member::connect_network() {
+cam::Result<void> cam::Member::connect_network() {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
@@ -176,7 +175,7 @@ cam::transport::Result<void> cam::Member::connect_network() {
 	return {};
 }
 
-cam::transport::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::open_network() const {
+cam::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::open_network() const {
 	const std::string l_meeting_point = m_network.m_host + ":" + port_of(m_network);
 	switch (m_network.m_protocol) {
 		case Protocol::Loopback: return open_transport("loopback://");
@@ -199,7 +198,7 @@ cam::transport::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::
 					  "nothing to connect to: give a network protocol");
 }
 
-cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
+cam::Result<std::shared_ptr<cam::transport::Transport>>
 cam::Member::open_zenoh(const std::string& p_meeting_point) const {
 	// Listen on the meeting point when this environment can (the first one of the machine), connect there when the port
 	// is taken; a transport of the process already there is shared at the first attempt
@@ -209,15 +208,14 @@ cam::Member::open_zenoh(const std::string& p_meeting_point) const {
 	}
 	l_transport = open_transport("zenoh://" + p_meeting_point);
 	if (!l_transport) {
-		transport::Error l_error = l_transport.error();
+		Error l_error = l_transport.error();
 		l_error.m_message += " (listening on " + p_meeting_point + " failed too)";
 		return l_error;
 	}
 	return l_transport;
 }
 
-cam::transport::Result<std::shared_ptr<cam::transport::Transport>>
-cam::Member::open_transport(const std::string& p_url) const {
+cam::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::open_transport(const std::string& p_url) const {
 	transport::TransportConfig l_config = transport_config();
 	return m_transport_factory ? m_transport_factory(p_url, std::move(l_config))
 							   : transport::open(p_url, std::move(l_config));
@@ -236,8 +234,8 @@ cam::transport::TransportConfig cam::Member::transport_config() const {
 	return l_config;
 }
 
-cam::transport::Result<void> cam::Member::attach_transport(std::shared_ptr<transport::Transport> p_transport,
-														   transport::EndpointConfig p_config, const bool p_implicit) {
+cam::Result<void> cam::Member::attach_transport(std::shared_ptr<transport::Transport> p_transport,
+												EndpointConfig p_config, const bool p_implicit) {
 	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment already connected");
 	}
@@ -273,7 +271,7 @@ cam::transport::Result<void> cam::Member::attach_transport(std::shared_ptr<trans
 	return {};
 }
 
-cam::transport::Result<void> cam::Member::disconnect() {
+cam::Result<void> cam::Member::disconnect() {
 	// Never reconnected by start() after an explicit disconnect, nor joined to the loopback of the process
 	m_connect_on_start = false;
 	m_join_loopback_on_start = false;
@@ -304,7 +302,7 @@ void cam::Member::join_loopback() {
 	}
 }
 
-void cam::Member::join_loopback_beside(const std::string& p_namespace, const transport::EndpointConfig& p_config) {
+void cam::Member::join_loopback_beside(const std::string& p_namespace, const EndpointConfig& p_config) {
 	// With the codec of the network; a loopback of the namespace opened with another one refuses it, and the member
 	// keeps its network transport alone, which it reports
 	transport::TransportConfig l_config;
@@ -332,7 +330,7 @@ void cam::Member::join_loopback_beside(const std::string& p_namespace, const tra
 	}
 }
 
-cam::transport::Result<void> cam::Member::detach_endpoint() {
+cam::Result<void> cam::Member::detach_endpoint() {
 	// What cannot survive the transport ends first (the migrations of an environment)
 	m_host.before_detach();
 	announce_presence(false);
@@ -359,7 +357,7 @@ bool cam::Member::is_connected() const {
 	return m_endpoint != nullptr && !m_implicit_loopback;
 }
 
-std::vector<cam::transport::EnvironmentInfo> cam::Member::environments() const {
+std::vector<cam::EnvironmentInfo> cam::Member::environments() const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	if (!m_endpoint) {
 		return {};
@@ -368,18 +366,16 @@ std::vector<cam::transport::EnvironmentInfo> cam::Member::environments() const {
 	auto l_environments = m_loopback_endpoint ? m_loopback_endpoint->environments() : m_endpoint->environments();
 	if (m_loopback_endpoint) {
 		for (auto& l_remote: m_endpoint->environments()) {
-			const bool l_local = std::any_of(
-				l_environments.begin(), l_environments.end(),
-				[&l_remote](const transport::EnvironmentInfo& p_info) { return p_info.m_id == l_remote.m_id; });
+			const bool l_local =
+				std::any_of(l_environments.begin(), l_environments.end(),
+							[&l_remote](const EnvironmentInfo& p_info) { return p_info.m_id == l_remote.m_id; });
 			if (!l_local) {
 				l_environments.push_back(std::move(l_remote));
 			}
 		}
 	}
 	// A client is reached by the replies and its adapters, never listed: it has no agent, no turn, no channel
-	std::erase_if(l_environments, [](const transport::EnvironmentInfo& p_info) {
-		return p_info.m_kind == transport::PresenceKind::Client;
-	});
+	std::erase_if(l_environments, [](const EnvironmentInfo& p_info) { return p_info.m_kind == PresenceKind::Client; });
 	return l_environments;
 }
 
@@ -412,12 +408,12 @@ std::optional<std::string> cam::Member::wait_for_environment(const std::string& 
 	}
 }
 
-cam::transport::Statistics cam::Member::statistics() const {
+cam::Statistics cam::Member::statistics() const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	if (!m_endpoint || m_implicit_loopback) {
 		return {};
 	}
-	transport::Statistics l_statistics = m_endpoint->statistics();
+	Statistics l_statistics = m_endpoint->statistics();
 	if (m_loopback_endpoint) {
 		add(l_statistics, m_loopback_endpoint->statistics());
 	}
@@ -462,7 +458,7 @@ bool cam::Member::is_client(const std::string& p_member_id) const {
 		}
 		for (const auto& l_info: l_endpoint->environments()) {
 			if (l_info.m_id == p_member_id && l_info.m_online) {
-				return l_info.m_kind == transport::PresenceKind::Client;
+				return l_info.m_kind == PresenceKind::Client;
 			}
 		}
 	}
@@ -527,7 +523,7 @@ void cam::Member::publish_directory(const transport::DirectoryEvent& p_event) {
 
 void cam::Member::apply_incoming() {
 	for (const auto l_event: m_endpoint->take_events()) {
-		if (l_event == transport::TransportEvent::Reconnected) {
+		if (l_event == TransportEvent::Reconnected) {
 			// The broker may have lost the retained presences: announce this member again.
 			announce_presence(*m_endpoint, true);
 		}
@@ -561,7 +557,7 @@ void cam::Member::apply_presence(const transport::Presence& p_presence, transpor
 		// Presence of a node (a transport instance): its death takes every environment it hosted.
 		if (!p_presence.m_online) {
 			for (const auto& l_lost: p_from.purge_node(p_presence.m_node_id)) {
-				if (!knows_environment(l_lost.m_id) && l_lost.m_kind == transport::PresenceKind::Environment) {
+				if (!knows_environment(l_lost.m_id) && l_lost.m_kind == PresenceKind::Environment) {
 					m_host.on_environment_left(l_lost);
 				}
 			}
@@ -584,8 +580,8 @@ void cam::Member::apply_presence(const transport::Presence& p_presence, transpor
 		announce_presence(p_from, true);
 	}
 	// The hooks follow the environments only: a client joins and leaves without them
-	if (l_known_now && !l_known && p_presence.m_kind == transport::PresenceKind::Environment) {
-		transport::EnvironmentInfo l_info;
+	if (l_known_now && !l_known && p_presence.m_kind == PresenceKind::Environment) {
+		EnvironmentInfo l_info;
 		l_info.m_id = p_presence.m_environment_id;
 		l_info.m_name = p_presence.m_environment_name;
 		l_info.m_node = p_presence.m_node_id;
@@ -596,7 +592,7 @@ void cam::Member::apply_presence(const transport::Presence& p_presence, transpor
 		// What the endpoint knows of it: an offline presence made by a transport carries no name nor kind
 		for (const auto& l_info: p_from.environments()) {
 			if (l_info.m_id == p_presence.m_environment_id) {
-				if (l_info.m_kind == transport::PresenceKind::Environment) {
+				if (l_info.m_kind == PresenceKind::Environment) {
 					m_host.on_environment_left(l_info);
 				}
 				break;
@@ -661,9 +657,9 @@ void cam::Member::apply_incoming(transport::Envelope&& p_envelope, transport::En
 //	Sends and requests
 //###############################################################
 
-cam::transport::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::string& p_sender_name,
-											   const AgentId& p_receiver_id, MessageContent& p_content,
-											   const transport::SendOptions& p_options) const {
+cam::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::string& p_sender_name,
+									const AgentId& p_receiver_id, MessageContent& p_content,
+									const SendOptions& p_options) const {
 	// An adapter of this member takes it at the turn boundary
 	if (deliver_to_adapter(p_sender_id, p_sender_name, p_receiver_id, p_content)) {
 		return {};
@@ -703,11 +699,10 @@ cam::transport::Result<void> cam::Member::send(const AgentId& p_sender_id, const
 						   p_content, p_options);
 }
 
-cam::transport::Result<void> cam::Member::send_to_network(const transport::TargetKind p_target_kind,
-														  const std::string& p_receiver_name, const bool p_first_only,
-														  const AgentId& p_sender_id, const std::string& p_sender_name,
-														  const MessageContent& p_content,
-														  const transport::SendOptions& p_options) const {
+cam::Result<void> cam::Member::send_to_network(const transport::TargetKind p_target_kind,
+											   const std::string& p_receiver_name, const bool p_first_only,
+											   const AgentId& p_sender_id, const std::string& p_sender_name,
+											   const MessageContent& p_content, const SendOptions& p_options) const {
 	if (is_offline()) {
 		return make_error(ErrorCategory::State, ErrorCode::NotConnected, "network scope asked while offline");
 	}
@@ -724,9 +719,9 @@ cam::transport::Result<void> cam::Member::send_to_network(const transport::Targe
 						   p_receiver_name, p_first_only, p_sender_id.str(), p_sender_name, p_content, p_options);
 }
 
-std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Member::ask_environment(const std::string& p_environment_id, json p_request,
-							 const std::chrono::milliseconds p_timeout, const transport::SendOptions& p_options) const {
+cam::FutureReply cam::Member::ask_environment(const std::string& p_environment_id, json p_request,
+											  const std::chrono::milliseconds p_timeout,
+											  const SendOptions& p_options) const {
 	auto [l_address, l_reply] = open_ask(p_timeout);
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
 	if (p_environment_id == m_id) {
@@ -751,8 +746,7 @@ cam::Member::ask_environment(const std::string& p_environment_id, json p_request
 	return std::move(l_reply);
 }
 
-std::pair<cam::AgentId, std::future<cam::transport::Result<cam::MessagePointer>>>
-cam::Member::open_ask(const std::chrono::milliseconds p_timeout) const {
+std::pair<cam::AgentId, cam::FutureReply> cam::Member::open_ask(const std::chrono::milliseconds p_timeout) const {
 	const AgentId l_address = AgentId::generate();
 	PendingAsk l_ask;
 	l_ask.m_deadline = std::chrono::steady_clock::now() + p_timeout;
@@ -770,7 +764,7 @@ bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_
 	if (m_ask_count.load() == 0) {
 		return false;
 	}
-	std::promise<transport::Result<MessagePointer>> l_promise;
+	std::promise<Result<MessagePointer>> l_promise;
 	{
 		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
 		const auto l_it = m_asks.find(p_address);
@@ -787,8 +781,8 @@ bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_
 	return true;
 }
 
-void cam::Member::fail_ask(const AgentId& p_address, transport::Error p_error) const {
-	std::promise<transport::Result<MessagePointer>> l_promise;
+void cam::Member::fail_ask(const AgentId& p_address, Error p_error) const {
+	std::promise<Result<MessagePointer>> l_promise;
 	{
 		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
 		const auto l_it = m_asks.find(p_address);
@@ -806,7 +800,7 @@ void cam::Member::expire_asks() const {
 	if (m_ask_count.load() == 0) {
 		return;
 	}
-	std::vector<std::promise<transport::Result<MessagePointer>>> l_expired;
+	std::vector<std::promise<Result<MessagePointer>>> l_expired;
 	{
 		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
 		const auto l_now = std::chrono::steady_clock::now();
@@ -868,13 +862,14 @@ std::optional<std::string> cam::Member::reply_route(const AgentId& p_receiver_id
 	return {};
 }
 
-cam::transport::Result<void>
-cam::Member::enqueue_message(transport::Endpoint& p_endpoint, const transport::Address& p_address,
-							 const transport::TargetKind p_target_kind, const std::string& p_target_id,
-							 const std::string& p_target_name, const bool p_first_only, const std::string& p_sender_id,
-							 const std::string& p_sender_name, std::vector<std::uint8_t> p_content,
-							 const ContentEncoding p_content_encoding, const transport::SendOptions& p_options,
-							 const std::string& p_origin_environment) const {
+cam::Result<void> cam::Member::enqueue_message(transport::Endpoint& p_endpoint, const transport::Address& p_address,
+											   const transport::TargetKind p_target_kind,
+											   const std::string& p_target_id, const std::string& p_target_name,
+											   const bool p_first_only, const std::string& p_sender_id,
+											   const std::string& p_sender_name, std::vector<std::uint8_t> p_content,
+											   const ContentEncoding p_content_encoding, const SendOptions& p_options,
+											   const std::string& p_origin_environment,
+											   const std::uint32_t p_priority) const {
 	transport::Envelope l_envelope = p_endpoint.make_envelope(transport::EnvelopeKind::Message);
 	l_envelope.m_origin_environment = p_origin_environment == m_id ? std::string() : p_origin_environment;
 	l_envelope.m_sender_agent = p_sender_id;
@@ -884,7 +879,7 @@ cam::Member::enqueue_message(transport::Endpoint& p_endpoint, const transport::A
 	l_envelope.m_target_name = p_target_name;
 	l_envelope.m_first_only = p_first_only;
 	l_envelope.m_scope = p_options.m_scope;
-	l_envelope.m_priority = p_options.m_priority;
+	l_envelope.m_priority = p_priority;
 	l_envelope.m_content_encoding = p_content_encoding;
 	l_envelope.m_content = std::move(p_content);
 	auto l_queued = p_endpoint.enqueue(p_address, std::move(l_envelope));
@@ -892,12 +887,13 @@ cam::Member::enqueue_message(transport::Endpoint& p_endpoint, const transport::A
 	return l_queued;
 }
 
-cam::transport::Result<void>
-cam::Member::enqueue_content(transport::Endpoint& p_endpoint, const transport::Address& p_address,
-							 const transport::TargetKind p_target_kind, const std::string& p_target_id,
-							 const std::string& p_target_name, const bool p_first_only, const std::string& p_sender_id,
-							 const std::string& p_sender_name, const MessageContent& p_content,
-							 const transport::SendOptions& p_options, const std::string& p_origin_environment) const {
+cam::Result<void> cam::Member::enqueue_content(transport::Endpoint& p_endpoint, const transport::Address& p_address,
+											   const transport::TargetKind p_target_kind,
+											   const std::string& p_target_id, const std::string& p_target_name,
+											   const bool p_first_only, const std::string& p_sender_id,
+											   const std::string& p_sender_name, const MessageContent& p_content,
+											   const SendOptions& p_options,
+											   const std::string& p_origin_environment) const {
 	// The content is encoded once here, when it leaves the node.
 	const auto l_encoding = transport::wire_encoding(p_content, p_options);
 	if (!l_encoding) {
@@ -930,28 +926,25 @@ const std::string& cam::Member::AdapterSlot::name() const {
 	return m_name;
 }
 
-cam::transport::Result<void> cam::Member::AdapterSlot::send(const AgentId& p_receiver_id, MessageContent p_content) {
+cam::Result<void> cam::Member::AdapterSlot::send(const AgentId& p_receiver_id, MessageContent p_content) {
 	return m_member.m_host.adapter_send(m_id, m_name, p_receiver_id, std::move(p_content));
 }
 
-cam::transport::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name,
-																	MessageContent p_content) {
+cam::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name, MessageContent p_content) {
 	return m_member.m_host.adapter_send_by_name(m_id, m_name, p_receiver_name, std::move(p_content));
 }
 
-std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent p_content,
-							  const std::chrono::milliseconds p_timeout) {
+cam::FutureReply cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent p_content,
+											   const std::chrono::milliseconds p_timeout) {
 	return m_member.m_host.adapter_ask(p_receiver_id, std::move(p_content), p_timeout);
 }
 
-std::future<cam::transport::Result<cam::MessagePointer>>
-cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
-									  const std::chrono::milliseconds p_timeout) {
+cam::FutureReply cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+													   const std::chrono::milliseconds p_timeout) {
 	return m_member.m_host.adapter_ask_by_name(m_admin_role, p_receiver_name, std::move(p_content), p_timeout);
 }
 
-cam::transport::Result<cam::AgentId> cam::Member::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {
+cam::Result<cam::AgentId> cam::Member::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {
 	if (!p_adapter) {
 		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "null adapter");
 	}
@@ -988,7 +981,7 @@ cam::transport::Result<cam::AgentId> cam::Member::attach(std::shared_ptr<Adapter
 	return l_slot->m_id;
 }
 
-cam::transport::Result<void> cam::Member::detach(const std::string& p_name) {
+cam::Result<void> cam::Member::detach(const std::string& p_name) {
 	std::shared_ptr<AdapterSlot> l_slot;
 	{
 		const std::unique_lock<std::shared_mutex> l_lock(m_adapters_mutex);

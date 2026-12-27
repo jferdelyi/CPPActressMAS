@@ -61,7 +61,7 @@ namespace {
 		p_request["cam-admin"] = 1;
 		const auto l_reply = p_client.ask_environment(p_environment, std::move(p_request), 2s).get();
 		if (!l_reply) {
-			std::cout << "no answer: " << cam::transport::to_string(l_reply.error().m_code) << std::endl;
+			std::cout << "no answer: " << cam::to_string(l_reply.error().m_code) << std::endl;
 			return std::nullopt;
 		}
 		return l_reply.value()->as_json();

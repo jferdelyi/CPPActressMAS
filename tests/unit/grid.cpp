@@ -133,7 +133,7 @@ TEST_CASE("an agent has a cell to itself, whatever its environment does with it"
 TEST_CASE("a cell shared holds several agents") {
 	cam::Environment l_environment({.m_mode = Mode::Sequential});
 	Field& l_field = l_environment.create_space<Field>(2, 1);
-	l_field.share({1, 0});
+	l_field.allow_many({1, 0});
 	std::vector<cam::AgentId> l_ids;
 	for (const int l_number: {1, 2, 3}) {
 		l_ids.push_back(*l_field.add<Walker>({1, 0}, l_number));
@@ -144,7 +144,7 @@ TEST_CASE("a cell shared holds several agents") {
 	std::vector<int> l_numbers = numbers(l_field, {1, 0}, 0);
 	std::ranges::sort(l_numbers);
 	CHECK(l_numbers == std::vector<int>{1, 3});
-	CHECK_THROWS_AS(l_field.share({2, 0}), std::out_of_range);
+	CHECK_THROWS_AS(l_field.allow_many({2, 0}), std::out_of_range);
 }
 
 TEST_CASE("a loop goes through the agents around a cell, row after row, within the edges") {
@@ -223,7 +223,7 @@ TEST_CASE("an agent that stops leaves its cell at once, and moves no more") {
 TEST_CASE("agents of a shared cell that stop in the middle of a loop do not hide the next one") {
 	cam::Environment l_environment({.m_turns = 2, .m_mode = Mode::Sequential});
 	Field& l_field = l_environment.create_space<Field>(2, 1);
-	l_field.share({1, 0});
+	l_field.allow_many({1, 0});
 	std::set<int> l_seen;
 	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
 		for (const auto& l_other: p_walker.look(1)) {
@@ -279,7 +279,7 @@ TEST_CASE("an agent that stops before its first turn is not counted any more") {
 TEST_CASE("an agent takes over the cell of another one, which leaves the environment") {
 	cam::Environment l_environment({.m_turns = 2, .m_mode = Mode::Sequential});
 	Field& l_field = l_environment.create_space<Field>(4, 1);
-	l_field.share({3, 0});
+	l_field.allow_many({3, 0});
 	std::vector<bool> l_taken;
 	bool l_acted = false;
 	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
@@ -330,7 +330,7 @@ TEST_CASE("a space is made once, before the agents run, and asked for by its typ
 			} catch (const std::logic_error&) { l_refused++; }
 		};
 		l_refuses([&] { p_walker.environment()->create_space<cam::Grid<int>>(2, 1); });
-		l_refuses([&] { p_walker.space().share({0, 0}); });
+		l_refuses([&] { p_walker.space().allow_many({0, 0}); });
 		l_refuses([&] { p_walker.space().change_all_ground([](int&) {}); });
 	});
 	l_environment.start();

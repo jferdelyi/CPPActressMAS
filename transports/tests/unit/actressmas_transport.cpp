@@ -61,7 +61,7 @@ TEST_SUITE("actressmas transport") {
 		// Registered: a server that does not answer is a transport error, no longer a missing scheme
 		const auto l_unreachable = cam::transport::open("actressmas://127.0.0.1:1/Container1");
 		REQUIRE_FALSE(l_unreachable);
-		CHECK(l_unreachable.error().m_code != cam::transport::ErrorCode::NotSupported);
+		CHECK(l_unreachable.error().m_code != cam::ErrorCode::NotSupported);
 	}
 
 	TEST_CASE("the identifier of a container is a canonical UUID derived from its name") {

@@ -186,7 +186,7 @@ namespace cam {
 		 * @param p_context What the adapter may do in its environment
 		 * @return Success, or the error of the settings or of the broker (refused, no answer in m_connect_timeout)
 		 **/
-		transport::Result<void> open(AdapterContext& p_context) override;
+		Result<void> open(AdapterContext& p_context) override;
 
 		void close() override;
 
@@ -212,7 +212,7 @@ namespace cam {
 		 * Make the client, with its callbacks, its credentials and its certificates.
 		 * @return Success, or why it cannot be made
 		 **/
-		transport::Result<void> make_client();
+		Result<void> make_client();
 
 		/**
 		 * Wait until the broker accepts the client and its subscriptions.
@@ -220,8 +220,7 @@ namespace cam {
 		 * @param p_deadline When to wait no longer
 		 * @return Success, or why the broker is not there
 		 **/
-		transport::Result<void> wait_ready(const std::string& p_broker,
-										   std::chrono::steady_clock::time_point p_deadline);
+		Result<void> wait_ready(const std::string& p_broker, std::chrono::steady_clock::time_point p_deadline);
 
 		/**
 		 * A message of the bus, on the thread of libmosquitto.

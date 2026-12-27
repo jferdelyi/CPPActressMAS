@@ -385,7 +385,7 @@ TEST_CASE("an adapter whose broker does not answer is not attached") {
 	l_config.m_connect_timeout = 1s;
 	const auto l_attached = l_site.attach(std::make_shared<cam::MqttAdapter>("bornes", l_config));
 	REQUIRE_FALSE(l_attached);
-	CHECK(l_attached.error().m_category == cam::transport::ErrorCategory::Transport);
+	CHECK(l_attached.error().m_category == cam::ErrorCategory::Transport);
 }
 
 TEST_CASE("over TLS, the adapter checks the certificate of the broker against the authority given") {

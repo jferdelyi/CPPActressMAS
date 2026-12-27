@@ -27,7 +27,7 @@ An adapter derives from `cam::Adapter` ([`Adapter.h`](../include/CPPActressMAS/A
 class Adapter {
 public:
 	virtual const std::string& name() const = 0;                          // unique among the adapters of its environment
-	virtual transport::Result<void> open(AdapterContext& p_context) = 0;  // connect to the bus, keep the context
+	virtual Result<void> open(AdapterContext& p_context) = 0;  // connect to the bus, keep the context
 	virtual void close() = 0;                                             // the context is not used any more
 	virtual void receive(const MessagePointer& p_message) = 0;            // what an agent sent to it
 };

@@ -31,14 +31,14 @@ friend: postcard "greetings from the island"
 
 | Function | Header | Role here |
 |---|---|---|
-| `EndpointConfig::m_name` | `CPPActressMAS/transport/Types.h` | The name each environment announces to the others (`.m_endpoint` of its configuration) |
+| `EndpointConfig::m_name` | `CPPActressMAS/Network.h` | The name each environment announces to the others (`.m_endpoint` of its configuration) |
 | `Agent::find_environment(name)` | `CPPActressMAS/Agent.h` | The id of the island, once it is online |
 | `Agent::can_move(id)`, `Agent::move(id)` | `CPPActressMAS/Agent.h` | Whether a move there may start, then the move |
 | `Agent::move_failed(error)` | `CPPActressMAS/Agent.h` | Told when the move did not take place |
 | `Agent::save_state()`, `Agent::load_state(state)` | `CPPActressMAS/Agent.h` | What the traveller carries |
 | `Environment::start_in_background()` | `CPPActressMAS/Environment.h` | The island runs on a thread of its own |
 | `CAM_AGENT_TYPE(T)` | `CPPActressMAS/AgentTypes.h` | The name under which the type travels |
-| `transport::SendOptions::m_scope` | `CPPActressMAS/transport/Types.h` | `Scope::Network`: the postcard reaches the other environment |
+| `SendOptions::m_scope` | `CPPActressMAS/Network.h` | `Scope::Network`: the postcard reaches the other environment |
 
 Its test, `examples.Migration.approval`, compares its output with
 [`tests/examples/expected/Migration.txt`](../tests/examples/expected/Migration.txt).

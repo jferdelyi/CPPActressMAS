@@ -43,14 +43,14 @@ namespace {
 	};
 
 	// What became of a question: the reply, or why there is none
-	std::string outcome(const cam::transport::Result<cam::MessagePointer>& p_result) {
+	std::string outcome(const cam::Result<cam::MessagePointer>& p_result) {
 		if (p_result) {
 			return "reply \"" + p_result.value()->as_text() + "\"";
 		}
-		if (p_result.error().m_code == cam::transport::ErrorCode::Timeout) {
+		if (p_result.error().m_code == cam::ErrorCode::Timeout) {
 			return "no reply in time";
 		}
-		if (p_result.error().m_code == cam::transport::ErrorCode::UnknownDestination) {
+		if (p_result.error().m_code == cam::ErrorCode::UnknownDestination) {
 			return "nobody of that name";
 		}
 		return "error: " + p_result.error().m_message;

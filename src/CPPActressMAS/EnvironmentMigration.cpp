@@ -30,9 +30,9 @@
 // offers that arrive, and what each side keeps until the move is settled
 namespace {
 
-	using cam::transport::ErrorCategory;
-	using cam::transport::ErrorCode;
-	using cam::transport::make_error;
+	using cam::ErrorCategory;
+	using cam::ErrorCode;
+	using cam::make_error;
 
 } // namespace
 
@@ -40,8 +40,7 @@ namespace {
 //	Migration
 //###############################################################
 
-cam::transport::Result<void> cam::Environment::request_move(const Agent& p_agent, const std::string& p_environment_id,
-															const transport::SendOptions& p_options) {
+cam::Result<void> cam::Environment::request_move(const Agent& p_agent, const std::string& p_environment_id) {
 	if (m_member.is_offline()) {
 		return make_error(ErrorCategory::State, ErrorCode::NotConnected, "move needs a transport");
 	}
@@ -61,7 +60,7 @@ cam::transport::Result<void> cam::Environment::request_move(const Agent& p_agent
 			ErrorCategory::Validation, ErrorCode::UnknownAgentType,
 			"agent type without a wire name: name it with CAM_AGENT_TYPE(T) or Environment::register_agent_type");
 	}
-	m_move_requests.add(MoveRequest{p_agent.id(), p_environment_id, p_options.m_priority});
+	m_move_requests.add(MoveRequest{p_agent.id(), p_environment_id});
 	return {};
 }
 
@@ -98,7 +97,7 @@ void cam::Environment::process_move_requests() {
 			}
 			const auto l_encoding = transport::wire_encoding(l_message->content(), {});
 			auto l_bytes = l_encoding ? transport::encode_content(l_message->content(), l_encoding.value())
-									  : transport::Result<std::vector<std::uint8_t>>(l_encoding.error());
+									  : Result<std::vector<std::uint8_t>>(l_encoding.error());
 			if (!l_bytes) {
 				on_delivery_failure(l_bytes.error());
 				continue;
@@ -121,7 +120,6 @@ void cam::Environment::process_move_requests() {
 		}
 		const std::string l_transfer_id = l_transfer.m_transfer_id;
 		transport::Envelope l_offer = l_endpoint.make_envelope(transport::EnvelopeKind::AgentOffer);
-		l_offer.m_priority = l_request.m_priority;
 		l_offer.m_payload = std::move(l_transfer);
 		const auto l_offer_address = l_endpoint.address(transport::AddressKind::EnvAgent, l_request.m_target);
 		if (const auto l_result = l_endpoint.enqueue(l_offer_address, std::move(l_offer)); !l_result) {
@@ -199,7 +197,7 @@ std::unordered_set<cam::AgentId> cam::Environment::already_delivered(const trans
 	return l_agents;
 }
 
-void cam::Environment::restore_agent(const Transit& p_transit, const transport::Error& p_error) {
+void cam::Environment::restore_agent(const Transit& p_transit, const Error& p_error) {
 	// Kept apart once accepted: back at its place among the agents; still among them during the offer
 	AgentPointer l_agent = m_agent_collection.thaw(p_transit.m_agent_id);
 	if (!l_agent) {
@@ -222,7 +220,7 @@ void cam::Environment::restore_agent(const Transit& p_transit, const transport::
 	}
 }
 
-void cam::Environment::stay(Agent& p_agent, const transport::Error& p_error) const {
+void cam::Environment::stay(Agent& p_agent, const Error& p_error) const {
 	p_agent.m_in_transit = false;
 	if (!m_is_closing) {
 		p_agent.move_failed(p_error);
@@ -261,7 +259,7 @@ void cam::Environment::settle_departures() {
 	m_settling = false;
 }
 
-void cam::Environment::complete_departure(const Transit& p_transit, const std::optional<transport::Error>& p_unproved) {
+void cam::Environment::complete_departure(const Transit& p_transit, const std::optional<Error>& p_unproved) {
 	// Located at its destination first: a message sent from now on goes there, the ones that waited follow
 	m_member.endpoint_for(p_transit.m_target).set_agent_location(p_transit.m_agent_id.str(), p_transit.m_target);
 	if (const AgentPointer l_agent = m_agent_collection.drop_frozen(p_transit.m_agent_id); l_agent) {

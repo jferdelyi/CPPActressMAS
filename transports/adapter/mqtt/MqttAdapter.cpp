@@ -33,9 +33,9 @@
 
 namespace {
 
-	using cam::transport::ErrorCategory;
-	using cam::transport::ErrorCode;
-	using cam::transport::make_error;
+	using cam::ErrorCategory;
+	using cam::ErrorCode;
+	using cam::make_error;
 
 	constexpr int QOS = 1;
 	constexpr std::chrono::seconds KEEP_ALIVE{30};
@@ -73,7 +73,7 @@ struct cam::MqttAdapter::Client {
 	 * A question of the bus waiting for the reply of its agent.
 	 **/
 	struct Question {
-		std::future<transport::Result<MessagePointer>> m_reply;
+		FutureReply m_reply;
 		std::string m_response_topic;
 		std::vector<std::uint8_t> m_correlation;
 	};
@@ -191,7 +191,7 @@ const std::string& cam::MqttAdapter::name() const {
 	return m_name;
 }
 
-cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
+cam::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 	if (m_client) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "MQTT adapter already open");
 	}
@@ -229,7 +229,7 @@ cam::transport::Result<void> cam::MqttAdapter::open(AdapterContext& p_context) {
 	return {};
 }
 
-cam::transport::Result<void> cam::MqttAdapter::make_client() {
+cam::Result<void> cam::MqttAdapter::make_client() {
 	transport::detail::ensure_mosquitto_library();
 	m_client = std::make_unique<Client>();
 	for (const auto& l_routes: {&m_config.m_push, &m_config.m_ask}) {
@@ -260,11 +260,11 @@ cam::transport::Result<void> cam::MqttAdapter::make_client() {
 															 .m_certificate_file = m_config.m_certificate_file,
 															 .m_key_file = m_config.m_key_file,
 															 .m_verify_peer = m_config.m_verify_peer})
-			   : transport::Result<void>{};
+			   : Result<void>{};
 }
 
-cam::transport::Result<void> cam::MqttAdapter::wait_ready(const std::string& p_broker,
-														  const std::chrono::steady_clock::time_point p_deadline) {
+cam::Result<void> cam::MqttAdapter::wait_ready(const std::string& p_broker,
+											   const std::chrono::steady_clock::time_point p_deadline) {
 	std::unique_lock<std::mutex> l_lock(m_client->m_mutex);
 	const bool l_answered = m_client->m_condition.wait_until(l_lock, p_deadline, [this] {
 		return m_client->m_lost || (m_client->m_connack && (m_client->m_connack_reason != 0 || m_client->m_subscribed));

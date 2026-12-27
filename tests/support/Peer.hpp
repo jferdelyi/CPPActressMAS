@@ -147,8 +147,8 @@ namespace cam::test::peer {
 					l_online += l_environment.m_online ? 1 : 0;
 				}
 				if (l_online >= m_environments) {
-					m_done = static_cast<bool>(broadcast(
-						cam::json("wave"), cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network}));
+					m_done = static_cast<bool>(
+						broadcast(cam::json("wave"), cam::SendOptions{.m_scope = cam::Scope::Network}));
 				}
 			}
 			if (m_stop.load()) {
@@ -175,10 +175,10 @@ namespace cam::test::peer {
 				m_recorder(p_recorder) {}
 
 	protected:
-		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			m_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
-		void on_environment_left(const cam::transport::EnvironmentInfo& p_info) override {
+		void on_environment_left(const cam::EnvironmentInfo& p_info) override {
 			m_recorder.record(m_label + ":left:" + p_info.m_name);
 		}
 
@@ -219,7 +219,7 @@ namespace cam::test::peer {
 	 * @param p_client The client, in the namespace of the peer
 	 **/
 	inline void say_bye(const cam::Client& p_client) {
-		(void) p_client.ask_by_name("listener-a", std::string("bye"), 1s, {.m_scope = cam::transport::Scope::Network});
+		(void) p_client.ask_by_name("listener-a", std::string("bye"), 1s, {.m_scope = cam::Scope::Network});
 	}
 
 	/**
@@ -244,7 +244,7 @@ namespace cam::test::peer {
 		p_stop = false;
 		std::optional<cam::Client> l_client;
 		if (p_with_client) {
-			l_client.emplace(p_network, cam::transport::EndpointConfig{.m_name = "peer-client"});
+			l_client.emplace(p_network, cam::EndpointConfig{.m_name = "peer-client"});
 			std::cout << "client " << l_client->id() << std::endl;
 		}
 		PeerEnvironment l_a("peer-a", p_recorder);

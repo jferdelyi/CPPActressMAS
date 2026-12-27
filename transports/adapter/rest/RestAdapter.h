@@ -166,7 +166,7 @@ namespace cam {
 		 * @return Success, InvalidConfiguration when it would listen beyond the machine without a token, or
 		 * TransportFailure when the address cannot be listened on
 		 **/
-		transport::Result<void> open(AdapterContext& p_context) override;
+		Result<void> open(AdapterContext& p_context) override;
 
 		/**
 		 * Stop listening; the requests in progress end first (a question waiting for its reply gets 503).
