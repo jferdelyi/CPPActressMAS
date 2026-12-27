@@ -258,22 +258,29 @@ TEST_CASE("an agent stopped by another thread during a turn is seen no more, and
 }
 
 TEST_CASE("an agent that stops before its first turn is not counted any more") {
-	cam::Environment l_environment({.m_turns = 4, .m_mode = Mode::Sequential});
-	Field& l_field = l_environment.create_space<Field>(3, 1);
-	std::vector<int> l_sizes;
-	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
-		if (p_walker.turn() == 1) {
-			const auto l_young = std::make_shared<Walker>(2);
-			p_walker.environment()->add(l_young);
-			CHECK(l_young->move_to({1, 0}));
-			l_sizes.push_back(p_walker.space().size());
-			l_young->stop();
+	// It leaves its cell at once, or at the next boundary only where a cell is open to many
+	for (const bool l_is_sharing: {false, true}) {
+		CAPTURE(l_is_sharing);
+		cam::Environment l_environment({.m_turns = 4, .m_mode = Mode::Sequential});
+		Field& l_field = l_environment.create_space<Field>(3, 1);
+		if (l_is_sharing) {
+			l_field.allow_many({2, 0});
 		}
-		l_sizes.push_back(p_walker.space().size());
-	});
-	l_environment.start();
-	CHECK(l_sizes == std::vector<int>{2, 1, 1, 1});
-	CHECK(l_field.is_free({1, 0}));
+		std::vector<int> l_sizes;
+		l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
+			if (p_walker.turn() == 1) {
+				const auto l_young = std::make_shared<Walker>(2);
+				p_walker.environment()->add(l_young);
+				CHECK(l_young->move_to({1, 0}));
+				l_sizes.push_back(p_walker.space().size());
+				l_young->stop();
+			}
+			l_sizes.push_back(p_walker.space().size());
+		});
+		l_environment.start();
+		CHECK(l_sizes == std::vector<int>{2, 1, 1, 1});
+		CHECK(l_field.is_free({1, 0}));
+	}
 }
 
 TEST_CASE("an agent takes over the cell of another one, which leaves the environment") {
