@@ -41,7 +41,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	const std::uint8_t* raw(const char* p_text) {
 		return reinterpret_cast<const std::uint8_t*>(p_text);
@@ -61,25 +61,25 @@ namespace {
 	// random_permutation(0) computed p_number - 1 in size_t and read out of bounds; the probes stay as
 	// regression tests (an empty environment runs one empty turn and finishes, as the C# does).
 	void empty_start_parallel() {
-		cam::Environment l_env(3, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Parallel});
 		l_env.start();
 		std::cout << "OK no crash\n";
 	}
 
 	void empty_start_sequential() {  // witness: the Sequential branch never calls random_permutation
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		l_env.start();
 		std::cout << "OK no crash\n";
 	}
 
 	void empty_start_sequential_random() {
-		cam::Environment l_env(3, Mode::SequentialRandom);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::SequentialRandom});
 		l_env.start();
 		std::cout << "OK no crash\n";
 	}
 
 	void continue_all_dead_parallel() {
-		cam::Environment l_env(2, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Parallel});
 		l_env.add<Quitter>("q");
 		l_env.start();  // turn 1: stop(); start() leaves before process_buffers
 		std::cout << "count after start=" << l_env.agents_count() << " (dead agent still counted)\n";
@@ -89,20 +89,20 @@ namespace {
 
 	// ---------------------------------------------------------------- removal (fixed)
 	void remove_unknown() {
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.remove("does-not-exist");  // used to dereference the null pointer of get(); now ignored
 		std::cout << "OK no crash\n";
 	}
 
 	void remove_buffered() {
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Plain>("x");  // added, not inserted yet: removed at once, as the C#
 		l_env.remove(l_id);
 		std::cout << "OK no crash\n";
 	}
 
 	void remove_then_send_by_name() {
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Plain>("target");
 		l_env.start();  // agent inserted
 		l_env.remove(l_id);  // used to erase m_agents only, not m_agents_by_name
@@ -117,7 +117,7 @@ namespace {
 	};
 
 	void random_agent_bound() {  // one bounded draw, an id returned
-		PickerEnvironment l_env(1, Mode::Sequential, 0, 1);
+		PickerEnvironment l_env({.m_turns = 1, .m_mode = Mode::Sequential, .m_delay_after_turn = 0, .m_seed = 1});
 		l_env.add<Plain>("only");
 		l_env.start();
 		for (int i = 0; i < 20; ++i) {
@@ -143,7 +143,7 @@ namespace {
 	};
 
 	void observables_parallel() {  // views shown by their owner while the others look, in Parallel turns
-		cam::Environment l_env(50, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 50, .m_mode = Mode::Parallel});
 		for (int i = 0; i < 8; i++) {
 			l_env.add<Watcher>("o" + std::to_string(i));
 		}
@@ -155,19 +155,19 @@ namespace {
 		explicit Gossip(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			for (int i = 0; i < 50; i++) {
-				change<json>([&](json& p_heard) {
+				change<cam::json>([&](cam::json& p_heard) {
 					p_heard[name() + std::to_string(i % 5)] = i;  // insertions: concurrent rebalance
 					p_heard.erase(name() + std::to_string((i + 2) % 5));
 				});
-				volatile std::size_t l_size = shared<json>().size() + environment()->shared<json>().size();
+				volatile std::size_t l_size = shared<cam::json>().size() + environment()->shared<cam::json>().size();
 				(void) l_size;
 			}
 		}
 	};
 
 	void shared_value_parallel() {  // a shared value changed and read by the agents of Parallel turns
-		cam::Environment l_env(30, Mode::Parallel);
-		l_env.share(json::object());
+		cam::Environment l_env({.m_turns = 30, .m_mode = Mode::Parallel});
+		l_env.share(cam::json::object());
 		for (int i = 0; i < 8; i++) {
 			l_env.add<Gossip>("g" + std::to_string(i));
 		}
@@ -188,11 +188,11 @@ namespace {
 
 	struct Pinger final : cam::Agent {  // reads is_dead() of every victim each turn
 		explicit Pinger(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { send_by_name("victim", json("ping"), false); }
+		void default_action() override { send_by_name("victim", cam::json("ping"), false); }
 	};
 
 	void stop_and_send_parallel() {  // fixed: atomic dead flag
-		cam::Environment l_env(10, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 10, .m_mode = Mode::Parallel});
 		for (int i = 0; i < 4; i++) {
 			l_env.add<Victim>("victim", 5 * i);
 		}
@@ -214,7 +214,7 @@ namespace {
 	};
 
 	void remove_during_parallel_turn() {  // fixed
-		cam::Environment l_env(20, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Parallel});
 		l_env.add<Remover>("killer");
 		for (int i = 0; i < 200; i++) {
 			l_env.add<Remover>("victim");
@@ -236,7 +236,7 @@ namespace {
 	};
 
 	void remove_during_sequential_turn() {  // fixed
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<SequentialKiller>("killer");
 		for (int i = 0; i < 6; i++) {
 			l_env.add<SequentialKiller>("victim");
@@ -306,7 +306,8 @@ namespace {
 	// ---------------------------------------------------------------- random generator per environment (fixed)
 	void rng_two_threads() {
 		const auto l_run = [] {
-			cam::Environment l_env(200, Mode::SequentialRandom, 0, 1);
+			cam::Environment l_env(
+				{.m_turns = 200, .m_mode = Mode::SequentialRandom, .m_delay_after_turn = 0, .m_seed = 1});
 			for (const char* l_name: {"A", "B", "C"}) {
 				l_env.add<Plain>(l_name);
 			}
@@ -321,7 +322,7 @@ namespace {
 
 	// ---------------------------------------------------------------- identifier returned by add (fixed)
 	void dangling_add_ref() {
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		const cam::AgentId& l_id = l_env.add<Quitter>("q1");  // a copy now (it referred to Agent::m_id)
 		l_env.add<Quitter>("q2");  // q2 no longer stays alive in the sentinel node of m_new_agents
 		l_env.start();  // q1 and q2 stop and are removed: q1 is destroyed

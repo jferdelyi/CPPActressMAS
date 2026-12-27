@@ -42,7 +42,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -163,7 +163,8 @@ namespace {
 	struct JsonReader final : cam::Agent {
 		explicit JsonReader(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			static_assert(std::is_same_v<decltype(p_message->as_json()), const json&>, "a JSON content is read only");
+			static_assert(std::is_same_v<decltype(p_message->as_json()), const cam::json&>,
+						  "a JSON content is read only");
 			g_recorder.record("json:" + std::to_string(reinterpret_cast<std::uintptr_t>(&p_message->as_json())));
 		}
 	};
@@ -171,7 +172,7 @@ namespace {
 	// Broadcasts a JSON value at setup.
 	struct JsonBroadcaster final : cam::Agent {
 		explicit JsonBroadcaster(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { broadcast(json{{"value", 42}}); }
+		void setup() override { broadcast(cam::json{{"value", 42}}); }
 	};
 
 	// Records "<name>:default:<turn>" or "<name>:<content>:<turn>"; the one named "b" sends "ping" to "a" at its first
@@ -631,7 +632,7 @@ TEST_SUITE("delivery") {
 		for (const std::size_t l_size: {std::size_t{5}, std::size_t{22}, std::size_t{23}, std::size_t{2000}}) {
 			CAPTURE(l_size);
 			const std::string l_text(l_size, 'x');
-			cam::Environment l_env(3, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 			l_env.add<Announcer>("announcer", l_text);
 			std::vector<std::shared_ptr<Keeper>> l_keepers;
 			for (int i = 0; i < 3; ++i) {
@@ -817,7 +818,7 @@ TEST_SUITE("delivery") {
 
 	TEST_CASE("a fragment is found anywhere in a name, by a search and by a send") {
 		g_recorder.clear();
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_worker = l_env.add<Collector>("worker-3");
 		l_env.add<Collector>("boss");
 		l_env.start();  // setup turn
@@ -922,7 +923,7 @@ TEST_SUITE("delivery") {
 	TEST_CASE("a send to the first agent of a name reaches the agent a search finds first, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			cam::Environment l_env(1, l_mode);
+			cam::Environment l_env({.m_turns = 1, .m_mode = l_mode});
 			std::vector<cam::AgentId> l_twins;
 			for (int i = 0; i < 9; ++i) {
 				l_twins.push_back(l_env.add<Namesake>("twin"));
@@ -946,7 +947,7 @@ TEST_SUITE("delivery") {
 	TEST_CASE("a broadcast reaches its sender too when it asks for its own copy, as includeSender of the C#") {
 		for (const bool l_include: {false, true}) {
 			g_recorder.clear();
-			cam::Environment l_env(3, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 			l_env.add<Crier>("crier", l_include);
 			l_env.add<Hearer>("hearer");
 			l_env.start();  // turn 1: the crier broadcasts; turn 2: it reads its own copy, when asked
@@ -957,7 +958,7 @@ TEST_SUITE("delivery") {
 
 	TEST_CASE("a broadcast without any option does not come back to its sender") {
 		g_recorder.clear();
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		l_env.add<PlainCrier>("crier");
 		l_env.add<Hearer>("hearer");
 		l_env.start();
@@ -967,7 +968,7 @@ TEST_SUITE("delivery") {
 
 	TEST_CASE("send_to_many serves each receiver once, and an unknown one does not stop the others") {
 		g_recorder.clear();
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		const cam::AgentId l_a = l_env.add<Hearer>("a");
 		const cam::AgentId l_b = l_env.add<Hearer>("b");
 		l_env.add<Distributor>("distributor", std::vector<cam::AgentId>{l_a, cam::AgentId("nobody"), l_b});
@@ -979,7 +980,7 @@ TEST_SUITE("delivery") {
 
 	TEST_CASE("send_to_many gives the error of its first receiver that fails") {
 		g_recorder.clear();
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		const cam::AgentId l_a = l_env.add<Hearer>("a");
 		l_env.add<FirstError>("distributor",
 							  std::vector<cam::AgentId>{cam::AgentId("nobody-1"), l_a, cam::AgentId("nobody-2")});
@@ -1003,15 +1004,15 @@ TEST_SUITE("delivery") {
 			}
 			std::vector<cam::MessagePointer> m_kept;
 		};
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const auto l_giver = std::make_shared<Giver>("giver");
 		const auto l_first = std::make_shared<Keeper>("first");
 		const auto l_second = std::make_shared<Keeper>("second");
 		const std::vector<cam::AgentId> l_ids{l_env.add(l_first), l_env.add(l_second)};
 		l_env.add(l_giver);
-		json l_given = std::string(100, 'g');
+		cam::json l_given = std::string(100, 'g');
 		const char* const l_place = l_given.get_ref<const std::string&>().data();
-		const json l_kept = std::string(100, 'k');
+		const cam::json l_kept = std::string(100, 'k');
 		REQUIRE(l_giver->send(l_ids[0], std::move(l_given)));
 		REQUIRE(l_giver->send(l_ids[0], l_kept));
 		REQUIRE(l_giver->send_to_many(l_ids, l_kept));
@@ -1028,7 +1029,7 @@ TEST_SUITE("delivery") {
 	TEST_CASE(
 		"all_agents gives every living agent in its order, the agents not inserted yet last, as AllAgents of the C#") {
 		g_recorder.clear();
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_a = l_env.add<Hearer>("a");
 		const cam::AgentId l_b = l_env.add<Hearer>("b");
 		const cam::AgentId l_census = l_env.add<Census>("census");

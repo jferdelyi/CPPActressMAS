@@ -68,14 +68,14 @@ namespace {
 TEST_CASE("a message says what it carries") {
 	const std::vector<std::uint8_t> l_bytes = {1, 2, 3};
 	CHECK(describe(cam::Message("ada", "bob", std::string("hello"))) == "a text: hello");
-	CHECK(describe(cam::Message("ada", "bob", json{{"x", 1}})) == "a value: {\"x\":1}");
+	CHECK(describe(cam::Message("ada", "bob", cam::json{{"x", 1}})) == "a value: {\"x\":1}");
 	CHECK(describe(cam::Message("ada", "bob", l_bytes.data(), l_bytes.size())) == "3 bytes");
 	CHECK(describe(cam::Message()) == "nothing");
 }
 
 TEST_CASE("a message as a value, as a text, as a line of a log") {
 	//! [text]
-	const cam::Message l_message("ada", "bob", json{{"x", 1}});
+	const cam::Message l_message("ada", "bob", cam::json{{"x", 1}});
 	CHECK(l_message.to_json().at("x") == 1);         // a JSON value, whatever the kind: a text becomes a JSON string
 	CHECK(l_message.to_string() == "{\"x\":1}");     // a text, whatever the kind
 	CHECK(l_message.format() == "[ada -> bob]: {\"x\":1}");  // with the ids; Agent::format puts the names
@@ -118,7 +118,7 @@ TEST_CASE("the content as it was given") {
 }
 
 TEST_CASE("an agent keeps messages") {
-	cam::Environment l_environment({.m_turns = 4, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 4, .m_mode = cam::Mode::Sequential});
 	const auto l_archivist = std::make_shared<Archivist>("archivist");
 	const cam::AgentId l_id = l_environment.add(l_archivist);
 	REQUIRE(l_environment.send_content("ext", l_id, std::string("first")));

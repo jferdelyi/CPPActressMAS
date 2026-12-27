@@ -35,7 +35,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -58,7 +58,7 @@ namespace {
 	// Sends one message at setup, by id, to a given agent.
 	struct Sender final : cam::Agent {
 		Sender(const std::string& p_name, cam::AgentId p_target_id) : Agent(p_name), m_target_id(p_target_id) {}
-		void setup() override { send(m_target_id, json("hello")); }
+		void setup() override { send(m_target_id, cam::json("hello")); }
 
 	private:
 		cam::AgentId m_target_id;
@@ -73,15 +73,15 @@ namespace {
 				m_first_only(p_first_only) {}
 		void setup() override {
 			if (m_mode == "name") {
-				send_by_name(m_target, json("by name"), m_first_only);
+				send_by_name(m_target, cam::json("by name"), m_first_only);
 			} else if (m_mode == "fragment") {
-				send_by_fragment_name(m_target, json("by fragment"), m_first_only);
+				send_by_fragment_name(m_target, cam::json("by fragment"), m_first_only);
 			} else if (m_mode == "fragment string") {
 				send_by_fragment_name(m_target, std::string("string by fragment"), m_first_only);
 			} else if (m_mode == "fragment chars") {
 				send_by_fragment_name(m_target, "chars by fragment", m_first_only);
 			} else if (m_mode == "broadcast") {
-				broadcast(json("to all"));
+				broadcast(cam::json("to all"));
 			}
 		}
 
@@ -111,10 +111,10 @@ namespace {
 			const std::string l_broadcast_bytes = "broadcast bytes";
 			send_by_name("worker", std::string("name text"), false);
 			send_by_name("worker", raw(l_name_bytes), l_name_bytes.size(), false);
-			send_by_name("worker", json("name json"), false);
+			send_by_name("worker", cam::json("name json"), false);
 			broadcast(std::string("broadcast text"));
 			broadcast(raw(l_broadcast_bytes), l_broadcast_bytes.size());
-			broadcast(json("broadcast json"));
+			broadcast(cam::json("broadcast json"));
 		}
 	};
 
@@ -204,7 +204,7 @@ namespace {
 			const std::string l_bytes = "id bytes";
 			send(m_target_id, raw(l_bytes), l_bytes.size());
 			send(m_target_id, std::string("id text"));
-			send(m_target_id, json("id json"));
+			send(m_target_id, cam::json("id json"));
 		}
 
 	private:
@@ -250,7 +250,7 @@ namespace {
 				m_parent_id(p_parent_id),
 				m_number(p_number) {}
 		void setup() override {
-			send(m_parent_id, json{{"child", m_number}});
+			send(m_parent_id, cam::json{{"child", m_number}});
 			stop();
 		}
 
@@ -342,7 +342,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("a message sent by id is delivered at the next turn, hooks run once per turn and once at the end") {
 		g_recorder.clear();
-		HookedEnvironment l_env(3, Mode::Sequential);
+		HookedEnvironment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		const cam::AgentId l_receiver = l_env.add<Receiver>("receiver");
 		l_env.add<Sender>("sender", l_receiver);
 		l_env.start();
@@ -360,7 +360,7 @@ TEST_SUITE("unit") {
 		static_assert(!std::is_default_constructible_v<cam::Message::Key>);
 
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_receiver = l_env.add<OriginReceiver>("receiver");
 		const cam::AgentId l_sender = l_env.add<IdSpeaker>("speaker", l_receiver);
 		l_env.start();
@@ -374,7 +374,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("a shared text reaches every receiver as text, all of them reading the same characters") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		for (int i = 0; i < 3; i++) {
 			l_env.add<BufferReceiver>("worker");
 		}
@@ -394,7 +394,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("send_by_name reaches every agent of that name, or the first one only") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("worker");
 		l_env.add<Receiver>("worker");
 		l_env.add<Receiver>("other");
@@ -404,7 +404,7 @@ TEST_SUITE("unit") {
 		CHECK(g_recorder.count_of("other:\"by name\"") == 0);
 
 		g_recorder.clear();
-		cam::Environment l_env_first(2, Mode::Sequential);
+		cam::Environment l_env_first({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env_first.add<Receiver>("worker");
 		l_env_first.add<Receiver>("worker");
 		l_env_first.add<Addresser>("one", "name", "worker", true);
@@ -414,7 +414,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("send_by_fragment_name reaches the agents whose name contains the fragment") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("worker-1");
 		l_env.add<Receiver>("worker-2");
 		l_env.add<Receiver>("manager");
@@ -427,7 +427,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("send_by_fragment_name sends a text as well, from a string or from characters") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<KindReceiver>("worker-1");
 		l_env.add<KindReceiver>("worker-2");
 		l_env.add<KindReceiver>("manager");
@@ -444,7 +444,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("send by name reaches its agents among many, by key, and by fragment") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		for (int i = 0; i < 1000; i++) {
 			l_env.add<Receiver>("n" + std::to_string(i));
 		}
@@ -462,7 +462,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("broadcast reaches every other agent but not the sender") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("r1");
 		l_env.add<Receiver>("r2");
 		l_env.add<Addresser>("speaker", "broadcast", "", false);
@@ -475,7 +475,7 @@ TEST_SUITE("unit") {
 	TEST_CASE("every receiver of a send by name or a broadcast gets the whole content, text, JSON or bytes") {
 		// The content is copied for every receiver but the last, which takes it: none may get a moved-from value
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		for (int i = 0; i < 3; i++) {
 			l_env.add<KindReceiver>("worker");
 		}
@@ -494,7 +494,7 @@ TEST_SUITE("unit") {
 		for (const std::string l_mode: {"id", "name", "broadcast"}) {
 			CAPTURE(l_mode);
 			g_recorder.clear();
-			cam::Environment l_env(2, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 			const auto l_reader = l_env.add<AddressReceiver>("reader");
 			l_env.add<TextGiver>("giver", l_mode, l_reader);
 			l_env.start();
@@ -506,7 +506,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("agents born and removed over the turns exchange JSON, and an over-aligned agent keeps its alignment") {
 		g_recorder.clear();
-		cam::Environment l_env(20, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Sequential});
 		l_env.add<Parent>("parent");
 		l_env.add<Aligned>("aligned");
 		l_env.start();
@@ -522,7 +522,7 @@ TEST_SUITE("unit") {
 	TEST_CASE("in Sequential mode the agents run in insertion order, after removals and additions") {
 		// Locks the order kept by the one-pass removal of the dead agents
 		g_recorder.clear();
-		cam::Environment l_env(4, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 4, .m_mode = Mode::Sequential});
 		l_env.add<OrderedAgent>("a", false, true);
 		l_env.add<OrderedAgent>("b", true, false);
 		l_env.add<OrderedAgent>("c", true, false);
@@ -535,7 +535,7 @@ TEST_SUITE("unit") {
 	TEST_CASE("in SequentialRandom mode every alive agent runs once per turn, after removals and additions") {
 		// Same agents as in Sequential mode: only the order within a turn may differ (turn buffers reused)
 		g_recorder.clear();
-		cam::Environment l_env(4, Mode::SequentialRandom);
+		cam::Environment l_env({.m_turns = 4, .m_mode = Mode::SequentialRandom});
 		l_env.add<OrderedAgent>("a", false, true);
 		l_env.add<OrderedAgent>("b", true, false);
 		l_env.add<OrderedAgent>("c", true, false);
@@ -549,7 +549,7 @@ TEST_SUITE("unit") {
 	}
 
 	TEST_CASE("lookups by name, fragment and id after the first turn") {
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_a1 = l_env.add<Receiver>("agent-1");
 		const cam::AgentId l_a2 = l_env.add<Receiver>("agent-2");
 		l_env.add<Receiver>("monitor");
@@ -567,7 +567,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("an agent looks the others up by name, and finds nothing for an unknown name") {
 		g_recorder.clear();
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("agent-1");
 		l_env.add<Receiver>("agent-2");
 		l_env.add<Finder>("finder");
@@ -591,7 +591,7 @@ TEST_SUITE("unit") {
 			std::string m_name;
 			int m_size = 0;
 		};
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		CHECK_THROWS_AS((void) l_env.shared<Planet>(), std::logic_error);  // nothing shared yet
 		l_env.share(Planet{"mars", 11});
 		l_env.share(3.5);
@@ -606,7 +606,7 @@ TEST_SUITE("unit") {
 	TEST_CASE("a message built by hand carries its sender, receiver and content, whatever the constructor") {
 		const cam::AgentId l_sender("sender");
 		const cam::AgentId l_receiver("receiver");
-		const cam::Message l_shared_json(l_sender, l_receiver, std::make_shared<const json>(json{{"k", 1}}));
+		const cam::Message l_shared_json(l_sender, l_receiver, std::make_shared<const cam::json>(cam::json{{"k", 1}}));
 		CHECK(l_shared_json.sender() == l_sender);
 		CHECK(l_shared_json.receiver() == l_receiver);
 		CHECK(l_shared_json.kind() == cam::ContentKind::Json);
@@ -620,7 +620,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("an agent that stops before the last turn is removed and the simulation ends when empty") {
 		g_recorder.clear();
-		HookedEnvironment l_env(10, Mode::Sequential);
+		HookedEnvironment l_env({.m_turns = 10, .m_mode = Mode::Sequential});
 		l_env.add<Quitter>("q");
 		l_env.start();  // turn 0: setup; turn 1: quit; removed at the end of turn 1; no agent left: stop
 		CHECK(g_recorder.count_of("q:quit") == 1);
@@ -633,7 +633,7 @@ TEST_SUITE("unit") {
 	TEST_CASE("an empty environment runs one empty turn and finishes once, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			HookedEnvironment l_env(3, l_mode);
+			HookedEnvironment l_env({.m_turns = 3, .m_mode = l_mode});
 			l_env.start();
 			CHECK(g_recorder.count_of("turn:0") == 1);
 			CHECK(g_recorder.count_of("turn:1") == 0);
@@ -644,7 +644,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("a removed agent is gone from the name index, send_by_name delivers nothing") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Receiver>("target");
 		l_env.start();
 		REQUIRE(l_env.agents_count() == 1);
@@ -659,7 +659,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("in Parallel mode every agent runs exactly once per turn") {
 		g_recorder.clear();
-		cam::Environment l_env(6, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 6, .m_mode = Mode::Parallel});
 		for (int i = 0; i < 50; i++) {
 			l_env.add<OrderedAgent>("p" + std::to_string(i), false, false);
 		}
@@ -673,7 +673,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("messages sent by id in Parallel mode are all delivered") {
 		g_recorder.clear();
-		cam::Environment l_env(3, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Parallel});
 		const cam::AgentId l_receiver = l_env.add<Receiver>("receiver");
 		for (int i = 0; i < 8; i++) {
 			l_env.add<Sender>("sender-" + std::to_string(i), l_receiver);
@@ -683,7 +683,7 @@ TEST_SUITE("unit") {
 	}
 
 	TEST_CASE("message contents stay typed locally and round-trip through the wire encodings") {
-		const json l_content = {{"key", "value"}, {"n", 3}};
+		const cam::json l_content = {{"key", "value"}, {"n", 3}};
 		const cam::Message l_message("sender", "receiver", l_content);
 		CHECK(l_message.kind() == cam::ContentKind::Json);
 		CHECK(l_message.as_json() == l_content);
@@ -696,7 +696,7 @@ TEST_SUITE("unit") {
 		const cam::Message l_textual("s", "r", l_text);
 		CHECK(l_textual.kind() == cam::ContentKind::Text);
 		CHECK(l_textual.as_text() == l_text);
-		CHECK(l_textual.to_json() == json(l_text));
+		CHECK(l_textual.to_json() == cam::json(l_text));
 		CHECK(l_textual.to_string() == l_text);
 
 		const cam::Message l_raw("s", "r", raw(l_text), l_text.size());
@@ -723,7 +723,7 @@ TEST_SUITE("unit") {
 			REQUIRE(l_bytes);
 			const auto l_back = decode_content(l_bytes.value(), l_format);
 			REQUIRE(l_back);
-			CHECK(*std::get<std::shared_ptr<const json>>(l_back.value()) == l_content);
+			CHECK(*std::get<std::shared_ptr<const cam::json>>(l_back.value()) == l_content);
 		}
 		const auto l_text_back = decode_content(encode_content(l_textual.content(), cam::ContentEncoding::Text).value(),
 												cam::ContentEncoding::Text);

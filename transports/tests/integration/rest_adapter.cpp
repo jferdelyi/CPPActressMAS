@@ -53,15 +53,15 @@ namespace {
 				g_recorder.record("text:" + p_message->to_string());
 				return;
 			}
-			const json& l_content = p_message->as_json();
+			const cam::json& l_content = p_message->as_json();
 			const std::string l_path = l_content.value("path", std::string());
 			if (l_path.ends_with("/power")) {
 				g_recorder.record("power:" + l_content["payload"].dump());
 				if (l_content["payload"].is_number() && l_content["payload"].get<double>() > 40.0) {
-					(void) send_by_name("web", json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
+					(void) send_by_name("web", cam::json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
 				}
 			} else if (l_path.ends_with("/state")) {
-				(void) send(p_message->sender(), json{{"state", "supervised"}, {"asked", l_content["payload"]}});
+				(void) send(p_message->sender(), cam::json{{"state", "supervised"}, {"asked", l_content["payload"]}});
 			} else if (l_path.ends_with("/echo")) {
 				(void) send(p_message->sender(), "echo:" + l_content["payload"].dump());
 			}
@@ -90,7 +90,7 @@ namespace {
 	};
 
 	cam::EnvironmentConfig site() {
-		return {.m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false};
+		return {.m_mode = cam::Mode::Parallel, .m_stop_if_empty = false};
 	}
 
 	cam::RestAdapterConfig web(const std::uint16_t p_port = 0) {
@@ -142,7 +142,7 @@ TEST_CASE("the bus pushes to an agent, asks it, and reads the value the agent se
 	REQUIRE(l_posted);
 	CHECK(l_posted->status == 200);
 	CHECK(l_posted->get_header_value("Content-Type") == "application/json");
-	CHECK(json::parse(l_posted->body) == json{{"state", "supervised"}, {"asked", {{"q", "all"}}}});
+	CHECK(cam::json::parse(l_posted->body) == cam::json{{"state", "supervised"}, {"asked", {{"q", "all"}}}});
 	const auto l_got = l_client.Get("/v1/site/echo?unit=kW");
 	REQUIRE(l_got);
 	CHECK(l_got->status == 200);
@@ -167,14 +167,14 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 	const auto l_agents = l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "agents"})", "application/json");
 	REQUIRE(l_agents);
 	CHECK(l_agents->status == 200);
-	const json l_answer = json::parse(l_agents->body);
+	const cam::json l_answer = cam::json::parse(l_agents->body);
 	REQUIRE(l_answer.contains("agents"));
 	REQUIRE(l_answer["agents"].size() == 1);
 	CHECK(l_answer["agents"][0]["name"] == "supervisor");
 	const auto l_environment =
 		l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "environment"})", "application/json");
 	REQUIRE(l_environment);
-	CHECK(json::parse(l_environment->body)["id"] == l_site.id());
+	CHECK(cam::json::parse(l_environment->body)["id"] == l_site.id());
 }
 
 TEST_CASE("with a token, a request without it or with another one gets 401 and reaches no agent") {
@@ -355,7 +355,7 @@ TEST_CASE("a method that a path does not take gets 405 and the methods it takes;
 	const Started l_started(l_site);
 	httplib::Client l_client("127.0.0.1", l_web->port());
 	// A value set on a path that is no route: read by a GET
-	const auto l_order = std::make_shared<const json>(json{{"path", "/v1/limit"}, {"payload", 40}});
+	const auto l_order = std::make_shared<const cam::json>(cam::json{{"path", "/v1/limit"}, {"payload", 40}});
 	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_id.value(), l_order));
 	REQUIRE(cam::test::wait_until(
 		[&l_client] {

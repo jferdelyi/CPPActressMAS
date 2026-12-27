@@ -35,9 +35,9 @@ namespace {
 			explicit Counter(const std::string& p_name) : Agent(p_name) {}
 
 			// The fields that make its state, and how to take them back
-			[[nodiscard]] json save_state() const override { return {{"count", m_count}}; }
+			[[nodiscard]] cam::json save_state() const override { return {{"count", m_count}}; }
 
-			void load_state(const json& p_state) override { m_count = p_state.at("count").get<int>(); }
+			void load_state(const cam::json& p_state) override { m_count = p_state.at("count").get<int>(); }
 
 			void default_action() override {
 				m_count++;

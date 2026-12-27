@@ -34,7 +34,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -201,7 +201,7 @@ TEST_SUITE("removal") {
 	TEST_CASE(
 		"in Parallel mode a victim removed during a turn runs once in that turn, then never, and is gone at once") {
 		g_recorder.clear();
-		cam::Environment l_env(4, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 4, .m_mode = Mode::Parallel});
 		l_env.add<Killer>("killer");
 		for (int i = 0; i < 50; i++) {
 			l_env.add<Victim>("victim");
@@ -219,7 +219,7 @@ TEST_SUITE("removal") {
 	TEST_CASE("in Sequential mode a victim removed before its turn is skipped, after its turn it has run") {
 		g_recorder.clear();
 		{
-			cam::Environment l_env(3, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 			l_env.add<Killer>("killer");
 			l_env.add<Victim>("victim");
 			l_env.start();
@@ -229,7 +229,7 @@ TEST_SUITE("removal") {
 		}
 		g_recorder.clear();
 		{
-			cam::Environment l_env(3, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 			l_env.add<Victim>("victim");
 			l_env.add<Killer>("killer");
 			l_env.start();
@@ -263,7 +263,7 @@ TEST_SUITE("removal") {
 	TEST_CASE("an agent that removes itself finishes its action, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			cam::Environment l_env(4, l_mode);
+			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode});
 			l_env.add<Plain>("plain");
 			for (int i = 0; i < 5; i++) {
 				l_env.add<SelfRemover>("self");
@@ -276,7 +276,7 @@ TEST_SUITE("removal") {
 
 	TEST_CASE("an agent removed outside a turn is destroyed at once") {
 		g_destroyed = 0;
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Tracked>("tracked");
 		l_env.add<Plain>("plain");
 		l_env.start();
@@ -292,7 +292,7 @@ TEST_SUITE("removal") {
 		// Its destructor removes an inserted agent, which takes the exclusive lock: destroyed under the lock of the search,
 		// it would wait for itself
 		g_destroyed = 0;
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_friend = l_env.add<Plain>("friend");
 		l_env.start();  // the friend is inserted
 		const cam::AgentId l_mourner = l_env.add<Mourner>("mourner", l_friend);  // waits for its insertion
@@ -305,7 +305,7 @@ TEST_SUITE("removal") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
 			g_destroyed = 0;
-			cam::Environment l_env(3, l_mode);  // the first turn is the one of setup()
+			cam::Environment l_env({.m_turns = 3, .m_mode = l_mode});  // the first turn is the one of setup()
 			l_env.add<Hesitant>("hesitant");
 			l_env.start();
 			CHECK(g_recorder.entries() == std::vector<std::string>{"destroyed:0", "destroyed:1"});
@@ -316,7 +316,7 @@ TEST_SUITE("removal") {
 		g_destroyed = 0;
 		constexpr int l_count = 2000;
 		{
-			cam::Environment l_env(1, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 			l_env.add<Tracked>("friend");
 			std::atomic<bool> l_done{false};
 			std::thread l_other([&] {
@@ -343,7 +343,7 @@ TEST_SUITE("removal") {
 			for (const int l_removed: {0, 1}) {
 				INFO((l_during_turn ? "during a turn" : "outside a turn") << ", twin" << l_removed << " removed");
 				g_recorder.clear();
-				cam::Environment l_env(3, Mode::Sequential);
+				cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 				const cam::AgentId l_twin0 = l_env.add<Twin>("twin", 0);
 				const cam::AgentId l_twin1 = l_env.add<Twin>("twin", 1);
 				const cam::AgentId l_target = l_removed == 0 ? l_twin0 : l_twin1;
@@ -367,7 +367,7 @@ TEST_SUITE("removal") {
 	TEST_CASE("removing or stopping an agent twice counts it once, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			cam::Environment l_env(4, l_mode);
+			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode});
 			l_env.add<Killer>("killer");
 			for (int i = 0; i < 5; i++) {
 				l_env.add<DoubleQuitter>("quitter");
@@ -383,7 +383,7 @@ TEST_SUITE("removal") {
 		// The boundaries of the turns without a death have nothing to erase; the one after the stop erases the agent
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_destroyed = 0;
-			cam::Environment l_env(6, l_mode);
+			cam::Environment l_env({.m_turns = 6, .m_mode = l_mode});
 			l_env.add<Plain>("plain");
 			l_env.add<LateQuitter>("late", 3);
 			l_env.start();
@@ -399,7 +399,7 @@ TEST_SUITE("removal") {
 		// never.
 		for (const auto l_mode: {Mode::Sequential, Mode::Parallel}) {
 			INFO((l_mode == Mode::Sequential ? "Sequential" : "Parallel"));
-			cam::Environment l_env(1000, l_mode);
+			cam::Environment l_env({.m_turns = 1000, .m_mode = l_mode});
 			l_env.add<Plain>("plain");
 			std::atomic<bool> l_done{false};
 			std::thread l_runner([&l_env, &l_done] {

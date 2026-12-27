@@ -189,7 +189,7 @@ class DecisionMakerAgent final : public cam::Agent {
 
 // One run of 100 sequential turns in a fixed order, as the C# EnvironmentMas(noTurns: 100, randomOrder: false, parallel: false)
 void run(const bool p_a_is_lying) {
-	cam::Environment l_environment({.m_turns = 100, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 100, .m_mode = cam::Mode::Sequential});
 	settings::s_a_is_lying = p_a_is_lying;
 	l_environment.add<BeneficiaryAgent>("a");
 	l_environment.add<BeneficiaryAgent>("b");

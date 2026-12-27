@@ -109,7 +109,7 @@ void cam::Agent::withdraw() {
 	}
 }
 
-json cam::Agent::shown() const {
+cam::json cam::Agent::shown() const {
 	json l_fields = json::object();
 	// The last type first: a field that several views give is that of the first one
 	for (const auto* l_shown = m_shown.load(std::memory_order_acquire); l_shown; l_shown = l_shown->m_next) {

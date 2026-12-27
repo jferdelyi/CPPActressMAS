@@ -34,7 +34,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	// Draws once per turn, and keeps what it drew
 	struct Drawer final : cam::Agent {

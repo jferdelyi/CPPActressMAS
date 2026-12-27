@@ -52,7 +52,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -92,7 +92,7 @@ namespace {
 		void default_action() override {
 			if (!m_sent) {
 				++m_attempts;
-				if (send(m_target_id, json("hello from afar"))) {
+				if (send(m_target_id, cam::json("hello from afar"))) {
 					m_sent = true;
 					g_recorder.record(name() + ":sent:" + std::to_string(m_attempts));
 				}
@@ -165,7 +165,7 @@ namespace {
 				m_done = true;
 				cam::transport::SendOptions l_options;
 				l_options.m_scope = cam::transport::Scope::Network;
-				(void) broadcast(json("wave"), l_options);
+				(void) broadcast(cam::json("wave"), l_options);
 			}
 			if (g_stop_keepers.load()) {
 				stop();
@@ -255,10 +255,10 @@ namespace {
 				stop();
 			}
 		}
-		[[nodiscard]] json save_state() const override {
+		[[nodiscard]] cam::json save_state() const override {
 			return {{"home", m_home_id}, {"away", m_away_id}, {"hops", m_hops}, {"counter", m_counter}};
 		}
-		void load_state(const json& p_state) override {
+		void load_state(const cam::json& p_state) override {
 			m_home_id = p_state.at("home").get<std::string>();
 			m_away_id = p_state.at("away").get<std::string>();
 			m_hops = p_state.at("hops").get<int>();
@@ -946,10 +946,11 @@ TEST_SUITE("zenoh") {
 		const std::string l_peer_a = l_ready->substr(0, l_ready->find(' '));
 		{
 			const cam::Client l_client(zenoh(17482, "cam-test-peer-admin"), {.m_name = "parent"});
-			std::optional<json> l_agents;
+			std::optional<cam::json> l_agents;
 			CHECK(cam::test::wait_until(
 				[&] {
-					auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+					auto l_reply =
+						l_client.ask_environment(l_peer_a, cam::json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
 					if (l_reply.wait_for(5s) != std::future_status::ready) {
 						return false;
 					}

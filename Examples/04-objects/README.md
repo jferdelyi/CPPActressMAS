@@ -25,7 +25,7 @@ alice got: ready: 3 x apple
 
 | Function | Header | Role here |
 |---|---|---|
-| `to_json`, `from_json` | your own code, for `json` (nlohmann::json) | How an `Order` becomes a JSON value, and back |
+| `to_json`, `from_json` | your own code, for `cam::json` (nlohmann::json) | How an `Order` becomes a JSON value, and back |
 | `Agent::send_by_name(name, json)` | `CPPActressMAS/Agent.h` | Alice sends the order as a JSON value |
 | `Message::as_json()` | `CPPActressMAS/Message.h` | The shop reads the value, then `get<Order>()` |
 | `Agent::send(id, text)` | `CPPActressMAS/Agent.h` | The shop answers the sender |

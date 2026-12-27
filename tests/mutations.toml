@@ -315,7 +315,7 @@ id = "M38"
 file = "Examples/17-wanderers/main.cpp"
 old = '''
 		return refuse(p_error.what());
-	} catch (const json::exception& p_error) {
+	} catch (const cam::json::exception& p_error) {
 		// A saved state'''
 new = '''
 		return refuse(p_error.what());

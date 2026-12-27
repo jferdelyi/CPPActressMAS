@@ -157,7 +157,7 @@ namespace fire {
 					return std::exchange(p_ground, p_ground == Ground::Grass ? Ground::Fire : p_ground) ==
 						   Ground::Grass;
 				});
-				send(p_message->sender(), json{{"lit", l_lit}});
+				send(p_message->sender(), cam::json{{"lit", l_lit}});
 			}
 	};
 	//! [weather]

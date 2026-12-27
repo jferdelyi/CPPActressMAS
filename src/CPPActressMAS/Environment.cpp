@@ -78,11 +78,6 @@ namespace {
 
 } // namespace
 
-cam::Environment::Environment(const int p_no_turns, const EnvironmentMasMode& p_mode, const int p_delay_after_turn,
-							  const unsigned int p_seed) :
-		Environment(EnvironmentConfig{
-			.m_turns = p_no_turns, .m_mode = p_mode, .m_delay_after_turn = p_delay_after_turn, .m_seed = p_seed}) {}
-
 cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_no_turns(p_config.m_turns),
 		m_delay_after_turn(p_config.m_delay_after_turn),
@@ -532,7 +527,7 @@ void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::
 	}
 }
 
-json cam::Environment::admin_answer(const MessageContent& p_content, const AdminRole p_role) {
+cam::json cam::Environment::admin_answer(const MessageContent& p_content, const AdminRole p_role) {
 	json l_answer;
 	std::optional<json> l_request;
 	if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&p_content); l_value && *l_value) {
@@ -562,11 +557,11 @@ json cam::Environment::admin_answer(const MessageContent& p_content, const Admin
 
 namespace {
 
-	const char* mode_name(const cam::EnvironmentMasMode p_mode) {
+	const char* mode_name(const cam::Mode p_mode) {
 		switch (p_mode) {
-			case cam::EnvironmentMasMode::Parallel: return "parallel";
-			case cam::EnvironmentMasMode::Sequential: return "sequential";
-			case cam::EnvironmentMasMode::SequentialRandom: return "sequential_random";
+			case cam::Mode::Parallel: return "parallel";
+			case cam::Mode::Sequential: return "sequential";
+			case cam::Mode::SequentialRandom: return "sequential_random";
 		}
 		return "";
 	}
@@ -597,8 +592,8 @@ namespace {
 
 	// The answer to "create": an environment of the program, made by its factory; a name already online would make two
 	// of that name
-	json create_answer(const cam::Environment::EnvironmentFactory& p_factory, const std::string& p_own_name,
-					   const cam::Environment& p_environment, const json& p_request) {
+	cam::json create_answer(const cam::Environment::EnvironmentFactory& p_factory, const std::string& p_own_name,
+							const cam::Environment& p_environment, const cam::json& p_request) {
 		const std::string l_name = p_request["name"].get<std::string>();
 		if (!p_factory) {
 			return cam::Admin::error("create", "this program creates no environment");
@@ -619,7 +614,7 @@ namespace {
 
 	// The answer to "add": an agent of a type of the catalogue accepted here, built from its name as an agent arriving
 	// by migration, then its state
-	json add_answer(cam::Environment& p_environment, const json& p_request) {
+	cam::json add_answer(cam::Environment& p_environment, const cam::json& p_request) {
 		const std::string l_type = p_request["type"].get<std::string>();
 		if (!p_environment.is_agent_type_registered(l_type)) {
 			return cam::Admin::error("add", "unknown agent type");
@@ -644,7 +639,7 @@ namespace {
 	}
 
 	// Why the move of an agent did not start
-	json move_refused(const cam::transport::Error& p_error) {
+	cam::json move_refused(const cam::transport::Error& p_error) {
 		switch (p_error.m_code) {
 			case ErrorCode::NotConnected: return cam::Admin::error("move", "not connected");
 			case ErrorCode::InTransit: return cam::Admin::error("move", "in transit");
@@ -657,7 +652,8 @@ namespace {
 
 } // namespace
 
-json cam::Environment::admin_operation(const std::string& p_operation, const json& p_request, const AdminRole p_role) {
+cam::json cam::Environment::admin_operation(const std::string& p_operation, const json& p_request,
+											const AdminRole p_role) {
 	if (p_operation == "environment") {
 		AdminEnvironment l_facts;
 		l_facts.m_id = m_member.m_id;
@@ -1045,7 +1041,7 @@ std::optional<std::string> cam::Environment::find_agent_name(const AgentId& p_id
 }
 
 void cam::Environment::run_turn(const int p_turn) {
-	m_commons.begin_turn(m_agent_collection.m_environment_mas_mode == EnvironmentMasMode::Parallel);
+	m_commons.begin_turn(m_agent_collection.m_environment_mas_mode == Mode::Parallel);
 	m_agent_collection.run_turn(m_commons.has_places());
 	m_commons.end_turn();
 	process_move_requests();

@@ -51,7 +51,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	// The network transports of this program, before any test
 	[[maybe_unused]] const bool g_enabled = (cam::transports::enable_all(), true);
@@ -125,7 +125,7 @@ namespace {
 	// Environment recording its transport hooks (simulation thread).
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label) :
-				Environment(0, Mode::Sequential, TURN_DELAY_MS),
+				Environment({.m_turns = 0, .m_mode = Mode::Sequential, .m_delay_after_turn = TURN_DELAY_MS}),
 				m_label(std::move(p_label)) {}
 
 	protected:

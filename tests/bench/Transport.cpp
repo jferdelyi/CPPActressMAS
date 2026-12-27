@@ -186,7 +186,7 @@ namespace {
 	// The environment of the pong in --serve: counts the environments that leave (one ping environment per trial).
 	class ServeEnvironment final : public cam::Environment {
 	public:
-		ServeEnvironment() : Environment(0, cam::EnvironmentMasMode::Sequential) {}
+		ServeEnvironment() : Environment({.m_turns = 0, .m_mode = cam::Mode::Sequential}) {}
 		std::atomic<int> m_departures{0};
 
 	protected:
@@ -374,8 +374,8 @@ int main(int argc, char** argv) {
 				return 1;
 			}
 		}
-		cam::Environment l_environment_a(0, cam::EnvironmentMasMode::Sequential);
-		cam::Environment l_environment_b(0, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_environment_a({.m_turns = 0, .m_mode = cam::Mode::Sequential});
+		cam::Environment l_environment_b({.m_turns = 0, .m_mode = cam::Mode::Sequential});
 		// A first: with Zenoh in this process it is the listening peer B connects to.
 		if (const auto l_result = connect(l_environment_a, l_settings, l_loopback); !l_result) {
 			std::cout << "skipped: " << l_result.error().m_message << std::endl;

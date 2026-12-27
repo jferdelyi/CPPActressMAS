@@ -38,7 +38,7 @@ namespace {
 			int m_lost = 0;  // times the samples on the ground, the returned ones among them, and the carried ones did
 			// not add up
 
-			explicit WatchedPlanet(const cam::EnvironmentMasMode p_mode) :
+			explicit WatchedPlanet(const cam::Mode p_mode) :
 					Planet(11, 10, 5, {.m_turns = c_turns, .m_mode = p_mode, .m_seed = 1}) {}
 
 			void turn_finished(const int p_turn) override {
@@ -87,8 +87,7 @@ namespace {
 }  // namespace
 
 TEST_CASE("every sample reaches the base, whatever the order of the agents of a turn") {
-	for (const auto l_mode: {cam::EnvironmentMasMode::Parallel, cam::EnvironmentMasMode::Sequential,
-							 cam::EnvironmentMasMode::SequentialRandom}) {
+	for (const auto l_mode: {cam::Mode::Parallel, cam::Mode::Sequential, cam::Mode::SequentialRandom}) {
 		CAPTURE(static_cast<int>(l_mode));
 		WatchedPlanet l_planet(l_mode);
 		l_planet.start();

@@ -33,7 +33,7 @@
 
 class MyEnvironment final : public cam::Environment {
 	public:
-		explicit MyEnvironment(const cam::EnvironmentMasMode p_mode) :
+		explicit MyEnvironment(const cam::Mode p_mode) :
 				Environment({.m_turns = 10,
 							 .m_mode = p_mode,
 							 .m_delay_after_turn = 100,
@@ -118,7 +118,7 @@ class MonitorAgent final : public cam::Agent {
 };
 
 int main(int argc, char** argv) {
-	MyEnvironment l_environment(cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel));
+	MyEnvironment l_environment(cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel));
 
 	constexpr int l_no_agents = 4;
 	for (int i = 1; i <= l_no_agents; i++) {

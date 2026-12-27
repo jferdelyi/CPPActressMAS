@@ -72,8 +72,7 @@ namespace {
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 0);
 	s_messages_per_agent = l_options.m_messages / 2;
-	const auto l_mode =
-		l_options.m_sequential ? cam::EnvironmentMasMode::Sequential : cam::EnvironmentMasMode::Parallel;
+	const auto l_mode = l_options.m_sequential ? cam::Mode::Sequential : cam::Mode::Parallel;
 	double l_sum = 0;
 
 	for (int l_trial = 1; l_trial <= l_options.m_trials; l_trial++) {
@@ -84,7 +83,7 @@ int main(int argc, char** argv) {
 
 		const bench::Stopwatch l_stopwatch;
 		{
-			cam::Environment l_environment(0, l_mode);
+			cam::Environment l_environment({.m_turns = 0, .m_mode = l_mode});
 			for (int i = 0; i < 2 * l_options.m_pairs; i++) {
 				l_environment.add<PairAgent>("a" + std::to_string(i), i);
 			}

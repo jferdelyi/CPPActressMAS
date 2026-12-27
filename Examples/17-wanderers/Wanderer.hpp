@@ -49,7 +49,7 @@ namespace wanderers {
 			double m_y;
 			bool m_open;
 	};
-	inline void to_json(json& p_json, const Position& p_position) {
+	inline void to_json(cam::json& p_json, const Position& p_position) {
 		p_json = {{"x", p_position.m_x}, {"y", p_position.m_y}, {"walls", p_position.m_open ? "open" : "closed"}};
 	}
 
@@ -84,14 +84,14 @@ namespace wanderers {
 			void publish() { show(Position{rounded(m_x), rounded(m_y), m_open}); }
 
 			// The number of an object at a key, from 0 to 1, or the value kept when it has none
-			static double unit_at(const json& p_object, const char* p_key, const double p_kept) {
+			static double unit_at(const cam::json& p_object, const char* p_key, const double p_kept) {
 				const auto l_value = p_object.find(p_key);
 				return l_value != p_object.end() && l_value->is_number() ? std::clamp(l_value->get<double>(), 0.0, 1.0)
 																		 : p_kept;
 			}
 
 			// A place sent by the window, {"x": 0.8, "y": 0.25}
-			void set_place(const json& p_place) {
+			void set_place(const cam::json& p_place) {
 				m_x = unit_at(p_place, "x", m_x);
 				m_y = unit_at(p_place, "y", m_y);
 				publish();
@@ -189,7 +189,7 @@ namespace wanderers {
 			//! [messages]
 			// The messages of the window: its place, a hold, its walls (above); any other message is let go
 			void action(const cam::MessagePointer& p_message) override {
-				const json& l_content = p_message->as_json();
+				const cam::json& l_content = p_message->as_json();
 				if (const auto l_place = l_content.find("place"); l_place != l_content.end() && l_place->is_object()) {
 					set_place(*l_place);
 				}
@@ -206,7 +206,7 @@ namespace wanderers {
 			//! [messages]
 
 			// On its way to the next zone, the place where it arrives there
-			[[nodiscard]] json save_state() const override {
+			[[nodiscard]] cam::json save_state() const override {
 				const double l_x = m_crossing ? m_crossing->m_x : m_x;
 				const double l_y = m_crossing ? m_crossing->m_y : m_y;
 				return {{"x", l_x}, {"y", l_y}, {"heading", m_heading}, {"walls", m_open ? "open" : "closed"}};
@@ -214,7 +214,7 @@ namespace wanderers {
 
 			// A state given by the window may lack a field: it is then in the middle, its walls closed. Shown at once: on
 			// arrival, the window sees it before its setup
-			void load_state(const json& p_state) override {
+			void load_state(const cam::json& p_state) override {
 				m_x = std::clamp(p_state.value("x", m_x), 0.0, 1.0);
 				m_y = std::clamp(p_state.value("y", m_y), 0.0, 1.0);
 				m_heading = p_state.value("heading", m_heading);

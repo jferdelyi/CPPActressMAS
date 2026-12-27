@@ -37,7 +37,7 @@ namespace {
 	struct Temperature {
 			double m_celsius;
 	};
-	void to_json(json& p_json, const Temperature& p_temperature) {
+	void to_json(cam::json& p_json, const Temperature& p_temperature) {
 		p_json = {{"celsius", p_temperature.m_celsius}};
 	}
 	//! [view]
@@ -52,12 +52,12 @@ namespace {
 
 			void setup() override { show(Temperature{m_celsius}); }
 
-			[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
+			[[nodiscard]] cam::json save_state() const override { return {{"celsius", m_celsius}}; }
 	};
 
 	//! [ask]
 	// One request of the administration channel (docs/ADMIN.md), and its answer, or nothing when there is none
-	std::optional<json> ask(const cam::Client& p_client, const std::string& p_environment, json p_request) {
+	std::optional<cam::json> ask(const cam::Client& p_client, const std::string& p_environment, cam::json p_request) {
 		p_request["cam-admin"] = 1;
 		const auto l_reply = p_client.ask_environment(p_environment, std::move(p_request), 2s).get();
 		if (!l_reply) {

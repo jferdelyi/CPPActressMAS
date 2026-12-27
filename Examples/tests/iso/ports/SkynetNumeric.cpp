@@ -57,7 +57,7 @@ class MyAgent final : public cam::Agent {
 				}
 			}
 			if (m_messages_left == 0) {
-				send_by_name("a" + std::to_string(m_parent_id), json(m_id));  // send id to parent
+				send_by_name("a" + std::to_string(m_parent_id), cam::json(m_id));  // send id to parent
 				stop();
 			}
 		}
@@ -69,7 +69,7 @@ class MyAgent final : public cam::Agent {
 				if (name() == "a0") {
 					cam::dotnet::write_line("Long Sum = " + std::to_string(m_sum));  // root reporting
 				} else {
-					send_by_name("a" + std::to_string(m_parent_id), json(m_sum));  // send sum to parent
+					send_by_name("a" + std::to_string(m_parent_id), cam::json(m_sum));  // send sum to parent
 				}
 				stop();
 			}
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
 	const auto l_start = std::chrono::steady_clock::now();
 	cam::Environment l_environment(
 		{.m_turns = 0,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::SequentialRandom),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::SequentialRandom),
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 	l_environment.add<MyAgent>("a0", 0, -1);  // the root agent

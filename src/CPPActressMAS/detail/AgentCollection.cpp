@@ -52,10 +52,9 @@ namespace {
 
 } // namespace
 
-cam::AgentCollection::AgentCollection(const EnvironmentMasMode& p_environment_mas_mode, const unsigned int p_seed,
+cam::AgentCollection::AgentCollection(const Mode& p_environment_mas_mode, const unsigned int p_seed,
 									  const RandomEngine p_random_engine, const bool p_run_setup_separately) :
-		m_turn_pool(p_environment_mas_mode == EnvironmentMasMode::Parallel ? std::make_unique<TurnPool>(worker_count())
-																		   : nullptr),
+		m_turn_pool(p_environment_mas_mode == Mode::Parallel ? std::make_unique<TurnPool>(worker_count()) : nullptr),
 		m_environment_mas_mode(p_environment_mas_mode),
 		m_run_setup_separately(p_run_setup_separately),
 		m_seed(p_seed),
@@ -461,7 +460,7 @@ void cam::AgentCollection::run_turn(const bool p_reads_around) {
 	// The collections do not change during the turn: a removal marks the agent and the boundary erases it
 
 	// Sequential: an agent removed earlier in the turn is skipped by run_turn(), as the C# (ContainsKey)
-	if (m_environment_mas_mode == EnvironmentMasMode::Sequential) {
+	if (m_environment_mas_mode == Mode::Sequential) {
 		for (auto& [l_agent_id, l_agent]: m_agents) {
 			l_agent->run_turn(m_run_setup_separately);
 		}
@@ -469,7 +468,7 @@ void cam::AgentCollection::run_turn(const bool p_reads_around) {
 		// Parallel: every agent alive at the start of the turn at once, as Parallel.Invoke of the C#, which guarantees no
 		// order; an agent added and not inserted yet runs from the next turn; an agent of this snapshot runs even if it is
 		// removed meanwhile, as in the C#
-	} else if (m_environment_mas_mode == EnvironmentMasMode::Parallel) {
+	} else if (m_environment_mas_mode == Mode::Parallel) {
 		// The list is kept while no agent comes in, leaves or stops: making it reads every agent, one after the other
 		if (!m_is_turn_kept || m_retired.load(std::memory_order_relaxed) != 0) {
 			list_turn_agents();

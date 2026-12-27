@@ -42,17 +42,17 @@ namespace site {
 					m_key(std::move(p_key)) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				const json& l_content = p_message->as_json();
+				const cam::json& l_content = p_message->as_json();
 				const std::string l_where = l_content[m_key].get<std::string>();
 				if (l_where.ends_with("/power")) {
 					// .../stations/<id>/power: the setpoint goes to .../stations/<id>/setpoint
 					const std::string l_station = l_where.substr(0, l_where.size() - std::string("/power").size());
 					++m_stations_seen;
 					if (l_content["payload"].get<double>() > 40.0) {
-						(void) send_by_name(m_bus, json{{m_key, l_station + "/setpoint"}, {"payload", 32}});
+						(void) send_by_name(m_bus, cam::json{{m_key, l_station + "/setpoint"}, {"payload", 32}});
 					}
 				} else if (l_where.ends_with("/state")) {
-					(void) send(p_message->sender(), json{{"stations", m_stations_seen}, {"state", "supervised"}});
+					(void) send(p_message->sender(), cam::json{{"stations", m_stations_seen}, {"state", "supervised"}});
 				}
 			}
 	};

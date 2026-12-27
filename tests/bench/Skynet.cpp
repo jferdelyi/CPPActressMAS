@@ -84,12 +84,11 @@ namespace {
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 10000);
 	s_max_agents = l_options.m_agents;
-	const auto l_mode =
-		l_options.m_sequential ? cam::EnvironmentMasMode::Sequential : cam::EnvironmentMasMode::Parallel;
+	const auto l_mode = l_options.m_sequential ? cam::Mode::Sequential : cam::Mode::Parallel;
 
 	const bench::Stopwatch l_stopwatch;
 	{
-		cam::Environment l_environment(0, l_mode);
+		cam::Environment l_environment({.m_turns = 0, .m_mode = l_mode});
 		l_environment.add<SkynetAgent>("a0", 0, -1);
 		l_environment.start();
 	}

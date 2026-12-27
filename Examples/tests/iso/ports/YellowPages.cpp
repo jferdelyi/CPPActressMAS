@@ -183,7 +183,7 @@ class ProviderAgent final : public cam::Agent {
 int main(int argc, char** argv) {
 	cam::Environment l_environment(
 		{.m_turns = 100,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel),
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 

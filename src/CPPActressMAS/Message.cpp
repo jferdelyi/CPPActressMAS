@@ -67,7 +67,7 @@ namespace {
 namespace {
 
 	const std::string s_no_text;
-	const json s_no_json;
+	const cam::json s_no_json;
 	const std::vector<std::uint8_t> s_no_bytes;
 
 } // namespace
@@ -148,7 +148,7 @@ const std::string& cam::Message::as_text() const {
 	return l_shared ? l_shared->str() : s_no_text;
 }
 
-const json& cam::Message::as_json() const {
+const cam::json& cam::Message::as_json() const {
 	const auto* l_json = std::get_if<std::shared_ptr<const json>>(&m_content);
 	return l_json && *l_json ? **l_json : s_no_json;
 }
@@ -158,7 +158,7 @@ const std::vector<std::uint8_t>& cam::Message::as_bytes() const {
 	return l_bytes ? *l_bytes : s_no_bytes;
 }
 
-json cam::Message::to_json() const {
+cam::json cam::Message::to_json() const {
 	switch (kind()) {
 		case ContentKind::Text: return as_text();
 		case ContentKind::Json: return as_json();

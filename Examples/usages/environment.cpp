@@ -64,7 +64,7 @@ namespace {
 		public:
 			std::string m_conclusion;
 
-			Race() : Environment({.m_mode = cam::EnvironmentMasMode::Sequential}) { add<Runner>("ada"); }
+			Race() : Environment({.m_mode = cam::Mode::Sequential}) { add<Runner>("ada"); }
 
 			void turn_finished(int) override {
 				for (const auto& l_seen: look<Lap>()) {
@@ -92,7 +92,7 @@ namespace {
 	//! [get]
 
 	cam::EnvironmentConfig sequential(const int p_turns) {
-		return {.m_turns = p_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_seed = 7};
+		return {.m_turns = p_turns, .m_mode = cam::Mode::Sequential, .m_seed = 7};
 	}
 
 } // namespace
@@ -117,7 +117,7 @@ TEST_CASE("an agent at random, the same at each run") {
 	//! [random]
 	// The same seed draws the same agents; without one, seed() tells the one drawn, to run the same again
 	const auto draw = [](const unsigned int p_seed) {
-		cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Sequential, .m_seed = p_seed});
+		cam::Environment l_environment({.m_mode = cam::Mode::Sequential, .m_seed = p_seed});
 		CHECK(l_environment.seed() == p_seed);
 		for (const char* l_name: {"ada", "bob", "eve", "joe"}) {
 			l_environment.add<Listener>(l_name);
@@ -143,7 +143,8 @@ TEST_CASE("messages from outside the agents") {
 	const cam::AgentId l_ada = l_environment.agent_by_name("pupil-ada").value();
 	(void) l_environment.send_content("ext", l_ada, std::string("by id"));
 	(void) l_environment.send_content_by_name("ext", "pupil-bob", std::string("by name"), false, true);
-	const auto l_value = std::make_shared<const json>(json{{"by", "part of a name"}});  // a JSON value is shared
+	const auto l_value =
+		std::make_shared<const cam::json>(cam::json{{"by", "part of a name"}});  // a JSON value is shared
 	(void) l_environment.send_content_by_name("ext", "pupil-", l_value, true, false);
 	(void) l_environment.broadcast_content("ext", std::string("to all"));
 	//! [outside]
@@ -170,7 +171,7 @@ TEST_CASE("bytes from outside the agents") {
 
 TEST_CASE("a simulation in two parts") {
 	//! [continue]
-	cam::Environment l_environment({.m_turns = 3, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 3, .m_mode = cam::Mode::Sequential});
 	const auto l_runner = std::make_shared<Runner>("ada");
 	l_environment.add(l_runner);
 	l_environment.start();  // the turn of the setup, then two others

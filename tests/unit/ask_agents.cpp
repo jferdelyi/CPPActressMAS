@@ -39,7 +39,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	constexpr Mode s_modes[] = {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel};
 
@@ -269,7 +269,7 @@ TEST_CASE("a question is a text, a JSON value, bytes or a shared text") {
 		p_self.ask(l_id, "literal", 2, l_then);
 		p_self.ask(l_id, std::string("string"), 2, l_then);
 		p_self.ask(l_id, cam::Text("shared"), 2, l_then);
-		p_self.ask(l_id, json{{"a", 1}}, 2, l_then);
+		p_self.ask(l_id, cam::json{{"a", 1}}, 2, l_then);
 		p_self.ask(l_id, std::vector<std::uint8_t>{1, 2, 3}, 2, l_then);
 	};
 	std::vector<cam::ContentKind> l_kinds;

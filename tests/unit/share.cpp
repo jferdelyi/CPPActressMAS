@@ -38,7 +38,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	constexpr Mode s_modes[] = {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel};
 

@@ -38,25 +38,25 @@ namespace {
 	constexpr std::chrono::milliseconds POLL{20};
 
 	// A body in JSON when it is JSON, a text otherwise
-	json body_value(const std::string& p_body) {
-		json l_value = json::parse(p_body, nullptr, false);
-		return l_value.is_discarded() ? json(p_body) : l_value;
+	cam::json body_value(const std::string& p_body) {
+		cam::json l_value = cam::json::parse(p_body, nullptr, false);
+		return l_value.is_discarded() ? cam::json(p_body) : l_value;
 	}
 
 	// What a request carries: its body, or the parameters of a GET as a JSON object of strings
-	json request_payload(const httplib::Request& p_request) {
+	cam::json request_payload(const httplib::Request& p_request) {
 		if (p_request.method == "GET") {
-			json l_parameters = json::object();
+			cam::json l_parameters = cam::json::object();
 			for (const auto& [l_key, l_value]: p_request.params) {
 				l_parameters[l_key] = l_value;
 			}
 			return l_parameters;
 		}
-		return p_request.body.empty() ? json() : body_value(p_request.body);
+		return p_request.body.empty() ? cam::json() : body_value(p_request.body);
 	}
 
 	// A value in an answer: a string as text, any other value as compact JSON
-	void set_value(httplib::Response& p_response, const json& p_value) {
+	void set_value(httplib::Response& p_response, const cam::json& p_value) {
 		if (p_value.is_string()) {
 			p_response.set_content(p_value.get<std::string>(), "text/plain");
 		} else {
@@ -67,7 +67,7 @@ namespace {
 	// Answers with a status and a JSON body {"error": ...}
 	void set_error(httplib::Response& p_response, const int p_status, const std::string& p_error) {
 		p_response.status = p_status;
-		p_response.set_content(json{{"error", p_error}}.dump(), "application/json");
+		p_response.set_content(cam::json{{"error", p_error}}.dump(), "application/json");
 	}
 
 	// Answers 405 with the methods the path takes
@@ -162,7 +162,7 @@ struct cam::RestAdapter::Server {
 	std::atomic<bool> m_stopping{false};
 
 	std::mutex m_values_mutex;
-	std::map<std::string, json> m_values;
+	std::map<std::string, cam::json> m_values;
 
 	explicit Server(RestAdapter& p_adapter) : m_adapter(p_adapter) {}
 
@@ -213,13 +213,13 @@ struct cam::RestAdapter::Server {
 
 	// The content of a route: wrapped with its path, or the payload alone (a text stays a text)
 	static MessageContent content_of(const AdapterRoute& p_route, const httplib::Request& p_request) {
-		json l_payload = request_payload(p_request);
+		cam::json l_payload = request_payload(p_request);
 		if (p_route.m_payload_only) {
 			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>())
-										 : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+										 : MessageContent(std::make_shared<const cam::json>(std::move(l_payload)));
 		}
 		return MessageContent(
-			std::make_shared<const json>(json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
+			std::make_shared<const cam::json>(cam::json{{"path", p_request.path}, {"payload", std::move(l_payload)}}));
 	}
 
 	// The bus asks: a request holds a thread until the reply, its deadline, or the close of the adapter
@@ -273,7 +273,7 @@ struct cam::RestAdapter::Server {
 
 	// What the agents set: the value of a path, read by a GET
 	void read(const httplib::Request& p_request, httplib::Response& p_response) {
-		std::optional<json> l_value;
+		std::optional<cam::json> l_value;
 		{
 			const std::lock_guard<std::mutex> l_lock(m_values_mutex);
 			if (const auto l_it = m_values.find(p_request.path); l_it != m_values.end()) {
@@ -418,8 +418,9 @@ void cam::RestAdapter::shutdown() {
 
 void cam::RestAdapter::receive(const MessagePointer& p_message) {
 	// {"path": "/...", "payload": ...}, as a JSON value or a JSON text
-	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json()
-														  : json::parse(p_message->to_string(), nullptr, false);
+	cam::json l_order = p_message->kind() == ContentKind::Json
+							? p_message->as_json()
+							: cam::json::parse(p_message->to_string(), nullptr, false);
 	if (!m_server || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("path") ||
 		!l_order["path"].is_string() || !l_order["path"].get<std::string>().starts_with('/')) {
 		m_refused.fetch_add(1);
@@ -428,7 +429,7 @@ void cam::RestAdapter::receive(const MessagePointer& p_message) {
 	{
 		const std::lock_guard<std::mutex> l_lock(m_server->m_values_mutex);
 		m_server->m_values[l_order["path"].get<std::string>()] =
-			l_order.contains("payload") ? l_order["payload"] : json();
+			l_order.contains("payload") ? l_order["payload"] : cam::json();
 	}
 	m_set.fetch_add(1);
 }

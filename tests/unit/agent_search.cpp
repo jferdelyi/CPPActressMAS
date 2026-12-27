@@ -31,7 +31,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 

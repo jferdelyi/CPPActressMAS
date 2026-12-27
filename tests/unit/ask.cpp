@@ -36,7 +36,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 	using cam::transport::ErrorCode;
 
 	cam::test::Recorder g_recorder;

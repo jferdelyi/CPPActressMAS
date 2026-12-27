@@ -592,18 +592,17 @@ namespace cam::dotnet {
 	 * @param p_mode The mode of the C# original
 	 * @return The mode
 	 **/
-	inline cam::EnvironmentMasMode scenario_mode(const int p_argc, char** p_argv,
-												 const cam::EnvironmentMasMode p_mode) {
+	inline cam::Mode scenario_mode(const int p_argc, char** p_argv, const cam::Mode p_mode) {
 		for (int i = 1; i < p_argc; i++) {
 			const std::string_view l_argument(p_argv[i]);
 			if (l_argument == "sequential") {
-				return cam::EnvironmentMasMode::Sequential;
+				return cam::Mode::Sequential;
 			}
 			if (l_argument == "sequential-random") {
-				return cam::EnvironmentMasMode::SequentialRandom;
+				return cam::Mode::SequentialRandom;
 			}
 			if (l_argument == "parallel") {
-				return cam::EnvironmentMasMode::Parallel;
+				return cam::Mode::Parallel;
 			}
 		}
 		return p_mode;

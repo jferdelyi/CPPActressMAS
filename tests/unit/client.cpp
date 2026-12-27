@@ -44,7 +44,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -176,9 +176,9 @@ namespace {
 		}
 
 		// A request of the administration channel to a member, as a program of the machine sends it
-		void ask_admin(const std::string& p_member, const json& p_request) {
-			auto l_bytes = cam::transport::encode_content(cam::MessageContent(std::make_shared<const json>(p_request)),
-														  cam::ContentEncoding::Json);
+		void ask_admin(const std::string& p_member, const cam::json& p_request) {
+			auto l_bytes = cam::transport::encode_content(
+				cam::MessageContent(std::make_shared<const cam::json>(p_request)), cam::ContentEncoding::Json);
 			REQUIRE(l_bytes);
 			cam::transport::Envelope l_envelope = m_endpoint.make_envelope(cam::transport::EnvelopeKind::Message);
 			l_envelope.m_sender_agent = cam::AgentId::generate().str();  // the reply address
@@ -227,7 +227,7 @@ TEST_CASE(
 		CHECK(ask_agent(l_client, l_answerer, "hello") == "re:hello");
 		CHECK(outcome(l_client.ask_by_name("answerer", std::string("again"), 5s,
 										   {.m_scope = cam::transport::Scope::Network})) == "re:again");
-		auto l_agents = l_client.ask_environment(l_observed.id(), json{{"cam-admin", 1}, {"op", "agents"}}, 5s);
+		auto l_agents = l_client.ask_environment(l_observed.id(), cam::json{{"cam-admin", 1}, {"op", "agents"}}, 5s);
 		REQUIRE(l_agents.wait_for(10s) == std::future_status::ready);
 		const auto l_answer = l_agents.get();
 		REQUIRE(l_answer);
@@ -271,7 +271,7 @@ TEST_CASE("a client asked nothing ends at once, and its waiting requests end wit
 		const cam::Client l_client({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-end"});
 		REQUIRE(knows(l_client, l_observed.id()));
 		// The observed environment does not run: the request waits
-		l_reply = l_client.ask_environment(l_observed.id(), json{{"cam-admin", 1}, {"op", "agents"}}, 10s);
+		l_reply = l_client.ask_environment(l_observed.id(), cam::json{{"cam-admin", 1}, {"op", "agents"}}, 10s);
 		CHECK(l_reply.wait_for(100ms) == std::future_status::timeout);
 	}
 	CHECK(outcome(std::move(l_reply)) == "error:cancelled");
@@ -328,7 +328,7 @@ TEST_CASE(
 	// The environment and the other client know the probe: they reached it
 	REQUIRE(ask_agent(l_probe, l_answerer, "hi") == "re:hi");
 	REQUIRE(ask_agent(l_other, l_echo->context()->id(), "ping") == "re:ping");
-	const json l_request{{"cam-admin", 1}, {"op", "agents"}};
+	const cam::json l_request{{"cam-admin", 1}, {"op", "agents"}};
 	auto l_from_environment = l_observed.ask_environment(l_probe.id(), l_request, 5s);
 	REQUIRE(l_from_environment.wait_for(0s) == std::future_status::ready);
 	CHECK(outcome(std::move(l_from_environment)) == "error:unknown destination");
@@ -339,7 +339,7 @@ TEST_CASE(
 	for (const auto l_scope: {cam::transport::Scope::Local, cam::transport::Scope::Network}) {
 		CAPTURE(static_cast<int>(l_scope));
 		auto l_by_name =
-			l_probe.ask_by_name("cam-admin", std::make_shared<const json>(l_request), 5s, {.m_scope = l_scope});
+			l_probe.ask_by_name("cam-admin", std::make_shared<const cam::json>(l_request), 5s, {.m_scope = l_scope});
 		REQUIRE(l_by_name.wait_for(0s) == std::future_status::ready);
 		CHECK(outcome(std::move(l_by_name)) == "error:unknown destination");
 	}
@@ -355,7 +355,7 @@ TEST_CASE("an add or an agent on the move sent to a client through the transport
 	REQUIRE(knows(l_client, l_observed.id()));
 	// A program of the machine, which may act: the environment answers its add
 	Watcher l_tool("client-refuses");
-	const json l_add{{"cam-admin", 1}, {"op", "add"}, {"type", "ClientAnswerer"}, {"name", "added"}};
+	const cam::json l_add{{"cam-admin", 1}, {"op", "add"}, {"type", "ClientAnswerer"}, {"name", "added"}};
 	l_tool.ask_admin(l_observed.id(), l_add);
 	CHECK(cam::test::wait_until(
 		[&l_tool] { return l_tool.count_after(cam::transport::EnvelopeKind::Message, 0ms) == 1; }, 10s));
@@ -377,7 +377,8 @@ TEST_CASE("an agent asked to move to a client stays where it is") {
 	const cam::Client l_client(l_network);
 	REQUIRE(ask_agent(l_client, l_answerer, "hi") == "re:hi");  // the environment knows the client
 	auto l_moved = l_client.ask_environment(
-		l_observed.id(), json{{"cam-admin", 1}, {"op", "move"}, {"id", l_answerer.str()}, {"to", l_client.id()}}, 5s);
+		l_observed.id(), cam::json{{"cam-admin", 1}, {"op", "move"}, {"id", l_answerer.str()}, {"to", l_client.id()}},
+		5s);
 	REQUIRE(l_moved.wait_for(10s) == std::future_status::ready);
 	const auto l_answer = l_moved.get();
 	REQUIRE(l_answer);

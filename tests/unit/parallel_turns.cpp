@@ -38,7 +38,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	constexpr int TURNS = 10;
 	constexpr int BIRTH_TURN = 2;
@@ -173,7 +173,7 @@ TEST_SUITE("parallel_turns") {
 			CAPTURE(l_count);
 			g_turn = 0;
 			g_children.clear();
-			TurnEnvironment l_env(TURNS, Mode::Parallel);
+			TurnEnvironment l_env({.m_turns = TURNS, .m_mode = Mode::Parallel});
 			std::vector<std::shared_ptr<Runner>> l_agents;
 			for (int i = 0; i < l_count; i++) {
 				l_agents.push_back(std::make_shared<Runner>("agent" + std::to_string(i), i % 3 == 1, i % 5 == 2));
@@ -200,7 +200,7 @@ TEST_SUITE("parallel_turns") {
 		constexpr int SHORT_TURNS = 5000;
 		for (const int l_count: {1, 2, 3, 20}) {
 			CAPTURE(l_count);
-			cam::Environment l_env(SHORT_TURNS, Mode::Parallel);
+			cam::Environment l_env({.m_turns = SHORT_TURNS, .m_mode = Mode::Parallel});
 			std::vector<std::shared_ptr<Counter>> l_agents;
 			for (int i = 0; i < l_count; i++) {
 				l_agents.push_back(std::make_shared<Counter>("agent" + std::to_string(i)));
@@ -214,7 +214,7 @@ TEST_SUITE("parallel_turns") {
 	}
 
 	TEST_CASE("an agent added, stopped or removed between two turns changes the next one") {
-		ChangingEnvironment l_env(TURNS, Mode::Parallel);
+		ChangingEnvironment l_env({.m_turns = TURNS, .m_mode = Mode::Parallel});
 		const auto l_resident = std::make_shared<Counter>("resident");
 		l_env.add(l_resident);
 		l_env.add(l_env.m_stopped);
@@ -227,7 +227,7 @@ TEST_SUITE("parallel_turns") {
 	}
 
 	TEST_CASE("an agent added or removed between two simulations changes the next one") {
-		cam::Environment l_env(2, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Parallel});
 		const auto l_resident = std::make_shared<Counter>("resident");
 		const auto l_removed = std::make_shared<Counter>("removed");
 		const auto l_newcomer = std::make_shared<Counter>("newcomer");
@@ -249,7 +249,7 @@ TEST_SUITE("parallel_turns") {
 		for (const int l_count: {2, 1000}) {
 			CAPTURE(l_count);
 			g_acted = 0;
-			cam::Environment l_env(2, Mode::Parallel);
+			cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Parallel});
 			const auto l_slow = std::make_shared<Waiter>("slow", l_count - 1);
 			l_env.add(l_slow);
 			for (int i = 1; i < l_count; i++) {
@@ -266,7 +266,7 @@ TEST_SUITE("parallel_turns") {
 		cam::TurnPool l_pool(8);
 		std::vector<std::shared_ptr<Sleeper>> l_agents;
 		std::vector<cam::Agent*> l_turn;
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		for (int i = 0; i < l_count; i++) {
 			l_agents.push_back(std::make_shared<Sleeper>("agent" + std::to_string(i)));
 			l_env.add(l_agents.back());
@@ -308,7 +308,7 @@ TEST_SUITE("parallel_turns") {
 	TEST_CASE("the exceptions of a turn leave together, in the order of addition, once every agent has run") {
 		for (const int l_count: {5, 5000}) {
 			CAPTURE(l_count);
-			cam::Environment l_env(2, Mode::Parallel);
+			cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Parallel});
 			std::vector<std::shared_ptr<Thrower>> l_agents;
 			std::vector<std::string> l_expected;
 			for (int i = 0; i < l_count; i++) {

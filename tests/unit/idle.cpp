@@ -45,7 +45,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -100,8 +100,8 @@ namespace {
 			g_recorder.record(name() + ":running@" + environment()->id());
 			stop();
 		}
-		[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
-		void load_state(const json& p_state) override {
+		[[nodiscard]] cam::json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
+		void load_state(const cam::json& p_state) override {
 			m_target = p_state.at("target").get<std::string>();
 			m_moved = p_state.at("moved").get<bool>();
 		}

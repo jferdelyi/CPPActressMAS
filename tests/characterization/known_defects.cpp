@@ -44,7 +44,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	const std::uint8_t* raw(const char* p_text) {
 		return reinterpret_cast<const std::uint8_t*>(p_text);
@@ -90,7 +90,7 @@ TEST_SUITE("characterization") {
 
 	// ---------------------------------------------------------------- agents added or stopped around start
 	TEST_CASE("fixed: continue_simulation inserts the agents added after start") {
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.add<Plain>("a");
 		l_env.start();
 		l_env.add<Plain>(
@@ -101,14 +101,14 @@ TEST_SUITE("characterization") {
 	}
 
 	TEST_CASE("fixed: an agent stopped during the last turn of start is removed") {
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<Quitter>("q");
 		l_env.start();  // q stops at the last turn: no longer counted, destroyed at the next boundary
 		CHECK(l_env.agents_count() == 0);  // C#: Stop removes immediately
 	}
 
 	TEST_CASE("fixed: continue_simulation removes the agents stopped before it") {
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<Quitter>("q");
 		l_env.start();
 		l_env.continue_simulation(3);  // bounded: continue_simulation(0) would never return here
@@ -118,7 +118,10 @@ TEST_SUITE("characterization") {
 	// ---------------------------------------------------------------- random order
 	TEST_CASE("fixed: the random order of three agents reaches the six permutations") {
 		g_order.clear();
-		cam::Environment l_env(2001, Mode::SequentialRandom, 0, 42);  // turn 0 = setup, then 2000 turns
+		cam::Environment l_env({.m_turns = 2001,
+								.m_mode = Mode::SequentialRandom,
+								.m_delay_after_turn = 0,
+								.m_seed = 42});  // turn 0 = setup, then 2000 turns
 		for (const char* l_name: {"A", "B", "C"}) {
 			l_env.add<Logger>(l_name);
 		}
@@ -136,7 +139,8 @@ TEST_SUITE("characterization") {
 
 	TEST_CASE("fixed: the random order of two agents changes") {
 		g_order.clear();
-		cam::Environment l_env(1001, Mode::SequentialRandom, 0, 7);
+		cam::Environment l_env(
+			{.m_turns = 1001, .m_mode = Mode::SequentialRandom, .m_delay_after_turn = 0, .m_seed = 7});
 		l_env.add<Logger>("A");
 		l_env.add<Logger>("B");
 		l_env.start();
@@ -146,7 +150,8 @@ TEST_SUITE("characterization") {
 	TEST_CASE("fixed: two environments with the same seed produce the same order") {
 		const auto l_run = [](const unsigned p_seed) {
 			g_order.clear();
-			cam::Environment l_env(6, Mode::SequentialRandom, 0, p_seed);
+			cam::Environment l_env(
+				{.m_turns = 6, .m_mode = Mode::SequentialRandom, .m_delay_after_turn = 0, .m_seed = p_seed});
 			for (const char* l_name: {"A", "B", "C", "D", "E"}) {
 				l_env.add<Logger>(l_name);
 			}
@@ -162,7 +167,7 @@ TEST_SUITE("characterization") {
 	// ---------------------------------------------------------------- message to an agent not inserted yet
 	TEST_CASE("fixed: a message sent to an agent added but not yet inserted is delivered") {
 		g_received = 0;
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Inbox>("dest");
 		l_env.send("ext", l_id, raw("lost?"), 5);  // the agent is not inserted yet: the message waits in its queue
 		l_env.start();  // turn 0: setup; turn 1: reads it
@@ -187,8 +192,8 @@ TEST_SUITE("characterization") {
 		g_processed.clear();
 		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>();
 		REQUIRE(l_transport->open());
-		cam::Environment l_env(1, Mode::Sequential);
-		cam::Environment l_copy_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
+		cam::Environment l_copy_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.register_agent_type<Migrant>("Migrant");
 		l_copy_env.register_agent_type<Migrant>("Migrant");
 		REQUIRE(l_copy_env.connect(l_transport));
@@ -224,8 +229,8 @@ TEST_SUITE("characterization") {
 		g_processed.clear();
 		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>();
 		REQUIRE(l_transport->open());
-		cam::Environment l_env(1, Mode::Sequential);
-		cam::Environment l_copy_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
+		cam::Environment l_copy_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.register_agent_type<LateMigrant>("LateMigrant");
 		l_copy_env.register_agent_type<LateMigrant>("LateMigrant");
 		REQUIRE(l_copy_env.connect(l_transport));
@@ -256,7 +261,7 @@ TEST_SUITE("characterization") {
 	TEST_CASE("fixed: a removed agent is destroyed when it is removed") {
 		g_destroyed = 0;
 		{
-			cam::Environment l_env(3, Mode::Sequential);
+			cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 			l_env.add<Tracked>("a");
 			l_env.add<Tracked>("b");
 			l_env.start();  // turn 1: a and b stop; removed at the end of the turn
@@ -273,7 +278,7 @@ TEST_SUITE("characterization") {
 	};
 
 	TEST_CASE("fixed: an agent stopped in its constructor is never inserted") {
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.add<StillBorn>("zombie");
 		l_env.start();  // inserted already dead: neither counted nor found, never run, erased at the next boundary
 		CHECK(l_env.agents_count() == 0);
@@ -300,7 +305,7 @@ TEST_SUITE("characterization") {
 
 	TEST_CASE("witness: by default (run_turn(true)) the setup runs alone at the first turn") {
 		const auto l_agent = std::make_shared<SetupCounter>("separate");
-		cam::Environment l_env(5, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 5, .m_mode = Mode::Sequential});
 		l_env.add(l_agent);
 		l_env.start();
 		CHECK(l_agent->m_setups == 1);
@@ -314,13 +319,13 @@ TEST_SUITE("characterization") {
 	};
 
 	TEST_CASE("fixed: an exception thrown by an agent in Parallel mode propagates out of start") {
-		cam::Environment l_env(3, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Parallel});
 		l_env.add<Thrower>("t");
 		CHECK_THROWS_AS(l_env.start(), std::exception);  // used to be swallowed by the pool of the turn
 	}
 
 	TEST_CASE("witness: an exception thrown by an agent in Sequential mode propagates out of start") {
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		l_env.add<Thrower>("t");
 		CHECK_THROWS_AS(l_env.start(), std::runtime_error);
 	}
@@ -330,7 +335,7 @@ TEST_SUITE("characterization") {
 
 	// ---------------------------------------------------------------- typed content of a message
 	TEST_CASE("fixed: a message keeps its typed content locally and a JSON value refuses the RAW wire encoding") {
-		const cam::Message l_message("s", "r", json("hello"));
+		const cam::Message l_message("s", "r", cam::json("hello"));
 		CHECK(l_message.kind() == cam::ContentKind::Json);
 		CHECK(l_message.to_string() == "\"hello\"");
 		const cam::Message l_text("s", "r", std::string("hello"));
@@ -353,7 +358,7 @@ TEST_SUITE("characterization") {
 
 	TEST_CASE("fixed: move without a transport keeps the agent in its environment") {
 		g_move_results.clear();
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		l_env.add<Mover>("m");
 		l_env.start();  // turns 1 and 2: move() without a transport is refused, the agent stays
 		CHECK(l_env.agents_count() == 1);
@@ -369,7 +374,7 @@ TEST_SUITE("characterization") {
 
 	TEST_CASE("fixed: the first agent found by fragment is the first agent sent to") {
 		g_receivers.clear();
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		for (int i = 1; i <= 9; ++i) {
 			l_env.add<Named>("a" + std::to_string(i));
 		}
@@ -399,7 +404,7 @@ TEST_SUITE("characterization") {
 
 	TEST_CASE("fixed: the format of a message names its sender, even once the sender is removed") {
 		g_formatted.clear();
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		l_env.add<Listener>("listener");
 		l_env.add<Farewell>("farewell");
 		l_env
@@ -435,7 +440,7 @@ TEST_SUITE("characterization") {
 	TEST_CASE("fixed: a Sequential environment creates no thread") {
 		const int l_before = thread_count();
 		REQUIRE(l_before > 0);
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		// no turn thread in Sequential mode; Linux may still count a thread joined just before, so the count can drop
 		CHECK(thread_count() <= l_before);
 	}
@@ -457,7 +462,7 @@ TEST_SUITE("characterization") {
 
 	TEST_CASE("witness: the messages already queued are handled after stop in action") {
 		g_after_stop = 0;
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<StopInAction>("s");
 		l_env.start();
 		for (const char* l_text: {"1", "2", "3"}) {

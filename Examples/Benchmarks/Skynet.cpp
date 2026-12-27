@@ -70,7 +70,7 @@ class MyAgent : public cam::Agent {
 int main() {
 	const auto& l_start_time = std::chrono::high_resolution_clock::now();
 
-	cam::Environment l_environment(0, cam::EnvironmentMasMode::Parallel);
+	cam::Environment l_environment({.m_turns = 0, .m_mode = cam::Mode::Parallel});
 	l_environment.add<MyAgent>("a0", 0, cam::AgentId());
 	l_environment.start();
 

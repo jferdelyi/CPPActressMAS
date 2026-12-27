@@ -40,7 +40,7 @@ namespace {
 TEST_CASE("every agent that failed in the turn is told") {
 	std::vector<std::string> l_reasons;
 	//! [exceptions]
-	cam::Environment l_environment({.m_turns = 3, .m_mode = cam::EnvironmentMasMode::Parallel});
+	cam::Environment l_environment({.m_turns = 3, .m_mode = cam::Mode::Parallel});
 	l_environment.add<Clumsy>("ada");
 	l_environment.add<Clumsy>("bob");
 	try {

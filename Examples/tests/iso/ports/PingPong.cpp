@@ -63,7 +63,7 @@ class MyAgent final : public cam::Agent {
 
 int main(int argc, char** argv) {
 	constexpr int l_n = 5;
-	const cam::EnvironmentMasMode l_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel);
+	const cam::Mode l_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel);
 	double l_sum = 0;
 	for (int t = 0; t < l_n; t++) {
 		cam::dotnet::write_line("Trial " + std::to_string(t + 1));
@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
 		const auto l_start = std::chrono::steady_clock::now();
 
 		cam::Environment l_environment(
-			{.m_turns = l_mode == cam::EnvironmentMasMode::Parallel ? 10000 : 100000,
+			{.m_turns = l_mode == cam::Mode::Parallel ? 10000 : 100000,
 			 .m_mode = l_mode,
 			 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 			 .m_random = cam::dotnet::random_engine()});

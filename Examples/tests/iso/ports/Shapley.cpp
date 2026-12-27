@@ -280,7 +280,7 @@ class ManagerAgent final : public cam::Agent {
 		explicit ManagerAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			const json l_memory = shared<json>();
+			const cam::json l_memory = shared<cam::json>();
 			m_no_bids = l_memory.at("NoBids").get<int>();
 			m_no_tasks = l_memory.at("NoTasks").get<int>();
 			m_no_attributes = l_memory.at("NoAttributes").get<int>();
@@ -311,7 +311,7 @@ class WorkerAgent final : public cam::Agent {
 
 		void handle_task(const std::vector<std::string>& p_task_parameters) const {
 			std::string l_estimates;
-			const int l_no_attributes = shared<json>().at("NoAttributes").get<int>();
+			const int l_no_attributes = shared<cam::json>().at("NoAttributes").get<int>();
 			for (int i = 0; i < l_no_attributes; i++) {
 				const int l_time = cam::dotnet::to_int32(p_task_parameters.at(static_cast<std::size_t>(i))) /
 								   m_skill_levels.at(static_cast<std::size_t>(i));
@@ -372,7 +372,7 @@ int main(int argc, char** argv) {
 		for (int i = 2; i < argc; i++) {
 			l_request += " " + std::string(argv[i]);
 		}
-		cam::Environment l_environment({.m_turns = 3, .m_mode = cam::EnvironmentMasMode::Sequential});
+		cam::Environment l_environment({.m_turns = 3, .m_mode = cam::Mode::Sequential});
 		l_environment.add<CalculatorAgent>("shapley");
 		l_environment.add<CalculationProbe>("manager", l_request);
 		l_environment.start();
@@ -381,7 +381,7 @@ int main(int argc, char** argv) {
 
 	cam::Environment l_environment(
 		{.m_turns = 1000,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel),
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 
@@ -398,7 +398,7 @@ int main(int argc, char** argv) {
 
 	l_environment.add<ManagerAgent>("manager");
 
-	l_environment.share(json{{"NoAttributes", 3}, {"MaxLevel", 3}, {"NoTasks", 100}, {"NoBids", 3}});
+	l_environment.share(cam::json{{"NoAttributes", 3}, {"MaxLevel", 3}, {"NoTasks", 100}, {"NoBids", 3}});
 
 	l_environment.start();
 	return 0;

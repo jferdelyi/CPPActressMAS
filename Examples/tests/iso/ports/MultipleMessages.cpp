@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
 	constexpr int l_no_workers = 5;
 	cam::Environment l_environment(
 		{.m_turns = 20,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel),
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 

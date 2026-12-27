@@ -34,7 +34,7 @@ namespace cam {
 	/**
 	 * Environments execution modes.
 	 **/
-	enum class EnvironmentMasMode : std::uint8_t { Parallel, Sequential, SequentialRandom };
+	enum class Mode : std::uint8_t { Parallel, Sequential, SequentialRandom };
 
 	/**
 	 * Generator of the random order and of random_agent: Mt19937 draws the same numbers with every standard
@@ -45,7 +45,7 @@ namespace cam {
 
 	/**
 	 * Configuration of an environment, written with designated initializers:
-	 * cam::Environment l_environment({.m_turns = 100, .m_mode = cam::EnvironmentMasMode::Sequential});
+	 * cam::Environment l_environment({.m_turns = 100, .m_mode = cam::Mode::Sequential});
 	 * m_turns: maximum number of turns, 0 for no limit; m_delay_after_turn: in milliseconds; m_seed: seed of the
 	 * random order, drawn at random when absent; m_random: its generator; m_network: protocol, host, port
 	 * and namespace, the environment connects at its first start() unless the protocol is None (an invalid namespace
@@ -63,7 +63,7 @@ namespace cam {
 		 * Execution mode of the turns.
 		 * @snippet 05-observables/main.cpp mode
 		 **/
-		EnvironmentMasMode m_mode = EnvironmentMasMode::Parallel;
+		Mode m_mode = Mode::Parallel;
 
 		/**
 		 * Delay after each turn, in milliseconds.

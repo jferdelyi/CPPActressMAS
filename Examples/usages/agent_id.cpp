@@ -61,7 +61,7 @@ TEST_CASE("new ids, in a set") {
 TEST_CASE("an id in a JSON value") {
 	//! [json]
 	const cam::AgentId l_id = "sensor-1";
-	const json l_message = {{"reply-to", l_id}};  // to_json: a string
+	const cam::json l_message = {{"reply-to", l_id}};  // to_json: a string
 	CHECK(l_message.dump() == "{\"reply-to\":\"sensor-1\"}");
 	CHECK(l_message.at("reply-to").get<cam::AgentId>() == l_id);  // from_json
 	//! [json]

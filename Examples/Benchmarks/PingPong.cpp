@@ -45,7 +45,7 @@ int main() {
 	constexpr int l_trial_max = 5;
 	double l_sum = 0;
 
-	cam::Environment l_environment(10000, cam::EnvironmentMasMode::Parallel);
+	cam::Environment l_environment({.m_turns = 10000, .m_mode = cam::Mode::Parallel});
 	for (int i = 0; i < AGENT_COUNT; i++) {
 		l_environment.add<MyAgent>("agent " + std::to_string(i));
 	}

@@ -27,7 +27,7 @@
 namespace {
 
 	cam::EnvironmentConfig config(const int p_turns, const unsigned int p_seed = 1) {
-		return {.m_turns = p_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed};
+		return {.m_turns = p_turns, .m_mode = cam::Mode::SequentialRandom, .m_seed = p_seed};
 	}
 
 	// Notes, at the end of each turn, how many cells are taken and how many agents live

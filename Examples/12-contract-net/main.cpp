@@ -40,7 +40,7 @@ namespace {
 				}
 				std::map<std::string, int> l_prices;
 				for (const auto& [l_name, l_answer]: l_answers) {
-					if (const json& l_content = l_answer->as_json(); l_content["performative"] == "propose") {
+					if (const cam::json& l_content = l_answer->as_json(); l_content["performative"] == "propose") {
 						l_prices[l_name] = l_content["price"].get<int>();
 						cam::print(l_name, " proposes ", l_prices[l_name]);
 					} else {
@@ -58,16 +58,18 @@ namespace {
 					const cam::AgentId& l_contractor = l_answers[l_name]->sender();
 					if (l_name != l_best->first) {
 						cam::print("reject ", l_name);
-						send(l_contractor, json{{"performative", "reject-proposal"}});
+						send(l_contractor, cam::json{{"performative", "reject-proposal"}});
 						continue;
 					}
 					cam::print("accept ", l_name);
-					ask(l_contractor, json{{"performative", "accept-proposal"}}, 5, [this](const Replies& p_reports) {
-						for (const auto& l_report: p_reports) {
-							cam::print(l_report->sender_name(), ": ", l_report->as_json()["result"].get<std::string>());
-						}
-						stop();
-					});
+					ask(l_contractor, cam::json{{"performative", "accept-proposal"}}, 5,
+						[this](const Replies& p_reports) {
+							for (const auto& l_report: p_reports) {
+								cam::print(l_report->sender_name(), ": ",
+										   l_report->as_json()["result"].get<std::string>());
+							}
+							stop();
+						});
 				}
 			}
 
@@ -78,7 +80,7 @@ namespace {
 			void setup() override {
 				cam::print("cfp: carry 12 t to the port");
 				ask(agents_by_fragment("contractor-"),
-					json{{"performative", "cfp"}, {"task", "carry 12 t to the port"}}, 5,
+					cam::json{{"performative", "cfp"}, {"task", "carry 12 t to the port"}}, 5,
 					[this](const Replies& p_replies) { decide(p_replies); });
 			}
 	};
@@ -96,13 +98,13 @@ namespace {
 			void action(const cam::MessagePointer& p_message) override {
 				const std::string l_performative = p_message->as_json()["performative"].get<std::string>();
 				if (l_performative == "cfp") {
-					send(p_message->sender(), m_price ? json{{"performative", "propose"}, {"price", *m_price}}
-													  : json{{"performative", "refuse"}});
+					send(p_message->sender(), m_price ? cam::json{{"performative", "propose"}, {"price", *m_price}}
+													  : cam::json{{"performative", "refuse"}});
 					if (!m_price) {
 						stop();  // nothing more is coming
 					}
 				} else if (l_performative == "accept-proposal") {
-					send(p_message->sender(), json{{"performative", "inform"}, {"result", "done"}});
+					send(p_message->sender(), cam::json{{"performative", "inform"}, {"result", "done"}});
 					stop();
 				} else if (l_performative == "reject-proposal") {
 					stop();
@@ -114,7 +116,7 @@ namespace {
 }  // namespace
 
 int main() {
-	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Parallel});
+	cam::Environment l_environment({.m_mode = cam::Mode::Parallel});
 	l_environment.add<Manager>("manager");
 	l_environment.add<Contractor>("contractor-a", 120);
 	l_environment.add<Contractor>("contractor-b", std::nullopt);

@@ -42,7 +42,7 @@ contractor-c: done
 | `send(id, content)` | `CPPActressMAS/Agent.h` | The answers, the rejections, the report |
 | `Message::sender()`, `Message::sender_name()` | `CPPActressMAS/Message.h` | Who answered, to answer them back |
 | `Message::as_json()` | `CPPActressMAS/Message.h` | The performative and the rest of the message |
-| `EnvironmentMasMode::Parallel` | `CPPActressMAS/EnvironmentConfig.h` | The contractors act in the same turn, on several threads |
+| `Mode::Parallel` | `CPPActressMAS/EnvironmentConfig.h` | The contractors act in the same turn, on several threads |
 
 Its test, `examples.ContractNet.approval`, compares its output with
 [`tests/examples/expected/ContractNet.txt`](../tests/examples/expected/ContractNet.txt). The contract net of the C#

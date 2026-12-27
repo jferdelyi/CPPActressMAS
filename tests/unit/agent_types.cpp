@@ -62,8 +62,8 @@ struct CatalogueMover final : cam::Agent {
 		}
 		g_catalogue_recorder.record(name() + ":running");
 	}
-	[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
-	void load_state(const json& p_state) override {
+	[[nodiscard]] cam::json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
+	void load_state(const cam::json& p_state) override {
 		m_target = p_state.at("target").get<std::string>();
 		m_moved = p_state.at("moved").get<bool>();
 	}
@@ -84,7 +84,7 @@ namespace {
 TEST_SUITE("agent_types") {
 
 	TEST_CASE("add<T>() names a type of global scope automatically, never a type of an anonymous namespace") {
-		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = cam::Mode::Sequential});
 		l_env.add<CatalogueNamed>("n");
 		l_env.add<Hidden>("h");
 		CHECK(cam::AgentTypes::name_of(std::type_index(typeid(CatalogueNamed))) == "CatalogueNamed");
@@ -100,7 +100,7 @@ TEST_SUITE("agent_types") {
 	}
 
 	TEST_CASE("an explicit name replaces the automatic one; conflicting names are refused") {
-		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = cam::Mode::Sequential});
 		l_env.add<CatalogueExplicit>("e");
 		CHECK(cam::AgentTypes::name_of(std::type_index(typeid(CatalogueExplicit))) == "CatalogueExplicit");
 		l_env.register_agent_type<CatalogueExplicit>("Explicit");
@@ -112,9 +112,8 @@ TEST_SUITE("agent_types") {
 	}
 
 	TEST_CASE("a list of accepted types restricts what may arrive") {
-		cam::Environment l_env({.m_turns = 1,
-								.m_mode = cam::EnvironmentMasMode::Sequential,
-								.m_accepted_agent_types = std::vector<std::string>{}});
+		cam::Environment l_env(
+			{.m_turns = 1, .m_mode = cam::Mode::Sequential, .m_accepted_agent_types = std::vector<std::string>{}});
 		CHECK_FALSE(l_env.is_agent_type_registered("CatalogueMacro"));
 		l_env.register_agent_type<CatalogueMacro>("CatalogueMacro");  // accepted from now on
 		CHECK(l_env.is_agent_type_registered("CatalogueMacro"));
@@ -125,8 +124,8 @@ TEST_SUITE("agent_types") {
 		auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(cam::transport::TransportConfig{},
 																			   cam::transport::LoopbackOptions{});
 		REQUIRE(l_transport->open());
-		cam::Environment l_a(1, cam::EnvironmentMasMode::Sequential);
-		cam::Environment l_b(1, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_a({.m_turns = 1, .m_mode = cam::Mode::Sequential});
+		cam::Environment l_b({.m_turns = 1, .m_mode = cam::Mode::Sequential});
 		REQUIRE(l_b.connect(l_transport, {.m_name = "B"}));
 		REQUIRE(l_a.connect(l_transport, {.m_name = "A"}));
 		const cam::AgentId l_id = l_a.add<CatalogueMover>("m", l_b.id());

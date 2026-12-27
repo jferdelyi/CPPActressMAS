@@ -31,7 +31,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -66,7 +66,7 @@ namespace {
 
 	void exchange(const std::string& p_text) {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<Writer>("writer", p_text);
 		l_env.add<Reader>("reader");
 		l_env.start();
@@ -113,7 +113,7 @@ TEST_SUITE("message_parse") {
 
 	TEST_CASE("a message from outside the environment keeps the raw sender in its format") {
 		g_recorder.clear();
-		cam::Environment l_env(2, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_reader = l_env.add<Reader>("reader");
 		l_env.start();
 		const std::string l_text = "end";

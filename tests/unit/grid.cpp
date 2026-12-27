@@ -43,12 +43,12 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	struct Badge {
 		int m_number = 0;
 	};
-	void to_json(json& p_json, const Badge& p_badge) {
+	void to_json(cam::json& p_json, const Badge& p_badge) {
 		p_json = {{"number", p_badge.m_number}};
 	}
 
@@ -384,10 +384,12 @@ TEST_CASE("the agents of a grid are seen by look() too, and read from outside wi
 	const cam::Run l_tool_run = l_tool.start_in_background();
 	REQUIRE(l_tool.wait_for_environment("field", 20s));
 	const auto l_answer =
-		l_tool.ask_environment(l_environment.id(), json{{"cam-admin", 1}, {"op", "agents"}, {"observables", true}}, 20s)
+		l_tool
+			.ask_environment(l_environment.id(), cam::json{{"cam-admin", 1}, {"op", "agents"}, {"observables", true}},
+							 20s)
 			.get();
 	REQUIRE(l_answer);
-	CHECK(l_answer.value()->as_json()["agents"][0]["observables"] == json{{"number", 4}, {"x", 2}, {"y", 1}});
+	CHECK(l_answer.value()->as_json()["agents"][0]["observables"] == cam::json{{"number", 4}, {"x", 2}, {"y", 1}});
 }
 
 TEST_CASE("an agent kept after its environment stands nowhere, and enters another one") {

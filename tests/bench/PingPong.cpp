@@ -65,8 +65,7 @@ namespace {
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 10);
 	s_agents = l_options.m_agents;
-	const auto l_mode =
-		l_options.m_sequential ? cam::EnvironmentMasMode::Sequential : cam::EnvironmentMasMode::Parallel;
+	const auto l_mode = l_options.m_sequential ? cam::Mode::Sequential : cam::Mode::Parallel;
 	double l_sum = 0;
 
 	for (int l_trial = 1; l_trial <= l_options.m_trials; l_trial++) {
@@ -77,7 +76,7 @@ int main(int argc, char** argv) {
 
 		const bench::Stopwatch l_stopwatch;
 		{
-			cam::Environment l_environment(l_options.m_turns, l_mode);
+			cam::Environment l_environment({.m_turns = l_options.m_turns, .m_mode = l_mode});
 			for (int i = 0; i < s_agents; i++) {
 				l_environment.add<PingPongAgent>("a" + std::to_string(i), i);
 			}

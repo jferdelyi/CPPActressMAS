@@ -32,7 +32,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -182,7 +182,7 @@ TEST_SUITE("observables") {
 		"an agent sees the others that show what it looks for, never itself, nor one that shows nothing, nor a stopped agent") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			cam::Environment l_env(6, l_mode);
+			cam::Environment l_env({.m_turns = 6, .m_mode = l_mode});
 			l_env.add<Watcher>("watcher");
 			l_env.add<Painted>("red", "red");
 			l_env.add<Painted>("green", "green");
@@ -207,7 +207,7 @@ TEST_SUITE("observables") {
 	TEST_CASE("an agent that shows and never looks acts at every turn, in every mode") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			cam::Environment l_env(4, l_mode);
+			cam::Environment l_env({.m_turns = 4, .m_mode = l_mode});
 			l_env.add<Painted>("painted", "red");
 			l_env.add<Watcher>("red");
 			l_env.start();
@@ -217,7 +217,7 @@ TEST_SUITE("observables") {
 
 	TEST_CASE("in a sequential turn, an agent sees what an agent that ran before it wrote in that turn, as the C#") {
 		g_recorder.clear();
-		cam::Environment l_env(4, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 4, .m_mode = Mode::Sequential});
 		l_env.add<TickWatcher>("before");
 		l_env.add<Ticker>("ticker");
 		l_env.add<TickWatcher>("after");
@@ -229,7 +229,7 @@ TEST_SUITE("observables") {
 
 	TEST_CASE("in a Parallel turn, an agent never sees a view half written") {
 		g_recorder.clear();
-		cam::Environment l_env(30, Mode::Parallel);
+		cam::Environment l_env({.m_turns = 30, .m_mode = Mode::Parallel});
 		for (int i = 0; i < 4; ++i) {
 			l_env.add<Pair>("pair" + std::to_string(i));
 			l_env.add<PairChecker>("checker" + std::to_string(i));
@@ -244,7 +244,7 @@ TEST_SUITE("observables") {
 		constexpr int WATCHERS = 30;
 		constexpr int TURNS = 20;
 		g_recorder.clear();
-		cam::Environment l_env(TURNS, Mode::Parallel);
+		cam::Environment l_env({.m_turns = TURNS, .m_mode = Mode::Parallel});
 		l_env.add<Ticker>("ticker");  // may run before, between or after the watchers
 		for (int i = 0; i < WATCHERS; ++i) {
 			l_env.add<TickWatcher>("watcher" + std::to_string(i));
@@ -261,7 +261,7 @@ TEST_SUITE("observables") {
 
 	TEST_CASE("an agent added during a turn is seen in that turn, as the C#") {
 		g_recorder.clear();
-		cam::Environment l_env(3, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		l_env.add<Maker>("maker");
 		l_env.add<Watcher>("watcher");  // runs after the maker in each turn
 		l_env

@@ -45,7 +45,7 @@
 namespace wanderers {
 
 	// The name of a wanderer, and the state it starts from (none: drawn from its name)
-	using WandererPlan = std::pair<std::string, std::optional<json>>;
+	using WandererPlan = std::pair<std::string, std::optional<cam::json>>;
 
 	// A zone to open
 	struct ZonePlan {
@@ -71,15 +71,15 @@ namespace wanderers {
 	}
 
 	// The wanderers of an environment of a scenario file
-	inline std::vector<WandererPlan> wanderers_of(const json& p_environment, const std::string& p_path) {
+	inline std::vector<WandererPlan> wanderers_of(const cam::json& p_environment, const std::string& p_path) {
 		std::vector<WandererPlan> l_wanderers;
-		for (const json& l_agent: p_environment.value("agents", json::array())) {
+		for (const cam::json& l_agent: p_environment.value("agents", cam::json::array())) {
 			if (const std::string l_type = l_agent.at("type"); l_type != "Wanderer") {
 				throw unknown_type(p_path, l_type);
 			}
 			const auto l_state = l_agent.find("saved_state");
 			l_wanderers.emplace_back(l_agent.at("name").get<std::string>(),
-									 l_state != l_agent.end() ? std::optional<json>(*l_state) : std::nullopt);
+									 l_state != l_agent.end() ? std::optional<cam::json>(*l_state) : std::nullopt);
 		}
 		return l_wanderers;
 	}
@@ -91,13 +91,13 @@ namespace wanderers {
 		if (!l_file) {
 			throw std::runtime_error("cannot read the scenario " + p_path);
 		}
-		const json l_scenario = json::parse(l_file);
+		const cam::json l_scenario = cam::json::parse(l_file);
 		if (const int l_version = l_scenario.at("cam-scenario"); l_version != 1) {
 			throw std::runtime_error(p_path + ": version " + std::to_string(l_version) +
 									 " unknown, this program reads version 1");
 		}
 		std::vector<ZonePlan> l_zones;
-		for (const json& l_environment: l_scenario.at("environments")) {
+		for (const cam::json& l_environment: l_scenario.at("environments")) {
 			ZonePlan& l_zone = l_zones.emplace_back(ZonePlan{l_environment.at("name").get<std::string>(), {}});
 			if (std::ranges::count(l_zones, l_zone.m_name, &ZonePlan::m_name) > 1) {
 				throw std::runtime_error(p_path + ": two environments named " + l_zone.m_name);
@@ -118,13 +118,13 @@ namespace wanderers {
 
 			// A zone, not connected yet: the settings of every zone, emptied by the moves it keeps running
 			cam::Environment& open(const std::string& p_name) {
-				Zone& l_zone = m_zones.emplace_back(p_name, std::make_unique<cam::Environment>(cam::EnvironmentConfig{
-																.m_turns = m_turns,
-																.m_mode = cam::EnvironmentMasMode::Parallel,
-																.m_delay_after_turn = 50,
-																.m_network = m_network,
-																.m_endpoint = {.m_name = p_name},
-																.m_stop_if_empty = false}));
+				Zone& l_zone = m_zones.emplace_back(
+					p_name, std::make_unique<cam::Environment>(cam::EnvironmentConfig{.m_turns = m_turns,
+																					  .m_mode = cam::Mode::Parallel,
+																					  .m_delay_after_turn = 50,
+																					  .m_network = m_network,
+																					  .m_endpoint = {.m_name = p_name},
+																					  .m_stop_if_empty = false}));
 				l_zone.m_environment->share(Neighbours{});
 				//! [types]
 				l_zone.m_environment->register_agent_type<Wanderer>("Wanderer");

@@ -50,12 +50,12 @@ namespace {
 	using namespace std::chrono_literals;
 	using cam::ContentEncoding;
 	using cam::MessageContent;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	struct Temperature {
 		double m_celsius;
 	};
-	void to_json(json& p_json, const Temperature& p_temperature) {
+	void to_json(cam::json& p_json, const Temperature& p_temperature) {
 		p_json = {{"celsius", p_temperature.m_celsius}};
 	}
 
@@ -64,7 +64,7 @@ namespace {
 		explicit Thermometer(const std::string& p_name) : Agent(p_name) {}
 		void setup() override { show(Temperature{21.5}); }
 		void default_action() override { ++m_turns; }
-		[[nodiscard]] json save_state() const override { return {{"celsius", 21.5}, {"unit", "C"}}; }
+		[[nodiscard]] cam::json save_state() const override { return {{"celsius", 21.5}, {"unit", "C"}}; }
 		int m_turns = 0;
 	};
 
@@ -76,7 +76,7 @@ namespace {
 		explicit Station(const std::string& p_name) : Agent(p_name) {}
 		void setup() override {
 			show(Temperature{21.5});
-			show(json{{"celsius", "hidden"}, {"wind", 12}});
+			show(cam::json{{"celsius", "hidden"}, {"wind", 12}});
 			show(Secret{1234});
 			show(std::string("no field"));
 		}
@@ -85,7 +85,7 @@ namespace {
 	// Its saved state cannot be read.
 	struct Broken final : cam::Agent {
 		explicit Broken(const std::string& p_name) : Agent(p_name) {}
-		[[nodiscard]] json save_state() const override { throw std::runtime_error("disk full"); }
+		[[nodiscard]] cam::json save_state() const override { throw std::runtime_error("disk full"); }
 	};
 
 	// A type of the catalogue that the environment of a test does not accept.
@@ -101,8 +101,8 @@ namespace {
 	// Keeps the state it is given, and saves it.
 	struct Keeper final : cam::Agent {
 		explicit Keeper(const std::string& p_name) : Agent(p_name) {}
-		[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
-		void load_state(const json& p_state) override { m_celsius = p_state.at("celsius").get<double>(); }
+		[[nodiscard]] cam::json save_state() const override { return {{"celsius", m_celsius}}; }
+		void load_state(const cam::json& p_state) override { m_celsius = p_state.at("celsius").get<double>(); }
 		double m_celsius = 0;
 	};
 
@@ -176,8 +176,8 @@ namespace {
 	}
 
 	// The answer of an environment once the tool knows it
-	json ask(const cam::Environment& p_tool, const std::string& p_environment, const json& p_request) {
-		json l_answer;
+	cam::json ask(const cam::Environment& p_tool, const std::string& p_environment, const cam::json& p_request) {
+		cam::json l_answer;
 		const bool l_known = cam::test::wait_until(
 			[&] {
 				for (const auto& l_info: p_tool.environments()) {
@@ -196,7 +196,7 @@ namespace {
 		return l_result.value()->as_json();
 	}
 
-	json request(const std::string& p_operation) {
+	cam::json request(const std::string& p_operation) {
 		return {{"cam-admin", 1}, {"op", p_operation}};
 	}
 
@@ -228,7 +228,7 @@ TEST_CASE("an environment tells what it is, its agents, and an agent with its ob
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 
-	const json l_environment = ask(l_tool, l_observed.id(), request("environment"));
+	const cam::json l_environment = ask(l_tool, l_observed.id(), request("environment"));
 	CHECK(l_environment["cam-admin"] == 1);
 	CHECK(l_environment["op"] == "environment");
 	CHECK(l_environment["id"] == l_observed.id());
@@ -248,7 +248,7 @@ TEST_CASE("an environment tells what it is, its agents, and an agent with its ob
 	CHECK(l_environment["role"] == "act");  // a tool of this process acts
 	CHECK_FALSE(l_environment.contains("error"));
 
-	const json l_agents = ask(l_tool, l_observed.id(), request("agents"));
+	const cam::json l_agents = ask(l_tool, l_observed.id(), request("agents"));
 	REQUIRE(l_agents["agents"].size() == 2);
 	CHECK(l_agents["agents"][0]["id"] == l_thermometer.str());
 	CHECK(l_agents["agents"][0]["name"] == "thermometer");
@@ -257,14 +257,14 @@ TEST_CASE("an environment tells what it is, its agents, and an agent with its ob
 	CHECK(l_agents["agents"][1]["name"] == "broken");
 	CHECK(l_agents["agents"][1]["type"].is_null());  // a type without a wire name
 
-	json l_ask_agent = request("agent");
+	cam::json l_ask_agent = request("agent");
 	l_ask_agent["id"] = l_thermometer.str();
-	const json l_agent = ask(l_tool, l_observed.id(), l_ask_agent);
+	const cam::json l_agent = ask(l_tool, l_observed.id(), l_ask_agent);
 	CHECK(l_agent["name"] == "thermometer");
 	CHECK(l_agent["type"] == "AdminThermometer");
 	CHECK(l_agent["observables"]["celsius"] == 21.5);
 	CHECK(l_agent["state"] == "alive");
-	CHECK(l_agent["saved_state"] == json{{"celsius", 21.5}, {"unit", "C"}});
+	CHECK(l_agent["saved_state"] == cam::json{{"celsius", 21.5}, {"unit", "C"}});
 	CHECK_FALSE(l_agent.contains("error"));
 }
 
@@ -274,11 +274,11 @@ TEST_CASE("an agent tells the views that JSON can write; a field of several view
 	cam::Environment l_tool(tool("admin-views"));
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
-	json l_request = request("agents");
+	cam::json l_request = request("agents");
 	l_request["observables"] = true;
-	const json l_answer = ask(l_tool, l_observed.id(), l_request);
+	const cam::json l_answer = ask(l_tool, l_observed.id(), l_request);
 	REQUIRE(l_answer["agents"].size() == 1);
-	CHECK(l_answer["agents"][0].value("observables", json()) == json{{"celsius", 21.5}, {"wind", 12}});
+	CHECK(l_answer["agents"][0].value("observables", cam::json()) == cam::json{{"celsius", 21.5}, {"wind", 12}});
 }
 
 TEST_CASE(
@@ -291,19 +291,20 @@ TEST_CASE(
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 
-	json l_observed_request = request("agents");
+	cam::json l_observed_request = request("agents");
 	l_observed_request["observables"] = true;
-	const json l_with = ask(l_tool, l_observed.id(), l_observed_request);
+	const cam::json l_with = ask(l_tool, l_observed.id(), l_observed_request);
 	REQUIRE(l_with["agents"].size() == 2);
 	CHECK(l_with["agents"][0]["name"] == "thermometer");
-	CHECK(l_with["agents"][0].value("observables", json()) == json{{"celsius", 21.5}});
+	CHECK(l_with["agents"][0].value("observables", cam::json()) == cam::json{{"celsius", 21.5}});
 	CHECK(l_with["agents"][1]["name"] == "broken");
-	CHECK(l_with["agents"][1].value("observables", json()) == json::object());  // an agent that publishes nothing
+	CHECK(l_with["agents"][1].value("observables", cam::json()) ==
+		  cam::json::object());  // an agent that publishes nothing
 	CHECK_FALSE(l_with.contains("error"));
 
 	// false, or no field at all: the rows of an environment before the option
 	l_observed_request["observables"] = false;
-	for (const json& l_without:
+	for (const cam::json& l_without:
 		 {ask(l_tool, l_observed.id(), l_observed_request), ask(l_tool, l_observed.id(), request("agents"))}) {
 		REQUIRE(l_without["agents"].size() == 2);
 		CHECK(l_without["agents"][0]["name"] == "thermometer");
@@ -312,7 +313,7 @@ TEST_CASE(
 	}
 
 	l_observed_request["observables"] = "yes";
-	const json l_refused = ask(l_tool, l_observed.id(), l_observed_request);
+	const cam::json l_refused = ask(l_tool, l_observed.id(), l_observed_request);
 	CHECK(l_refused.value("op", "") == "agents");
 	CHECK(l_refused.value("error", "") == "\"observables\" is true or false");
 	CHECK_FALSE(l_refused.contains("agents"));
@@ -328,17 +329,17 @@ TEST_CASE("an environment names its mode, and refuses to move an agent while it 
 		const auto l_actor = std::make_shared<cam::test::MemoryAdapter>("actor");
 		REQUIRE(l_observed.attach(l_actor, cam::AdminRole::Act));
 		const Started l_observed_started(l_observed);
-		const auto l_ask = [&l_actor](const json& p_request) {
+		const auto l_ask = [&l_actor](const cam::json& p_request) {
 			cam::AdapterContext* const l_context = l_actor->context();
 			REQUIRE(l_context);
-			auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const json>(p_request), 5s);
+			auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const cam::json>(p_request), 5s);
 			REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
 			const auto l_result = l_reply.get();
 			REQUIRE(l_result);
 			return l_result.value()->as_json();
 		};
 		CHECK(l_ask(request("environment"))["mode"] == l_name);
-		json l_move = request("move");
+		cam::json l_move = request("move");
 		l_move["id"] = l_keeper.str();
 		l_move["to"] = cam::generate_uuid();
 		CHECK(l_ask(l_move)["error"] == "not connected");
@@ -351,9 +352,9 @@ TEST_CASE("an agent whose saved state cannot be read is told, with the rest of i
 	cam::Environment l_tool(tool("admin-broken"));
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
-	json l_request = request("agent");
+	cam::json l_request = request("agent");
 	l_request["id"] = l_broken.str();
-	const json l_answer = ask(l_tool, l_observed.id(), l_request);
+	const cam::json l_answer = ask(l_tool, l_observed.id(), l_request);
 	CHECK(l_answer["name"] == "broken");
 	CHECK(l_answer["state"] == "alive");
 	CHECK(l_answer["saved_state"].is_null());
@@ -368,18 +369,18 @@ TEST_CASE(
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 	const std::string& l_id = l_observed.id();
-	CHECK(ask(l_tool, l_id, json{{"op", "agents"}})["error"] == "no \"cam-admin\" version");
-	CHECK(ask(l_tool, l_id, json{{"cam-admin", 2}, {"op", "agents"}})["error"] ==
+	CHECK(ask(l_tool, l_id, cam::json{{"op", "agents"}})["error"] == "no \"cam-admin\" version");
+	CHECK(ask(l_tool, l_id, cam::json{{"cam-admin", 2}, {"op", "agents"}})["error"] ==
 		  "version 2 unknown, this environment speaks version 1");
-	CHECK(ask(l_tool, l_id, json{{"cam-admin", 1}})["error"] == "no \"op\"");
+	CHECK(ask(l_tool, l_id, cam::json{{"cam-admin", 1}})["error"] == "no \"op\"");
 	CHECK(ask(l_tool, l_id, request("freeze"))["error"] == "unknown operation freeze");
 	CHECK(ask(l_tool, l_id, request("agent"))["error"] == "no agent \"id\"");
-	json l_unknown = request("agent");
+	cam::json l_unknown = request("agent");
 	l_unknown["id"] = cam::AgentId::generate().str();
-	const json l_answer = ask(l_tool, l_id, l_unknown);
+	const cam::json l_answer = ask(l_tool, l_id, l_unknown);
 	CHECK(l_answer["error"] == "unknown agent");
 	CHECK(l_answer["op"] == "agent");
-	CHECK(ask(l_tool, l_id, json::array())["error"] == "a request is a JSON object");
+	CHECK(ask(l_tool, l_id, cam::json::array())["error"] == "a request is a JSON object");
 }
 
 TEST_CASE("an environment unknown, or the tool itself, is refused at once") {
@@ -399,7 +400,7 @@ TEST_CASE("an environment with the administration off answers that it is off") {
 	cam::Environment l_tool(tool("admin-off"));
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
-	const json l_answer = ask(l_tool, l_observed.id(), request("agents"));
+	const cam::json l_answer = ask(l_tool, l_observed.id(), request("agents"));
 	CHECK(l_answer["error"] == "administration off");
 	CHECK_FALSE(l_answer.contains("agents"));
 }
@@ -426,13 +427,13 @@ TEST_CASE("the answer takes the content encoding of the request") {
 			return false;
 		},
 		10s));
-	const json l_request = request("environment");
+	const cam::json l_request = request("environment");
 	for (const ContentEncoding l_encoding:
 		 {ContentEncoding::Json, ContentEncoding::MessagePack, ContentEncoding::Cbor, ContentEncoding::Text}) {
 		CAPTURE(static_cast<int>(l_encoding));
 		const MessageContent l_content = l_encoding == ContentEncoding::Text
 											 ? MessageContent(l_request.dump())
-											 : MessageContent(std::make_shared<const json>(l_request));
+											 : MessageContent(std::make_shared<const cam::json>(l_request));
 		auto l_bytes = cam::transport::encode_content(l_content, l_encoding);
 		REQUIRE(l_bytes);
 		cam::transport::Envelope l_envelope = l_client.make_envelope(cam::transport::EnvelopeKind::Message);
@@ -460,9 +461,9 @@ TEST_CASE("the answer takes the content encoding of the request") {
 		CHECK(l_answer->m_sender_agent == "cam-admin");
 		const auto l_decoded = cam::transport::decode_content(l_answer->m_content, l_answer->m_content_encoding);
 		REQUIRE(l_decoded);
-		const json l_value = l_encoding == ContentEncoding::Text
-								 ? json::parse(std::get<std::string>(l_decoded.value()))
-								 : *std::get<std::shared_ptr<const json>>(l_decoded.value());
+		const cam::json l_value = l_encoding == ContentEncoding::Text
+									  ? cam::json::parse(std::get<std::string>(l_decoded.value()))
+									  : *std::get<std::shared_ptr<const cam::json>>(l_decoded.value());
 		CHECK(l_value["id"] == l_observed.id());
 	}
 	REQUIRE(l_client.detach());
@@ -523,20 +524,20 @@ TEST_CASE(
 	const std::string& l_id = l_observed.id();
 	REQUIRE(cam::test::wait_until([&l_count] { return l_count.load() > 5; }, 5s));
 
-	CHECK(ask(l_tool, l_id, request("pause")) == json{{"cam-admin", 1}, {"op", "pause"}, {"paused", true}});
+	CHECK(ask(l_tool, l_id, request("pause")) == cam::json{{"cam-admin", 1}, {"op", "pause"}, {"paused", true}});
 	CHECK(l_observed.is_paused());
 	const int l_held = held(l_count);
 	CHECK(ask(l_tool, l_id, request("environment"))["paused"] == true);  // answered while paused
 	CHECK(held(l_count) == l_held);
 
-	json l_step = request("step");
+	cam::json l_step = request("step");
 	l_step["turns"] = 2;
-	CHECK(ask(l_tool, l_id, l_step) == json{{"cam-admin", 1}, {"op", "step"}, {"turns", 2}, {"paused", true}});
+	CHECK(ask(l_tool, l_id, l_step) == cam::json{{"cam-admin", 1}, {"op", "step"}, {"turns", 2}, {"paused", true}});
 	CHECK(held(l_count) == l_held + 2);
 	CHECK(ask(l_tool, l_id, request("step"))["turns"] == 1);  // one turn by default
 	CHECK(held(l_count) == l_held + 3);
 
-	CHECK(ask(l_tool, l_id, request("resume")) == json{{"cam-admin", 1}, {"op", "resume"}, {"paused", false}});
+	CHECK(ask(l_tool, l_id, request("resume")) == cam::json{{"cam-admin", 1}, {"op", "resume"}, {"paused", false}});
 	CHECK_FALSE(l_observed.is_paused());
 	CHECK(cam::test::wait_until([&l_count, l_held] { return l_count.load() > l_held + 13; }, 5s));
 	CHECK(ask(l_tool, l_id, request("environment"))["paused"] == false);
@@ -548,11 +549,11 @@ TEST_CASE("a step of no turn, of a negative number, of a fraction, of a text or 
 	cam::Environment l_tool(tool("admin-step"));
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
-	for (const json& l_turns:
-		 {json(0), json(-1), json(2.5), json("2"), json(std::int64_t{2147483648}), json(std::int64_t{10000000000})}) {
-		json l_step = request("step");
+	for (const cam::json& l_turns: {cam::json(0), cam::json(-1), cam::json(2.5), cam::json("2"),
+									cam::json(std::int64_t{2147483648}), cam::json(std::int64_t{10000000000})}) {
+		cam::json l_step = request("step");
 		l_step["turns"] = l_turns;
-		const json l_answer = ask(l_tool, l_observed.id(), l_step);
+		const cam::json l_answer = ask(l_tool, l_observed.id(), l_step);
 		CHECK(l_answer["error"] == "\"turns\" is a whole number from 1 to 2147483647");
 		CHECK(l_answer["op"] == "step");
 	}
@@ -573,7 +574,7 @@ TEST_CASE("types lists the agent types an environment accepts") {
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 	CHECK(ask(l_tool, l_observed.id(), request("types")) ==
-		  json{{"cam-admin", 1}, {"op", "types"}, {"types", {"AdminKeeper", "AdminThermometer"}}});
+		  cam::json{{"cam-admin", 1}, {"op", "types"}, {"types", {"AdminKeeper", "AdminThermometer"}}});
 }
 
 TEST_CASE("an agent added through the channel is built from its type, takes its state, and runs") {
@@ -585,12 +586,12 @@ TEST_CASE("an agent added through the channel is built from its type, takes its 
 	const Started l_tool_started(l_tool);
 	const std::string& l_id = l_observed.id();
 
-	const json l_added = ask(l_tool, l_id,
-							 json{{"cam-admin", 1},
-								  {"op", "add"},
-								  {"type", "AdminKeeper"},
-								  {"name", "keeper"},
-								  {"saved_state", {{"celsius", 30.5}}}});
+	const cam::json l_added = ask(l_tool, l_id,
+								  cam::json{{"cam-admin", 1},
+											{"op", "add"},
+											{"type", "AdminKeeper"},
+											{"name", "keeper"},
+											{"saved_state", {{"celsius", 30.5}}}});
 	CHECK(l_added["op"] == "add");
 	CHECK(l_added["name"] == "keeper");
 	CHECK(l_added["type"] == "AdminKeeper");
@@ -599,15 +600,15 @@ TEST_CASE("an agent added through the channel is built from its type, takes its 
 	const auto l_keeper = cam::AgentId::parse(l_added["id"].get<std::string>());
 	REQUIRE(l_keeper);
 	CHECK(cam::test::wait_until([&l_observed] { return l_observed.agents_count() == 2; }, 5s));
-	json l_ask_agent = request("agent");
+	cam::json l_ask_agent = request("agent");
 	l_ask_agent["id"] = l_keeper->str();
-	CHECK(ask(l_tool, l_id, l_ask_agent)["saved_state"] == json{{"celsius", 30.5}});
+	CHECK(ask(l_tool, l_id, l_ask_agent)["saved_state"] == cam::json{{"celsius", 30.5}});
 
 	// Without a state, the agent keeps the one its constructor gives
-	const json l_plain =
-		ask(l_tool, l_id, json{{"cam-admin", 1}, {"op", "add"}, {"type", "AdminKeeper"}, {"name", "plain"}});
+	const cam::json l_plain =
+		ask(l_tool, l_id, cam::json{{"cam-admin", 1}, {"op", "add"}, {"type", "AdminKeeper"}, {"name", "plain"}});
 	l_ask_agent["id"] = l_plain["id"];
-	CHECK(ask(l_tool, l_id, l_ask_agent)["saved_state"] == json{{"celsius", 0}});
+	CHECK(ask(l_tool, l_id, l_ask_agent)["saved_state"] == cam::json{{"celsius", 0}});
 }
 
 TEST_CASE(
@@ -624,8 +625,8 @@ TEST_CASE(
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 	const std::string& l_id = l_observed.id();
-	const auto l_add = [](const json& p_fields) {
-		json l_request = {{"cam-admin", 1}, {"op", "add"}};
+	const auto l_add = [](const cam::json& p_fields) {
+		cam::json l_request = {{"cam-admin", 1}, {"op", "add"}};
 		l_request.update(p_fields);
 		return l_request;
 	};
@@ -638,7 +639,7 @@ TEST_CASE(
 	CHECK(ask(l_tool, l_id, l_add({{"type", "AdminKeeper"}, {"name", 4}}))["error"] == "no agent \"name\"");
 	CHECK(ask(l_tool, l_id, l_add({{"type", "AdminKeeper"}, {"name", "cam-admin"}}))["error"] ==
 		  "the name cam-admin is reserved for the administration service");
-	const json l_unloadable =
+	const cam::json l_unloadable =
 		ask(l_tool, l_id, l_add({{"type", "AdminKeeper"}, {"name", "x"}, {"saved_state", {{"unit", "C"}}}}));
 	CHECK(l_unloadable["error"].get<std::string>().rfind("load_state failed: ", 0) == 0);
 	CHECK(l_unloadable["op"] == "add");
@@ -654,13 +655,13 @@ TEST_CASE("an agent removed through the channel leaves; a second removal finds i
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 	const std::string& l_id = l_observed.id();
-	json l_remove = request("remove");
+	cam::json l_remove = request("remove");
 	l_remove["id"] = l_thermometer.str();
-	CHECK(ask(l_tool, l_id, l_remove) == json{{"cam-admin", 1}, {"op", "remove"}, {"id", l_thermometer.str()}});
+	CHECK(ask(l_tool, l_id, l_remove) == cam::json{{"cam-admin", 1}, {"op", "remove"}, {"id", l_thermometer.str()}});
 	CHECK(cam::test::wait_until([&l_observed] { return l_observed.agents_count() == 1; }, 5s));
 	CHECK(ask(l_tool, l_id, l_remove)["error"] == "unknown agent");
 	CHECK(ask(l_tool, l_id, request("remove"))["error"] == "no agent \"id\"");
-	const json l_agents = ask(l_tool, l_id, request("agents"));
+	const cam::json l_agents = ask(l_tool, l_id, request("agents"));
 	REQUIRE(l_agents["agents"].size() == 1);
 	CHECK(l_agents["agents"][0]["name"] == "other");
 }
@@ -680,11 +681,11 @@ TEST_CASE("an agent moved through the channel arrives in the other environment, 
 	const std::string& l_id = l_observed.id();
 	REQUIRE(ask(l_tool, l_labo.id(), request("environment"))["name"] == "labo");  // the tool knows both
 	CHECK(ask(l_tool, l_id, request("pause"))["paused"] == true);
-	json l_move = request("move");
+	cam::json l_move = request("move");
 	l_move["id"] = l_keeper.str();
 	l_move["to"] = l_labo.id();
 	CHECK(ask(l_tool, l_id, l_move) ==
-		  json{{"cam-admin", 1}, {"op", "move"}, {"id", l_keeper.str()}, {"to", l_labo.id()}});
+		  cam::json{{"cam-admin", 1}, {"op", "move"}, {"id", l_keeper.str()}, {"to", l_labo.id()}});
 	CHECK(cam::test::wait_until(
 		[&l_labo, &l_keeper] {
 			const auto l_agents = l_labo.all_agents();
@@ -722,13 +723,13 @@ TEST_CASE(
 		},
 		10s));
 	const auto l_move = [](const cam::AgentId& p_agent, const std::string& p_to) {
-		return json{{"cam-admin", 1}, {"op", "move"}, {"id", p_agent.str()}, {"to", p_to}};
+		return cam::json{{"cam-admin", 1}, {"op", "move"}, {"id", p_agent.str()}, {"to", p_to}};
 	};
 	CHECK(ask(l_tool, l_id, l_move(l_keeper, cam::generate_uuid()))["error"] == "unknown destination");
 	CHECK(ask(l_tool, l_id, l_move(l_keeper, l_id))["error"] == "already in this environment");
 	CHECK(ask(l_tool, l_id, l_move(l_broken, l_still.id()))["error"] == "unknown agent type");
 	CHECK(ask(l_tool, l_id, request("move"))["error"] == "no agent \"id\"");
-	CHECK(ask(l_tool, l_id, json{{"cam-admin", 1}, {"op", "move"}, {"id", l_keeper.str()}})["error"] ==
+	CHECK(ask(l_tool, l_id, cam::json{{"cam-admin", 1}, {"op", "move"}, {"id", l_keeper.str()}})["error"] ==
 		  "no environment \"to\"");
 	CHECK(ask(l_tool, l_id, l_move(cam::AgentId::generate(), l_still.id()))["error"] == "unknown agent");
 	CHECK_FALSE(ask(l_tool, l_id, l_move(l_keeper, l_still.id())).contains("error"));
@@ -756,12 +757,12 @@ TEST_CASE("a request through a network reads, and acts only when the network is 
 		const std::string& l_id = l_observed.id();
 		CHECK(ask(l_tool, l_id, request("environment"))["role"] == (l_network_acts ? "act" : "read"));
 		CHECK(ask(l_tool, l_id, request("agents"))["agents"].size() == 1);
-		const json l_pause = ask(l_tool, l_id, request("pause"));
+		const cam::json l_pause = ask(l_tool, l_id, request("pause"));
 		if (l_network_acts) {
-			CHECK(l_pause == json{{"cam-admin", 1}, {"op", "pause"}, {"paused", true}});
+			CHECK(l_pause == cam::json{{"cam-admin", 1}, {"op", "pause"}, {"paused", true}});
 			CHECK(l_observed.is_paused());
 		} else {
-			CHECK(l_pause == json{{"cam-admin", 1}, {"op", "pause"}, {"error", "not allowed"}, {"role", "read"}});
+			CHECK(l_pause == cam::json{{"cam-admin", 1}, {"op", "pause"}, {"error", "not allowed"}, {"role", "read"}});
 			CHECK_FALSE(l_observed.is_paused());
 		}
 	}
@@ -779,10 +780,11 @@ TEST_CASE("the machine given the role read cannot act, and given none cannot rea
 		const Started l_observed_started(l_observed);
 		const Started l_tool_started(l_tool);
 		const std::string& l_id = l_observed.id();
-		const json l_agents = ask(l_tool, l_id, request("agents"));
+		const cam::json l_agents = ask(l_tool, l_id, request("agents"));
 		CHECK(l_agents.contains("agents") == l_reads);
 		CHECK(ask(l_tool, l_id, request("resume")) ==
-			  json{{"cam-admin", 1}, {"op", "resume"}, {"error", "not allowed"}, {"role", l_reads ? "read" : "none"}});
+			  cam::json{
+				  {"cam-admin", 1}, {"op", "resume"}, {"error", "not allowed"}, {"role", l_reads ? "read" : "none"}});
 	}
 }
 
@@ -794,10 +796,10 @@ TEST_CASE("an adapter reads by default, and acts once attached with the role act
 	REQUIRE(l_observed.attach(l_reader));
 	REQUIRE(l_observed.attach(l_actor, cam::AdminRole::Act));
 	const Started l_observed_started(l_observed);
-	const auto l_ask = [](const cam::test::MemoryAdapter& p_adapter, const json& p_request) {
+	const auto l_ask = [](const cam::test::MemoryAdapter& p_adapter, const cam::json& p_request) {
 		cam::AdapterContext* const l_context = p_adapter.context();
 		REQUIRE(l_context);
-		auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const json>(p_request), 5s);
+		auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const cam::json>(p_request), 5s);
 		REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
@@ -809,13 +811,13 @@ TEST_CASE("an adapter reads by default, and acts once attached with the role act
 	// Sent by name rather than asked: the answer comes to the adapter, with the same role
 	cam::AdapterContext* const l_reader_context = l_reader->context();
 	REQUIRE(l_reader_context);
-	REQUIRE(l_reader_context->send_by_name("cam-admin", std::make_shared<const json>(request("pause"))));
-	json l_sent_answer;
+	REQUIRE(l_reader_context->send_by_name("cam-admin", std::make_shared<const cam::json>(request("pause"))));
+	cam::json l_sent_answer;
 	CHECK(cam::test::wait_until(
 		[&] {
 			for (const auto& l_received: l_reader->received()) {
 				if (l_received.m_sender.str() == "cam-admin") {
-					l_sent_answer = json::parse(l_received.m_text);
+					l_sent_answer = cam::json::parse(l_received.m_text);
 					return true;
 				}
 			}
@@ -863,8 +865,8 @@ TEST_CASE("a request by name that comes through the transport never reaches the 
 		INFO("received: " << l_seen << "; counters: received " << l_statistics.m_received << ", delivered "
 						  << l_statistics.m_delivered << ", inbox overflow " << l_statistics.m_inbox_overflow);
 		REQUIRE(l_present);
-		auto l_bytes = cam::transport::encode_content(MessageContent(std::make_shared<const json>(request("pause"))),
-													  ContentEncoding::Json);
+		auto l_bytes = cam::transport::encode_content(
+			MessageContent(std::make_shared<const cam::json>(request("pause"))), ContentEncoding::Json);
 		REQUIRE(l_bytes);
 		cam::transport::Envelope l_envelope = l_client.make_envelope(cam::transport::EnvelopeKind::Message);
 		l_envelope.m_sender_agent = cam::AgentId::generate().str();
@@ -963,12 +965,12 @@ TEST_CASE(
 	const Started l_tool_started(l_tool);
 	const std::string& l_id = l_observed.id();
 	const auto l_create = [](const std::string& p_name) {
-		return json{{"cam-admin", 1}, {"op", "create"}, {"name", p_name}};
+		return cam::json{{"cam-admin", 1}, {"op", "create"}, {"name", p_name}};
 	};
 
 	CHECK(ask(l_tool, l_plain.id(), l_create("zone-5")) ==
-		  json{{"cam-admin", 1}, {"op", "create"}, {"error", "this program creates no environment"}});
-	CHECK(ask(l_tool, l_id, l_create("zone-5")) == json{{"cam-admin", 1}, {"op", "create"}, {"name", "zone-5"}});
+		  cam::json{{"cam-admin", 1}, {"op", "create"}, {"error", "this program creates no environment"}});
+	CHECK(ask(l_tool, l_id, l_create("zone-5")) == cam::json{{"cam-admin", 1}, {"op", "create"}, {"name", "zone-5"}});
 	CHECK(cam::test::wait_until(
 		[&] {
 			return std::ranges::any_of(l_tool.environments(),
@@ -1012,7 +1014,7 @@ TEST_CASE("an environment asked to stop answers, then its simulation ends") {
 									})};
 	const Started l_tool_started(l_tool);
 	REQUIRE(cam::test::wait_until([&l_count] { return l_count.load() > 5; }, 5s));
-	CHECK(ask(l_tool, l_observed.id(), request("stop")) == json{{"cam-admin", 1}, {"op", "stop"}});
+	CHECK(ask(l_tool, l_observed.id(), request("stop")) == cam::json{{"cam-admin", 1}, {"op", "stop"}});
 	CHECK(cam::test::wait_until([&l_ended] { return l_ended.load(); }, 5s));
 }
 
@@ -1026,10 +1028,10 @@ TEST_CASE("create and stop are actions: the role read cannot ask them") {
 	const Started l_observed_started(l_observed);
 	const Started l_tool_started(l_tool);
 	const std::string& l_id = l_observed.id();
-	CHECK(ask(l_tool, l_id, json{{"cam-admin", 1}, {"op", "create"}, {"name", "zone-5"}}) ==
-		  json{{"cam-admin", 1}, {"op", "create"}, {"error", "not allowed"}, {"role", "read"}});
+	CHECK(ask(l_tool, l_id, cam::json{{"cam-admin", 1}, {"op", "create"}, {"name", "zone-5"}}) ==
+		  cam::json{{"cam-admin", 1}, {"op", "create"}, {"error", "not allowed"}, {"role", "read"}});
 	CHECK(ask(l_tool, l_id, request("stop")) ==
-		  json{{"cam-admin", 1}, {"op", "stop"}, {"error", "not allowed"}, {"role", "read"}});
+		  cam::json{{"cam-admin", 1}, {"op", "stop"}, {"error", "not allowed"}, {"role", "read"}});
 	CHECK(l_asked.load() == 0);
 	CHECK(ask(l_tool, l_id, request("environment")).contains("id"));  // still running, still answering
 }

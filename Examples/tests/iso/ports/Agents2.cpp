@@ -63,7 +63,7 @@ class MyAgent2 final : public cam::Agent {
 int main() {
 	cam::Environment l_environment(
 		{.m_turns = 100,
-		 .m_mode = cam::EnvironmentMasMode::SequentialRandom,
+		 .m_mode = cam::Mode::SequentialRandom,
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 

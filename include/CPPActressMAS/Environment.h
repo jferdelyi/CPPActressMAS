@@ -35,11 +35,6 @@
 
 #include <nlohmann/json.hpp>
 
-/**
- * The JSON values of the messages and of the saved states.
- **/
-using json = nlohmann::json;
-
 #include <CPPActressMAS/Adapter.h>
 #include <CPPActressMAS/AdminRights.h>
 #include <CPPActressMAS/Agent.h>
@@ -267,32 +262,13 @@ namespace cam {
 
 	public:
 		/**
-		 * Initializes a new instance of the Environment class.
-		 *
-		 * @param p_no_turns The maximum number of turns of the simulation. Setup is
-		 * considered to be the first turn. The simulation may stop earlier if there
-		 * are no more agents in the environment. If the number of turns is 0, the
-		 * simulation runs indefinitely, or until there are no more agents in the
-		 * environment.
-		 * @param p_mode Whether agent behaviors are executed in parallel,
-		 * sequentially or sequentially with random order. The code of a single agent
-		 * in a turn is always executed sequentially.
-		 * @param p_delay_after_turn A delay (in milliseconds) after each turn.
-		 * @param p_seed A random number generator seed for non-deterministic but
-		 * repeatable experiments.
-		 * @snippet 01-hello/main.cpp environment
-		 **/
-		explicit Environment(int p_no_turns = 0, const EnvironmentMasMode& p_mode = EnvironmentMasMode::Parallel,
-							 int p_delay_after_turn = 0,
-							 unsigned int p_seed = static_cast<unsigned int>(random_bits()));
-
-		/**
-		 * Initializes a new instance of the Environment class from its configuration, for instance
-		 * cam::Environment l_environment({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Sequential}).
+		 * Initializes a new instance of the Environment class from its configuration; each field left out keeps its
+		 * default, for instance
+		 * cam::Environment l_environment({.m_turns = 10, .m_mode = cam::Mode::Sequential}).
 		 * @param p_config The configuration
 		 * @snippet 13-game-of-life/main.cpp window
 		 **/
-		explicit Environment(const EnvironmentConfig& p_config);
+		explicit Environment(const EnvironmentConfig& p_config = {});
 
 		/**
 		 * Disconnects from the transport, if connected.

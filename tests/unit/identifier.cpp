@@ -165,7 +165,7 @@ TEST_SUITE("unit") {
 	}
 
 	TEST_CASE("an agent gets a short identifier, its environment a UUID") {
-		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = cam::Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Idle>("idle");
 		CHECK(l_id.size() == cam::AGENT_ID_LENGTH);
 		CHECK(is_base62(l_id.str()));

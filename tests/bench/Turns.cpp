@@ -303,9 +303,9 @@ int main(int argc, char** argv) {
 	if (!l_has_turns) {
 		l_options.m_turns = 20;
 	}
-	const auto l_mode = l_options.m_sequential ? cam::EnvironmentMasMode::Sequential
-						: l_options.m_random   ? cam::EnvironmentMasMode::SequentialRandom
-											   : cam::EnvironmentMasMode::Parallel;
+	const auto l_mode = l_options.m_sequential ? cam::Mode::Sequential
+						: l_options.m_random   ? cam::Mode::SequentialRandom
+											   : cam::Mode::Parallel;
 	long long l_elapsed_us = 0;
 	{
 		cam::Environment l_environment({.m_turns = l_options.m_turns, .m_mode = l_mode, .m_seed = 1});

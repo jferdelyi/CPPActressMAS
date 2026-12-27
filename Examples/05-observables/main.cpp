@@ -73,7 +73,7 @@ int main() {
 	//! [mode]
 	// One agent after the other, in the order they were added: each ship looks once the lighthouse has shown its light. In
 	// parallel, all of them would see the light of the turn before.
-	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_mode = cam::Mode::Sequential});
 	//! [mode]
 	l_environment.add<Lighthouse>("lighthouse");
 	l_environment.add<Ship>("ship-1");

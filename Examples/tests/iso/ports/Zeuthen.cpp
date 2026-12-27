@@ -45,7 +45,7 @@ class BargainingAgent final : public cam::Agent {
 		std::string m_others_name;
 		std::optional<cam::DotnetRandom> m_rand;
 
-		[[nodiscard]] double eps() const { return shared<json>().at("Eps").get<double>(); }
+		[[nodiscard]] double eps() const { return shared<cam::json>().at("Eps").get<double>(); }
 
 		double new_proposal(const double p_d1, const double p_d2) const {
 			// the new proposal is computed iteratively, so that the procedure is general and can be applied for any pair of utility functions
@@ -103,7 +103,7 @@ class BargainingAgent final : public cam::Agent {
 
 				const double l_eps = eps();
 				// to avoid a blockage when finishing with equal risks
-				change<json>([l_eps](json& p_memory) { p_memory["Eps"] = l_eps / 10.0; });
+				change<cam::json>([l_eps](cam::json& p_memory) { p_memory["Eps"] = l_eps / 10.0; });
 
 				send_by_name(m_others_name, "continue");
 			}
@@ -163,13 +163,13 @@ class BargainingAgent final : public cam::Agent {
 int main() {
 	cam::Environment l_environment(
 		{.m_turns = 0,
-		 .m_mode = cam::EnvironmentMasMode::Sequential,
+		 .m_mode = cam::Mode::Sequential,
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 	l_environment.add<BargainingAgent>("agent1");
 	l_environment.add<BargainingAgent>("agent2");
 
-	l_environment.share(json{{"Eps", 0.1}});
+	l_environment.share(cam::json{{"Eps", 0.1}});
 	g_functions["Utility1"] = [](const double p_deal) { return 5.0 - p_deal; };
 	g_functions["Utility2"] = [](const double p_deal) { return 2.0 / 3.0 * p_deal; };
 

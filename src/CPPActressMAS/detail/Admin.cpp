@@ -50,14 +50,14 @@ namespace {
 		{"add", "name", "no agent \"name\""},
 	}};
 
-	bool is_text(const json& p_request, const char* p_key) {
+	bool is_text(const cam::json& p_request, const char* p_key) {
 		return p_request.contains(p_key) && p_request[p_key].is_string();
 	}
 
 	/**
 	 * A whole number from 1, within an int (a JSON number may be a fraction, or larger).
 	 **/
-	bool is_turn_count(const json& p_turns) {
+	bool is_turn_count(const cam::json& p_turns) {
 		if (p_turns.is_number_unsigned()) {
 			const auto l_turns = p_turns.get<std::uint64_t>();
 			return l_turns >= 1 && l_turns <= static_cast<std::uint64_t>(std::numeric_limits<int>::max());
@@ -68,7 +68,7 @@ namespace {
 	}
 }  // namespace
 
-std::optional<json> cam::Admin::check(const json& p_request) {
+std::optional<cam::json> cam::Admin::check(const json& p_request) {
 	if (!p_request.is_object()) {
 		return error({}, "a request is a JSON object");
 	}
@@ -121,7 +121,7 @@ const char* cam::Admin::role_name(const AdminRole p_role) {
 	return "none";
 }
 
-json cam::Admin::refused(const std::string& p_operation, const AdminRole p_role) {
+cam::json cam::Admin::refused(const std::string& p_operation, const AdminRole p_role) {
 	json l_answer = error(p_operation, "not allowed");
 	l_answer["role"] = role_name(p_role);
 	return l_answer;
@@ -131,7 +131,7 @@ int cam::Admin::turns(const json& p_request) {
 	return p_request.contains("turns") ? static_cast<int>(p_request["turns"].get<std::int64_t>()) : 1;
 }
 
-json cam::Admin::paused(const std::string& p_operation, const bool p_paused, const int p_turns) {
+cam::json cam::Admin::paused(const std::string& p_operation, const bool p_paused, const int p_turns) {
 	json l_answer = {{KEY, VERSION}, {"op", p_operation}, {"paused", p_paused}};
 	if (p_operation == "step") {
 		l_answer["turns"] = p_turns;
@@ -139,7 +139,7 @@ json cam::Admin::paused(const std::string& p_operation, const bool p_paused, con
 	return l_answer;
 }
 
-json cam::Admin::environment(const AdminEnvironment& p_environment) {
+cam::json cam::Admin::environment(const AdminEnvironment& p_environment) {
 	const transport::Statistics& l_statistics = p_environment.m_statistics;
 	return {{KEY, VERSION},
 			{"op", "environment"},
@@ -170,18 +170,18 @@ json cam::Admin::environment(const AdminEnvironment& p_environment) {
 			  {"migrations_unconfirmed", l_statistics.m_migrations_unconfirmed}}}};
 }
 
-json cam::Admin::types(const std::vector<std::string>& p_types) {
+cam::json cam::Admin::types(const std::vector<std::string>& p_types) {
 	return {{KEY, VERSION}, {"op", "types"}, {"types", p_types}};
 }
 
-json cam::Admin::added(const Agent& p_agent) {
+cam::json cam::Admin::added(const Agent& p_agent) {
 	json l_answer = summary(p_agent);
 	l_answer[KEY] = VERSION;
 	l_answer["op"] = "add";
 	return l_answer;
 }
 
-json cam::Admin::done(const std::string& p_operation, const json& p_request) {
+cam::json cam::Admin::done(const std::string& p_operation, const json& p_request) {
 	json l_answer = {{KEY, VERSION}, {"op", p_operation}};
 	for (const char* l_key: {"id", "to", "name"}) {
 		if (p_request.contains(l_key)) {
@@ -191,7 +191,7 @@ json cam::Admin::done(const std::string& p_operation, const json& p_request) {
 	return l_answer;
 }
 
-json cam::Admin::agents(const std::vector<AgentPointer>& p_agents, const bool p_with_observables) {
+cam::json cam::Admin::agents(const std::vector<AgentPointer>& p_agents, const bool p_with_observables) {
 	json l_list = json::array();
 	for (const AgentPointer& l_agent: p_agents) {
 		json l_row = summary(*l_agent);
@@ -203,7 +203,7 @@ json cam::Admin::agents(const std::vector<AgentPointer>& p_agents, const bool p_
 	return {{KEY, VERSION}, {"op", "agents"}, {"agents", std::move(l_list)}};
 }
 
-json cam::Admin::agent(const Agent& p_agent) {
+cam::json cam::Admin::agent(const Agent& p_agent) {
 	json l_answer = summary(p_agent);
 	l_answer[KEY] = VERSION;
 	l_answer["op"] = "agent";
@@ -221,7 +221,7 @@ json cam::Admin::agent(const Agent& p_agent) {
 	return l_answer;
 }
 
-json cam::Admin::error(const std::string& p_operation, const std::string& p_message) {
+cam::json cam::Admin::error(const std::string& p_operation, const std::string& p_message) {
 	json l_answer = {{KEY, VERSION}, {"error", p_message}};
 	if (!p_operation.empty()) {
 		l_answer["op"] = p_operation;
@@ -236,11 +236,11 @@ const char* cam::Admin::state_of(const Agent& p_agent) {
 	return p_agent.is_in_transit() ? "transit" : "alive";
 }
 
-json cam::Admin::observables_of(const Agent& p_agent) {
+cam::json cam::Admin::observables_of(const Agent& p_agent) {
 	return p_agent.shown();
 }
 
-json cam::Admin::summary(const Agent& p_agent) {
+cam::json cam::Admin::summary(const Agent& p_agent) {
 	const auto l_type = AgentTypes::name_of(std::type_index(typeid(p_agent)));
 	return {{"id", p_agent.id().str()},
 			{"name", p_agent.name()},

@@ -38,7 +38,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -56,7 +56,7 @@ namespace {
 	// Environment with a label, recording its transport hooks.
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label, const Mode p_mode = Mode::Sequential) :
-				Environment(1, p_mode),
+				Environment({.m_turns = 1, .m_mode = p_mode}),
 				m_label(std::move(p_label)) {
 			g_labels[id()] = m_label;
 		}
@@ -131,11 +131,11 @@ namespace {
 			}
 		}
 
-		[[nodiscard]] json save_state() const override {
+		[[nodiscard]] cam::json save_state() const override {
 			return {{"home", m_home}, {"away", m_away}, {"hops", m_hops}, {"counter", m_counter}};
 		}
 
-		void load_state(const json& p_state) override {
+		void load_state(const cam::json& p_state) override {
 			m_home = p_state.at("home").get<std::string>();
 			m_away = p_state.at("away").get<std::string>();
 			m_hops = p_state.at("hops").get<int>();
@@ -173,8 +173,8 @@ namespace {
 			}
 			g_recorder.record(name() + ":running@" + label_of(environment()));
 		}
-		[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
-		void load_state(const json& p_state) override {
+		[[nodiscard]] cam::json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
+		void load_state(const cam::json& p_state) override {
 			m_target = p_state.at("target").get<std::string>();
 			m_moved = p_state.at("moved").get<bool>();
 		}
@@ -222,8 +222,8 @@ namespace {
 				g_recorder.record(name() + ":move:" + code(move(m_target)));
 			}
 		}
-		[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
-		void load_state(const json& p_state) override {
+		[[nodiscard]] cam::json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
+		void load_state(const cam::json& p_state) override {
 			m_target = p_state.at("target").get<std::string>();
 			m_moved = p_state.at("moved").get<bool>();
 		}
@@ -334,8 +334,8 @@ namespace {
 				g_recorder.record(name() + ":move:" + code(move(l_target)));
 			}
 		}
-		[[nodiscard]] json save_state() const override { return {{"route", m_route}, {"next", m_next}}; }
-		void load_state(const json& p_state) override {
+		[[nodiscard]] cam::json save_state() const override { return {{"route", m_route}, {"next", m_next}}; }
+		void load_state(const cam::json& p_state) override {
 			m_route = p_state.at("route").get<std::vector<std::string>>();
 			m_next = p_state.at("next").get<std::size_t>();
 		}
@@ -872,7 +872,7 @@ TEST_SUITE("migration") {
 	TEST_CASE("parallel mode: an agent leaves and comes back while the simulation of its origin runs") {
 		g_recorder.clear();
 		auto l_transport = open_loopback();
-		LeadingEnvironment l_a(20, Mode::Parallel);
+		LeadingEnvironment l_a({.m_turns = 20, .m_mode = Mode::Parallel});
 		TestEnvironment l_b("B", Mode::Parallel);
 		g_labels[l_a.id()] = "A";
 		l_a.m_other = &l_b;

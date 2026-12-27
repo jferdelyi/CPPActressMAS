@@ -123,7 +123,7 @@ class GridAgent final : public cam::Agent {
 		explicit GridAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			m_size = shared<json>()["Size"];
+			m_size = shared<cam::json>()["Size"];
 			m_cell_states.assign(m_size, std::vector<bool>(m_size, false));
 			m_turn_type = TurnType::Evolving;
 		}
@@ -165,12 +165,12 @@ int main(int argc, char** argv) {
 	const int l_delay = argc > 2 ? std::atoi(argv[2]) : 10;
 
 	cam::Environment l_environment(
-		{.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
+		{.m_turns = l_turns, .m_mode = cam::Mode::Sequential, .m_delay_after_turn = l_delay});
 
 	l_environment.add<GridAgent>("GridAgent");
 
 	constexpr int l_size = 25;
-	l_environment.share(json{{"Size", l_size}});
+	l_environment.share(cam::json{{"Size", l_size}});
 
 	// The C# stops on an unhandled exception when the file is missing or too short
 	std::ifstream l_patterns("patterns.txt");

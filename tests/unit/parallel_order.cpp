@@ -35,7 +35,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -107,7 +107,7 @@ namespace {
 TEST_SUITE("parallel order") {
 
 	TEST_CASE("all_agents and agents_by_fragment follow the addition, before and after the first turn") {
-		cam::Environment l_environment(1, Mode::Parallel);
+		cam::Environment l_environment({.m_turns = 1, .m_mode = Mode::Parallel});
 		add_all<Named>(l_environment);
 		CHECK(names_of(l_environment, l_environment.all_agents()) == s_added);  // added, not inserted yet
 		l_environment.start();
@@ -117,7 +117,7 @@ TEST_SUITE("parallel order") {
 	}
 
 	TEST_CASE("a removed agent leaves the order and an agent added again comes last") {
-		cam::Environment l_environment(0, Mode::Parallel);
+		cam::Environment l_environment({.m_turns = 0, .m_mode = Mode::Parallel});
 		add_all<Named>(l_environment);
 		l_environment.remove(l_environment.agent_by_name("explorer4").value());
 		CHECK(names_of(l_environment, l_environment.all_agents()) ==
@@ -143,14 +143,14 @@ TEST_SUITE("parallel order") {
 
 	TEST_CASE("the perception lists the observed agents in their order") {
 		g_recorder.clear();
-		cam::Environment l_environment(2, Mode::Parallel);
+		cam::Environment l_environment({.m_turns = 2, .m_mode = Mode::Parallel});
 		add_all<Named>(l_environment);
 		l_environment.start();
 		CHECK(g_recorder.count_of("saw:explorer1 explorer2 explorer3 explorer4 explorer5") == 1);
 	}
 
 	TEST_CASE("the exceptions of a turn keep the order of the agents") {
-		cam::Environment l_environment(2, Mode::Parallel);
+		cam::Environment l_environment({.m_turns = 2, .m_mode = Mode::Parallel});
 		add_all<Thrower>(l_environment);
 		std::vector<std::string> l_messages;
 		try {
@@ -167,7 +167,7 @@ TEST_SUITE("parallel order") {
 
 	TEST_CASE(
 		"agents added by the threads of a turn and stopped by others leave exactly the living ones in the order") {
-		cam::Environment l_environment(30, Mode::Parallel);
+		cam::Environment l_environment({.m_turns = 30, .m_mode = Mode::Parallel});
 		for (int i = 0; i < 16; i++) {
 			l_environment.add<Spawner>("spawner" + std::to_string(i));
 		}
@@ -191,7 +191,7 @@ TEST_SUITE("parallel order") {
 
 	TEST_CASE("the Sequential modes keep the order of addition") {
 		for (const Mode l_mode: {Mode::Sequential, Mode::SequentialRandom}) {
-			cam::Environment l_environment(1, l_mode);
+			cam::Environment l_environment({.m_turns = 1, .m_mode = l_mode});
 			add_all<Named>(l_environment);
 			l_environment.start();
 			CHECK(names_of(l_environment, l_environment.all_agents()) == s_added);

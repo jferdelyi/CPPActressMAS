@@ -129,8 +129,7 @@ namespace {
 
 	public:
 		World(const int p_size, const unsigned int p_seed) :
-				Environment(
-					{.m_turns = c_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed}),
+				Environment({.m_turns = c_turns, .m_mode = cam::Mode::SequentialRandom, .m_seed = p_seed}),
 				m_field(create_space<Field>(p_size, p_size)) {
 			m_file << "Doodlebugs\tAnts\n";
 		}

@@ -146,7 +146,7 @@ class PlanetAgent final : public cam::Agent {
 		void setup() override {
 			cam::dotnet::write_line("Starting " + name());
 
-			const json l_memory = shared<json>();
+			const cam::json l_memory = shared<cam::json>();
 			const int l_size = l_memory.at("Size").get<int>();
 			const int l_no_resources = l_memory.at("NoResources").get<int>();
 
@@ -260,7 +260,7 @@ class ExplorerAgent final : public cam::Agent {
 		void setup() override {
 			cam::dotnet::write_line("Starting " + name());
 
-			m_size = shared<json>().at("Size").get<int>();
+			m_size = shared<cam::json>().at("Size").get<int>();
 
 			m_x = m_size / 2;
 			m_y = m_size / 2;
@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
 	// no turn limit, run in parallel
 	cam::Environment l_environment(
 		{.m_turns = l_turns,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel),
 		 .m_delay_after_turn = l_delay,
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
 		l_environment.add<ExplorerAgent>("explorer" + std::to_string(i));
 	}
 
-	l_environment.share(json{{"Size", 11}, {"NoResources", 10}});
+	l_environment.share(cam::json{{"Size", 11}, {"NoResources", 10}});
 
 	l_environment.start();
 	return 0;

@@ -57,7 +57,7 @@ int main() {
 	constexpr int l_no_agents = 5;
 	cam::Environment l_environment(
 		{.m_turns = 5,
-		 .m_mode = cam::EnvironmentMasMode::Parallel,
+		 .m_mode = cam::Mode::Parallel,
 		 .m_delay_after_turn = 1000,
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});

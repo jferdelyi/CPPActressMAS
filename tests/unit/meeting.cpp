@@ -39,7 +39,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 	using Clock = std::chrono::steady_clock;
 
 	cam::test::Recorder g_recorder;

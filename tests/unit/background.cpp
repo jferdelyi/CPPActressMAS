@@ -36,7 +36,7 @@
 namespace {
 
 	using namespace std::chrono_literals;
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	// Counts its turns and its ends
 	struct CountingEnvironment final : cam::Environment {

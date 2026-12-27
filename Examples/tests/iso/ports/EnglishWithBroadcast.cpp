@@ -174,7 +174,7 @@ int main() {
 	// inefficient, uses broadcast to simulate public open-cry auction
 	cam::Environment l_environment(
 		{.m_turns = 0,
-		 .m_mode = cam::EnvironmentMasMode::Sequential,
+		 .m_mode = cam::Mode::Sequential,
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 

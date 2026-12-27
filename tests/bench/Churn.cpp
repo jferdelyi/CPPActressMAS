@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
 	const bench::Stopwatch l_stopwatch;
 	std::size_t l_agents = 0;
 	{
-		cam::Environment l_environment(l_turns, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_environment({.m_turns = l_turns, .m_mode = cam::Mode::Sequential});
 		for (int i = 0; i < l_options.m_agents; i++) {
 			l_environment.add<Spawner>("s" + std::to_string(i));
 		}

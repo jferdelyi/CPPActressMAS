@@ -28,16 +28,18 @@ namespace {
 	//! [move]
 	class Traveller final : public cam::Agent {
 		private:
-			json m_souvenirs = json::array({"a map"});
+			cam::json m_souvenirs = cam::json::array({"a map"});
 			bool m_away = false;
 
 		public:
 			explicit Traveller(const std::string& p_name) : Agent(p_name) {}
 
 			// What it carries: the destination builds it again and gives it this state before its setup
-			[[nodiscard]] json save_state() const override { return {{"souvenirs", m_souvenirs}, {"away", m_away}}; }
+			[[nodiscard]] cam::json save_state() const override {
+				return {{"souvenirs", m_souvenirs}, {"away", m_away}};
+			}
 
-			void load_state(const json& p_state) override {
+			void load_state(const cam::json& p_state) override {
 				m_souvenirs = p_state.at("souvenirs");
 				m_away = p_state.at("away").get<bool>();
 			}

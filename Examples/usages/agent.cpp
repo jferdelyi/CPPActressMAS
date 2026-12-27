@@ -181,7 +181,7 @@ namespace {
 
 TEST_CASE("an agent finds the others") {
 	g_notes.clear();
-	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::Mode::Sequential});
 	l_environment.add<Teacher>("teacher");
 	l_environment.add<Pupil>("pupil-ada");
 	l_environment.add<Pupil>("pupil-bob");
@@ -192,7 +192,7 @@ TEST_CASE("an agent finds the others") {
 
 TEST_CASE("an agent writes to several others, and logs with their names") {
 	g_notes.clear();
-	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::Mode::Sequential});
 	l_environment.add<Captain>("captain");
 	l_environment.add<Sailor>("sailor-1");
 	l_environment.add<Sailor>("sailor-2");
@@ -201,7 +201,7 @@ TEST_CASE("an agent writes to several others, and logs with their names") {
 }
 
 TEST_CASE("an agent reaches its environment, and what it shares") {
-	cam::Environment l_environment({.m_turns = 4, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 4, .m_mode = cam::Mode::Sequential});
 	l_environment.share(Work{});
 	l_environment.add<Worker>("a");
 	l_environment.add<Parent>("b");
@@ -212,7 +212,7 @@ TEST_CASE("an agent reaches its environment, and what it shares") {
 
 TEST_CASE("agents tied by relations") {
 	g_notes.clear();
-	cam::Environment l_environment({.m_turns = 2, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 2, .m_mode = cam::Mode::Sequential});
 	const cam::AgentId l_ada = l_environment.add<Person>("ada", "glad");
 	const cam::AgentId l_bob = l_environment.add<Person>("bob", "tired");
 	l_environment.add<Person>("eve", "bored");
@@ -226,7 +226,7 @@ TEST_CASE("a program that keeps its agent reads its state") {
 	const auto l_lamp = std::make_shared<Lamp>("lamp");
 	CHECK_FALSE(l_lamp->is_setup());
 
-	cam::Environment l_environment({.m_turns = 2, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 2, .m_mode = cam::Mode::Sequential});
 	l_environment.add(l_lamp);
 	l_environment.start();
 	CHECK(l_lamp->is_setup());
@@ -239,7 +239,7 @@ TEST_CASE("a program that keeps its agent reads its state") {
 
 TEST_CASE("something later") {
 	g_notes.clear();
-	cam::Environment l_environment({.m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_mode = cam::Mode::Sequential});
 	l_environment.add<Gunner>("gunner");
 	l_environment.start();
 	CHECK(g_notes == std::vector<std::string>{"bang at turn 3"});

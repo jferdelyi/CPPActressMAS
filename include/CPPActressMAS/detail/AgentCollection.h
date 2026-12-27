@@ -43,7 +43,7 @@
  **/
 namespace cam {
 
-	enum class EnvironmentMasMode : std::uint8_t;
+	enum class Mode : std::uint8_t;
 
 	enum class RandomEngine : std::uint8_t;
 
@@ -244,7 +244,7 @@ namespace cam {
 		/**
 		 * Environment mode.
 		 **/
-		EnvironmentMasMode m_environment_mas_mode;
+		Mode m_environment_mas_mode;
 
 		/**
 		 * True if setup() runs alone at the first turn of an agent; false to run it in the same turn as see and action.
@@ -371,8 +371,8 @@ namespace cam {
 		 * @param p_random_engine Generator of the random order and of random_agent
 		 * @param p_run_setup_separately True if setup() runs alone at the first turn of an agent
 		 **/
-		explicit AgentCollection(const EnvironmentMasMode& p_environment_mas_mode, unsigned int p_seed,
-								 RandomEngine p_random_engine, bool p_run_setup_separately);
+		explicit AgentCollection(const Mode& p_environment_mas_mode, unsigned int p_seed, RandomEngine p_random_engine,
+								 bool p_run_setup_separately);
 
 		/**
 		 * Nothing to delete.

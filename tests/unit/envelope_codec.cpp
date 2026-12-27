@@ -71,11 +71,11 @@ namespace {
 
 	// ---------------------------------------------------------------- JSON description of an envelope
 
-	json to_json(const cam::transport::Envelope& p_envelope);
+	cam::json to_json(const cam::transport::Envelope& p_envelope);
 
-	json payload_to_json(const cam::transport::Envelope& p_envelope) {
+	cam::json payload_to_json(const cam::transport::Envelope& p_envelope) {
 		if (const auto* l_transfer = std::get_if<cam::transport::AgentTransfer>(&p_envelope.m_payload)) {
-			json l_queue = json::array();
+			cam::json l_queue = cam::json::array();
 			for (const auto& l_queued: l_transfer->m_queue) {
 				l_queue.push_back(to_json(l_queued));
 			}
@@ -89,18 +89,18 @@ namespace {
 					{"queue", l_queue}};
 		}
 		if (const auto* l_control = std::get_if<cam::transport::AgentControl>(&p_envelope.m_payload)) {
-			json l_result = {{"type", "control"},
-							 {"transfer_id", l_control->m_transfer_id},
-							 {"agent_id", l_control->m_agent_id},
-							 {"accepted", l_control->m_accepted},
-							 {"reason", l_control->m_reason}};
+			cam::json l_result = {{"type", "control"},
+								  {"transfer_id", l_control->m_transfer_id},
+								  {"agent_id", l_control->m_agent_id},
+								  {"accepted", l_control->m_accepted},
+								  {"reason", l_control->m_reason}};
 			// Since 1.3, and only when announced: the descriptions of the vectors written before have no such key
 			if (l_control->m_hold_ms != 0) {
 				l_result["hold_ms"] = l_control->m_hold_ms;
 			}
 			// Since 1.4, and only when announced
 			if (!l_control->m_delivered.empty()) {
-				json l_delivered = json::array();
+				cam::json l_delivered = cam::json::array();
 				for (const auto& l_position: l_control->m_delivered) {
 					l_delivered.push_back({{"environment_id", l_position.m_environment_id},
 										   {"epoch", l_position.m_epoch},
@@ -111,18 +111,18 @@ namespace {
 			return l_result;
 		}
 		if (const auto* l_presence = std::get_if<cam::transport::Presence>(&p_envelope.m_payload)) {
-			json l_agents = json::array();
+			cam::json l_agents = cam::json::array();
 			for (const auto& [l_id, l_name]: l_presence->m_agents) {
 				l_agents.push_back({{"id", l_id}, {"name", l_name}});
 			}
-			json l_result = {{"type", "presence"},
-							 {"node_id", l_presence->m_node_id},
-							 {"environment_id", l_presence->m_environment_id},
-							 {"environment_name", l_presence->m_environment_name},
-							 {"namespace", l_presence->m_namespace},
-							 {"online", l_presence->m_online},
-							 {"timestamp_ms", l_presence->m_timestamp_ms},
-							 {"agents", l_agents}};
+			cam::json l_result = {{"type", "presence"},
+								  {"node_id", l_presence->m_node_id},
+								  {"environment_id", l_presence->m_environment_id},
+								  {"environment_name", l_presence->m_environment_name},
+								  {"namespace", l_presence->m_namespace},
+								  {"online", l_presence->m_online},
+								  {"timestamp_ms", l_presence->m_timestamp_ms},
+								  {"agents", l_agents}};
 			if (l_presence->m_turn) {
 				l_result["turn"] = *l_presence->m_turn;
 			}
@@ -143,27 +143,27 @@ namespace {
 		return {{"type", "none"}};
 	}
 
-	json to_json(const cam::transport::Envelope& p_envelope) {
-		json l_json = {{"version_major", p_envelope.m_version_major},
-					   {"version_minor", p_envelope.m_version_minor},
-					   {"kind", static_cast<int>(p_envelope.m_kind)},
-					   {"sender_environment", p_envelope.m_sender_environment},
-					   {"origin_environment", p_envelope.m_origin_environment},
-					   {"epoch", p_envelope.m_epoch},
-					   {"stream_kind", static_cast<int>(p_envelope.m_stream_kind)},
-					   {"stream_target", p_envelope.m_stream_target},
-					   {"sequence", p_envelope.m_sequence},
-					   {"conversation_id", p_envelope.m_conversation_id},
-					   {"sender_agent", p_envelope.m_sender_agent},
-					   {"target_kind", static_cast<int>(p_envelope.m_target_kind)},
-					   {"target_id", p_envelope.m_target_id},
-					   {"target_name", p_envelope.m_target_name},
-					   {"first_only", p_envelope.m_first_only},
-					   {"scope", static_cast<int>(p_envelope.m_scope)},
-					   {"content_encoding", static_cast<int>(p_envelope.m_content_encoding)},
-					   {"content", hex(p_envelope.m_content)},
-					   {"priority", p_envelope.m_priority},
-					   {"payload", payload_to_json(p_envelope)}};
+	cam::json to_json(const cam::transport::Envelope& p_envelope) {
+		cam::json l_json = {{"version_major", p_envelope.m_version_major},
+							{"version_minor", p_envelope.m_version_minor},
+							{"kind", static_cast<int>(p_envelope.m_kind)},
+							{"sender_environment", p_envelope.m_sender_environment},
+							{"origin_environment", p_envelope.m_origin_environment},
+							{"epoch", p_envelope.m_epoch},
+							{"stream_kind", static_cast<int>(p_envelope.m_stream_kind)},
+							{"stream_target", p_envelope.m_stream_target},
+							{"sequence", p_envelope.m_sequence},
+							{"conversation_id", p_envelope.m_conversation_id},
+							{"sender_agent", p_envelope.m_sender_agent},
+							{"target_kind", static_cast<int>(p_envelope.m_target_kind)},
+							{"target_id", p_envelope.m_target_id},
+							{"target_name", p_envelope.m_target_name},
+							{"first_only", p_envelope.m_first_only},
+							{"scope", static_cast<int>(p_envelope.m_scope)},
+							{"content_encoding", static_cast<int>(p_envelope.m_content_encoding)},
+							{"content", hex(p_envelope.m_content)},
+							{"priority", p_envelope.m_priority},
+							{"payload", payload_to_json(p_envelope)}};
 		// Since 1.1, and only when known: the descriptions of the 1.0 vectors have no such key
 		if (!p_envelope.m_sender_name.empty()) {
 			l_json["sender_name"] = p_envelope.m_sender_name;
@@ -171,7 +171,7 @@ namespace {
 		return l_json;
 	}
 
-	cam::transport::Envelope from_json(const json& p_json) {
+	cam::transport::Envelope from_json(const cam::json& p_json) {
 		cam::transport::Envelope l_envelope;
 		l_envelope.m_version_major = p_json.at("version_major").get<std::uint8_t>();
 		l_envelope.m_version_minor = p_json.at("version_minor").get<std::uint8_t>();
@@ -193,7 +193,7 @@ namespace {
 		l_envelope.m_content_encoding = static_cast<cam::ContentEncoding>(p_json.at("content_encoding").get<int>());
 		l_envelope.m_content = unhex(p_json.at("content").get<std::string>());
 		l_envelope.m_priority = p_json.at("priority").get<std::uint32_t>();
-		const json& l_payload = p_json.at("payload");
+		const cam::json& l_payload = p_json.at("payload");
 		const std::string l_type = l_payload.at("type").get<std::string>();
 		if (l_type == "transfer") {
 			cam::transport::AgentTransfer l_transfer;
@@ -267,7 +267,7 @@ namespace {
 		l_envelope.m_target_kind = cam::transport::TargetKind::Id;
 		l_envelope.m_target_id = AGENT_2;
 		l_envelope.m_content_encoding = cam::ContentEncoding::MessagePack;
-		l_envelope.m_content = json::to_msgpack(json{{"hello", "world"}, {"n", 7}});
+		l_envelope.m_content = cam::json::to_msgpack(cam::json{{"hello", "world"}, {"n", 7}});
 		return l_envelope;
 	}
 
@@ -297,7 +297,7 @@ namespace {
 		l_envelope.m_target_id.clear();
 		l_envelope.m_scope = cam::transport::Scope::Network;
 		l_envelope.m_content_encoding = cam::ContentEncoding::Cbor;
-		l_envelope.m_content = json::to_cbor(json::array({1, 2, 3}));
+		l_envelope.m_content = cam::json::to_cbor(cam::json::array({1, 2, 3}));
 		l_envelope.m_priority = 5;
 		return l_envelope;
 	}
@@ -398,7 +398,7 @@ namespace {
 		l_transfer.m_agent_id = AGENT_1;
 		l_transfer.m_agent_name = "alice";
 		l_transfer.m_state_encoding = cam::ContentEncoding::MessagePack;
-		l_transfer.m_state = json::to_msgpack(json{{"counter", 3}});
+		l_transfer.m_state = cam::json::to_msgpack(cam::json{{"counter", 3}});
 		l_transfer.m_queue.push_back(message_by_id());
 		l_transfer.m_queue.push_back(empty_message());
 		l_envelope.m_payload = std::move(l_transfer);
@@ -604,7 +604,7 @@ TEST_SUITE("envelope_codec") {
 				const auto l_json_bytes = read_file(l_json_path);
 				REQUIRE_MESSAGE(!l_bin.empty(), "missing vector " << l_bin_path);
 				REQUIRE_MESSAGE(!l_json_bytes.empty(), "missing vector " << l_json_path);
-				const json l_description = json::parse(l_json_bytes.begin(), l_json_bytes.end());
+				const cam::json l_description = cam::json::parse(l_json_bytes.begin(), l_json_bytes.end());
 
 				// The description is the source of truth: it encodes to the pinned bytes...
 				const cam::transport::Envelope l_described = from_json(l_description);
@@ -1258,18 +1258,18 @@ TEST_SUITE("envelope_codec") {
 	TEST_CASE("json: a payload that has not the form of the protocol is refused with its reason") {
 		const cam::transport::JsonCodec l_codec;
 		const auto l_refusal = [&l_codec](const cam::transport::Envelope& p_envelope, const std::string& p_path,
-										  const json& p_value) {
+										  const cam::json& p_value) {
 			auto l_bytes = encode(l_codec, p_envelope);
 			const auto l_body = l_bytes.begin() + cam::transport::ENVELOPE_HEADER_SIZE;
-			json l_json = json::parse(l_body, l_bytes.end());
-			l_json[json::json_pointer(p_path)] = p_value;
+			cam::json l_json = cam::json::parse(l_body, l_bytes.end());
+			l_json[cam::json::json_pointer(p_path)] = p_value;
 			const std::string l_text = l_json.dump();
 			l_bytes.erase(l_body, l_bytes.end());
 			l_bytes.insert(l_bytes.end(), l_text.begin(), l_text.end());
 			const auto l_result = l_codec.decode(l_bytes, MAX_BYTES);
 			return l_result ? std::string("accepted") : l_result.error().m_message;
 		};
-		const json l_long = std::vector<int>(cam::transport::ENVELOPE_MAX_LIST_ITEMS + 1, 0);
+		const cam::json l_long = std::vector<int>(cam::transport::ENVELOPE_MAX_LIST_ITEMS + 1, 0);
 		const auto l_offer = agent_offer_with_queue();
 		const auto l_commit = agent_commit_with_positions();
 		const auto l_presence = presence_online();

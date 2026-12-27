@@ -160,7 +160,7 @@ class IPDEnvironment final : public cam::Environment {
 
 	public:
 		explicit IPDEnvironment(const int p_rounds) :
-				Environment({.m_turns = p_rounds * 2 + 2, .m_mode = cam::EnvironmentMasMode::Sequential}),
+				Environment({.m_turns = p_rounds * 2 + 2, .m_mode = cam::Mode::Sequential}),
 				m_round_turns(p_rounds * 2) {}
 
 		void turn_finished(const int p_turn) override {

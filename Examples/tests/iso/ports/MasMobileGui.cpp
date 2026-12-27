@@ -53,7 +53,7 @@ class Container final : public cam::Environment {
 		static inline std::atomic<bool> s_stop = false;
 
 		Container(const std::string& p_name, const int p_pause) :
-				Environment({.m_mode = cam::EnvironmentMasMode::Parallel,
+				Environment({.m_mode = cam::Mode::Parallel,
 							 .m_delay_after_turn = p_pause,
 							 .m_network = {.m_protocol = cam::Protocol::Loopback, .m_namespace = "mas-mobile"},
 							 .m_endpoint = {.m_name = p_name}}),
@@ -229,11 +229,11 @@ class MobileAgent final : public ContainerAgent {
 			} catch (const std::exception& p_exception) { append_text(std::string(p_exception.what()) + "\r\n"); }
 		}
 
-		[[nodiscard]] json save_state() const override {
+		[[nodiscard]] cam::json save_state() const override {
 			return {{"first_start", m_first_start}, {"log", m_log}, {"moves", m_moves}};
 		}
 
-		void load_state(const json& p_state) override {
+		void load_state(const cam::json& p_state) override {
 			m_first_start = p_state.at("first_start").get<bool>();
 			m_log = p_state.at("log").get<std::string>();
 			m_moves = p_state.at("moves").get<std::deque<std::string>>();

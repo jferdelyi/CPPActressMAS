@@ -55,7 +55,7 @@ class Container final : public cam::Environment {
 		static inline std::atomic<bool> s_stop = false;
 
 		Container(const std::string& p_name, const int p_pause, const cam::NetworkConfig& p_network) :
-				Environment({.m_mode = cam::EnvironmentMasMode::Parallel,
+				Environment({.m_mode = cam::Mode::Parallel,
 							 .m_delay_after_turn = p_pause,
 							 .m_network = p_network,
 							 .m_endpoint = {.m_name = p_name}}),

@@ -297,8 +297,7 @@ namespace {
 
 	public:
 		WorldEnvironment(const int p_no_turns, const unsigned int p_seed) :
-				Environment(
-					{.m_turns = p_no_turns, .m_mode = cam::EnvironmentMasMode::SequentialRandom, .m_seed = p_seed}),
+				Environment({.m_turns = p_no_turns, .m_mode = cam::Mode::SequentialRandom, .m_seed = p_seed}),
 				m_sw("world-state.txt") {
 			m_sw << "Ants\n";
 		}

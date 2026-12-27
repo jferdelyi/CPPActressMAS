@@ -71,7 +71,9 @@ namespace {
 		}
 
 	private:
-		void report(const long p_value) const { send_by_name("a" + std::to_string(m_parent_id), json(p_value), true); }
+		void report(const long p_value) const {
+			send_by_name("a" + std::to_string(m_parent_id), cam::json(p_value), true);
+		}
 	};
 
 } // namespace
@@ -79,16 +81,16 @@ namespace {
 int main(int argc, char** argv) {
 	const bench::Options l_options = bench::parse(argc, argv, 20000);
 	s_max_agents = l_options.m_agents;
-	auto l_mode = cam::EnvironmentMasMode::SequentialRandom;
+	auto l_mode = cam::Mode::SequentialRandom;
 	if (l_options.m_parallel) {
-		l_mode = cam::EnvironmentMasMode::Parallel;
+		l_mode = cam::Mode::Parallel;
 	} else if (l_options.m_sequential) {
-		l_mode = cam::EnvironmentMasMode::Sequential;
+		l_mode = cam::Mode::Sequential;
 	}
 
 	const bench::Stopwatch l_stopwatch;
 	{
-		cam::Environment l_environment(0, l_mode);
+		cam::Environment l_environment({.m_turns = 0, .m_mode = l_mode});
 		l_environment.add<SkynetNumericAgent>("a0", 0, -1);
 		l_environment.start();
 	}

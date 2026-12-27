@@ -57,7 +57,7 @@ namespace {
 				(void) move(std::exchange(m_target, {}));
 			}
 		}
-		void load_state(const json& p_state) override { (void) p_state.at("known"); }
+		void load_state(const cam::json& p_state) override { (void) p_state.at("known"); }
 
 	private:
 		std::string m_target;
@@ -66,7 +66,7 @@ namespace {
 	// An environment that takes a visitor, one turn at each start.
 	struct Site final : cam::Environment {
 		explicit Site(const std::shared_ptr<cam::transport::Transport>& p_transport) :
-				Environment({.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential}) {
+				Environment({.m_turns = 1, .m_mode = cam::Mode::Sequential}) {
 			register_agent_type<Visitor>("Visitor");
 			REQUIRE(connect(p_transport, cam::transport::EndpointConfig{.m_name = "site"}));
 		}

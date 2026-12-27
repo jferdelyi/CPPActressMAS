@@ -115,7 +115,7 @@ TEST_SUITE("actressmas transport") {
 			CHECK(std::get<std::string>(l_content) == "request-info");
 		}
 		SUBCASE("a JSON value travels as its text, and arrives as text") {
-			const auto l_json = std::make_shared<const json>(json{{"turn", 3}});
+			const auto l_json = std::make_shared<const cam::json>(cam::json{{"turn", 3}});
 			const auto l_text = ActressMasTransport::text_of(message_with(l_json, ContentEncoding::MessagePack));
 			REQUIRE(l_text);
 			CHECK(l_text.value() == "{\"turn\":3}");

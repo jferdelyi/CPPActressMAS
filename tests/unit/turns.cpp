@@ -39,7 +39,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -115,7 +115,7 @@ namespace {
 
 	// Records the end of each turn and the end of the simulation.
 	struct Watched final : cam::Environment {
-		Watched(const int p_turns, const Mode p_mode) : Environment(p_turns, p_mode) {}
+		Watched(const int p_turns, const Mode p_mode) : Environment({.m_turns = p_turns, .m_mode = p_mode}) {}
 		void turn_finished(const int p_turn) override { g_recorder.record("turn:" + std::to_string(p_turn)); }
 		void simulation_finished() override { g_recorder.record("finished"); }
 	};
@@ -208,7 +208,7 @@ TEST_SUITE("turns") {
 	TEST_CASE("by default, the setup of an agent runs alone at its first turn, in every mode, as the C#") {
 		for (const auto l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 			g_recorder.clear();
-			cam::Environment l_env(3, l_mode);
+			cam::Environment l_env({.m_turns = 3, .m_mode = l_mode});
 			l_env.add<Phases>("p1");
 			l_env.add<Phases>("p2");
 			l_env.start();

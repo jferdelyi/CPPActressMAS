@@ -83,7 +83,7 @@ namespace {
 	struct CountingEnvironment final : cam::Environment {
 		explicit CountingEnvironment(cam::NetworkConfig p_network = {}) :
 				Environment(cam::EnvironmentConfig{.m_turns = 0,
-												   .m_mode = cam::EnvironmentMasMode::Parallel,
+												   .m_mode = cam::Mode::Parallel,
 												   .m_network = std::move(p_network),
 												   .m_stop_if_empty = false}) {}
 		void turn_finished(const int) override { m_turns.fetch_add(1); }
@@ -342,31 +342,31 @@ TEST_CASE("an adapter asks the administration service of its environment by its 
 		return l_result.value();
 	};
 	// A JSON value gets a JSON value
-	const json l_environment_answer =
-		l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}))->as_json();
+	const cam::json l_environment_answer =
+		l_ask(std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "environment"}}))->as_json();
 	CHECK(l_environment_answer["id"] == l_environment.id());
-	const json l_agents = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}))->as_json();
+	const cam::json l_agents =
+		l_ask(std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "agents"}}))->as_json();
 	REQUIRE(l_agents.contains("agents"));
 	REQUIRE(l_agents["agents"].size() == 1);
 	CHECK(l_agents["agents"][0]["name"] == "sensor");
-	const json l_agent = l_ask(std::make_shared<const json>(
-								   json{{"cam-admin", 1}, {"op", "agent"}, {"id", l_agents["agents"][0]["id"]}}))
-							 ->as_json();
+	const cam::json l_agent = l_ask(std::make_shared<const cam::json>(cam::json{
+										{"cam-admin", 1}, {"op", "agent"}, {"id", l_agents["agents"][0]["id"]}}))
+								  ->as_json();
 	CHECK(l_agent["name"] == "sensor");
 	// A text gets a text
 	const cam::MessagePointer l_text = l_ask(std::string(R"({"cam-admin": 1, "op": "agents"})"));
-	CHECK(json::parse(l_text->as_text())["agents"].size() == 1);
+	CHECK(cam::json::parse(l_text->as_text())["agents"].size() == 1);
 	l_leave = true;
 }
 
 TEST_CASE("with the administration off, the service reached by its name answers that it is off") {
-	cam::Environment l_environment(
-		{.m_mode = cam::EnvironmentMasMode::Parallel, .m_stop_if_empty = false, .m_admin = false});
+	cam::Environment l_environment({.m_mode = cam::Mode::Parallel, .m_stop_if_empty = false, .m_admin = false});
 	const auto l_bus = std::make_shared<MemoryAdapter>("bus");
 	REQUIRE(l_environment.attach(l_bus));
 	const Started l_started(l_environment);
 	auto l_reply = l_bus->context()->ask_by_name(
-		"cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}), 5s);
+		"cam-admin", std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "agents"}}), 5s);
 	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 	const auto l_result = l_reply.get();
 	REQUIRE(l_result);
@@ -386,7 +386,7 @@ TEST_CASE("the administration service answers its name from its own environment 
 	REQUIRE(cam::test::wait_until([&l_second] { return !l_second.environments().empty(); }, 5s));
 	// By name to every environment: only the service of the environment of the probe answers
 	REQUIRE(l_probe->context()->send_by_name(
-		"cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}})));
+		"cam-admin", std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "environment"}})));
 	// The name as a fragment, here and through the network: the agents whose name holds it, never a service
 	cam::transport::SendOptions l_network;
 	l_network.m_scope = cam::transport::Scope::Network;
@@ -400,7 +400,7 @@ TEST_CASE("the administration service answers its name from its own environment 
 	for (const auto& l_message: l_received) {
 		if (l_message.m_sender.str() == "cam-admin") {
 			++l_answers;
-			CHECK(json::parse(l_message.m_text)["id"] == l_second.id());
+			CHECK(cam::json::parse(l_message.m_text)["id"] == l_second.id());
 		} else {
 			CHECK(l_message.m_sender_name == "my-cam-admin");
 			CHECK(l_message.m_text == "re:by fragment");
@@ -449,7 +449,7 @@ TEST_CASE("an environment without a network path serves its adapters and its adm
 	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("offline")));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 	auto l_reply = l_bus->context()->ask_by_name(
-		"cam-admin", std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}), 5s);
+		"cam-admin", std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "environment"}}), 5s);
 	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 	const auto l_result = l_reply.get();
 	REQUIRE(l_result);

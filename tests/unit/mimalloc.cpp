@@ -77,7 +77,7 @@ namespace {
 TEST_CASE("mimalloc: the memory of the program and of the core comes from it") {
 	const auto l_number = std::make_unique<int>(3);
 	CHECK(mi_any_heap_contains(l_number.get()));
-	cam::Environment l_environment(1);
+	cam::Environment l_environment({.m_turns = 1});
 	l_environment.add<Parent>("parent");
 	// Taken inside the core, a library of its own when it is shared
 	const std::vector<cam::AgentId> l_ids = l_environment.all_agents();
@@ -90,7 +90,7 @@ TEST_CASE("mimalloc: the memory of the program and of the core comes from it") {
 
 TEST_CASE("mimalloc: agents born, written to and stopped by several threads, as without it") {
 	{
-		cam::Environment l_environment(60);
+		cam::Environment l_environment({.m_turns = 60});
 		for (int i = 0; i < 50; ++i) {
 			l_environment.add<Parent>("parent");
 		}

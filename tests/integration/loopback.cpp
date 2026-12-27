@@ -37,7 +37,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -235,7 +235,9 @@ namespace {
 	struct TestEnvironment final : cam::Environment {
 		using cam::Environment::remove;  // by pointer too, for the derived environments
 
-		explicit TestEnvironment(std::string p_label) : Environment(1, Mode::Sequential), m_label(std::move(p_label)) {}
+		explicit TestEnvironment(std::string p_label) :
+				Environment({.m_turns = 1, .m_mode = Mode::Sequential}),
+				m_label(std::move(p_label)) {}
 		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
 		}
@@ -253,7 +255,7 @@ namespace {
 	// Declares functions with the names of what the environment does for its member of the space: they are its own,
 	// and replace none of them.
 	struct HomonymEnvironment final : cam::Environment {
-		HomonymEnvironment() : Environment(1, Mode::Sequential) {}
+		HomonymEnvironment() : Environment({.m_turns = 1, .m_mode = Mode::Sequential}) {}
 		void apply_envelope(cam::transport::Envelope&&, cam::transport::Endpoint&) {
 			g_recorder.record("homonym:apply_envelope");
 		}
@@ -382,7 +384,7 @@ TEST_SUITE("loopback") {
 
 	TEST_CASE("connect and disconnect") {
 		auto l_transport = open_loopback();
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		CHECK_FALSE(l_env.is_connected());
 		CHECK(l_env.environments().empty());
 		CHECK(l_env.statistics().m_sent == 0);
@@ -403,10 +405,10 @@ TEST_SUITE("loopback") {
 
 		// The destructor disconnects a connected environment.
 		{
-			cam::Environment l_scoped(1, Mode::Sequential);
+			cam::Environment l_scoped({.m_turns = 1, .m_mode = Mode::Sequential});
 			REQUIRE(l_scoped.connect(l_transport));
 		}
-		cam::Environment l_late(1, Mode::Sequential);
+		cam::Environment l_late({.m_turns = 1, .m_mode = Mode::Sequential});
 		REQUIRE(l_late.connect(l_transport));
 		CHECK(l_late.environments().empty());  // the scoped one withdrew its presence
 	}
@@ -414,7 +416,7 @@ TEST_SUITE("loopback") {
 	TEST_CASE("a closed loopback transport refuses the environments until it opens again") {
 		auto l_transport = open_loopback();
 		REQUIRE(l_transport->close(std::chrono::milliseconds(100)));
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const auto l_refused = l_env.connect(l_transport, named("closed"));
 		REQUIRE_FALSE(l_refused);
 		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::NotConnected);
@@ -572,7 +574,7 @@ TEST_SUITE("loopback") {
 
 	TEST_CASE("network scope offline is refused, local delivery still happens") {
 		g_recorder.clear();
-		cam::Environment l_env(1, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("r");
 		const auto l_result =
 			l_env.broadcast("ext", raw("x"), 1, cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network});

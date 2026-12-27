@@ -367,7 +367,7 @@ class PostmanAgent final : public cam::Agent {
 					throw std::invalid_argument("Value cannot be null. (Parameter 'task')");
 				}
 				const auto l_message = CNPMessages::create(name(), Performatives::CallForProposals, *l_task, l_dif);
-				broadcast(json(l_message->m_index));
+				broadcast(cam::json(l_message->m_index));
 			}
 		}
 
@@ -393,7 +393,7 @@ class PostmanAgent final : public cam::Agent {
 				const std::string l_receiver = l_best_proposal->m_sender;
 				l_best_proposal->m_sender = name();
 				l_best_proposal->m_performative = Performatives::Propose;
-				send_by_name(l_receiver, json(l_best_proposal->m_index));
+				send_by_name(l_receiver, cam::json(l_best_proposal->m_index));
 			}
 
 			// here the agent can send a Performatives.Refuse message to all the other agents
@@ -425,7 +425,7 @@ class PostmanAgent final : public cam::Agent {
 				const std::string l_receiver = l_best_proposal->m_sender;
 				l_best_proposal->m_sender = name();
 				l_best_proposal->m_performative = Performatives::AcceptProposal;
-				send_by_name(l_receiver, json(l_best_proposal->m_index));
+				send_by_name(l_receiver, cam::json(l_best_proposal->m_index));
 				m_tasks.remove_task(l_best_proposal->m_task.m_name);
 				m_money -= l_best_proposal->m_contract_price;
 			}
@@ -523,7 +523,7 @@ class PostmanAgent final : public cam::Agent {
 			const std::scoped_lock l_lock(lock());
 			try {
 				// we rely on turn numbers to handle deadlines
-				const int l_turn = shared<json>().at("Turn").get<int>();
+				const int l_turn = shared<cam::json>().at("Turn").get<int>();
 
 				if (l_turn % 7 == 2) {
 					evaluate_calls_for_proposals();
@@ -538,22 +538,22 @@ class PostmanAgent final : public cam::Agent {
 
 class MyEnv final : public cam::Environment {
 	public:
-		MyEnv(const int p_no_turns, const cam::EnvironmentMasMode p_mode) :
+		MyEnv(const int p_no_turns, const cam::Mode p_mode) :
 				Environment({.m_turns = p_no_turns,
 							 .m_mode = p_mode,
 							 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 							 .m_random = cam::dotnet::random_engine()}) {
-			share(json{{"Turn", 0}});
+			share(cam::json{{"Turn", 0}});
 		}
 
 		void turn_finished(const int p_turn) override {
 			// turn is updated after TurnFinished
-			change<json>([p_turn](json& p_memory) { p_memory["Turn"] = p_turn + 1; });
+			change<cam::json>([p_turn](cam::json& p_memory) { p_memory["Turn"] = p_turn + 1; });
 		}
 };
 
 int main(int argc, char** argv) {
-	MyEnv l_environment(100, cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel));
+	MyEnv l_environment(100, cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel));
 
 	constexpr int l_no_postmen = 3;
 	constexpr int l_no_letters = 20;

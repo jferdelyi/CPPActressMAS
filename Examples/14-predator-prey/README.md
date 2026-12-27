@@ -41,7 +41,7 @@ down, the predators a little after the prey. The run is the same each time (its 
 | `Agent::stop()` | `CPPActressMAS/Agent.h` | A predator that starves: it ends by itself |
 | `Environment::turn_finished()` | `CPPActressMAS/Environment.h` | Overridden to count the populations at the end of each turn |
 | `Environment::share()`, `change()`, `shared()` | `CPPActressMAS/Environment.h` | Both populations over time, that the window reads |
-| `EnvironmentMasMode::SequentialRandom` | `CPPActressMAS/EnvironmentConfig.h` | One agent at a time, in a random order |
+| `Mode::SequentialRandom` | `CPPActressMAS/EnvironmentConfig.h` | One agent at a time, in a random order |
 | `EnvironmentConfig::m_seed` | `CPPActressMAS/EnvironmentConfig.h` | The same order at each run |
 | `EnvironmentConfig::m_stop_if_empty` | `CPPActressMAS/EnvironmentConfig.h` | False: the world waits, even once everyone is dead |
 

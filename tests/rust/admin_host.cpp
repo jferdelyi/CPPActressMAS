@@ -50,21 +50,21 @@ namespace {
 	public:
 		Sensor(const std::string& p_name, const double p_celsius) : Agent(p_name), m_celsius(p_celsius) {}
 
-		void setup() override { show(json{{"celsius", m_celsius}}); }
+		void setup() override { show(cam::json{{"celsius", m_celsius}}); }
 
-		[[nodiscard]] json save_state() const override { return {{"celsius", m_celsius}}; }
+		[[nodiscard]] cam::json save_state() const override { return {{"celsius", m_celsius}}; }
 	};
 
 	// Shows the last message it received, a text or JSON, in the field "last"; its state is that message. Built
 	// from its name alone, it can be added by the tools and travel.
 	class Display final : public cam::Agent {
 	private:
-		json m_last;
+		cam::json m_last;
 
 	public:
 		explicit Display(const std::string& p_name) : Agent(p_name) {}
 
-		void setup() override { show(json{{"last", m_last}}); }
+		void setup() override { show(cam::json{{"last", m_last}}); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			switch (p_message->kind()) {
@@ -72,12 +72,12 @@ namespace {
 				case cam::ContentKind::Json: m_last = p_message->as_json(); break;
 				default: return;
 			}
-			show(json{{"last", m_last}});
+			show(cam::json{{"last", m_last}});
 		}
 
-		[[nodiscard]] json save_state() const override { return {{"last", m_last}}; }
+		[[nodiscard]] cam::json save_state() const override { return {{"last", m_last}}; }
 
-		void load_state(const json& p_state) override { m_last = p_state.value("last", json()); }
+		void load_state(const cam::json& p_state) override { m_last = p_state.value("last", cam::json()); }
 	};
 
 	// Runs until the test closes the standard input.
@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
 	if (l_client) {
 		return run_client(l_network);
 	}
-	cam::Environment l_site({.m_mode = cam::EnvironmentMasMode::Parallel,
+	cam::Environment l_site({.m_mode = cam::Mode::Parallel,
 							 .m_delay_after_turn = 10,
 							 .m_network = l_network,
 							 .m_endpoint = {.m_name = "site"},
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
 	if (l_with_labo) {
 		l_site.register_agent_type<Display>("Display");
 		l_site.add<Display>("display-1");
-		l_labo.emplace(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel,
+		l_labo.emplace(cam::EnvironmentConfig{.m_mode = cam::Mode::Parallel,
 											  .m_delay_after_turn = 10,
 											  .m_network = l_network,
 											  .m_endpoint = {.m_name = "labo"},
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 		l_site.set_environment_factory([&](const std::string& p_name) {
 			const std::lock_guard<std::mutex> l_lock(l_created_mutex);
 			cam::Environment& l_environment =
-				l_created.emplace_back(cam::EnvironmentConfig{.m_mode = cam::EnvironmentMasMode::Parallel,
+				l_created.emplace_back(cam::EnvironmentConfig{.m_mode = cam::Mode::Parallel,
 															  .m_delay_after_turn = 10,
 															  .m_network = l_network,
 															  .m_endpoint = {.m_name = p_name},

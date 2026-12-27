@@ -361,8 +361,8 @@ namespace {
 		static inline std::atomic<int> s_back{0};
 
 		explicit Traveller(const std::string& p_name) : Situated(p_name) {}
-		[[nodiscard]] json save_state() const override { return {{"x", here().m_x}, {"y", here().m_y}}; }
-		void load_state(const json& p_state) override {
+		[[nodiscard]] cam::json save_state() const override { return {{"x", here().m_x}, {"y", here().m_y}}; }
+		void load_state(const cam::json& p_state) override {
 			m_is_away = true;
 			m_from = {p_state["x"].get<int>(), p_state["y"].get<int>()};
 		}
@@ -386,8 +386,7 @@ namespace {
 	};
 
 	// Two environments and fifty agents that go from the first to the second
-	void travel(const cam::EnvironmentMasMode p_mode, const bool p_is_welcome,
-				const std::function<void(int, int)>& p_check) {
+	void travel(const cam::Mode p_mode, const bool p_is_welcome, const std::function<void(int, int)>& p_check) {
 		Traveller::s_arrived = 0;
 		Traveller::s_refused = 0;
 		Traveller::s_back = 0;
@@ -421,7 +420,7 @@ namespace {
 } // namespace
 
 TEST_CASE("an agent that moves leaves its cell, and takes one where it arrives") {
-	for (const auto l_mode: {cam::EnvironmentMasMode::Parallel, cam::EnvironmentMasMode::Sequential}) {
+	for (const auto l_mode: {cam::Mode::Parallel, cam::Mode::Sequential}) {
 		travel(l_mode, true, [](const int p_from, const int p_to) {
 			CHECK(p_from == 0);
 			CHECK(p_to == 50);
@@ -430,7 +429,7 @@ TEST_CASE("an agent that moves leaves its cell, and takes one where it arrives")
 }
 
 TEST_CASE("an agent that its destination refuses is still in its cell") {
-	travel(cam::EnvironmentMasMode::Parallel, false, [](const int p_from, const int p_to) {
+	travel(cam::Mode::Parallel, false, [](const int p_from, const int p_to) {
 		CHECK(p_from == 50);
 		CHECK(p_to == 0);
 		CHECK(Traveller::s_back == 50);

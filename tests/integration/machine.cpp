@@ -131,10 +131,10 @@ namespace {
 				stop();
 			}
 		}
-		[[nodiscard]] json save_state() const override {
+		[[nodiscard]] cam::json save_state() const override {
 			return {{"home", m_home_id}, {"away", m_away_id}, {"hops", m_hops}, {"counter", m_counter}};
 		}
-		void load_state(const json& p_state) override {
+		void load_state(const cam::json& p_state) override {
 			m_home_id = p_state.at("home").get<std::string>();
 			m_away_id = p_state.at("away").get<std::string>();
 			m_hops = p_state.at("hops").get<int>();
@@ -152,7 +152,7 @@ namespace {
 	struct TestEnvironment final : cam::Environment {
 		explicit TestEnvironment(std::string p_label) :
 				Environment({.m_turns = 0,
-							 .m_mode = cam::EnvironmentMasMode::Sequential,
+							 .m_mode = cam::Mode::Sequential,
 							 .m_delay_after_turn = TURN_DELAY_MS,
 							 .m_endpoint = {.m_name = p_label}}),
 				m_label(std::move(p_label)) {}
@@ -330,10 +330,11 @@ TEST_SUITE("machine") {
 		{
 			const cam::Client l_client(loopback("cam-test-machine-admin"), {.m_name = "parent"});
 			// The agents of peer-a, once its directory reached the client
-			std::optional<json> l_agents;
+			std::optional<cam::json> l_agents;
 			CHECK(cam::test::wait_until(
 				[&] {
-					auto l_reply = l_client.ask_environment(l_peer_a, json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
+					auto l_reply =
+						l_client.ask_environment(l_peer_a, cam::json{{"cam-admin", 1}, {"op", "agents"}}, 2s);
 					if (l_reply.wait_for(5s) != std::future_status::ready) {
 						return false;
 					}

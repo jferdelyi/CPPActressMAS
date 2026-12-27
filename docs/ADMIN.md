@@ -51,7 +51,7 @@ From a terminal, `cam` does all of this (`cam env info site`, `cam agent info si
 ``` cpp
 const cam::Client l_client({.m_protocol = cam::Protocol::Zenoh, .m_namespace = "site-lyon"});
 for (const auto& l_info: l_client.environments()) {
-	auto l_reply = l_client.ask_environment(l_info.m_id, json{{"cam-admin", 1}, {"op", "agents"}}, std::chrono::seconds(2));
+	auto l_reply = l_client.ask_environment(l_info.m_id, cam::json{{"cam-admin", 1}, {"op", "agents"}}, std::chrono::seconds(2));
 	if (const auto l_result = l_reply.get(); l_result) {
 		std::cout << l_result.value()->as_json().dump() << std::endl;
 	}

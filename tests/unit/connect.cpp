@@ -63,11 +63,11 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("an environment configured with a network connects at its first start") {
 		cam::Environment l_a({.m_turns = 1,
-							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_mode = cam::Mode::Sequential,
 							  .m_network = loopback("unit-connect-config"),
 							  .m_endpoint = {.m_name = "A"}});
 		cam::Environment l_b({.m_turns = 1,
-							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_mode = cam::Mode::Sequential,
 							  .m_network = loopback("unit-connect-config"),
 							  .m_endpoint = {.m_name = "B"}});
 		CHECK_FALSE(l_a.is_connected());
@@ -85,9 +85,8 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("a configured network that does not connect throws before any turn, and start retries it") {
 		// An ActressMAS network without its container: refused before anything opens
-		CountingEnvironment l_env({.m_turns = 2,
-								   .m_mode = cam::EnvironmentMasMode::Sequential,
-								   .m_network = {.m_protocol = Protocol::ActressMas}});
+		CountingEnvironment l_env(
+			{.m_turns = 2, .m_mode = cam::Mode::Sequential, .m_network = {.m_protocol = Protocol::ActressMas}});
 		for (int l_attempt = 0; l_attempt < 2; l_attempt++) {
 			try {
 				l_env.start();
@@ -103,7 +102,7 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("after an explicit disconnect, start never reconnects") {
 		cam::Environment l_env(
-			{.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-once")});
+			{.m_turns = 1, .m_mode = cam::Mode::Sequential, .m_network = loopback("unit-connect-once")});
 		l_env.start();
 		REQUIRE(l_env.is_connected());
 		REQUIRE(l_env.disconnect());
@@ -112,7 +111,7 @@ TEST_SUITE("connect") {
 	}
 
 	TEST_CASE("an environment without network stays offline and says so") {
-		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = cam::Mode::Sequential});
 		CHECK(l_env.network().m_protocol == Protocol::None);
 		CHECK_FALSE(l_env.is_connected());
 		const auto l_result = l_env.connect();
@@ -122,7 +121,7 @@ TEST_SUITE("connect") {
 	}
 
 	TEST_CASE("the network is kept by the environment and used by connect()") {
-		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
+		cam::Environment l_env({.m_turns = 1, .m_mode = cam::Mode::Sequential});
 		REQUIRE(l_env.set_network(loopback("unit-connect-kept")));
 		CHECK(l_env.network().m_namespace == "unit-connect-kept");
 		REQUIRE(l_env.connect());
@@ -137,11 +136,11 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("two environments of the same loopback namespace see each other") {
 		cam::Environment l_a({.m_turns = 1,
-							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_mode = cam::Mode::Sequential,
 							  .m_network = loopback("unit-connect-shared"),
 							  .m_endpoint = {.m_name = "A"}});
 		cam::Environment l_b({.m_turns = 1,
-							  .m_mode = cam::EnvironmentMasMode::Sequential,
+							  .m_mode = cam::Mode::Sequential,
 							  .m_network = loopback("unit-connect-shared"),
 							  .m_endpoint = {.m_name = "B"}});
 		REQUIRE(l_a.connect());
@@ -158,9 +157,9 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("another loopback namespace is another transport") {
 		cam::Environment l_a(
-			{.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-one")});
+			{.m_turns = 1, .m_mode = cam::Mode::Sequential, .m_network = loopback("unit-connect-one")});
 		cam::Environment l_b(
-			{.m_turns = 1, .m_mode = cam::EnvironmentMasMode::Sequential, .m_network = loopback("unit-connect-two")});
+			{.m_turns = 1, .m_mode = cam::Mode::Sequential, .m_network = loopback("unit-connect-two")});
 		REQUIRE(l_a.connect());
 		REQUIRE(l_b.connect());
 		l_a.start();

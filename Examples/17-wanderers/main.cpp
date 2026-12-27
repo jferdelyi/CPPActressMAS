@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
 		l_plans = l_options->m_scenario ? zones_of(*l_options->m_scenario) : four_zones();
 	} catch (const std::runtime_error& p_error) {
 		return refuse(p_error.what());
-	} catch (const json::exception& p_error) {
+	} catch (const cam::json::exception& p_error) {
 		return refuse(*l_options->m_scenario + " is not a scenario: " + p_error.what());
 	}
 
@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
 		}
 	} catch (const std::invalid_argument& p_error) {
 		return refuse(p_error.what());
-	} catch (const json::exception& p_error) {
+	} catch (const cam::json::exception& p_error) {
 		// A saved state is read when its wanderer takes it: only a scenario file gives one
 		return refuse(*l_options->m_scenario + " is not a scenario: " + p_error.what());
 	}

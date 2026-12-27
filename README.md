@@ -65,7 +65,7 @@ public:
 };
 
 int main() {
-	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::EnvironmentMasMode::Sequential});
+	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::Mode::Sequential});
 	l_environment.add<Ping>("ping");
 	l_environment.add<Pong>("pong");
 	l_environment.start();

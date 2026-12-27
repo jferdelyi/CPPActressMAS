@@ -73,7 +73,7 @@ namespace cam::test::peer {
 
 	private:
 		void reply() {
-			while (!m_pending.empty() && send(m_pending.front(), json("pong"))) {
+			while (!m_pending.empty() && send(m_pending.front(), cam::json("pong"))) {
 				m_pending.erase(m_pending.begin());
 			}
 		}
@@ -118,7 +118,7 @@ namespace cam::test::peer {
 		}
 		void default_action() override {
 			if (!m_sent) {
-				m_sent = static_cast<bool>(send(m_target, json("ping")));
+				m_sent = static_cast<bool>(send(m_target, cam::json("ping")));
 			}
 			if (m_stop.load()) {
 				stop();
@@ -148,7 +148,7 @@ namespace cam::test::peer {
 				}
 				if (l_online >= m_environments) {
 					m_done = static_cast<bool>(broadcast(
-						json("wave"), cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network}));
+						cam::json("wave"), cam::transport::SendOptions{.m_scope = cam::transport::Scope::Network}));
 				}
 			}
 			if (m_stop.load()) {
@@ -168,7 +168,7 @@ namespace cam::test::peer {
 	struct PeerEnvironment final : cam::Environment {
 		PeerEnvironment(std::string p_label, Recorder& p_recorder) :
 				Environment({.m_turns = 0,
-							 .m_mode = cam::EnvironmentMasMode::Sequential,
+							 .m_mode = cam::Mode::Sequential,
 							 .m_delay_after_turn = 20,
 							 .m_endpoint = {.m_name = p_label}}),
 				m_label(std::move(p_label)),

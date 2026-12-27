@@ -33,7 +33,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	// What ran in the current turn ("X(setup)" or "X"), and one line per finished turn
 	std::vector<std::string> g_turn;
@@ -178,7 +178,7 @@ TEST_SUITE("random_order") {
 	TEST_CASE("random_agent never returns a stopped agent") {
 		g_turn.clear();
 		g_turns.clear();
-		TraceEnvironment l_env(2, Mode::Sequential);
+		TraceEnvironment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		l_env.add<NamedAgent>("A");
 		const cam::AgentId l_stopped = l_env.add<StoppingAgent>("B");
 		l_env.start();  // B stops at the last turn: still in the collection, no longer counted
@@ -191,7 +191,9 @@ TEST_SUITE("random_order") {
 
 	TEST_CASE("the seed in use is the given one, or a drawn one") {
 		CHECK(cam::Environment({.m_seed = 7}).seed() == 7);
-		CHECK(cam::Environment(1, Mode::Sequential, 0, 9).seed() == 9);
+		CHECK(
+			cam::Environment({.m_turns = 1, .m_mode = Mode::Sequential, .m_delay_after_turn = 0, .m_seed = 9}).seed() ==
+			9);
 		CHECK(cam::Environment({.m_turns = 1}).seed() !=
 			  cam::Environment({.m_turns = 1}).seed());  // drawn: equal once in 2^32
 	}

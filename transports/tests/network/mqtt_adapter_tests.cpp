@@ -187,10 +187,10 @@ namespace {
 	struct Supervisor final : cam::Agent {
 		explicit Supervisor(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			const json& l_content = p_message->as_json();
+			const cam::json& l_content = p_message->as_json();
 			g_recorder.record(name() + ":" + l_content.dump());
 			if (l_content.value("topic", std::string()).find("/question") != std::string::npos) {
-				(void) send(p_message->sender(), json{{"etat", "ok"}, {"vu", l_content["payload"]}});
+				(void) send(p_message->sender(), cam::json{{"etat", "ok"}, {"vu", l_content["payload"]}});
 			}
 		}
 	};
@@ -206,7 +206,7 @@ namespace {
 		explicit Actor(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
 			if (p_message->as_text() == "go") {
-				(void) send_by_name("bornes", json{{"topic", g_prefix + "/bornes/07/consigne"}, {"payload", 11}});
+				(void) send_by_name("bornes", cam::json{{"topic", g_prefix + "/bornes/07/consigne"}, {"payload", 11}});
 			} else {
 				(void) send_by_name("bornes", std::string("pas un ordre"));
 			}
@@ -229,7 +229,7 @@ namespace {
 	};
 
 	cam::EnvironmentConfig site() {
-		return {.m_mode = cam::EnvironmentMasMode::Sequential, .m_stop_if_empty = false};
+		return {.m_mode = cam::Mode::Sequential, .m_stop_if_empty = false};
 	}
 
 	cam::MqttAdapterConfig bornes() {
@@ -266,7 +266,7 @@ TEST_CASE("the bus pushes to an agent, asks an agent through MQTT 5, and an agen
 	CHECK(cam::test::wait_until([&] { return l_bus.has_seen(g_prefix + "/reponses/1"); }, 5s));
 	for (const auto& l_seen: l_bus.seen()) {
 		if (l_seen.m_topic == g_prefix + "/reponses/1") {
-			CHECK(json::parse(l_seen.m_payload) == json{{"etat", "ok"}, {"vu", {{"q", "etat"}}}});
+			CHECK(cam::json::parse(l_seen.m_payload) == cam::json{{"etat", "ok"}, {"vu", {{"q", "etat"}}}});
 			CHECK(l_seen.m_correlation == "c1");
 		}
 	}
@@ -303,7 +303,7 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 	CHECK(cam::test::wait_until([&] { return l_bus.has_seen(g_prefix + "/admin/reponses/1"); }, 5s));
 	for (const auto& l_seen: l_bus.seen()) {
 		if (l_seen.m_topic == g_prefix + "/admin/reponses/1") {
-			const json l_answer = json::parse(l_seen.m_payload);
+			const cam::json l_answer = cam::json::parse(l_seen.m_payload);
 			REQUIRE(l_answer.contains("agents"));
 			REQUIRE(l_answer["agents"].size() == 1);
 			CHECK(l_answer["agents"][0]["name"] == "superviseur");

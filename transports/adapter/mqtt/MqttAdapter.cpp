@@ -42,15 +42,15 @@ namespace {
 	constexpr std::chrono::seconds RECONNECTION_DELAY{1};
 
 	// A payload in JSON when it is JSON, a text otherwise
-	json payload_value(const void* p_payload, const int p_length) {
+	cam::json payload_value(const void* p_payload, const int p_length) {
 		const std::string l_text(static_cast<const char*>(p_payload),
 								 p_length > 0 ? static_cast<std::size_t>(p_length) : 0);
-		json l_value = json::parse(l_text, nullptr, false);
-		return l_value.is_discarded() ? json(l_text) : l_value;
+		cam::json l_value = cam::json::parse(l_text, nullptr, false);
+		return l_value.is_discarded() ? cam::json(l_text) : l_value;
 	}
 
 	// The bytes of a value on the bus: a string as it is, any other value in compact JSON
-	std::string payload_text(const json& p_value) {
+	std::string payload_text(const cam::json& p_value) {
 		return p_value.is_string() ? p_value.get<std::string>() : p_value.dump();
 	}
 
@@ -315,13 +315,13 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 	}
 	// Wrapped with its topic, or the payload alone (a text stays a text)
 	const auto l_content = [&](const AdapterRoute& p_route) {
-		json l_payload = payload_value(p_payload, p_length);
+		cam::json l_payload = payload_value(p_payload, p_length);
 		if (p_route.m_payload_only) {
 			return l_payload.is_string() ? MessageContent(l_payload.get<std::string>())
-										 : MessageContent(std::make_shared<const json>(std::move(l_payload)));
+										 : MessageContent(std::make_shared<const cam::json>(std::move(l_payload)));
 		}
 		return MessageContent(
-			std::make_shared<const json>(json{{"topic", p_topic}, {"payload", std::move(l_payload)}}));
+			std::make_shared<const cam::json>(cam::json{{"topic", p_topic}, {"payload", std::move(l_payload)}}));
 	};
 	// A question first: a topic of both lists is asked
 	for (const AdapterRoute& l_route: m_config.m_ask) {
@@ -407,8 +407,9 @@ void cam::MqttAdapter::answer_loop() {
 
 void cam::MqttAdapter::receive(const MessagePointer& p_message) {
 	// {"topic": "...", "payload": ..., "retain": false}, as a JSON value or a JSON text
-	json l_order = p_message->kind() == ContentKind::Json ? p_message->as_json()
-														  : json::parse(p_message->to_string(), nullptr, false);
+	cam::json l_order = p_message->kind() == ContentKind::Json
+							? p_message->as_json()
+							: cam::json::parse(p_message->to_string(), nullptr, false);
 	if (!m_client || l_order.is_discarded() || !l_order.is_object() || !l_order.contains("topic") ||
 		!l_order["topic"].is_string()) {
 		m_refused.fetch_add(1);

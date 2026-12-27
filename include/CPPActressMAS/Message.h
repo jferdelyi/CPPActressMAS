@@ -31,12 +31,15 @@
 #include <CPPActressMAS/AgentId.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 
-using json = nlohmann::json;
-
 /**
  * CPPActressMAS
  **/
 namespace cam {
+
+	/**
+	 * The JSON values of the messages and of the saved states.
+	 **/
+	using json = nlohmann::json;
 
 	/**
 	 * Encoding of a message content on the wire: Raw for opaque bytes, Text for UTF-8 text, Json for

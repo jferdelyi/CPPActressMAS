@@ -31,11 +31,11 @@ namespace {
 	};
 
 	// How an order becomes a JSON value, and back (nlohmann::json finds them by their argument)
-	void to_json(json& p_json, const Order& p_order) {
-		p_json = json{{"item", p_order.m_item}, {"quantity", p_order.m_quantity}};
+	void to_json(cam::json& p_json, const Order& p_order) {
+		p_json = cam::json{{"item", p_order.m_item}, {"quantity", p_order.m_quantity}};
 	}
 
-	void from_json(const json& p_json, Order& p_order) {
+	void from_json(const cam::json& p_json, Order& p_order) {
 		p_json.at("item").get_to(p_order.m_item);
 		p_json.at("quantity").get_to(p_order.m_quantity);
 	}
@@ -46,7 +46,7 @@ namespace {
 		public:
 			explicit Customer(const std::string& p_name) : Agent(p_name) {}
 
-			void setup() override { send_by_name("shop", json(Order{"apple", 3})); }
+			void setup() override { send_by_name("shop", cam::json(Order{"apple", 3})); }
 
 			void action(const cam::MessagePointer& p_message) override {
 				cam::print(name(), " got: ", p_message->as_text());

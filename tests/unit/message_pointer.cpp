@@ -30,7 +30,7 @@
 
 namespace {
 
-	using Mode = cam::EnvironmentMasMode;
+	using cam::Mode;
 
 	cam::test::Recorder g_recorder;
 
@@ -107,7 +107,7 @@ TEST_SUITE("unit") {
 
 	TEST_CASE("message pointers copied, assigned, moved and kept after the action stay valid") {
 		g_recorder.clear();
-		cam::Environment l_env(4, Mode::Sequential);
+		cam::Environment l_env({.m_turns = 4, .m_mode = Mode::Sequential});
 		l_env.add<Keeper>("keeper");
 		l_env.add<Speaker>("speaker");
 		l_env.start();
@@ -123,7 +123,7 @@ TEST_SUITE("unit") {
 	TEST_CASE("messages kept and dropped across the threads of a Parallel environment are released once") {
 		g_recorder.clear();
 		{
-			cam::Environment l_env(20, Mode::Parallel);
+			cam::Environment l_env({.m_turns = 20, .m_mode = Mode::Parallel});
 			for (int i = 0; i < 8; i++) {
 				l_env.add<Echo>("echo");
 			}

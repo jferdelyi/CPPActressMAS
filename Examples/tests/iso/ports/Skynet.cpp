@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
 	const auto l_start = std::chrono::steady_clock::now();
 	cam::Environment l_environment(
 		{.m_turns = 0,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel),
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 	l_environment.add<MyAgent>("a0", 0, -1);  // the root agent

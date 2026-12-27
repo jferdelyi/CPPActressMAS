@@ -76,10 +76,9 @@ namespace {
 int main() {
 	// The agents of a turn act one after the other, in a random order; the same run for the same seed. The world goes on
 	// once everyone is dead, until the window closes
-	wild::World l_world(c_size, {.m_mode = cam::EnvironmentMasMode::SequentialRandom,
-								 .m_delay_after_turn = 100,
-								 .m_seed = 1,
-								 .m_stop_if_empty = false});
+	wild::World l_world(
+		c_size,
+		{.m_mode = cam::Mode::SequentialRandom, .m_delay_after_turn = 100, .m_seed = 1, .m_stop_if_empty = false});
 	l_world.populate(300, 20);
 
 	if (!window::open(c_width, c_width + c_curve + window::c_toolbar, "CAM: predators and prey")) {

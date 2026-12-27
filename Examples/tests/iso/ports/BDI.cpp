@@ -106,7 +106,7 @@ class TerrainAgent final : public cam::Agent {
 		void setup() override {
 			std::cout << "Starting " << name() << std::endl;
 
-			m_size = shared<json>()["Size"];
+			m_size = shared<cam::json>()["Size"];
 
 			m_states.assign(m_size, TerrainState::Normal);
 			m_states[0] = TerrainState::Water;
@@ -309,7 +309,7 @@ class PatrolAgent final : public cam::Agent {
 		void setup() override {
 			std::cout << "Starting " << name() << std::endl;
 
-			m_size = shared<json>()["Size"];
+			m_size = shared<cam::json>()["Size"];
 
 			m_beliefs["position"] = 0;
 			m_beliefs["have-water"] = 0;
@@ -347,10 +347,10 @@ int main(int argc, char** argv) {
 	const bool l_adjacent = argc > 3 && std::string(argv[3]) == "adjacent";
 
 	cam::Environment l_environment(
-		{.m_turns = l_turns, .m_mode = cam::EnvironmentMasMode::Sequential, .m_delay_after_turn = l_delay});
+		{.m_turns = l_turns, .m_mode = cam::Mode::Sequential, .m_delay_after_turn = l_delay});
 	l_environment.add<TerrainAgent>("terrain", l_adjacent);
 	l_environment.add<PatrolAgent>("patrol");
-	l_environment.share(json{{"Size", 15}});
+	l_environment.share(cam::json{{"Size", 15}});
 	l_environment.start();
 	return 0;
 }

@@ -99,7 +99,7 @@ auto l_stations = std::make_shared<cam::MqttAdapter>("stations", cam::MqttAdapte
 	.m_ask = {{"site/operator/state", "supervisor"}}});   // the bus asks it (MQTT 5)
 l_environment.attach(l_stations);
 // in an agent: act on the bus
-send_by_name("stations", json{{"topic", "site/stations/07/setpoint"}, {"payload", 32}});
+send_by_name("stations", cam::json{{"topic", "site/stations/07/setpoint"}, {"payload", 32}});
 ```
 
 | Gesture | Contract |
@@ -147,7 +147,7 @@ auto l_web = std::make_shared<cam::RestAdapter>("web", cam::RestAdapterConfig{
 			  {"/v1/cam-admin", "cam-admin", true}}});       // and the administration service
 l_environment.attach(l_web);
 // in an agent: set the value of a path, read by a GET
-send_by_name("web", json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
+send_by_name("web", cam::json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
 ```
 
 | Gesture | Contract |

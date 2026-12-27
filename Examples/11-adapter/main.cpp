@@ -62,7 +62,7 @@ namespace {
 		}
 		const auto l_agents = l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "agents"})", "application/json");
 		if (l_agents && l_agents->status == 200) {
-			const json l_list = json::parse(l_agents->body);
+			const cam::json l_list = cam::json::parse(l_agents->body);
 			for (const auto& l_agent: l_list["agents"]) {
 				l_seen.m_agents += (l_seen.m_agents.empty() ? "" : ", ") + l_agent["name"].get<std::string>();
 			}

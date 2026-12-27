@@ -41,11 +41,11 @@ class ContentInfo {
 };
 
 // A content info travels as a JSON object: the receiver gets it as sent, without serialization while it stays local
-void to_json(json& p_json, const ContentInfo& p_content) {
-	p_json = json{{"number", p_content.m_number}, {"text", p_content.m_text}};
+void to_json(cam::json& p_json, const ContentInfo& p_content) {
+	p_json = cam::json{{"number", p_content.m_number}, {"text", p_content.m_text}};
 }
 
-void from_json(const json& p_json, ContentInfo& p_content) {
+void from_json(const cam::json& p_json, ContentInfo& p_content) {
 	p_json.at("number").get_to(p_content.m_number);
 	p_json.at("text").get_to(p_content.m_text);
 }
@@ -57,7 +57,7 @@ class Agent1 final : public cam::Agent {
 		void setup() override {
 			for (int i = 0; i < 10; i++) {
 				cam::dotnet::write_line("a1* sending: setup " + std::to_string(i + 1) + " from a1*");
-				send_by_name("a2", json(ContentInfo(i + 1, "setup a1*")));
+				send_by_name("a2", cam::json(ContentInfo(i + 1, "setup a1*")));
 				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 			}
 		}
@@ -76,7 +76,7 @@ class Agent2 final : public cam::Agent {
 		void setup() override {
 			for (int i = 0; i < 3; i++) {
 				cam::dotnet::write_line("a2 sending: setup: " + std::to_string(i + 1) + " from a2");
-				send_by_name("a1", json(ContentInfo(i + 1, "setup a2")));
+				send_by_name("a1", cam::json(ContentInfo(i + 1, "setup a2")));
 				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 			}
 		}
@@ -91,7 +91,7 @@ class Agent2 final : public cam::Agent {
 int main(int argc, char** argv) {
 	cam::Environment l_environment(
 		{.m_turns = 10,
-		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::EnvironmentMasMode::Parallel),
+		 .m_mode = cam::dotnet::scenario_mode(argc, argv, cam::Mode::Parallel),
 		 .m_seed = static_cast<unsigned int>(cam::dotnet::next_site_seed("EnvironmentMas.cs:61")),
 		 .m_random = cam::dotnet::random_engine()});
 
