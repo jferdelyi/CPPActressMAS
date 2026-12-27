@@ -1160,3 +1160,12 @@ file = "include/CPPActressMAS/Space.h"
 old = '''if (typeid(*this) != typeid(Named)) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# The mutated copy builds in the folder of Cargo that the repository uses
+[[mutation]]
+id = "M146"
+file = "tests/tools/mutate.py"
+old = '''    env.update({k: os.path.join(copy, 'target') for k in BUILD_FOLDERS if k in env})
+'''
+new = ''
+test = '''python3 -I tests/tools/mutate_test.py'''

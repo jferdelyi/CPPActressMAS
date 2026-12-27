@@ -5,6 +5,7 @@
 # repository is never written. macOS and Linux only, as the runner.
 # Usage: python3 -I mutate_test.py
 import hashlib, os, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mutate.py')
 PYTHON = sys.executable.replace('"', '')
@@ -133,6 +134,21 @@ class Runner(unittest.TestCase):
                                 [mutation('C1', 'calc.py', 'return a + b', 'return a - b', UNITTEST)])
         self.assertEqual(code, 2, out)
         self.assertIn('fails on the copy as it is', out)
+
+    def test_a_build_folder_of_cargo_shared_with_the_repository_never_serves_the_copy(self):
+        # Cargo would run again, for the repository, a test program built on the mutated code. The command fails on the
+        # intact copy (exit 2) when a folder is not the one expected
+        names = ('CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR')
+        own = ' '.join(f'case "${name}" in */work/repository/target) ;; *) exit 1 ;; esac;' for name in names)
+        unset = f'[ -z "${{{names[0]}+set}}${{{names[1]}+set}}" ] || exit 1;'
+        for environ, check in ((dict.fromkeys(names, '/shared'), own), ({}, unset)):
+            with mock.patch.dict(os.environ):
+                for name in names:
+                    os.environ.pop(name, None)
+                os.environ.update(environ)
+                code, out = self.run_on({'calc.py': CALC, 'test_calc.py': TEST},
+                                        [mutation('C1', 'calc.py', 'return a + b', 'return a - b', check + UNITTEST)])
+            self.assertEqual(code, 0, out)
 
     def test_the_work_folder_is_outside_the_repository(self):
         code, out = self.run_on({'calc.py': CALC}, [mutation('C1', 'calc.py', 'a + b', 'a - b', 'true')],

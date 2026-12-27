@@ -19,6 +19,8 @@
 import os, re, shutil, signal, subprocess, sys, time, tomllib
 
 FIELDS = ('id', 'file', 'old', 'new', 'test')
+# Where Cargo builds: shared with the repository, it would serve it a program built on the mutated code
+BUILD_FOLDERS = ('CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR')
 # A test that failed, by name: CTest (its line and its summary), cargo test, unittest
 FAILED = (re.compile(r'Test +#\d+: +(\S+) .*\*\*\*(Failed|Timeout|Exception)'),
           re.compile(r'^\s*\d+ - (\S+) \((Failed|Timeout|SEGFAULT|Subprocess aborted|Exception)'),
@@ -81,13 +83,15 @@ def copy_checkout(root, copy):
             shutil.copymode(source, target)
     return len(files)
 
-def environment():
-    """The environment of the commands, without what a git hook exports: the copy is not the repository."""
-    return {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+def environment(copy):
+    """The environment of the commands: neither git (what a hook exports) nor Cargo is led out of the copy."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    env.update({k: os.path.join(copy, 'target') for k in BUILD_FOLDERS if k in env})
+    return env
 
 def run(command, cwd, timeout):
     """The exit code (None past the timeout, its processes stopped) and the output of a command run by /bin/sh."""
-    process = subprocess.Popen(command, shell=True, cwd=cwd, env=environment(), stdout=subprocess.PIPE,
+    process = subprocess.Popen(command, shell=True, cwd=cwd, env=environment(cwd), stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
     try:
         out, _ = process.communicate(timeout=timeout)
