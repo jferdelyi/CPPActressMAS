@@ -79,6 +79,18 @@ namespace cam::test {
 		}
 
 		/**
+		 * What the process wrote, for the message of a check that fails: a report of a sanitizer is there and nowhere else.
+		 * @return The lines read so far, in one text
+		 **/
+		[[nodiscard]] std::string output() const {
+			std::string l_output = "output of the process:\n";
+			for (const std::string& l_line: lines()) {
+				l_output += l_line + "\n";
+			}
+			return l_output;
+		}
+
+		/**
 		 * @param p_line A whole line
 		 * @return How many times it was read
 		 **/

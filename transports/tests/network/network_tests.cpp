@@ -1411,7 +1411,7 @@ TEST_SUITE("mqtt") {
 		CHECK(l_peer_a->m_node == l_peer_b->m_node);
 		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
 		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
 		CHECK(l_peer.count("bye") == 1);
@@ -1456,7 +1456,7 @@ TEST_SUITE("mqtt") {
 		CHECK(l_done);
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 	}
 
 	TEST_CASE("a client reads an environment of another process through the broker and the administration channel") {
@@ -1493,7 +1493,7 @@ TEST_SUITE("mqtt") {
 			cam::test::peer::say_bye(l_client);
 			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an agent migrates to another process through the broker and back with its state") {
@@ -1514,7 +1514,7 @@ TEST_SUITE("mqtt") {
 		CHECK(g_recorder.count_of("traveler:done@" + l_parent.id() + " counter=3") == 1);  // state carried over
 		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.id()) == 2);
 		REQUIRE(l_parent.disconnect());
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 		CHECK(l_peer.count("record traveler:setup@" + l_away) == 1);
 	}
 

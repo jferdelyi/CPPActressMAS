@@ -891,7 +891,7 @@ TEST_SUITE("zenoh") {
 		CHECK(l_peer_a->m_node == l_peer_b->m_node);
 		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
 		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
 		CHECK(l_peer.count("bye") == 1);
@@ -934,7 +934,7 @@ TEST_SUITE("zenoh") {
 		CHECK(l_done);
 		CHECK(l_answer == "\"pong\"");
 		REQUIRE(l_parent.disconnect());  // the peer sees the parent leave and ends
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 	}
 
 	TEST_CASE("a client reads an environment of another process through Zenoh and the administration channel") {
@@ -970,7 +970,7 @@ TEST_SUITE("zenoh") {
 			cam::test::peer::say_bye(l_client);
 			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an agent of another process answers an adapter of a client through Zenoh") {
@@ -996,7 +996,7 @@ TEST_SUITE("zenoh") {
 			cam::test::peer::say_bye(l_client);
 			CHECK(l_peer.wait_for("record listener-a:bye", 20s));
 		}
-		CHECK(l_peer.finish() == 0);  // the peer ends once the client said bye
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());  // the peer ends once the client said bye
 	}
 
 	TEST_CASE("an agent migrates to another process and back with its state") {
@@ -1016,7 +1016,7 @@ TEST_SUITE("zenoh") {
 		CHECK(g_recorder.count_of("traveler:done@" + l_parent.id() + " counter=3") == 1);  // state carried over
 		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.id()) == 2);
 		REQUIRE(l_parent.disconnect());
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 		CHECK(l_peer.count("record traveler:setup@" + l_away) == 1);
 	}
 
@@ -1098,7 +1098,7 @@ TEST_SUITE("zenoh") {
 		CHECK(l_done);
 		CHECK(g_recorder.count_of("caller:\"pong\"") == 1);
 		REQUIRE(l_parent.disconnect());
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 		CHECK(l_peer.count("record listener-a:\"wave\"") == 1);
 		CHECK(l_peer.count("record listener-b:\"wave\"") == 1);
 	}
@@ -1141,7 +1141,7 @@ TEST_SUITE("zenoh") {
 				std::this_thread::sleep_for(300ms);
 			}
 		}
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 		for (int l_visitor = 1; l_visitor <= VISITORS; l_visitor++) {
 			const std::string l_name = "visitor-" + std::to_string(l_visitor);
 			for (const char* l_peer_environment: {"peer-a", "peer-b"}) {
@@ -1257,7 +1257,7 @@ TEST_SUITE("zenoh") {
 			CHECK(l_answered);
 			REQUIRE(l_environment.disconnect());
 		}
-		CHECK(l_peer.finish() == 0);
+		CHECK_MESSAGE(l_peer.finish() == 0, l_peer.output());
 	}
 
 	TEST_CASE("two environments of this process on Zenoh in different namespaces stay isolated") {
