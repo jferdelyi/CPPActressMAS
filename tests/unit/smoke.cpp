@@ -720,9 +720,9 @@ TEST_SUITE("unit") {
 		for (const auto l_format:
 			 {cam::ContentEncoding::MessagePack, cam::ContentEncoding::Cbor, cam::ContentEncoding::Bson,
 			  cam::ContentEncoding::Ubjson, cam::ContentEncoding::BjData, cam::ContentEncoding::Json}) {
-			const auto l_bytes = encode_content(l_message.content(), l_format);
-			REQUIRE(l_bytes);
-			const auto l_back = decode_content(l_bytes.value(), l_format);
+			const auto l_encoded = encode_content(l_message.content(), l_format);
+			REQUIRE(l_encoded);
+			const auto l_back = decode_content(l_encoded.value(), l_format);
 			REQUIRE(l_back);
 			CHECK(*std::get<std::shared_ptr<const cam::json>>(l_back.value()) == l_content);
 		}

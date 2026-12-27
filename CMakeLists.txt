@@ -76,10 +76,11 @@ option(CAM_ADAPTER_REST "Build the REST adapter (cpp-httplib fetched by the proj
 option(CAM_MIMALLOC "Offer mimalloc to the programs that link CPPActressMAS_mimalloc (macOS, Linux)" OFF)
 
 # Warnings of the project, in every configuration, for the library, the tests, the benchmarks and the examples (GCC and
-# Clang: -Wall -Wextra -Wpedantic; MSVC: /W4). Not for the dependencies built by the project.
+# Clang: -Wall -Wextra -Wpedantic -Wshadow; MSVC: /W4). Not for the dependencies built by the project.
 set(CAM_WARNING_OPTIONS)
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-	set(CAM_WARNING_OPTIONS -Wall -Wextra -Wpedantic)
+	# A variable that hides another one: gcc also counts the members with -Wshadow, clang and MSVC do not
+	set(CAM_WARNING_OPTIONS -Wall -Wextra -Wpedantic $<IF:$<CXX_COMPILER_ID:GNU>,-Wshadow=local,-Wshadow>)
 elseif (MSVC)
 	set(CAM_WARNING_OPTIONS /W4)
 endif()

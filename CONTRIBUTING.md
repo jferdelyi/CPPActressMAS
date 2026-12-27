@@ -92,8 +92,8 @@ with such a test still has the defect.
 
 ## Warnings and format
 
-- No warning in the code of the repository, on any compiler: `-Wall -Wextra -Wpedantic`, `/W4` under MSVC,
-  warnings as errors in every job. No `-w`, no `-Wno-…`, no `#pragma` that hides one.
+- No warning in the code of the repository, on any compiler: `-Wall -Wextra -Wpedantic -Wshadow` (for gcc,
+  `-Wshadow=local`), `/W4` under MSVC, warnings as errors in every job. No `-w`, no `-Wno-…`, no `#pragma` that hides one.
 - The C++ follows `.clang-format` (clang-format 23.1.4, the version of the CI); the Rust follows `rustfmt.toml`
   (`cargo fmt`). `tests/run.sh --quick` checks both. A formatting change goes in a commit of its own, listed in
   `.git-blame-ignore-revs`.
