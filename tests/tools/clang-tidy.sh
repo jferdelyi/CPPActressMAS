@@ -40,6 +40,8 @@ l_headers=()
 if [ "$(uname)" = Darwin ]; then
 	l_headers=(--extra-arg=-isysroot"$(xcrun --show-sdk-path)" --extra-arg=-isystem/usr/local/include)
 fi
+# clang does not know this spelling of gcc, and a warning is an error in the CI
+readonly l_arguments=(--removed-arg=-Wshadow=local)
 readonly l_database="${l_build}/compile_commands.json"
 if [ ! -f "${l_database}" ]; then
 	echo "no ${l_database}: configure the build first (cmake --preset debug)" >&2
@@ -67,7 +69,7 @@ fi
 readonly l_log="${l_build}/clang-tidy.log"
 l_status=0
 printf '%s\0' "${l_files[@]}" \
-	| xargs -0 -n 1 -P "${CAM_TIDY_JOBS:-4}" "${l_tidy}" ${l_headers[@]+"${l_headers[@]}"} -p "${l_build}" --quiet > "${l_log}" 2>&1 || l_status=$?
+	| xargs -0 -n 1 -P "${CAM_TIDY_JOBS:-4}" "${l_tidy}" ${l_headers[@]+"${l_headers[@]}"} "${l_arguments[@]}" -p "${l_build}" --quiet > "${l_log}" 2>&1 || l_status=$?
 
 # A finding is reported once by each file that includes its header: each is counted once
 l_findings="$(grep -E '^/.*: (warning|error): .*\[[A-Za-z0-9.,_-]+\]$' "${l_log}" | sort -u || true)"

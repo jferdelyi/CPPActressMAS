@@ -1169,3 +1169,11 @@ old = '''    env.update({k: os.path.join(copy, 'target') for k in BUILD_FOLDERS 
 '''
 new = ''
 test = '''python3 -I tests/tools/mutate_test.py'''
+
+# clang-tidy gets the option that only gcc knows: every file fails on a build of gcc
+[[mutation]]
+id = "M147"
+file = "tests/tools/clang-tidy.sh"
+old = '''(--removed-arg=-Wshadow=local)'''
+new = '''(--quiet)'''
+test = '''python3 -I tests/tools/clang_tidy_test.py'''

@@ -8,9 +8,10 @@ import json, os, shutil, subprocess, tempfile, unittest
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'clang-tidy.sh')
 
 class Check(unittest.TestCase):
-    def run_with(self, outputs, version=None):
+    def run_with(self, outputs, version=None, unknown=None):
         """The exit code and the output of the script when clang-tidy gives, for each file, this text and this code; with
-        a version, the script finds the false clang-tidy in the PATH, and the ones of Homebrew are hidden from it."""
+        a version, the script finds the false clang-tidy in the PATH, and the ones of Homebrew are hidden from it; an
+        unknown option fails unless the script removes it, as with a build of gcc."""
         with tempfile.TemporaryDirectory() as folder:
             root = os.path.realpath(folder)
             for path in ('src', 'Examples/tests/iso', 'Examples/01-hello', 'tests/tools', 'build/debug'):
@@ -33,7 +34,12 @@ class Check(unittest.TestCase):
             os.makedirs(os.path.join(root, 'bin'))
             tidy = os.path.join(root, 'bin/clang-tidy')
             with open(tidy, 'w', encoding='utf-8') as f:
-                f.write('#!/usr/bin/env bash\n[ "$1" = --version ] && { echo "version ' + (version or 'none') + '"; exit 0; }\n'
+                f.write('#!/usr/bin/env bash\n[ "$1" = --version ] && { echo "version ' + (version or 'none') + '"; exit 0; }\n')
+                if unknown:
+                    f.write(f'case " $* " in *" --removed-arg={unknown} "*) ;; *)\n'
+                            f"echo \"error: unknown warning option '{unknown}' [clang-diagnostic-unknown-warning-option]\"\n"
+                            'exit 1 ;; esac\n')
+                f.write(
                         f'name="$(basename "${{!#}}")"\ncat "{root}/$name.out"\nexit "$(cat "{root}/$name.code")"\n')
             os.chmod(tidy, 0o755)
             environment = {**os.environ, 'CLANG_TIDY': tidy, 'CAM_BUILD_PREFIX': ''}
@@ -95,6 +101,11 @@ class Check(unittest.TestCase):
         code, output = self.run_with({'a.cpp': (text, 1)})
         self.assertEqual(code, 1, output)
         self.assertIn("'gone.h' file not found", output)
+
+    def test_the_warning_that_only_gcc_knows_is_kept_from_it(self):
+        code, output = self.run_with({'a.cpp': ('', 0)}, unknown='-Wshadow=local')
+        self.assertEqual(code, 0, output)
+        self.assertIn('no finding', output)
 
     def test_a_clang_tidy_that_stops_fails(self):
         code, output = self.run_with({'a.cpp': ('', 0), 'b.cpp': ('Stack dump:\n', 139)})
