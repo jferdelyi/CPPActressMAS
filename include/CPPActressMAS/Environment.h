@@ -42,6 +42,7 @@
 #include <CPPActressMAS/AgentTypes.h>
 #include <CPPActressMAS/EnvironmentConfig.h>
 #include <CPPActressMAS/Look.h>
+#include <CPPActressMAS/Map.h>
 #include <CPPActressMAS/Message.h>
 #include <CPPActressMAS/NetworkConfig.h>
 #include <CPPActressMAS/Print.h>
@@ -64,7 +65,7 @@ namespace cam {
 
 	class Agent;
 
-	template<typename View, typename Ground> class Grid;
+	template<typename SeenView, ConceptMap SpaceMap, typename Ground> class Space;
 
 	/**
 	 * An abstract base class for the multiagent environment, where all the agents are executed.
@@ -75,7 +76,7 @@ namespace cam {
 	 **/
 	class Environment {
 		friend Agent;
-		template<typename View, typename Ground> friend class Grid;
+		template<typename SeenView, ConceptMap SpaceMap, typename Ground> friend class Space;
 		friend EnvironmentMemberRelay;
 		friend EnvironmentAgentRelay;
 
@@ -620,9 +621,9 @@ namespace cam {
 		template<typename T> [[nodiscard]] T shared() const { return shared_value<T>().copy(); }
 
 		/**
-		 * Make a space where agents stand: a grid (Grid.h), one of each type. To call before the simulation or between two
-		 * turns.
-		 * @param p_arguments What makes it: for a grid, its width, its height and its ground
+		 * Make a space where agents stand: a Grid, a Plane or one of yours (Space), one of each type. To call before the
+		 * simulation or between two turns.
+		 * @param p_arguments What makes it: for a grid, its width, its height and its ground; for a Space, its map
 		 * @return The space, for as long as the environment
 		 * @throw std::logic_error while the agents run, or if there is a space of that type already
 		 * @snippet 13-game-of-life/GameOfLife.hpp grid

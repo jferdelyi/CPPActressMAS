@@ -159,6 +159,30 @@ namespace cam::detail {
 		 * @return False while it has no rank among the others
 		 **/
 		[[nodiscard]] bool is_inserted() const;
+
+	protected:
+		/**
+		 * The rank of the agent among those ever inserted in its environment, the greatest number before it is.
+		 * @return Its rank
+		 **/
+		[[nodiscard]] std::uint64_t order() const;
+
+		/**
+		 * Write a value in a JSON object: its fields if it has some, otherwise the value under a name, if it is given one.
+		 * @param p_fields The object
+		 * @param p_value The value
+		 * @param p_name The name
+		 **/
+		static void add_fields(nlohmann::json& p_fields, const nlohmann::json& p_value, const char* p_name = nullptr) {
+			// Not update(): gcc 13 at -O3 warns that it may read a text as an object
+			if (const auto* const l_fields = p_value.get_ptr<const nlohmann::json::object_t*>()) {
+				for (const auto& [l_name, l_value]: *l_fields) {
+					p_fields[l_name] = l_value;
+				}
+			} else if (p_name) {
+				p_fields[p_name] = p_value;
+			}
+		}
 	};
 
 	template<typename View> class Table;
@@ -263,13 +287,7 @@ namespace cam::detail {
 
 		void describe([[maybe_unused]] nlohmann::json& p_fields) const override {
 			if constexpr (std::is_constructible_v<nlohmann::json, const View&>) {
-				const nlohmann::json l_view = m_views[m_stamp.load(std::memory_order_acquire) & 1];
-				// Not update(): gcc 13 at -O3 warns that it may read a text as an object
-				if (const auto* const l_fields = l_view.template get_ptr<const nlohmann::json::object_t*>()) {
-					for (const auto& [l_name, l_value]: *l_fields) {
-						p_fields[l_name] = l_value;
-					}
-				}
+				add_fields(p_fields, m_views[m_stamp.load(std::memory_order_acquire) & 1]);
 			}
 		}
 	};
@@ -278,7 +296,7 @@ namespace cam::detail {
 	 * The agents of an environment that show a type of view, in the order of their addition; those that began to during a
 	 * sequential turn come last until it ends.
 	 **/
-	template<typename View> class Table final : public Space {
+	template<typename View> class Table final : public Follower {
 	private:
 		/**
 		 * Those the others see; null where one left. Nothing changes it during a Parallel turn.

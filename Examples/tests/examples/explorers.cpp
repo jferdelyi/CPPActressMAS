@@ -51,7 +51,7 @@ namespace {
 				m_lost += l_samples != 10 ? 1 : 0;
 				std::map<cam::Cell, int> l_there;
 				for (const auto& l_seen: l_map.look({0, 0}, l_map.width())) {
-					if (l_seen.m_cell != shared<mars::Base>().m_cell && ++l_there[l_seen.m_cell] > 1) {
+					if (l_seen.m_place != shared<mars::Base>().m_cell && ++l_there[l_seen.m_place] > 1) {
 						m_shared++;
 					}
 				}
@@ -77,7 +77,7 @@ namespace {
 				m_environment.start();
 				for (const auto& l_seen: m_map.look(p_from, 11)) {
 					if (l_seen.m_id == *l_id) {
-						return {l_seen.m_cell, l_seen.m_view.m_carrying};
+						return {l_seen.m_place, l_seen.m_view.m_carrying};
 					}
 				}
 				return {{-1, -1}, false};

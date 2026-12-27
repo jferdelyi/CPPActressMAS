@@ -12,7 +12,7 @@ Each name links to its header, where every parameter is described. The same text
 | [`Agent`](#agent) | what you write: it receives messages, sends some, and stops |
 | [`Environment`](#environment) | runs the agents turn by turn, and links them to the other programs |
 | [`Message`](#message) | what an agent receives |
-| [`Grid`, `Situated`](#grid) | cells where agents stand, for those that need a place |
+| [`Grid`, `Plane`, `Space`, `Situated`](#spaces) | where agents stand, for those that need a place |
 | [`Run`](#environment), [`Random`](#random), [`print`](#agent) | a simulation in the background; its draws; a line printed whole |
 | [`Client`](#client) | talks to agents without running any |
 | [`Adapter`](#adapter) | joins an environment to an external bus |
@@ -104,7 +104,7 @@ that moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a 
 | `seed()`, `random()`, `id()` | the seed of its random order; its [draws](#random); its id |
 | `look<View>()` | what the agents show, between two turns |
 | `share(value)`, `shared<T>()`, `change<T>(function)` | a value every agent reads and changes, by its type |
-| `create_space<S>(arguments...)`, `space<S>()` | makes a [grid](#grid) before the agents run; finds it by its type |
+| `create_space<S>(arguments...)`, `space<S>()` | makes a [grid, a plane or a space of yours](#spaces) before the agents run; finds it by its type |
 
 **From outside the agents**
 
@@ -138,54 +138,70 @@ environment. `wait()` waits without stopping, and gives the exception that ended
 | `set_transport_factory(factory)`, `set_environment_factory(factory)` | opens a transport of yours; creates an environment when a tool asks |
 | `on_environment_joined(...)`, `on_environment_left(...)`, `on_transport_event(...)`, `on_delivery_failure(...)` | to override: what happens on the network |
 
-## Grid
+## Spaces
 
-[`Grid.h`](include/CPPActressMAS/Grid.h), to include only if some agents stand somewhere. An agent needs no place: it sends,
-shows, looks and shares without a grid, and one that has none may still read it. Start with
-[13-game-of-life](Examples/13-game-of-life/README.md).
+To include only if some agents stand somewhere: [`Grid.h`](include/CPPActressMAS/Grid.h) for cells,
+[`Plane.h`](include/CPPActressMAS/Plane.h) for points, [`Space.h`](include/CPPActressMAS/Space.h) for a space of yours. An agent
+needs no place: it sends, shows, looks and shares without one, and any agent may read a space. Start with
+[13-game-of-life](Examples/13-game-of-life/README.md); [docs/SPACES.md](docs/SPACES.md) says how to write one.
 
 ``` cpp
 using Meadow = cam::Grid<View, Ground>;                       // what an agent shows; what a cell is made of, if anything
 class Sheep : public cam::Situated<Meadow> { /* ... */ };
 auto& meadow = environment.create_space<Meadow>(40, 30);
 meadow.add<Sheep>({2, 5});                                    // its id, or nothing if the cell is taken
+
+using Sky = cam::Plane<View>;                                 // 100 by 60, for birds that look 5 around them
+auto& sky = environment.create_space<Sky>(100.0, 60.0, 5.0, cam::Edges::Joined);
 ```
 
-**`Situated`, what an agent of a grid adds to [`Agent`](#agent)**
+**`Situated`, what an agent of a space adds to [`Agent`](#agent)**
 
 | Function | What it does |
 |---|---|
 | `Situated(name, view)` | made with the first thing it shows |
-| `here()`, `space()` | its cell; its grid |
-| `look(distance)` | the agents around it: 1 for the eight cells beside |
+| `here()`, `space()` | its place; its space |
+| `look(distance)` | the agents around it: on a grid, 1 for the eight cells beside; in a plane, the radius of a circle |
 | `show(view)` | shows something else |
-| `move_to(cell)` | goes to a cell; false if it is taken |
-| `take_over(cell)` | takes the cell of another agent, which leaves the environment |
+| `move_to(place)` | goes to a place; false if it is taken or outside |
+| `take_over(place)` | takes the place of another agent, which leaves the environment |
 
-**`Grid`**
+**`Space`, what a grid, a plane and yours do**
 
 | Function | What it does |
 |---|---|
-| `add<T>(cell, arguments...)` | adds an agent in a cell; gives its id, or nothing |
-| `width()`, `height()`, `size()` | its columns, its rows; how many agents stand there |
-| `holds(cell)`, `is_free(cell)` | is it in the grid; may an agent go there |
-| `view(cell)`, `look(cell, distance)` | what the agent of a cell shows, or null; the agents around |
-| `beside(cell, condition)`, `free_beside(cell)` | those of the four cells beside that fit; that are free |
+| `add<T>(place, arguments...)` | adds an agent in a place; gives its id, or nothing |
+| `size()`, `map()` | how many agents stand there; its geometry |
+| `holds(place)`, `is_free(place)` | is it in the space; may an agent go there |
+| `view(place)`, `look(place, distance)` | what the agent of a place shows, or null; the agents around |
 | `count(condition)` | how many agents show something that fits |
-| `ground(cell)`, `change_ground(cell, function)`, `change_all_ground(function)` | reads, changes the ground |
-| `allow_many(cell)` | lets several agents stand in that cell |
-| `picture()` | a copy of the whole grid, for a window, from any thread |
+| `ground(place)`, `change_ground(place, function)`, `change_all_ground(function)` | reads, changes the ground |
+| `allow_many(place)` | lets several agents stand there, where others do not |
+| `picture()` | a copy of the whole space, for a window, from any thread |
+
+**What each one adds**
+
+| Function | What it does |
+|---|---|
+| `Grid::width()`, `height()` | its columns, its rows |
+| `Grid::beside(cell, condition)`, `free_beside(cell)` | those of the four cells beside that fit; that are free |
+| `Plane::width()`, `height()` | its sides |
+| `Plane::offset(from, to)`, `distance(from, to)` | the shortest way from a point to another, across a joined edge; its length |
 
 - **A `Cell`** is `{column, row}`, from 0. **`Cells`** holds four of them at most: `begin()`, `end()`, `size()`, `empty()`,
-  `push_back(cell)`; `random().pick(cells)` draws one.
-- **An agent seen** (`Grid::Seen`) has its `m_cell`, its `m_view` and its `m_id`.
-- **A `Picture`** has its `m_agents`, with the same three, and `ground(cell)`. While a simulation runs, it is the grid at the
-  end of the last turn; the very first one may be empty.
-- **In the sequential modes**, everything is seen at once. **In `Parallel`**, every agent of a turn sees the grid of its
+  `push_back(cell)`; `random().pick(cells)` draws one. **A `Point`** is `{x, y}`.
+- **The `Edges`** of a plane are `Walls`, or `Joined`: whoever leaves by one side comes back by the other.
+- **An agent seen** (`Space::Seen`) has its `m_place`, its `m_view` and its `m_id`.
+- **A `Picture`** has its `m_agents`, with the same three, and `ground(place)`. While a simulation runs, it is the space at
+  the end of the last turn; the very first one may be empty.
+- **In the sequential modes**, everything is seen at once. **In `Parallel`**, every agent of a turn sees the space of its
   beginning; a cell is taken at once, by one agent only, and the cell left is free from the next turn.
-- **`allow_many`, `change_all_ground` and `create_space`** are for the program, between two turns or before the start: they throw
-  while the agents run.
-- **An agent that arrives from another environment** has no cell: it calls `move_to()` in its `setup()`.
+- **`allow_many`, `change_all_ground` and `create_space`** are for the program, between two turns or before the start: they
+  throw while the agents run.
+
+**The map of a space** ([`Map.h`](include/CPPActressMAS/Map.h)) is its geometry, all that a new one writes: `boxes()`,
+`box(place)`, `accept(place)`, `around(place, distance)`, `reaches(from, to, distance)`, and a `row()` if it wishes. A
+`Block` is a rectangle of boxes, from `begin()` to `end()`. `GridMap` and `PlaneMap` are those of the grid and the plane.
 
 ## Random
 

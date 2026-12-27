@@ -64,12 +64,12 @@ namespace cam::detail {
 	/**
 	 * Something that the agents of an environment share, and that follows its turns.
 	 **/
-	class Space {
+	class Follower {
 	public:
 		/**
 		 * Default destructor.
 		 **/
-		virtual ~Space() = default;
+		virtual ~Follower() = default;
 
 		/**
 		 * A simulation begins, before it changes anything.
@@ -187,7 +187,7 @@ namespace cam::detail {
 		 **/
 		struct Node {
 			std::type_index m_type;
-			std::unique_ptr<Space> m_space;
+			std::unique_ptr<Follower> m_space;
 			Node* m_next;
 		};
 

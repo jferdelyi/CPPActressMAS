@@ -300,8 +300,9 @@ namespace cam {
 		/**
 		 * Mark an agent inserted in the collection; counted retired if it was stopped before.
 		 * @param p_agent The agent
+		 * @param p_order Its rank among the agents ever inserted
 		 **/
-		void mark_inserted(Agent& p_agent);
+		void mark_inserted(Agent& p_agent, std::uint64_t p_order);
 
 		/**
 		 * Mark an agent out of the collection; no longer counted retired if it was.

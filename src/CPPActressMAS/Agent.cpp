@@ -95,6 +95,10 @@ void cam::Agent::forget_shown(const detail::ShownView& p_first) {
 	l_shown->m_next = nullptr;
 }
 
+std::uint64_t cam::detail::ShownView::order() const {
+	return m_owner.order();
+}
+
 bool cam::detail::ShownView::is_inserted() const {
 	return m_owner.order() != Agent::NOT_INSERTED;
 }

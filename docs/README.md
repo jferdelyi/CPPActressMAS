@@ -7,6 +7,7 @@ Start with the [examples](../Examples/README.md); come back here for one subject
 | [BUILDING.md](BUILDING.md) | build the project, use it from your own, choose its options |
 | [NETWORK.md](NETWORK.md) | link several programs, move an agent, write a transport |
 | [ADAPTERS.md](ADAPTERS.md) | join an external bus: REST, MQTT, or one of yours |
+| [SPACES.md](SPACES.md) | place agents on a grid, in a plane, or in a space of yours |
 | [ADMIN.md](ADMIN.md) | read a running system and act on it, from any language |
 | [PROTOCOL.md](PROTOCOL.md) | write a program in another language that joins a namespace |
 | [PERFORMANCE.md](PERFORMANCE.md) | know what was measured, and how |

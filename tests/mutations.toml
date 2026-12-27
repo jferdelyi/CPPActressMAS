@@ -633,10 +633,10 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M78"
 file = "src/CPPActressMAS/detail/AgentCollection.cpp"
-old = '''p_agent) {
+old = '''p_order) {
 	m_is_turn_kept = false;
 	// Stopped'''
-new = '''p_agent) {
+new = '''p_order) {
 	// Stopped'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_turns_tests && ctest --preset core -R '^unit[.]parallel_turns$' --timeout 200 --output-on-failure'''
 
@@ -820,41 +820,41 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 # Two agents of a Parallel turn take the same cell
 [[mutation]]
 id = "M101"
-file = "include/CPPActressMAS/Grid.h"
-old = '''m_claims[p_rank].compare_exchange_strong(l_none, &p_placed, std::memory_order_acq_rel);'''
-new = '''(m_claims[p_rank].exchange(&p_placed), l_none == nullptr);'''
+file = "include/CPPActressMAS/Space.h"
+old = '''m_claims[p_box].compare_exchange_strong(l_none, &p_placed, std::memory_order_acq_rel);'''
+new = '''(m_claims[p_box].exchange(&p_placed), l_none == nullptr);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
 
 # An agent that leaves keeps its cell
 [[mutation]]
 id = "M102"
-file = "include/CPPActressMAS/Grid.h"
-old = '''					m_grid->leave(*this);
-					m_grid = nullptr;'''
-new = '''					m_grid = nullptr;'''
+file = "include/CPPActressMAS/Space.h"
+old = '''					m_space->leave(*this);
+					m_space = nullptr;'''
+new = '''					m_space = nullptr;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
 # Two agents that take over each other are both removed
 [[mutation]]
 id = "M103"
-file = "include/CPPActressMAS/Grid.h"
-old = '''if (p_placed.is_stopped() || l_other->is_stopped() || !claim(p_placed, l_rank)) {'''
-new = '''if (!claim(p_placed, l_rank)) {'''
+file = "include/CPPActressMAS/Space.h"
+old = '''if (p_placed.is_stopped() || l_other->is_stopped() || !claim(p_placed, l_box)) {'''
+new = '''if (!claim(p_placed, l_box)) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
 
 # A cell is free again in the Parallel turn in which its agent leaves it
 [[mutation]]
 id = "M104"
-file = "include/CPPActressMAS/Grid.h"
-old = '''if (!l_is_back && ((m_cells[l_rank] && !is_shared(l_rank)) || !claim(p_placed, l_rank))) {'''
-new = '''if (!l_is_back && !claim(p_placed, l_rank)) {'''
+file = "include/CPPActressMAS/Space.h"
+old = '''if (!l_is_back && ((m_boxes[l_box] && !is_shared(l_box)) || !claim(p_placed, l_box))) {'''
+new = '''if (!l_is_back && !claim(p_placed, l_box)) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
 
 # A ground changed between two Parallel turns is lost at the next change of its cell
 [[mutation]]
 id = "M105"
-file = "include/CPPActressMAS/Grid.h"
-old = '''			m_changed.push_back(l_rank);
+file = "include/CPPActressMAS/Space.h"
+old = '''			m_changed.push_back(l_box);
 			return'''
 new = '''			return'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_parallel_tests && ctest --preset core -R '^unit[.]grid_parallel$' --timeout 60 --output-on-failure'''
@@ -957,9 +957,9 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 # A move does not see that an agent stopped: its cell stays taken until the next turn
 [[mutation]]
 id = "M122"
-file = "include/CPPActressMAS/Grid.h"
-old = '''m_commons.is_parallel_turn() || has_stopped() || m_is_sharing'''
-new = '''m_commons.is_parallel_turn() || m_is_sharing'''
+file = "include/CPPActressMAS/Space.h"
+old = '''m_commons.is_parallel_turn() || has_stopped() || is_sharing()'''
+new = '''m_commons.is_parallel_turn() || is_sharing()'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
 # A thread of the pool takes the call of the end for the one of a turn
@@ -1031,8 +1031,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 # An agent that stops leaves a cell that a loop goes through
 [[mutation]]
 id = "M130"
-file = "include/CPPActressMAS/Grid.h"
-old = '''if (m_is_there && m_grid->m_is_sharing) {'''
+file = "include/CPPActressMAS/Space.h"
+old = '''if (m_is_there && m_space->is_sharing()) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
@@ -1087,3 +1087,76 @@ file = "include/CPPActressMAS/detail/Shown.h"
 old = '''m_has_changed = !m_all.empty() && !m_all.back()->is_inserted();'''
 new = '''m_has_changed = false;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 200 --output-on-failure'''
+
+# The agents of a box are seen in the order of their arrival
+[[mutation]]
+id = "M137"
+file = "include/CPPActressMAS/Space.h"
+old = '''while (*p_link && (*p_link)->order() > p_placed.order()) {'''
+new = '''while (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# Agents born in a parallel turn stay in the order of the threads in their box
+[[mutation]]
+id = "M138"
+file = "include/CPPActressMAS/Space.h"
+old = '''if (m_is_there && (m_beside'''
+new = '''if (false && (m_beside'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_parallel_tests && ctest --preset core -R '^unit[.]space_parallel$' --timeout 200 --output-on-failure'''
+
+# An agent that moves within its box in a parallel turn is seen where it was
+[[mutation]]
+id = "M139"
+file = "include/CPPActressMAS/Space.h"
+old = '''					l_placed->m_place = l_placed->m_next_place;
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_parallel_tests && ctest --preset core -R '^unit[.]space_parallel$' --timeout 200 --output-on-failure'''
+
+# A look gives all the agents of the boxes around, the ones too far as well
+[[mutation]]
+id = "M140"
+file = "include/CPPActressMAS/Space.h"
+old = '''m_space->m_map.reaches(m_from, m_placed->m_place, m_distance)'''
+new = '''true'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# A rectangle of boxes forgets the first one of each row after the first
+[[mutation]]
+id = "M141"
+file = "include/CPPActressMAS/detail/Walk.h"
+old = '''m_box = m_row_end - m_columns;'''
+new = '''m_box = m_row_end - m_columns + (m_columns > 1 ? 1 : 0);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# An agent does not see across a joined edge
+[[mutation]]
+id = "M142"
+file = "include/CPPActressMAS/Plane.h"
+old = '''return l_way - p_side;'''
+new = '''return l_way;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# A look in a plane forgets a box that its circle touches
+[[mutation]]
+id = "M143"
+file = "include/CPPActressMAS/Plane.h"
+old = '''(p_at + p_distance) / p_side * l_count + MARGIN'''
+new = '''(p_at + p_distance) / p_side * l_count - 0.01'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# A point just below zero is kept at the far edge of a joined plane, outside
+[[mutation]]
+id = "M144"
+file = "include/CPPActressMAS/Plane.h"
+old = '''return l_at < p_side ? l_at : 0.0;'''
+new = '''return l_at;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''
+
+# An agent made for a grid enters a space of another type
+[[mutation]]
+id = "M145"
+file = "include/CPPActressMAS/Space.h"
+old = '''if (typeid(*this) != typeid(Named)) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_space_tests && ctest --preset core -R '^unit[.]space$' --timeout 200 --output-on-failure'''

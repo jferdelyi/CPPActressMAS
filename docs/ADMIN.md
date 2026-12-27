@@ -135,8 +135,9 @@ Without the field, or with `false`, the rows are those above.
 ```
 
 `observables` are the fields of what the agent shows (`Agent::show`), for the types that have a `to_json()`: an empty
-object if there is none. A field that several types give is that of the type shown first. An agent of a grid also gives
-its cell, `x` and `y`. `saved_state` is what its `save_state()` returns (`null`, with an `"error"`, when it throws).
+object if there is none. A field that several types give is that of the type shown first. An agent that stands somewhere
+also gives its place: `x` and `y` in a grid or a plane. `saved_state` is what its `save_state()` returns (`null`, with
+an `"error"`, when it throws).
 
 ### `types`
 

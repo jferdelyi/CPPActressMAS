@@ -102,6 +102,14 @@ cam_add_doctest(look cam_look_tests look.cpp)
 cam_add_doctest(grid cam_grid_tests grid.cpp)
 cam_add_doctest(grid_parallel cam_grid_parallel_tests grid_parallel.cpp)
 
+# What every space does, whatever its geometry (Space.h, Plane.h): the same tests for a grid, a plane and the hexagons of
+# the usages, against a model that reads the list of all the agents; then the same in Parallel turns.
+cam_add_doctest(space cam_space_tests space.cpp)
+cam_add_doctest(space_parallel cam_space_parallel_tests space_parallel.cpp)
+foreach (l_target IN ITEMS cam_space_tests cam_space_parallel_tests)
+	target_include_directories(${l_target} PRIVATE ${PROJECT_SOURCE_DIR}/Examples/usages)
+endforeach ()
+
 # What an agent waits for (Agent::ask, after, turn): the replies of others, or a number of turns.
 cam_add_doctest(ask_agents cam_ask_agents_tests ask_agents.cpp)
 

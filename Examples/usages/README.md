@@ -9,5 +9,8 @@ cmake --build --preset debug --target cam_docs       # the reference, in build/d
 ctest --preset debug -R examples.usages              # the usages
 ```
 
+`HexMap.hpp` is a whole kind of space, a board of hexagons, made with the public headers alone
+([docs/SPACES.md](../../docs/SPACES.md)).
+
 A usage is a passage between two `//! [name]` lines. Read the examples first ([`../README.md`](../README.md)): they show
 an idea from end to end.

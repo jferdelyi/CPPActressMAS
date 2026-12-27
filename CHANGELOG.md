@@ -14,8 +14,8 @@ No version is released yet. This page says what the first one will hold.
   All the agents of a parallel turn see the others as they were when it began.
 - A question asked from outside or by an agent, with its answers or its deadline.
 - A simulation in the background, one source of draws, and lines printed whole from any thread.
-- A grid for the agents that stand somewhere: one agent per cell, a ground, the agents around, a picture for a window.
-  The others do without.
+- Spaces for the agents that stand somewhere: a grid, a plane, or one of yours, for which you write the geometry alone.
+  The agents around, a ground, a picture for a window. The others do without.
 - An option, `CAM_MIMALLOC`, for the programs that want a faster allocator.
 
 **Between programs**

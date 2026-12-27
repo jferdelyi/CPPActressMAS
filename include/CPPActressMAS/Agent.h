@@ -53,9 +53,9 @@ namespace cam {
 	class Agent;
 
 	/**
-	 * An agent that stands in a space, such as a grid (Grid.h).
+	 * An agent that stands in a space (Space.h), such as a grid or a plane.
 	 **/
-	template<typename Space> class Situated;
+	template<typename S> class Situated;
 
 	/**
 	 * A class of agents: what add<T>() and register_agent_type<T>() take.
@@ -72,9 +72,9 @@ namespace cam {
 		friend AgentCollection;
 		friend TurnPool;
 		friend Admin;
-		template<typename Space> friend class Situated;
+		template<typename S> friend class Situated;
 		/**
-		 * It tells whether its agent is inserted.
+		 * It gives the order of the agents to the spaces where they stand.
 		 **/
 		friend detail::ShownView;
 		/**

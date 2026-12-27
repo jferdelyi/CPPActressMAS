@@ -261,7 +261,7 @@ void cam::AgentCollection::insert(const AgentPointer& p_agent) {
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
 	m_agents.insert(std::make_pair(p_agent->id(), p_agent));
 	add_name(p_agent->name(), p_agent->id());
-	mark_inserted(*p_agent);
+	mark_inserted(*p_agent, m_inserted++);
 }
 
 std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
@@ -408,8 +408,7 @@ cam::AgentPointer cam::AgentCollection::thaw(const AgentId& p_id) {
 	const AgentPointer& l_agent = l_frozen.m_agent;
 	m_agents.insert_at_position(l_position, std::make_pair(p_id, l_agent));
 	add_name(l_agent->name(), p_id);
-	mark_inserted(*l_agent);
-	l_agent->order() = l_frozen.m_order;  // it comes back to its place
+	mark_inserted(*l_agent, l_frozen.m_order);  // it comes back to its place
 	return std::move(l_frozen.m_agent);
 }
 
@@ -424,7 +423,7 @@ cam::AgentPointer cam::AgentCollection::drop_frozen(const AgentId& p_id) {
 	return l_agent;
 }
 
-void cam::AgentCollection::mark_inserted(Agent& p_agent) {
+void cam::AgentCollection::mark_inserted(Agent& p_agent, const std::uint64_t p_order) {
 	m_is_turn_kept = false;
 	// Stopped before its insertion: counted now, the stop did not see it inserted
 	if (const std::uint8_t l_old = p_agent.m_state.fetch_or(Agent::INSERTED, std::memory_order_relaxed);
@@ -432,7 +431,7 @@ void cam::AgentCollection::mark_inserted(Agent& p_agent) {
 		p_agent.m_commons->set_stopped(true);  // it leaves at the next boundary only
 		m_retired.fetch_add(1, std::memory_order_relaxed);
 	}
-	p_agent.order() = m_inserted++;
+	p_agent.order() = p_order;
 	p_agent.enrol();
 }
 
@@ -558,7 +557,7 @@ void cam::AgentCollection::insert_pending(BufferChanges& p_changes, const bool p
 		Agent& l_agent = *l_added_agent;
 		m_agents.emplace(l_agent.id(), std::move(l_added_agent));
 		add_name(l_agent.name(), l_agent.id());
-		mark_inserted(l_agent);
+		mark_inserted(l_agent, m_inserted++);
 		if (p_track_changes) {
 			p_changes.m_added.emplace_back(l_agent.id(), l_agent.name());
 		}

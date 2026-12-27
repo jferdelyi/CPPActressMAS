@@ -36,7 +36,7 @@ namespace cam::detail {
 	 * once; in a Parallel turn every agent reads the value of its beginning, and the changes add up in the next one. A
 	 * change from outside the agents waits for the beginning of a turn.
 	 **/
-	template<typename T> class SharedValue final : public Space {
+	template<typename T> class SharedValue final : public Follower {
 	private:
 		/**
 		 * The value the agents read: nothing writes it during a Parallel turn.

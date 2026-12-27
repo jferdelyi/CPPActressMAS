@@ -90,7 +90,7 @@ It prints:
 | link programs, on one machine or over Zenoh or MQTT | [09-network](Examples/09-network/README.md), [docs/NETWORK.md](docs/NETWORK.md) |
 | look at a running system, pause it, act on it | [10-admin](Examples/10-admin/README.md), [the tools](tools/README.md) |
 | join a REST or MQTT bus | [11-adapter](Examples/11-adapter/README.md), [docs/ADAPTERS.md](docs/ADAPTERS.md) |
-| place agents on a grid, in a few lines | [13-game-of-life](Examples/13-game-of-life/README.md) |
+| place agents on a grid, in a plane, or in a space of yours | [13-game-of-life](Examples/13-game-of-life/README.md), [docs/SPACES.md](docs/SPACES.md) |
 | see whole models, most of them in a window | [examples 12 to 17](Examples/README.md) |
 
 **[API.md](API.md) is the public API on one page**: every class and function a program calls. [The reference](https://jferdelyi.github.io/CPPActressMAS/)

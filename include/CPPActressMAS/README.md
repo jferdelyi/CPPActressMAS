@@ -12,7 +12,9 @@ Every function on one page: [API.md](../../API.md).
 | `Result.h` | the value of an operation, or its error |
 | `Agent.h` | the base class of your agents |
 | `Look.h` | what an agent sees of the others |
-| `Grid.h` | cells where agents stand, for those that need a place; to include when used |
+| `Grid.h`, `Plane.h` | cells, or points, where agents stand, for those that need a place; to include when used |
+| `Space.h` | what every space does: to make one of yours ([docs/SPACES.md](../../docs/SPACES.md)) |
+| `Map.h` | the geometry of a space: all that a new one has to write |
 | `AgentId.h` | the identifier of an agent |
 | `Random.h` | the draws of the agents, the same for the same seed |
 | `Run.h` | a simulation that runs in the background |

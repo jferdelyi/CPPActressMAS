@@ -51,7 +51,7 @@ namespace {
 				const auto& l_terrain = space<fire::Terrain>();
 				for (const auto& l_seen: l_terrain.look({0, 0}, l_terrain.width())) {
 					const int l_from = m_places.back();
-					const int l_to = l_seen.m_cell.m_x;
+					const int l_to = l_seen.m_place.m_x;
 					if (l_to != l_from) {
 						m_places.push_back(l_to);
 						m_actions.push_back(l_to > l_from ? "right" : "left");

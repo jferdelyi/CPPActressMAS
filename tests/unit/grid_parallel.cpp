@@ -300,7 +300,7 @@ TEST_CASE("the agents walk, eat, give birth and die: the grid holds the living o
 			std::map<cam::Cell, int> l_cells;
 			std::set<cam::AgentId> l_ids;
 			for (const auto& l_seen: l_field.look({0, 0}, 16)) {
-				l_wrong += ++l_cells[l_seen.m_cell] > 1 && l_seen.m_cell != cam::Cell{0, 0} ? 1 : 0;
+				l_wrong += ++l_cells[l_seen.m_place] > 1 && l_seen.m_place != cam::Cell{0, 0} ? 1 : 0;
 				l_wrong += l_ids.insert(l_seen.m_id).second ? 0 : 1;
 			}
 			l_wrong += l_ids.size() == static_cast<std::size_t>(l_environment.agents_count()) ? 0 : 1;
@@ -335,7 +335,7 @@ TEST_CASE("a window reads whole pictures while the simulation runs") {
 			const auto l_picture = l_field.picture();
 			std::set<cam::Cell> l_cells;
 			for (const auto& l_agent: l_picture->m_agents) {
-				l_cells.insert(l_agent.m_cell);
+				l_cells.insert(l_agent.m_place);
 			}
 			l_wrong += l_cells.size() == 100 ? 0 : 1;
 			const int l_ground = l_picture->ground({0, 0});

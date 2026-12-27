@@ -35,7 +35,7 @@ In parallel mode the number of messages exchanged depends on the scheduling of t
 
 **Scaling**: Wolf, Sheep and Grass (WSG) and Flockers of Antelmi et al. (*Applied Sciences* 13(1), 13, 2023), 200
 turns, times in ms. The first C++ column keeps its own map of the agents, as the C# does; the second one stands on the
-grid of the library ([Grid](../API.md#grid)). 7 runs for 1 000 agents, 2 for 128 000: their ranges never meet those of
+grid of the library ([Grid](../API.md#spaces)). 7 runs for 1 000 agents, 2 for 128 000: their ranges never meet those of
 the C#.
 
 | Agents | Flockers C++ | on the grid | Flockers C# | WSG C++ | on the grid | WSG C# |
@@ -70,7 +70,7 @@ times in ms. The quartiles never meet those of the C#.
 
 With many agents the time goes to the memory more than to the computation. In a random order the next agent is seldom
 in the cache of the processor, so a turn asks for it four agents ahead,
-and for the cells around it on its grid two agents ahead.
+and for the boxes around it in its space two agents ahead.
 
 ## Which mode is the fastest
 

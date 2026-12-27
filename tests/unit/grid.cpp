@@ -439,8 +439,8 @@ TEST_CASE("a grid holds the living agents, and the same seed gives the same run"
 			std::map<cam::Cell, int> l_cells;
 			std::vector<std::pair<cam::Cell, int>> l_run;
 			for (const auto& l_seen: l_field.look({0, 0}, 8)) {
-				CHECK(++l_cells[l_seen.m_cell] == 1);
-				l_run.emplace_back(l_seen.m_cell, l_seen.m_view.m_number);
+				CHECK(++l_cells[l_seen.m_place] == 1);
+				l_run.emplace_back(l_seen.m_place, l_seen.m_view.m_number);
 			}
 			CHECK(l_field.size() == static_cast<int>(l_environment.agents_count()));
 			CHECK(l_field.size() == static_cast<int>(l_run.size()));
@@ -460,7 +460,7 @@ TEST_CASE("a picture is the grid at the end of a turn, and nothing changes it") 
 	});
 	const auto l_before = l_field.picture();
 	REQUIRE(l_before->m_agents.size() == 1);
-	CHECK(l_before->m_agents[0].m_cell == cam::Cell{0, 0});
+	CHECK(l_before->m_agents[0].m_place == cam::Cell{0, 0});
 	CHECK(l_before->m_agents[0].m_view.m_number == 1);
 	CHECK(l_before->ground({2, 0}) == 4);
 	CHECK_THROWS_AS((void) l_before->ground({3, 0}), std::out_of_range);
@@ -469,9 +469,9 @@ TEST_CASE("a picture is the grid at the end of a turn, and nothing changes it") 
 	{
 		const cam::Run l_run = l_environment.start_in_background();
 		CHECK(cam::test::wait_until([&] { return l_field.picture()->ground({2, 0}) == 9; }, 20s));
-		CHECK(l_field.picture()->m_agents.at(0).m_cell == cam::Cell{1, 0});
+		CHECK(l_field.picture()->m_agents.at(0).m_place == cam::Cell{1, 0});
 	}
-	CHECK(l_before->m_agents[0].m_cell == cam::Cell{0, 0});
+	CHECK(l_before->m_agents[0].m_place == cam::Cell{0, 0});
 	CHECK(l_field.picture()->m_agents.size() == 1);
 }
 
