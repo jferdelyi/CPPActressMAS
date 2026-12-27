@@ -95,6 +95,10 @@ void cam::Agent::forget_shown(const detail::ShownView& p_first) {
 	l_shown->m_next = nullptr;
 }
 
+bool cam::detail::ShownView::is_inserted() const {
+	return m_owner.order() != Agent::NOT_INSERTED;
+}
+
 void cam::Agent::enrol() {
 	m_is_enrolled = true;
 	for (auto* l_shown = m_shown.load(std::memory_order_relaxed); l_shown; l_shown = l_shown->m_next) {

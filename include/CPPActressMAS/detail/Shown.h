@@ -153,6 +153,12 @@ namespace cam::detail {
 		 * @return False if it stays there until the end of the turn
 		 **/
 		virtual bool leave_at_once() { return true; }
+
+		/**
+		 * True once the agent is inserted in its environment, at the end of the turn in which it is added.
+		 * @return False while it has no rank among the others
+		 **/
+		[[nodiscard]] bool is_inserted() const;
 	};
 
 	template<typename View> class Table;
@@ -441,7 +447,8 @@ namespace cam::detail {
 				std::ranges::stable_sort(m_all, {}, l_order);
 				rank_all();
 			}
-			m_has_changed = false;
+			// Those added in the turn that ends have no rank yet: they are put in order again once they do
+			m_has_changed = !m_all.empty() && !m_all.back()->is_inserted();
 			m_is_ordered.store(true, std::memory_order_release);
 		}
 	};

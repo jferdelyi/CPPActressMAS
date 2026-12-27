@@ -299,6 +299,35 @@ TEST_CASE("the others stay in their order when some leave") {
 	}
 }
 
+TEST_CASE(
+	"agents born in a Parallel turn are seen in the order of their insertion, even if the environment looked first") {
+	Hooked l_environment(turns(5, Mode::Parallel));
+	for (int i = 0; i < 40; i++) {
+		l_environment.add<Actor>("parent", [](Actor& p_parent) {
+			if (p_parent.turn() == 1 || p_parent.turn() == 2) {
+				std::this_thread::sleep_for(100us);  // long enough for several threads to share the turn
+				p_parent.environment()->add<Actor>("child", Actor::Act{},
+												   [](Actor& p_child) { p_child.show(Card{1}); });
+			}
+		});
+	}
+	std::vector<cam::AgentId> l_seen;
+	l_environment.m_hook = [&](const int p_turn) {
+		if (p_turn < 2) {
+			return;  // the first look comes when those of the second turn are not inserted yet
+		}
+		l_seen.clear();
+		for (const auto& l_card: l_environment.look<Card>()) {
+			l_seen.push_back(l_card.m_id);
+		}
+	};
+	l_environment.start();
+	std::vector<cam::AgentId> l_children = l_environment.all_agents();
+	l_children.erase(l_children.begin(), l_children.begin() + 40);
+	REQUIRE(l_children.size() == 80);
+	CHECK(l_seen == l_children);
+}
+
 TEST_CASE("an agent that goes to another environment is seen there only, as it showed itself last") {
 	for (const Mode l_mode: s_modes) {
 		auto l_first = std::make_unique<cam::Environment>(turns(2, l_mode));

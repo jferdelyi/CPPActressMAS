@@ -74,6 +74,10 @@ namespace cam {
 		friend Admin;
 		template<typename Space> friend class Situated;
 		/**
+		 * It tells whether its agent is inserted.
+		 **/
+		friend detail::ShownView;
+		/**
 		 * It puts the agents that show something in the order of their addition.
 		 **/
 		template<typename View> friend class detail::Table;

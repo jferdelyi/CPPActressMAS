@@ -1079,3 +1079,11 @@ old = '''false,
 new = '''false,
 								true'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_content_tests && ctest --preset core -R '^unit[.]content$' --timeout 120 --output-on-failure'''
+
+# Agents born in a parallel turn stay in the order of the threads once the environment looked at them
+[[mutation]]
+id = "M136"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''m_has_changed = !m_all.empty() && !m_all.back()->is_inserted();'''
+new = '''m_has_changed = false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 200 --output-on-failure'''
