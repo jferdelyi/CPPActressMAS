@@ -36,7 +36,7 @@ generation every 100 ms or so; Step shows the next one.
 | `Situated::look(1)` | `CPPActressMAS/Grid.h` | The eight cells around |
 | `Grid::picture()` | `CPPActressMAS/Grid.h` | What the window draws, while the simulation runs |
 | `Agent::default_action()` | `CPPActressMAS/Agent.h` | Called at each turn in which no message came |
-| `EnvironmentConfig::m_delay_after_turn` | `CPPActressMAS/Environment.h` | The pause after each turn, in milliseconds |
+| `EnvironmentConfig::m_delay_after_turn` | `CPPActressMAS/EnvironmentConfig.h` | The pause after each turn, in milliseconds |
 | `Environment::step()` | `CPPActressMAS/Environment.h` | Runs some turns, then holds; before `start()`, the first turns |
 | `Environment::pause()`, `resume()`, `is_paused()` | `CPPActressMAS/Environment.h` | Hold and run again the turns, from the thread of the window |
 | `Environment::start_in_background()` | `CPPActressMAS/Environment.h` | Runs the simulation on a thread of its own; the `Run` it gives ends it when the window closes |

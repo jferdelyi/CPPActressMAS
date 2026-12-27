@@ -14,6 +14,8 @@
  * | find the others | cam::Agent::agent_by_name, cam::Agent::agents_by_fragment, cam::Agent::all_agents |
  * | see the others without a message | cam::Agent::show, cam::Agent::look |
  * | move or save it | cam::Agent::move, cam::Agent::save_state, cam::Agent::load_state |
+ * | wait for answers, do something later | cam::Agent::ask, cam::Agent::after |
+ * | give it a place | cam::Situated, cam::Grid, cam::Plane, cam::Space |
  * | end it | cam::Agent::stop |
  *
  * @section environments Run agents (cam::Environment)

@@ -5,6 +5,7 @@ Start with the [examples](../Examples/README.md); come back here for one subject
 | Guide | Read it to |
 |---|---|
 | [BUILDING.md](BUILDING.md) | build the project, use it from your own, choose its options |
+| [FROM_CSHARP.md](FROM_CSHARP.md) | find what you know of ActressMAS in C# |
 | [NETWORK.md](NETWORK.md) | link several programs, move an agent, write a transport |
 | [ADAPTERS.md](ADAPTERS.md) | join an external bus: REST, MQTT, or one of yours |
 | [SPACES.md](SPACES.md) | place agents on a grid, in a plane, or in a space of yours |

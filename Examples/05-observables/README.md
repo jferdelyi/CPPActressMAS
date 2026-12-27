@@ -6,7 +6,8 @@ light and say what they see; once the lighthouse is gone, they see nothing more 
 
 This example runs its agents one after the other (`Sequential`), in the order they were added: each ship sees at once
 what the lighthouse has just shown. In `Parallel`, every agent of a turn sees the others as they were when the turn
-began: the game of life ([13-game-of-life](../13-game-of-life/README.md)) relies on it.
+began: the game of life ([13-game-of-life](../13-game-of-life/README.md)) relies on it. Shown twice in such a turn, only the
+last view is seen: a view is a state, not an event.
 
 ## Run it
 

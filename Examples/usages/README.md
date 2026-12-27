@@ -1,6 +1,6 @@
 # Usages
 
-Short usages of the functions that no example shows, one file per header of `include/CPPActressMAS/`. The reference
+Short usages of single functions, for what no example shows or shows in passing, one file per header of `include/CPPActressMAS/`. The reference
 quotes them (`@snippet`), and they run as the test `examples.usages`: a usage that no longer compiles, or no longer gives
 what it says, fails.
 

@@ -258,6 +258,7 @@ namespace cam {
 		 * @param p_content The content, as for one agent
 		 * @param p_options Send options (encoding)
 		 * @return Success, or the first error (UnknownDestination for a receiver that no environment hosts)
+		 * @snippet 19-rumour/main.cpp person
 		 * @snippet usages/agent.cpp many
 		 **/
 		Result<void> send(const std::vector<AgentId>& p_receiver_ids, const Content& p_content,
@@ -447,6 +448,7 @@ namespace cam {
 		/**
 		 * Show something to the other agents of the environment: any type of the program that can be copied, one view of
 		 * each type. In Parallel mode they see it from the next turn on; in the Sequential modes, at once.
+		 * A view is a state, not an event: of two views of a type shown in a Parallel turn, the others see the last one only.
 		 * What an agent shows does not travel with it: it shows itself again in load_state() or in setup(). A program that
 		 * reads the environment from outside (docs/ADMIN.md) sees the views that have a to_json(); a field that several
 		 * of them give is that of the view shown first.
@@ -483,6 +485,7 @@ namespace cam {
 		 * @param p_id Its id
 		 * @return What it shows, to read in this turn; null if it is not in this environment or shows no such view
 		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 19-rumour/main.cpp person
 		 * @snippet usages/agent.cpp relations
 		 **/
 		template<typename View> [[nodiscard]] const View* look(const AgentId& p_id) const {
@@ -497,7 +500,7 @@ namespace cam {
 		 * agent of a turn reads the value of its beginning.
 		 * @return The value, until the end of the turn; in the Sequential modes it follows change()
 		 * @throw std::logic_error if nothing of that type is shared, or before the agent is in an environment
-		 * @snippet usages/agent.cpp shared
+		 * @snippet 20-market/main.cpp trader
 		 **/
 		template<typename T> [[nodiscard]] const T& shared() const { return shared_value<T>().now(); }
 
@@ -508,6 +511,7 @@ namespace cam {
 		 * the other agents wait to make theirs
 		 * @return What p_change returns
 		 * @throw std::logic_error if nothing of that type is shared, or before the agent is in an environment
+		 * @snippet 20-market/main.cpp trader
 		 * @snippet usages/agent.cpp shared
 		 **/
 		template<typename T, typename Change> auto change(Change&& p_change) {
@@ -523,6 +527,7 @@ namespace cam {
 		 * @param p_then What to do
 		 * @throw std::invalid_argument for less than one turn
 		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 19-rumour/main.cpp person
 		 * @snippet usages/agent.cpp after
 		 **/
 		void after(int p_turns, std::function<void()> p_then);

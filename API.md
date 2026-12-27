@@ -1,7 +1,59 @@
 # The public API
 
-Every class and function a program calls, on one page. All of it is in the namespace `cam`; `#include
-<CPPActressMAS/Environment.h>` brings the environments, the agents and the messages.
+What a program calls, on one page: first [what you may want to do](#i-want-to), then every class and function.
+All of it is in the namespace `cam`; `#include <CPPActressMAS/Environment.h>` brings the environments, the agents and
+the messages. Coming from the C#: [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md).
+
+## I want to...
+
+**Write an agent**
+
+| I want to | I write | Example |
+|---|---|---|
+| act at each turn | `void default_action() override` | [01](Examples/01-hello/README.md) |
+| answer a message | `void action(const cam::MessagePointer& message) override`, then `send(message->sender(), "pong")` | [02](Examples/02-messages/README.md) |
+| write to one agent, to several | `send(id, "hello")`, `send(ids, "hello")` | [19](Examples/19-rumour/README.md) |
+| write to a name, to everyone | `send_by_name("pong", "ping")`, `broadcast("hello")` | [03](Examples/03-broadcast/README.md) |
+| send a type of mine | `send(id, order)`, with a `to_json()` for `Order` | [04](Examples/04-objects/README.md) |
+| ask, and go on with the answers | `ask(ids, "price?", 5, [this](const Replies& replies) { ... })` | [12](Examples/12-contract-net/README.md) |
+| do something later | `after(3, [this] { ... })` | [19](Examples/19-rumour/README.md) |
+| let the others see something | `show(Light{true})` | [05](Examples/05-observables/README.md) |
+| see the others | `for (const auto& seen: look<Light>())`, `look<Light>(id)` for one of them | [05](Examples/05-observables/README.md), [19](Examples/19-rumour/README.md) |
+| read, change what belongs to all | `shared<Board>().m_price`, `change<Board>([](Board& board) { board.m_price++; })` | [20](Examples/20-market/README.md) |
+| draw at random | `random().below(6)`, `random().chance(0.3)` | [14](Examples/14-predator-prey/README.md) |
+| leave | `stop()` | [01](Examples/01-hello/README.md) |
+
+**Give it a place**, if it needs one
+
+| I want to | I write | Example |
+|---|---|---|
+| a grid of cells | `environment.create_space<cam::Grid<View>>(40, 30)` | [13](Examples/13-game-of-life/README.md) |
+| a plane, at any point | `environment.create_space<cam::Plane<View>>(120.0, 75.0, 6.0)` | [18](Examples/18-flock/README.md) |
+| a space of mine | `cam::Space<View, MyMap>` | [docs/SPACES.md](docs/SPACES.md) |
+| look around, move | `look(distance)`, `move_to(place)` | [18](Examples/18-flock/README.md) |
+| draw it in a window | `space.picture()` | [13](Examples/13-game-of-life/README.md) |
+
+**Run it**
+
+| I want to | I write | Example |
+|---|---|---|
+| run 100 turns | `cam::Environment environment({.m_turns = 100})`, `environment.add<Ping>("ping")`, `environment.start()` | [01](Examples/01-hello/README.md) |
+| share a value with the agents | `environment.share(Board{})` | [20](Examples/20-market/README.md) |
+| get the same run each time | `{.m_mode = cam::Mode::Sequential, .m_seed = 1}` | [05](Examples/05-observables/README.md) |
+| ask an agent from outside | `environment.ask_by_name("clerk", "ready?", std::chrono::seconds{5}).get()` | [06](Examples/06-ask/README.md) |
+| go on while it runs | `const cam::Run run = environment.start_in_background()` | [13](Examples/13-game-of-life/README.md) |
+| hold it, play one turn, go on | `pause()`, `step()`, `resume()` | [13](Examples/13-game-of-life/README.md) |
+
+**Join other programs**
+
+| I want to | I write | Example |
+|---|---|---|
+| talk to another program | `{.m_network = {.m_protocol = cam::Protocol::Zenoh}}` | [09](Examples/09-network/README.md) |
+| move an agent there | `move(*find_environment("north"))`, with `save_state()` and `load_state(state)` | [08](Examples/08-migration/README.md) |
+| read a running system | `cam::Client`, or the [tools](tools/README.md) | [10](Examples/10-admin/README.md) |
+| join a REST or MQTT bus | `environment.attach(adapter)` | [11](Examples/11-adapter/README.md) |
+
+## The classes
 
 Each name links to its header, where every parameter is described. The same text, with a usage for each function, makes
 [the reference](https://jferdelyi.github.io/CPPActressMAS/). To make it yourself, with Doxygen:
@@ -63,7 +115,8 @@ A [content](include/CPPActressMAS/Message.h) is a text, a JSON value or a list i
 `to_json()`, bytes (`std::vector<std::uint8_t>`), or a shared `Text`: `send(id, {{"state", "ready"}})`.
 
 **Shared values**: any type of the program. In `Parallel`, every agent of a turn reads the value of its beginning, and the
-changes of all of them add up for the next one. In the sequential modes, a change is read at once.
+changes of all of them add up for the next one. In the sequential modes, a change is read at once
+([20-market](Examples/20-market/README.md)).
 
 **Questions**: `ask` never holds the agent back, and its replies go to `then`, not to `action()`
 ([12-contract-net](Examples/12-contract-net/README.md)). Who receives a question replies to its sender, as to any message.
@@ -73,9 +126,11 @@ more; a reply that comes too late is dropped.
 **Show and look**: `show(Light{true})` replaces what the agent showed of that type; `for (const auto& l_seen: look<Light>())`
 goes through the others that show one, each with its `m_view`, its `m_id` and its `m_name`
 ([`Look.h`](include/CPPActressMAS/Look.h): `begin()`, `end()`, `empty()`). No position is needed: agents tied by relations
-share them, and look by id. In `Parallel`, every agent of a turn sees what the others showed before it; in the sequential
-modes, a view is seen at once ([05-observables](Examples/05-observables/README.md)). A view does not travel with an agent
-that moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a view is also read from outside, as the
+share them, and look by id ([19-rumour](Examples/19-rumour/README.md)). In `Parallel`, every agent of a turn sees what the
+others showed before it; in the sequential modes, a view is seen at once
+([05-observables](Examples/05-observables/README.md)). **A view is a state, not an event**: shown twice in a turn, only the
+last one is seen in `Parallel`. For what must not be missed, send a message. A view does not travel with an agent that
+moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a view is also read from outside, as the
 `observables` of [docs/ADMIN.md](docs/ADMIN.md).
 
 ## Environment
@@ -143,7 +198,8 @@ environment. `wait()` waits without stopping, and gives the exception that ended
 To include only if some agents stand somewhere: [`Grid.h`](include/CPPActressMAS/Grid.h) for cells,
 [`Plane.h`](include/CPPActressMAS/Plane.h) for points, [`Space.h`](include/CPPActressMAS/Space.h) for a space of yours. An agent
 needs no place: it sends, shows, looks and shares without one, and any agent may read a space. Start with
-[13-game-of-life](Examples/13-game-of-life/README.md); [docs/SPACES.md](docs/SPACES.md) says how to write one.
+[13-game-of-life](Examples/13-game-of-life/README.md) for a grid, [18-flock](Examples/18-flock/README.md) for a plane;
+[docs/SPACES.md](docs/SPACES.md) says how to write one.
 
 ``` cpp
 using Meadow = cam::Grid<View, Ground>;                       // what an agent shows; what a cell is made of, if anything
@@ -293,6 +349,21 @@ cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam:
 | `m_ca_file`, `m_certificate_file`, `m_key_file`, `m_verify_peer` | the system, none, none, true | MQTT over TLS |
 | `m_container` | none | the name on an ActressMAS server |
 
+**`AdminRights`**: what a request may do, `AdminRole::None`, `Read` or `Act`, when it comes from this machine
+(`m_machine`, `Act` by default) or from a network (`m_network`, `Read`).
+
+**[`EndpointConfig`](include/CPPActressMAS/Network.h)**, the `m_endpoint` of an environment. Its name, `m_name`, is the only one
+most programs set.
+
+| Field | Default | What it sets |
+|---|---|---|
+| `m_name` | none | the name the other environments find it by |
+| `m_inbox_capacity`, `m_outbox_capacity` | 65536 | how many messages may wait to come in, to leave |
+| `m_flush_max_messages`, `m_flush_max_time` | no limit, 50 ms | how much leaves at the end of a turn |
+| `m_dedup_window`, `m_reorder_capacity`, `m_reorder_turns` | 4096, 256, 2 | duplicates recognized, messages held for a missing one, for how many turns |
+| `m_migration_timeout`, `m_accept_hold_timeout`, `m_commit_retry` | 5 s, 15 s, 1 s | the delays of an agent that moves |
+| `m_forward_grace_turns` | 10 | how long the messages for an agent that left follow it |
+
 **[`SendOptions`](include/CPPActressMAS/Network.h)**, the last parameter of every send: `m_scope`
 (`Scope::Network` to reach the other environments), `m_to_all`, `m_encoding`, `m_include_sender`.
 
@@ -318,7 +389,7 @@ The first three names are in `cam`, the others in `cam::transport`, for a progra
 | [`PresenceCache`](include/CPPActressMAS/transport/network/PresenceCache.h) | the last presences, for a newcomer: `remember`, `forget`, `find`, `replay`, and `fold_directory(...)` |
 | [`Worker`](include/CPPActressMAS/transport/network/Worker.h) | a thread and its jobs: `start`, `stop`, `post` |
 | [`Facade.h`](include/CPPActressMAS/transport/Facade.h) | the URLs: `parse_url(url)`, `schemes()` |
-| [`Types.h`](include/CPPActressMAS/transport/Types.h) | `Address` (`to_key()`, `parse(key)`), `Capabilities`, `TransportConfig` |
+| [`Types.h`](include/CPPActressMAS/transport/Types.h) | `Address` (`to_key()`, `parse(key)`), `Capabilities`, `TransportConfig` (beyond the network settings: `m_connect_timeout`, `m_machine`, `m_active_read`, `m_session_expiry`, `m_max_envelope_bytes`) |
 | Errors | `make_error(...)`, `to_string(...)` ([`Result.h`](include/CPPActressMAS/Result.h)); `transport_failure(...)`, `invalid_envelope(...)` ([`Types.h`](include/CPPActressMAS/transport/Types.h)) |
 | [`Envelope.h`](include/CPPActressMAS/transport/Envelope.h) | what travels: `Envelope` (`effective_sender_environment()`), `to_address_kind(...)`, `to_stream_kind(...)` |
 | Checks of a text | `is_valid_namespace(text)`, `is_valid_identifier(text)`, `is_canonical_uuid(text)` |

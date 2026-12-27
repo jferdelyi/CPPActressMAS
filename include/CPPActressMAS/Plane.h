@@ -291,7 +291,8 @@ namespace cam {
 	 * A plane where agents stand at any point (Situated), made by Environment::create_space: a Space whose places are
 	 * points. Two agents may be at the same point: a move is only refused beyond a wall.
 	 * @tparam View What the others see of an agent
-	 * @snippet usages/space.cpp plane
+	 * @snippet 18-flock/Flock.hpp bird
+	 * @snippet 18-flock/Flock.hpp populate
 	 **/
 	template<typename View> class Plane final : public Space<View, PlaneMap> {
 	public:

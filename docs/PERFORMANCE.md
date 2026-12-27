@@ -69,8 +69,8 @@ times in ms. The quartiles never meet those of the C#.
 | 1 000 agents looked for by a part of their name | 41.0 (×6.9) | 282 | 151 (×3.7) | 552 |
 
 With many agents the time goes to the memory more than to the computation. In a random order the next agent is seldom
-in the cache of the processor, so a turn asks for it four agents ahead,
-and for the boxes around it in its space two agents ahead.
+in the cache of the processor, so a turn asks for it four agents ahead, and for the boxes around it in its
+space two agents ahead.
 
 ## Which mode is the fastest
 

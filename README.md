@@ -90,11 +90,13 @@ It prints:
 | link programs, on one machine or over Zenoh or MQTT | [09-network](Examples/09-network/README.md), [docs/NETWORK.md](docs/NETWORK.md) |
 | look at a running system, pause it, act on it | [10-admin](Examples/10-admin/README.md), [the tools](tools/README.md) |
 | join a REST or MQTT bus | [11-adapter](Examples/11-adapter/README.md), [docs/ADAPTERS.md](docs/ADAPTERS.md) |
-| place agents on a grid, in a plane, or in a space of yours | [13-game-of-life](Examples/13-game-of-life/README.md), [docs/SPACES.md](docs/SPACES.md) |
-| see whole models, most of them in a window | [examples 12 to 17](Examples/README.md) |
+| place agents on a grid, in a plane, or in a space of yours | [13-game-of-life](Examples/13-game-of-life/README.md), [18-flock](Examples/18-flock/README.md), [docs/SPACES.md](docs/SPACES.md) |
+| let agents share a value, or see only those they know | [20-market](Examples/20-market/README.md), [19-rumour](Examples/19-rumour/README.md) |
+| bring a program written with ActressMAS in C# | [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md) |
+| see whole models, most of them in a window | [examples 12 to 20](Examples/README.md) |
 
-**[API.md](API.md) is the public API on one page**: every class and function a program calls. [The reference](https://jferdelyi.github.io/CPPActressMAS/)
-gives each one its parameters and a usage.
+**[API.md](API.md) is the public API on one page**: what you want to do and what to write, then every class and function.
+[The reference](https://jferdelyi.github.io/CPPActressMAS/) gives each one its parameters and a usage.
 
 ## Watch it run
 
@@ -123,7 +125,7 @@ tools/target/release/cam env list
 | [`include/`](include/CPPActressMAS/README.md), [`src/`](src/CPPActressMAS/README.md) | the core: its public headers, its sources |
 | [`transports/`](transports/README.md) | the network transports and the adapters, each a library of its own |
 | [`allocator/`](allocator/README.md) | a faster allocator, for the programs that want it |
-| [`Examples/`](Examples/README.md) | 17 examples, in the order they are read |
+| [`Examples/`](Examples/README.md) | 20 examples, in the order they are read |
 | [`tools/`](tools/README.md) | the command line, the console and the protocol, in Rust |
 | [`tests/`](tests/README.md) | the tests of the core, and how to run them all |
 | [`docs/`](docs/README.md) | the guides |

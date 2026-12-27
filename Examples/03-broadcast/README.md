@@ -14,9 +14,9 @@ build/debug/Examples/Broadcast
 
 ## What you see
 
-The players run in parallel and print in the same turn, from several threads: a mutex keeps their lines whole, one
-player at a time. The lines come in a different order from one run to the next. Each red player hears two messages,
-the blue one a single message:
+The players run in parallel and print in the same turn, from several threads: `cam::print` keeps their lines whole. The
+lines come in a different order from one run to the next. Each red player hears two messages, the blue one a single
+message:
 
 ```
 red-ann heard: training at nine
@@ -32,6 +32,7 @@ red-ben heard: bring the ball
 |---|---|---|
 | `Agent::broadcast(text)` | `CPPActressMAS/Agent.h` | Sends to every agent of the environment but the sender |
 | `Agent::send_by_fragment_name(fragment, text, options)` | `CPPActressMAS/Agent.h` | Sends to the agents whose name holds the fragment; `m_to_all`: all of them, not only the first |
+| `cam::print(parts...)` | `CPPActressMAS/Print.h` | One line, whole, whatever the other threads print |
 | `Agent::default_action()` | `CPPActressMAS/Agent.h` | A turn without a message: the player stops there |
 
 Its test, `examples.Broadcast.approval`, sorts the lines of its output and compares them with

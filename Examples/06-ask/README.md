@@ -7,7 +7,7 @@ has is told at once.
 
 The environment runs on its own thread, without a turn limit, and keeps running with no agent left
 (`m_stop_if_empty = false`); the main thread ends it with `stop()`. An agent must not ask this way during its turn: it
-would hold the simulation while it waits.
+would hold the simulation while it waits. It has an `ask` of its own ([12-contract-net](../12-contract-net/README.md)).
 
 ## Run it
 

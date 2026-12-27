@@ -13,7 +13,7 @@ An agent needs no space: it sends, shows, looks and shares without one. Any agen
 | agents at a place | one, or many where the program allows it | any number |
 | `look(distance)` | a square: 1 for the eight cells around | a circle |
 | the edges | nobody goes beyond | walls, or joined: out by one side, back by the other |
-| start with | [13-game-of-life](../Examples/13-game-of-life/README.md) | [usages/space.cpp](../Examples/usages/space.cpp) |
+| start with | [13-game-of-life](../Examples/13-game-of-life/README.md) | [18-flock](../Examples/18-flock/README.md) |
 
 ``` cpp
 using Sky = cam::Plane<View>;                                  // what a bird shows
