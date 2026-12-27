@@ -1,6 +1,6 @@
 # The examples
 
-Seventeen programs, in the order they are read. Each shows one idea; its README says how to run it, what you see, and
+Twenty programs, in the order they are read. Each shows one idea; its README says how to run it, what you see, and
 which functions it uses.
 
 ``` bash
@@ -39,15 +39,18 @@ build/core/Examples/Hello
 | [15-explorers](15-explorers/README.md) | `Explorers` | five rules, no memory, and the samples come home |
 | [16-fire-patrol](16-fire-patrol/README.md) | `FirePatrol` | an agent with beliefs, desires and intentions |
 | [17-wanderers](17-wanderers/README.md) | `Wanderers`, `cam-wanderers` | another program draws the agents, and moves them by hand |
+| [18-flock](18-flock/README.md) | `Flock` | a window; agents at any point of a plane |
+| [19-rumour](19-rumour/README.md) | `Rumour` | agents without a place, tied by who knows whom |
+| [20-market](20-market/README.md) | `Market` | a value that every agent reads and changes |
 
-Those numbered 13 to 16 open a window, with raylib, which the build fetches; `-DCAM_EXAMPLES_GUI=OFF` leaves them out.
+Those numbered 13 to 16, and 18, open a window, with raylib, which the build fetches; `-DCAM_EXAMPLES_GUI=OFF` leaves them out.
 All of them run offline: `09-network` goes over a network only when asked.
 
 ## The other folders
 
 | Folder | What it holds |
 |---|---|
-| [`usages/`](usages/README.md) | short usages of the functions that no example shows, quoted by the reference |
+| [`usages/`](usages/README.md) | short usages of single functions, quoted by the reference |
 | [`window/`](window/README.md) | what the examples with a window share |
 | [`Benchmarks/`](Benchmarks/README.md) | the first two benchmarks of the port |
 | [`tests/`](tests/README.md) | the tests of the examples, and the comparison with the C# |

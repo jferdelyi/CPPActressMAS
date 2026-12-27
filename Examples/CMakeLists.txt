@@ -150,6 +150,8 @@ if (BUILD_EXAMPLES)
         add_window_example(Explorers 15-explorers)
         # A BDI agent: beliefs, desires, an intention and its plan
         add_window_example(FirePatrol 16-fire-patrol)
+        # A flock in a plane: agents that stand at any point
+        add_window_example(Flock 18-flock)
     endif()
 
     # The two original benchmarks
@@ -166,6 +168,16 @@ if (BUILD_EXAMPLES)
     add_executable(Wanderers ${CMAKE_CURRENT_LIST_DIR}/17-wanderers/main.cpp)
     target_link_libraries(Wanderers CPPActressMAS_transports)
     apply_example_options(Wanderers)
+
+    # Agents that stand nowhere, tied by who knows whom
+    add_executable(Rumour ${CMAKE_CURRENT_LIST_DIR}/19-rumour/main.cpp)
+    target_link_libraries(Rumour CPPActressMAS::CPPActressMAS)
+    apply_example_options(Rumour)
+
+    # A value that every agent reads and changes
+    add_executable(Market ${CMAKE_CURRENT_LIST_DIR}/20-market/main.cpp)
+    target_link_libraries(Market CPPActressMAS::CPPActressMAS)
+    apply_example_options(Market)
 endif()
 
 # The tests of the examples (tests/examples) and of the behaviour of the C# (tests/iso), with the harness of the C#

@@ -74,6 +74,18 @@
  * @example 17-wanderers/Zones.hpp
  * Environments that open, are created and stopped from outside, and know the zones beside them.
  *
+ * @example 18-flock/main.cpp
+ * The sky in a window: one bird is followed, with those it sees.
+ *
+ * @example 18-flock/Flock.hpp
+ * Birds in a plane whose edges are joined: three rules, and flocks appear.
+ *
+ * @example 19-rumour/main.cpp
+ * Agents without a place, tied by who knows whom: each looks at its friends by their ids.
+ *
+ * @example 20-market/main.cpp
+ * A value that every agent reads and changes in the same turn, and no change lost.
+ *
  * @example window/Window.hpp
  * What the examples with a window share: their colours, and the buttons that drive an environment.
  **/

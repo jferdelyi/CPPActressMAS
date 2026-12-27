@@ -37,6 +37,8 @@ cam_add_approval(SaveRestore OFF)
 cam_add_approval(Migration OFF)
 cam_add_approval(Admin OFF)
 cam_add_approval(ContractNet OFF)
+cam_add_approval(Rumour OFF)
+cam_add_approval(Market OFF)
 if (TARGET Skynet)
 	add_test(NAME examples.Skynet.sum COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:Skynet>)
 	set_tests_properties(examples.Skynet.sum PROPERTIES LABELS examples PASS_REGULAR_EXPRESSION "Sum 49995000" TIMEOUT 300)
@@ -57,9 +59,10 @@ cam_add_window_agents(GameOfLife 13-game-of-life game_of_life)
 cam_add_window_agents(PredatorPrey 14-predator-prey predator_prey)
 cam_add_window_agents(Explorers 15-explorers explorers)
 cam_add_window_agents(FirePatrol 16-fire-patrol fire_patrol)
+cam_add_window_agents(Flock 18-flock flock)
 
 # ---------------------------------------------------------------- usages
-# The short usages that the reference quotes (Examples/usages), for the functions that no example shows
+# The short usages that the reference quotes (Examples/usages)
 set(CAM_USAGES ${CMAKE_CURRENT_LIST_DIR}/../../usages)
 cam_add_doctest(usages cam_example_usages ${CAM_USAGES}/adapter.cpp ${CAM_USAGES}/agent.cpp ${CAM_USAGES}/agent_id.cpp
 	${CAM_USAGES}/agent_types.cpp ${CAM_USAGES}/aggregate_exception.cpp ${CAM_USAGES}/environment.cpp

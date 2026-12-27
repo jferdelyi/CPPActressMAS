@@ -1,0 +1,6 @@
+price 8: 13 buy, 5 sell
+price 9: 12 buy, 6 sell
+price 10: 11 buy, 7 sell
+price 11: 10 buy, 8 sell
+price 12: 9 buy, 9 sell
+the board says 9 buyers; 9 of 20 say they bought

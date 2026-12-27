@@ -1,6 +1,6 @@
 # The windows of the examples
 
-What the examples 13 to 16 share, so that each shows only its own idea.
+What the examples 13 to 16, and 18, share, so that each shows only its own idea.
 
 | File | What it holds |
 |---|---|

@@ -1,0 +1,17 @@
+turn 1: ana tells 2 friends
+turn 1: cleo hears it from ana, 1 of 3 friends believe it: not sure
+turn 1: bob hears it from ana, 1 of 3 friends believe it: true!
+turn 2: bob tells 3 friends
+turn 2: dan hears it from bob, 1 of 2 friends believe it: true!
+turn 3: cleo hears it from bob, 2 of 3 friends believe it: true!
+turn 3: dan tells 2 friends
+turn 3: eve hears it from dan, 2 of 3 friends believe it: true!
+turn 4: cleo tells 3 friends
+turn 4: eve tells 3 friends
+turn 4: finn hears it from eve, 1 of 1 friends believe it: not sure
+ana believes it
+cleo believes it
+bob believes it
+dan believes it
+eve believes it
+finn does not
