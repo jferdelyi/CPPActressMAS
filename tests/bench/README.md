@@ -17,6 +17,7 @@ build/bench/tests/bench/bench_Skynet
 | `bench_Wsg` | wolves, sheep and grass, of Antelmi et al. (2023) |
 | `bench_Flockers` | birds that fly together, of the same article |
 | `bench_WsgGrid`, `bench_FlockersGrid` | the same two models, written with the grid of the framework |
+| `bench_Plane` | birds in a plane, each one looking at those around it |
 | `bench_Churn` | agents added and removed at every turn |
 | `bench_Turns` | one kind of work per run: light or uneven agents, perception, random agents, births, broadcast, lists, structures, shared value, stops, search by name |
 | `bench_Transport` | round trips between two environments, through each transport, in one process or two |
@@ -31,7 +32,7 @@ The options of each one are at the top of its file; `--csv` prints a line per tr
 | Test | What it checks |
 |---|---|
 | `perf.smoke.*` | each program runs and gives the right result; it measures nothing |
-| `perf.scaling.Churn` | four times more agents do not cost much more than four times the time |
+| `perf.scaling.Churn`, `perf.scaling.Plane` | four times more agents do not cost much more than four times the time |
 | `perf.vs_csharp.*` | the C++ is faster than the C#, on the same machine |
 | `perf.compare.*` | the tool that compares them, on made-up references (`fixtures/`) |
 
