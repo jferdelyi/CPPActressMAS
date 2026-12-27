@@ -216,7 +216,7 @@ old = '''p_type_name) == m_accepted_agent_types->end()) {'''
 new = '''p_type_name) != m_accepted_agent_types->end()) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_types_tests && ctest --preset core -R '^unit[.]agent_types$' --timeout 120 --output-on-failure'''
 
-# send_to_many gives the error of its last failing receiver, not of its first
+# send() to several agents gives the error of its last failing receiver, not of its first
 [[mutation]]
 id = "M27"
 file = "src/CPPActressMAS/Agent.cpp"
@@ -989,9 +989,9 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 # A JSON value given away is copied into the message
 [[mutation]]
 id = "M125"
-file = "src/CPPActressMAS/Agent.cpp"
-old = '''RecyclingAllocator<json>(), std::move(p_message))'''
-new = '''RecyclingAllocator<json>(), std::as_const(p_message))'''
+file = "src/CPPActressMAS/Message.cpp"
+old = '''RecyclingAllocator<json>(), std::move(p_value))'''
+new = '''RecyclingAllocator<json>(), std::as_const(p_value))'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_delivery_tests && ctest --preset core -R '^unit[.]delivery$' --timeout 120 --output-on-failure'''
 
 # A program that asked for nothing is seen by the other programs of the machine
@@ -1042,3 +1042,31 @@ file = "src/CPPActressMAS/Agent.cpp"
 old = '''if (m_commons && !l_has_left) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# A type of the program is sent as the text of its JSON value
+[[mutation]]
+id = "M133"
+file = "include/CPPActressMAS/Message.h"
+old = '''return of_json(json(std::forward<C>(p_value)));'''
+new = '''return MessageContent(json(std::forward<C>(p_value)).dump());'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_content_tests && ctest --preset core -R '^unit[.]content$' --timeout 120 --output-on-failure'''
+
+# An agent reaches only the first agent of a name, whatever it asks
+[[mutation]]
+id = "M134"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''false,
+										!p_options.m_to_all'''
+new = '''false,
+										true'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_content_tests && ctest --preset core -R '^unit[.]content$' --timeout 120 --output-on-failure'''
+
+# The outside reaches only the first agent of a name, whatever it asks
+[[mutation]]
+id = "M135"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''false,
+								!p_options.m_to_all'''
+new = '''false,
+								true'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_content_tests && ctest --preset core -R '^unit[.]content$' --timeout 120 --output-on-failure'''

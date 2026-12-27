@@ -41,8 +41,8 @@ namespace {
 
 	cam::test::Recorder g_recorder;
 
-	const std::uint8_t* raw(const std::string& p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text.data());
+	std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 	// Records every message it receives as "<name>:<content>", and its format as "from:<format>".
@@ -64,7 +64,7 @@ namespace {
 			if (m_sent) {
 				return;
 			}
-			if (const auto l_result = send(m_target_id, raw(m_text), m_text.size()); l_result) {
+			if (const auto l_result = send(m_target_id, raw(m_text)); l_result) {
 				m_sent = true;
 				g_recorder.record(name() + ":sent");
 			} else {
@@ -151,7 +151,7 @@ namespace {
 				return;
 			}
 			const std::string l_text = "m" + std::to_string(++m_count);
-			if (send(m_target_id, raw(l_text), l_text.size())) {
+			if (send(m_target_id, raw(l_text))) {
 				g_recorder.record(name() + ":sent:" + l_text);
 			}
 		}
@@ -194,7 +194,7 @@ namespace {
 				return;
 			}
 			m_done = true;
-			const auto l_result = broadcast(raw("all"), 3, cam::SendOptions{.m_scope = m_scope});
+			const auto l_result = broadcast(raw("all"), cam::SendOptions{.m_scope = m_scope});
 			g_recorder.record(name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
 		}
 
@@ -217,9 +217,9 @@ namespace {
 				return;
 			}
 			m_done = true;
-			const cam::SendOptions l_options{.m_scope = m_scope};
-			const auto l_result = m_fragment ? send_by_fragment_name(m_target, raw("hi"), 2, m_first_only, l_options)
-											 : send_by_name(m_target, raw("hi"), 2, m_first_only, l_options);
+			const cam::SendOptions l_options{.m_scope = m_scope, .m_to_all = !m_first_only};
+			const auto l_result = m_fragment ? send_by_fragment_name(m_target, raw("hi"), l_options)
+											 : send_by_name(m_target, raw("hi"), l_options);
 			g_recorder.record(name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
 		}
 
@@ -552,13 +552,13 @@ TEST_SUITE("loopback") {
 	TEST_CASE("unknown destination") {
 		g_recorder.clear();
 		TestEnvironment l_a("A");
-		const auto l_offline = l_a.send("ext", "nobody", raw("x"), 1);
+		const auto l_offline = l_a.send("ext", "nobody", raw("x"));
 		REQUIRE_FALSE(l_offline);
 		CHECK(l_offline.error().m_code == cam::ErrorCode::UnknownDestination);
 
 		auto l_transport = open_loopback();
 		REQUIRE(l_a.connect(l_transport, named("A")));
-		const auto l_online = l_a.send("ext", "nobody", raw("x"), 1);
+		const auto l_online = l_a.send("ext", "nobody", raw("x"));
 		REQUIRE_FALSE(l_online);
 		CHECK(l_online.error().m_code == cam::ErrorCode::UnknownDestination);
 		CHECK(l_a.statistics().m_unknown_destination == 1);
@@ -566,7 +566,7 @@ TEST_SUITE("loopback") {
 		// A local agent is always reached directly, connected or not.
 		const cam::AgentId l_local = l_a.add<Receiver>("local");
 		l_a.start();
-		REQUIRE(l_a.send("ext", l_local, raw("x"), 1));
+		REQUIRE(l_a.send("ext", l_local, raw("x")));
 		l_a.start();
 		CHECK(g_recorder.contains("local:x"));
 		CHECK(l_a.statistics().m_sent == 2);  // presence and the directory event, no message
@@ -576,12 +576,12 @@ TEST_SUITE("loopback") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		l_env.add<Receiver>("r");
-		const auto l_result = l_env.broadcast("ext", raw("x"), 1, cam::SendOptions{.m_scope = cam::Scope::Network});
+		const auto l_result = l_env.broadcast("ext", raw("x"), cam::SendOptions{.m_scope = cam::Scope::Network});
 		REQUIRE_FALSE(l_result);
 		CHECK(l_result.error().m_code == cam::ErrorCode::NotConnected);
 		l_env.start();
 		const auto l_by_name =
-			l_env.send_by_name("ext", "r", raw("y"), 1, false, true, cam::SendOptions{.m_scope = cam::Scope::Network});
+			l_env.send_by_name("ext", "r", raw("y"), cam::SendOptions{.m_scope = cam::Scope::Network});
 		REQUIRE_FALSE(l_by_name);
 		CHECK(l_by_name.error().m_code == cam::ErrorCode::NotConnected);
 		l_env.start();
@@ -656,13 +656,13 @@ TEST_SUITE("loopback") {
 		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
 		l_b.start();  // r inserted: AgentAdded published
 		l_a.start();  // A knows r
-		REQUIRE(l_a.send("ext", l_receiver, raw("1"), 1));
+		REQUIRE(l_a.send("ext", l_receiver, raw("1")));
 		l_a.start();  // flushed
 		l_b.remove(l_receiver);  // explicit removal: AgentRemoved published at the next flush
 		l_b.start();  // the message finds no agent: counted, no crash
 		CHECK(l_b.statistics().m_unknown_destination == 1);
 		l_a.start();  // A forgets r
-		const auto l_gone = l_a.send("ext", l_receiver, raw("2"), 1);
+		const auto l_gone = l_a.send("ext", l_receiver, raw("2"));
 		REQUIRE_FALSE(l_gone);
 		CHECK(l_gone.error().m_code == cam::ErrorCode::UnknownDestination);
 
@@ -674,10 +674,10 @@ TEST_SUITE("loopback") {
 		const cam::AgentId l_quitter = l_b.add<Quitter>("q");
 		l_b.start();  // inserted (AgentAdded), set up and stopped
 		l_a.start();  // A knows q
-		REQUIRE(l_a.send("ext", l_quitter, raw("3"), 1));
+		REQUIRE(l_a.send("ext", l_quitter, raw("3")));
 		l_b.start();  // q removed (AgentRemoved)
 		l_a.start();
-		CHECK_FALSE(l_a.send("ext", l_quitter, raw("4"), 1));
+		CHECK_FALSE(l_a.send("ext", l_quitter, raw("4")));
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 	}
@@ -750,7 +750,7 @@ TEST_SUITE("loopback") {
 		CHECK(l_peer.flush_outbox().empty());
 		l_a.start();
 		CHECK(l_a.statistics().m_delivered > l_received);
-		REQUIRE(l_a.send("ext", l_receiver, raw("1"), 1));
+		REQUIRE(l_a.send("ext", l_receiver, raw("1")));
 		l_a.start();
 		l_b.start();
 		CHECK(g_recorder.count_of("r:1") == 1);
@@ -928,7 +928,7 @@ TEST_SUITE("loopback") {
 		l_b.start();  // r inserted offline
 		REQUIRE(l_b.connect(l_transport, named("B")));  // presence lists r
 		REQUIRE(l_a.connect(l_transport, named("A")));  // retained presence: A knows r at once
-		REQUIRE(l_a.send("ext", l_receiver, raw("x"), 1));
+		REQUIRE(l_a.send("ext", l_receiver, raw("x")));
 		l_a.start();
 		l_b.start();
 		CHECK(g_recorder.contains("r:x"));
@@ -944,7 +944,7 @@ TEST_SUITE("loopback") {
 		const cam::AgentId l_receiver = l_b.add<Receiver>("r");
 		REQUIRE(l_b.connect(l_transport, named("B")));  // never started: its presence lists r all the same
 		REQUIRE(l_a.connect(l_transport, named("A")));  // retained presence: A knows r at once
-		REQUIRE(l_a.send("ext", l_receiver, raw("x"), 1));
+		REQUIRE(l_a.send("ext", l_receiver, raw("x")));
 		l_a.start();
 		l_b.start();  // the message arrives before r is inserted: it waits in its mailbox for the next turn
 		l_b.start();
@@ -966,14 +966,14 @@ TEST_SUITE("loopback") {
 		REQUIRE(l_a.connect(l_transport, named("A")));
 		REQUIRE(l_b.connect(l_transport, named("B")));
 		l_a.start();
-		REQUIRE(l_a.send("ext", l_by_id, raw("y"), 1));
-		REQUIRE(l_a.send("ext", l_by_pointer, raw("z"), 1));
+		REQUIRE(l_a.send("ext", l_by_id, raw("y")));
+		REQUIRE(l_a.send("ext", l_by_pointer, raw("z")));
 		l_b.remove(l_by_id);
 		l_b.remove(l_agent);
 		l_b.start();  // the removals are published
 		l_a.start();
 		for (const cam::AgentId& l_gone: {l_by_id, l_by_pointer}) {
-			const auto l_refused = l_a.send("ext", l_gone, raw("w"), 1);
+			const auto l_refused = l_a.send("ext", l_gone, raw("w"));
 			REQUIRE_FALSE(l_refused);
 			CHECK(l_refused.error().m_code == cam::ErrorCode::UnknownDestination);
 		}
@@ -990,7 +990,7 @@ TEST_SUITE("loopback") {
 		l_b.start();  // r inserted offline
 		REQUIRE(l_b.connect(l_transport, named("B")));  // its presence lists r
 		REQUIRE(l_a.connect(l_transport, named("A")));  // retained presence: A knows r at once
-		REQUIRE(l_a.send("ext", l_receiver, raw("x"), 1));
+		REQUIRE(l_a.send("ext", l_receiver, raw("x")));
 		l_a.start();
 		l_b.start();  // the message is applied at the boundary and handled in the turn
 		CHECK(g_recorder.contains("r:x"));

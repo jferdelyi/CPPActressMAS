@@ -31,7 +31,7 @@ red-ben heard: bring the ball
 | Function | Header | Role here |
 |---|---|---|
 | `Agent::broadcast(text)` | `CPPActressMAS/Agent.h` | Sends to every agent of the environment but the sender |
-| `Agent::send_by_fragment_name(fragment, text, first_only)` | `CPPActressMAS/Agent.h` | Sends to the agents whose name holds the fragment; `false`: all of them, not only the first |
+| `Agent::send_by_fragment_name(fragment, text, options)` | `CPPActressMAS/Agent.h` | Sends to the agents whose name holds the fragment; `m_to_all`: all of them, not only the first |
 | `Agent::default_action()` | `CPPActressMAS/Agent.h` | A turn without a message: the player stops there |
 
 Its test, `examples.Broadcast.approval`, sorts the lines of its output and compares them with

@@ -111,10 +111,8 @@ TEST_CASE("a fire is lit from outside, on grass only") {
 	{
 		const cam::Run l_simulation = l_environment.start_in_background();
 		for (const int l_place: {3, 3, 0, 6, -1}) {  // grass, the same on fire, the water, beyond both ends
-			auto l_reply = l_environment
-							   .ask_by_name("weather", std::make_shared<const cam::json>(cam::json{{"light", l_place}}),
-											std::chrono::seconds(20))
-							   .get();
+			auto l_reply =
+				l_environment.ask_by_name("weather", cam::json{{"light", l_place}}, std::chrono::seconds(20)).get();
 			l_lit.push_back(l_reply && l_reply.value()->as_json()["lit"].get<bool>());
 		}
 	}

@@ -327,90 +327,55 @@ namespace cam {
 		void remove(const AgentId& p_agent_id);
 
 		/**
-		 * Sends a message from the outside of the multiagent system. Whenever
-		 * possible, the agents should use the Send method of their own class, not
-		 * the Send method of the environment. This method can also be used to
-		 * simulate a forwarding behavior. A local receiver is served directly; a
-		 * receiver known from the directory of another environment is reached through
-		 * the transport at the end of the turn, whatever the scope.
+		 * Sends a message from the outside of the multiagent system; an agent uses its own send(). This method can also
+		 * simulate a forwarding behavior. A local receiver is served directly; a receiver known from the directory of
+		 * another environment is reached through the transport at the end of the turn, whatever the scope.
 		 * @param p_sender_id The sender ID
 		 * @param p_receiver_id The receiver ID
-		 * @param p_content The content (text, JSON value or bytes), moved into the message of a local receiver
-		 * @param p_options Send options (encoding of a JSON value on the wire; scope and priority are not used by id)
+		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
+		 * @param p_options Send options (encoding)
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
 		 * @snippet usages/environment.cpp outside
+		 * @snippet usages/environment.cpp bytes
 		 **/
-		Result<void> send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id, MessageContent p_content,
+		Result<void> send(const AgentId& p_sender_id, const AgentId& p_receiver_id, Content p_content,
+						  const SendOptions& p_options = {}) const;
+
+		/**
+		 * Sends a message to the first agent of a name, or to all of them (SendOptions::m_to_all): the local ones, then,
+		 * with the network scope, those of every connected environment.
+		 * @param p_sender_id The sender ID
+		 * @param p_receiver_name The name
+		 * @param p_content The content, as for send()
+		 * @param p_options Send options (scope, all of them, encoding)
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet usages/environment.cpp outside
+		 **/
+		Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name, Content p_content,
 								  const SendOptions& p_options = {}) const;
 
 		/**
-		 * Sends bytes by id (see send_content).
+		 * Sends a message to the first agent whose name holds a fragment, or to all of them (SendOptions::m_to_all).
 		 * @param p_sender_id The sender ID
-		 * @param p_receiver_id The receiver ID
-		 * @param p_message The bytes
-		 * @param p_length The number of bytes
-		 * @param p_options Send options
-		 * @return Success, or UnknownDestination when no environment hosts the receiver
-		 * @snippet usages/environment.cpp bytes
-		 **/
-		Result<void> send(const AgentId& p_sender_id, const AgentId& p_receiver_id, const uint8_t* p_message,
-						  const size_t& p_length, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Sends a message by name: to the local agents, then, with the network scope,
-		 * to every connected environment (first_only applies per environment).
-		 * @param p_sender_id The sender ID
-		 * @param p_receiver_name The receiver name
-		 * @param p_content The content (text, JSON value or bytes), moved into the message of the last local receiver
-		 * @param p_is_fragment If true search all agent that the name contain "p_receiver_name"
-		 * @param p_first_only If true send to the first agent found
-		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
+		 * @param p_fragment The fragment
+		 * @param p_content The content, as for send()
+		 * @param p_options Send options (scope, all of them, encoding)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet usages/environment.cpp outside
 		 **/
-		Result<void> send_content_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-										  MessageContent p_content, bool p_is_fragment, bool p_first_only,
-										  const SendOptions& p_options = {}) const;
+		Result<void> send_by_fragment_name(const AgentId& p_sender_id, const std::string& p_fragment, Content p_content,
+										   const SendOptions& p_options = {}) const;
 
 		/**
-		 * Sends bytes by name (see send_content_by_name).
-		 * @param p_sender_id The sender ID
-		 * @param p_receiver_name The receiver name
-		 * @param p_message The bytes
-		 * @param p_length The number of bytes
-		 * @param p_is_fragment If true search all agent that the name contain "p_receiver_name"
-		 * @param p_first_only If true send to the first agent found
-		 * @param p_options Send options (scope)
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 * @snippet usages/environment.cpp bytes
-		 **/
-		Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-								  const uint8_t* p_message, const size_t& p_length, bool p_is_fragment,
-								  bool p_first_only, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a new message to all agents: the local ones except the sender, in the order of all_agents(), then,
-		 * with the network scope, every agent of the connected environments.
+		 * Sends a message to all agents: the local ones except the sender, in the order of all_agents(), then, with the
+		 * network scope, every agent of the connected environments.
 		 * @param p_sender_id From
-		 * @param p_content The content (text, JSON value or bytes), moved into the message of the last local receiver
-		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
+		 * @param p_content The content, as for send()
+		 * @param p_options Send options (scope, sender included, encoding)
 		 * @return Success, or NotConnected when the network scope is asked offline
 		 * @snippet usages/environment.cpp outside
 		 **/
-		Result<void> broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
-									   const SendOptions& p_options = {}) const;
-
-		/**
-		 * Broadcast bytes (see broadcast_content).
-		 * @param p_sender_id From
-		 * @param p_message The bytes
-		 * @param p_length The number of bytes
-		 * @param p_options Send options (scope)
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 * @snippet usages/environment.cpp bytes
-		 **/
-		Result<void> broadcast(const AgentId& p_sender_id, const uint8_t* p_message, const size_t& p_length,
-							   const SendOptions& p_options = {}) const;
+		Result<void> broadcast(const AgentId& p_sender_id, Content p_content, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Asks an agent from the outside of the multiagent system and gives its reply. The request leaves with a reply
@@ -419,21 +384,21 @@ namespace cam {
 		 * or of the network. For the outside of the agents only: an agent that waits for the future during its turn
 		 * holds the simulation. Callable from any thread.
 		 * @param p_receiver_id The agent asked
-		 * @param p_content The content of the request (text, JSON value or bytes)
+		 * @param p_content The content of the request, as for send()
 		 * @param p_timeout How long the reply is awaited, checked at each turn boundary
 		 * @param p_options Send options (encoding of a JSON value on the wire)
 		 * @return The reply; or UnknownDestination at once when no environment hosts the agent, Timeout once the
 		 * deadline has passed, Cancelled when the environment ends first
 		 * @snippet 06-ask/main.cpp ask
 		 **/
-		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, Content p_content,
 									  std::chrono::milliseconds p_timeout, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Asks the first agent of a name (see ask). With the network scope, every connected environment that has one
 		 * receives the request: the first reply wins, the others are dropped.
 		 * @param p_receiver_name The name of the agent asked
-		 * @param p_content The content of the request (text, JSON value or bytes)
+		 * @param p_content The content of the request, as for send()
 		 * @param p_timeout How long the reply is awaited, checked at each turn boundary
 		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
 		 * @return The reply; or UnknownDestination at once when the local scope finds no agent of that name, NotConnected
@@ -442,7 +407,7 @@ namespace cam {
 		 * @snippet 06-ask/main.cpp ask
 		 * @snippet 16-fire-patrol/main.cpp click
 		 **/
-		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
 											  std::chrono::milliseconds p_timeout,
 											  const SendOptions& p_options = {}) const;
 
@@ -1132,7 +1097,7 @@ namespace cam {
 		[[nodiscard]] bool has_endpoint() const { return m_member.m_endpoint != nullptr; }
 
 		/**
-		 * Send a message of an agent by id (see the public send_content): the message keeps the name of its sender.
+		 * Send a message of an agent by id (see send): the message keeps the name of its sender.
 		 * @param p_sender_id Id of the sending agent
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_receiver_id Id of the receiver
@@ -1152,7 +1117,7 @@ namespace cam {
 									const SendOptions& p_options) const;
 
 		/**
-		 * Send a message of an agent by name (see the public send_content_by_name): the message keeps the name of its
+		 * Send a message of an agent by name (see send_by_name): the message keeps the name of its
 		 * sender.
 		 * @param p_sender_id Id of the sending agent
 		 * @param p_sender_name Name of the sender; empty when unknown
@@ -1168,7 +1133,7 @@ namespace cam {
 										  bool p_is_fragment, bool p_first_only, const SendOptions& p_options) const;
 
 		/**
-		 * Broadcast a message of an agent (see the public broadcast_content): the messages keep the name of their sender.
+		 * Broadcast a message of an agent (see broadcast): the messages keep the name of their sender.
 		 * @param p_sender_id Id of the sending agent
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_content The content

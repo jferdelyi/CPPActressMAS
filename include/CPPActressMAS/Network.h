@@ -53,6 +53,12 @@ namespace cam {
 		Scope m_scope = Scope::Local;
 
 		/**
+		 * By name or by part of a name only: every agent found, instead of the first one of each environment.
+		 * @snippet 03-broadcast/main.cpp broadcast
+		 **/
+		bool m_to_all = false;
+
+		/**
 		 * broadcast only: the sender receives its own message too, as includeSender of the C#; local, never on the wire.
 		 **/
 		bool m_include_sender = false;

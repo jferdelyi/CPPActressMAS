@@ -50,7 +50,7 @@ namespace {
 			(void) send_by_name("bus", std::string("by name"));
 			(void) send(m_bus, std::string("by id"));
 			(void) send_by_fragment_name("bu", std::string("by fragment"));
-			(void) send_by_name("bus", std::string("to all"), false);
+			(void) send_by_name("bus", std::string("to all"), {.m_to_all = true});
 			stop();
 		}
 		cam::AgentId m_bus;
@@ -191,7 +191,7 @@ TEST_CASE("an environment with an adapter alone stays idle and serves it all the
 	REQUIRE(l_id);
 	const Started l_started(l_environment);
 	std::this_thread::sleep_for(100ms);
-	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("from outside")));
+	REQUIRE(l_environment.send(cam::AgentId::generate(), l_id.value(), std::string("from outside")));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 	CHECK(l_environment.m_turns.load() == 0);
 	CHECK(l_environment.agents_count() == 0);
@@ -209,10 +209,10 @@ TEST_CASE("an adapter of another environment of the process is reached by name a
 	// By id once the directory of the other environment knows it, through the presence of its host
 	const cam::AgentId l_sender = cam::AgentId::generate();
 	CHECK(cam::test::wait_until(
-		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("by id"))); }, 5s));
+		[&] { return static_cast<bool>(l_other.send(l_sender, l_id.value(), std::string("by id"))); }, 5s));
 	cam::SendOptions l_network;
 	l_network.m_scope = cam::Scope::Network;
-	REQUIRE(l_other.send_content_by_name(l_sender, "bus", std::string("by name"), false, true, l_network));
+	REQUIRE(l_other.send_by_name(l_sender, "bus", std::string("by name"), l_network));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 2; }, 5s));
 	// Two streams (to the environment, and to every environment for the name): their order is not kept between them
 	auto l_texts = texts(*l_bus);
@@ -231,7 +231,7 @@ TEST_CASE("an adapter attached during the simulation is announced to the other e
 	REQUIRE(l_id);
 	const cam::AgentId l_sender = cam::AgentId::generate();
 	CHECK(cam::test::wait_until(
-		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("late"))); }, 5s));
+		[&] { return static_cast<bool>(l_other.send(l_sender, l_id.value(), std::string("late"))); }, 5s));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 }
 
@@ -253,7 +253,7 @@ TEST_CASE("a detached adapter is closed and unreachable; a name taken and an ada
 	const Started l_other_started(l_other);
 	const cam::AgentId l_sender = cam::AgentId::generate();
 	REQUIRE(cam::test::wait_until(
-		[&] { return static_cast<bool>(l_other.send_content(l_sender, l_id.value(), std::string("before"))); }, 5s));
+		[&] { return static_cast<bool>(l_other.send(l_sender, l_id.value(), std::string("before"))); }, 5s));
 	REQUIRE(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 	REQUIRE(l_host.detach("bus"));
 	CHECK(l_bus->m_closed.load() == 1);
@@ -261,7 +261,7 @@ TEST_CASE("a detached adapter is closed and unreachable; a name taken and an ada
 	// Its removal reaches the directory of the other environment: the id is not known there any more
 	CHECK(cam::test::wait_until(
 		[&] {
-			const auto l_sent = l_other.send_content(l_sender, l_id.value(), std::string("after"));
+			const auto l_sent = l_other.send(l_sender, l_id.value(), std::string("after"));
 			return !l_sent && l_sent.error().m_code == cam::ErrorCode::UnknownDestination;
 		},
 		5s));
@@ -280,7 +280,7 @@ TEST_CASE("an adapter detached while its messages are being served receives none
 	const BeforeServe l_hook(
 		[](const std::string& p_name) { g_detached = static_cast<bool>(g_detaching->detach(p_name)); });
 	const Started l_started(l_environment);
-	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("while detached")));
+	REQUIRE(l_environment.send(cam::AgentId::generate(), l_id.value(), std::string("while detached")));
 	REQUIRE(cam::test::wait_until([] { return g_detached.load(); }, 5s));
 	CHECK(l_bus->m_closed.load() == 1);
 	std::this_thread::sleep_for(100ms);
@@ -390,8 +390,8 @@ TEST_CASE("the administration service answers its name from its own environment 
 	// The name as a fragment, here and through the network: the agents whose name holds it, never a service
 	cam::SendOptions l_network;
 	l_network.m_scope = cam::Scope::Network;
-	REQUIRE(l_second.send_content_by_name(l_probe_id.value(), "cam-admin", std::string("by fragment"), true, false,
-										  l_network));
+	REQUIRE(l_second.send_by_fragment_name(l_probe_id.value(), "cam-admin", std::string("by fragment"),
+										   {.m_scope = cam::Scope::Network, .m_to_all = true}));
 	REQUIRE(cam::test::wait_until([&l_probe] { return l_probe->received().size() == 2; }, 5s));
 	std::this_thread::sleep_for(300ms);
 	const auto l_received = l_probe->received();
@@ -446,7 +446,7 @@ TEST_CASE("an environment without a network path serves its adapters and its adm
 	const auto l_id = l_environment.attach(l_bus);
 	REQUIRE(l_id);
 	const Started l_started(l_environment);
-	REQUIRE(l_environment.send_content(cam::AgentId::generate(), l_id.value(), std::string("offline")));
+	REQUIRE(l_environment.send(cam::AgentId::generate(), l_id.value(), std::string("offline")));
 	CHECK(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
 	auto l_reply = l_bus->context()->ask_by_name(
 		"cam-admin", std::make_shared<const cam::json>(cam::json{{"cam-admin", 1}, {"op", "environment"}}), 5s);

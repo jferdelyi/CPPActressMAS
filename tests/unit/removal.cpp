@@ -354,7 +354,7 @@ TEST_SUITE("removal") {
 					l_env.start();
 					l_env.remove(l_target);
 				}
-				l_env.send_content_by_name("ext", "twin", cam::MessageContent(std::string("hello")), false, false);
+				l_env.send_by_name("ext", "twin", cam::MessageContent(std::string("hello")), {.m_to_all = true});
 				l_env.continue_simulation(1);
 				const std::string l_alive = "twin" + std::to_string(1 - l_removed);
 				CHECK(g_recorder.count_of(l_alive + ":hello") == 1);

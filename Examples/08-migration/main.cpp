@@ -74,7 +74,7 @@ namespace {
 				m_souvenirs.push_back(p_message->as_text());
 				cam::print(name(), ": now carries ", m_souvenirs.dump());
 				// The other environments too
-				send_by_name("friend", "greetings from the island", true, {.m_scope = cam::Scope::Network});
+				send_by_name("friend", "greetings from the island", {.m_scope = cam::Scope::Network});
 				stop();
 			}
 	};

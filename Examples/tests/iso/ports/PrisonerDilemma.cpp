@@ -169,7 +169,7 @@ class IPDEnvironment final : public cam::Environment {
 			}
 			if (p_turn == m_round_turns - 1) {
 				for (const auto& l_prisoner: agents_by_fragment("Prisoner")) {
-					send_content("env", l_prisoner, std::string("end"));
+					send("env", l_prisoner, std::string("end"));
 				}
 			}
 		}

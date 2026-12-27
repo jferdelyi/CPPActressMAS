@@ -37,6 +37,7 @@ if (CAM_MIMALLOC)
 endif()
 
 # Pointer to a message with its counter inside: copies, moves, kept messages, release across threads.
+cam_add_doctest(content cam_content_tests content.cpp)
 cam_add_doctest(message_pointer cam_message_pointer_tests message_pointer.cpp)
 
 # Identifier of an agent: size, capacity, literals, comparisons, hash, stream, JSON.

@@ -235,243 +235,63 @@ namespace cam {
 		void stop();
 
 		/**
-		 * Send a new message by ID. A local receiver is served directly; a receiver hosted by
-		 * another environment is reached through the transport at the end of the turn. The
-		 * content stays typed locally (text, JSON value or bytes) and is encoded once on the wire.
+		 * Send a message to an agent, by its id. A local receiver is served directly; a receiver hosted by another
+		 * environment is reached through the transport at the end of the turn. The content stays typed locally (text, JSON
+		 * value or bytes) and is encoded once on the wire.
 		 * @param p_receiver_id The id of the receiver
-		 * @param p_message The message (bytes)
-		 * @param p_length The message size
-		 * @param p_options Send options (encoding tag of the bytes, priority)
+		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
+		 * @param p_options Send options (encoding)
 		 * @return Success, or UnknownDestination
 		 * @snippet 02-messages/main.cpp reply
 		 * @snippet 12-contract-net/main.cpp contractor
 		 **/
-		Result<void> send(const AgentId& p_receiver_id, const uint8_t* p_message = nullptr, const size_t& p_length = 0,
-						  const SendOptions& p_options = {}) const;
+		Result<void> send(const AgentId& p_receiver_id, Content p_content, const SendOptions& p_options = {}) const;
 
 		/**
-		 * Send a JSON value by ID, as the bytes overload does.
-		 * @param p_receiver_id The id of the receiver
-		 * @param p_message The value
-		 * @param p_options Send options
-		 * @return Success, or UnknownDestination
-		 **/
-		Result<void> send(const AgentId& p_receiver_id, json p_message, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text by ID, as the bytes overload does.
-		 * @param p_receiver_id The id of the receiver
-		 * @param p_text The text
-		 * @param p_options Send options
-		 * @return Success, or UnknownDestination
-		 **/
-		Result<void> send(const AgentId& p_receiver_id, std::string p_text, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text by ID, as the bytes overload does.
-		 * @param p_receiver_id The id of the receiver
-		 * @param p_text The text
-		 * @param p_options Send options
-		 * @return Success, or UnknownDestination
-		 **/
-		Result<void> send(const AgentId& p_receiver_id, const char* p_text, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a shared text by ID, as the bytes overload does. The overloads for Text are templates: a braced JSON list
-		 * never takes them.
-		 * @param p_receiver_id The id of the receiver
-		 * @param p_text The text, shared by every message that carries it
-		 * @param p_options Send options
-		 * @return Success, or UnknownDestination
-		 **/
-		template<std::same_as<Text> T>
-		Result<void> send(const AgentId& p_receiver_id, const T& p_text, const SendOptions& p_options = {}) const {
-			return send_text(p_receiver_id, p_text, p_options);
-		}
-
-		/**
-		 * Send a new message by name: local agents, and with the network scope every connected environment.
-		 * @param p_receiver_name The name of the receiver
-		 * @param p_message The message (bytes)
-		 * @param p_length The message size
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options (scope, encoding, priority)
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 * @snippet 02-messages/main.cpp send
-		 **/
-		Result<void> send_by_name(const std::string& p_receiver_name, const uint8_t* p_message = nullptr,
-								  const size_t& p_length = 0, bool p_first_only = true,
-								  const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a JSON value by name, as the bytes overload does.
-		 * @param p_receiver_name The name of the receiver
-		 * @param p_message The value
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> send_by_name(const std::string& p_receiver_name, json p_message, bool p_first_only = true,
-								  const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text by name, as the bytes overload does.
-		 * @param p_receiver_name The name of the receiver
-		 * @param p_text The text
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> send_by_name(const std::string& p_receiver_name, std::string p_text, bool p_first_only = true,
-								  const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a shared text by name, as the bytes overload does.
-		 * @param p_receiver_name The name of the receiver
-		 * @param p_text The text, shared by every message that carries it
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		template<std::same_as<Text> T>
-		Result<void> send_by_name(const std::string& p_receiver_name, const T& p_text, const bool p_first_only = true,
-								  const SendOptions& p_options = {}) const {
-			return send_text_by_name(p_receiver_name, p_text, false, p_first_only, p_options);
-		}
-
-		/**
-		 * Send a text by name, as the bytes overload does.
-		 * @param p_receiver_name The name of the receiver
-		 * @param p_text The text
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> send_by_name(const std::string& p_receiver_name, const char* p_text, bool p_first_only = true,
-								  const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a new message by fragment name: local agents, and with the network scope every connected environment.
-		 * @param p_fragment_name The fragment of the receivers
-		 * @param p_message The message (bytes)
-		 * @param p_length The message size
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options (scope, encoding, priority)
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 * @snippet 03-broadcast/main.cpp broadcast
-		 **/
-		Result<void> send_by_fragment_name(const std::string& p_fragment_name, const uint8_t* p_message = nullptr,
-										   const size_t& p_length = 0, bool p_first_only = true,
-										   const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a JSON value by fragment name, as the bytes overload does.
-		 * @param p_fragment_name The fragment of the receivers
-		 * @param p_message The value
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> send_by_fragment_name(const std::string& p_fragment_name, json p_message, bool p_first_only = true,
-										   const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text by fragment name, as the bytes overload does.
-		 * @param p_fragment_name The fragment of the receivers
-		 * @param p_text The text
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
-										   bool p_first_only = true, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text by fragment name, as the bytes overload does.
-		 * @param p_fragment_name The fragment of the receivers
-		 * @param p_text The text
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
-										   bool p_first_only = true, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a shared text by fragment name, as the bytes overload does.
-		 * @param p_fragment_name The fragment of the receivers
-		 * @param p_text The text, shared by every message that carries it
-		 * @param p_first_only If true, only the first agent found (per environment)
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		template<std::same_as<Text> T>
-		Result<void> send_by_fragment_name(const std::string& p_fragment_name, const T& p_text,
-										   const bool p_first_only = true, const SendOptions& p_options = {}) const {
-			return send_text_by_name(p_fragment_name, p_text, true, p_first_only, p_options);
-		}
-
-		/**
-		 * Send a new message to all agents: local agents except this one, and with the network scope every
-		 * agent of the connected environments.
-		 * @param p_message The message (bytes)
-		 * @param p_length The message size
-		 * @param p_options Send options (scope, encoding, priority)
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 * @snippet 03-broadcast/main.cpp broadcast
-		 **/
-		Result<void> broadcast(const uint8_t* p_message = nullptr, const size_t& p_length = 0,
-							   const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a JSON value to all agents, as the bytes overload does.
-		 * @param p_message The value
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> broadcast(json p_message, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text to all agents, as the bytes overload does.
-		 * @param p_text The text
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> broadcast(std::string p_text, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a text to all agents, as the bytes overload does.
-		 * @param p_text The text
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		Result<void> broadcast(const char* p_text, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Send a shared text to all agents, as the bytes overload does.
-		 * @param p_text The text, shared by every message that carries it
-		 * @param p_options Send options
-		 * @return Success, or NotConnected when the network scope is asked offline
-		 **/
-		template<std::same_as<Text> T>
-		Result<void> broadcast(const T& p_text, const SendOptions& p_options = {}) const {
-			return broadcast_text(p_text, p_options);
-		}
-
-		/**
-		 * Send a message to each of several agents by id, as SendToMany of the C# does by name: every receiver is
-		 * served, whatever happens to the others.
+		 * Send a message to several agents, by their ids: a JSON value is made once for all, and every receiver is served,
+		 * whatever happens to the others.
 		 * @param p_receiver_ids The ids of the receivers
-		 * @param p_content The content: a text, a JSON value or a shared text
-		 * @param p_options Send options (encoding, priority)
+		 * @param p_content The content, as for one agent
+		 * @param p_options Send options (encoding)
 		 * @return Success, or the first error (UnknownDestination for a receiver that no environment hosts)
 		 * @snippet usages/agent.cpp many
 		 **/
-		template<typename C>
-		Result<void> send_to_many(const std::vector<AgentId>& p_receiver_ids, const C& p_content,
-								  const SendOptions& p_options = {}) const {
-			return send_content_to_many(p_receiver_ids, content_of(p_content), p_options);
-		}
+		Result<void> send(const std::vector<AgentId>& p_receiver_ids, const Content& p_content,
+						  const SendOptions& p_options = {}) const;
+
+		/**
+		 * Send a message to the first agent of a name, or to all of them (SendOptions::m_to_all): here, and with the
+		 * network scope in every connected environment.
+		 * @param p_receiver_name The name
+		 * @param p_content The content, as for send()
+		 * @param p_options Send options (scope, all of them, encoding)
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet 02-messages/main.cpp send
+		 **/
+		Result<void> send_by_name(const std::string& p_receiver_name, Content p_content,
+								  const SendOptions& p_options = {}) const;
+
+		/**
+		 * Send a message to the first agent whose name holds a fragment, or to all of them (SendOptions::m_to_all): here,
+		 * and with the network scope in every connected environment.
+		 * @param p_fragment The fragment
+		 * @param p_content The content, as for send()
+		 * @param p_options Send options (scope, all of them, encoding)
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet 03-broadcast/main.cpp broadcast
+		 **/
+		Result<void> send_by_fragment_name(const std::string& p_fragment, Content p_content,
+										   const SendOptions& p_options = {}) const;
+
+		/**
+		 * Send a message to all agents: the local ones except this one, and with the network scope every agent of the
+		 * connected environments.
+		 * @param p_content The content, as for send()
+		 * @param p_options Send options (scope, sender included, encoding)
+		 * @return Success, or NotConnected when the network scope is asked offline
+		 * @snippet 03-broadcast/main.cpp broadcast
+		 **/
+		Result<void> broadcast(Content p_content, const SendOptions& p_options = {}) const;
 
 		/**
 		 * Move to another environment through the transport (three-step migration). The agent type must
@@ -711,34 +531,28 @@ namespace cam {
 		 * As with after(), nothing holds the agent back; a stopped agent hears no reply, and an agent that moves to another
 		 * environment leaves its questions behind.
 		 * @param p_receiver_ids The agents; one that no environment hosts is not waited for
-		 * @param p_content The question: a text, a JSON value, bytes or a shared text
+		 * @param p_content The question, as for send()
 		 * @param p_turns How many turns to wait at most, 1 at least
 		 * @param p_then What to do with the replies, once, in a turn of this agent
 		 * @throw std::invalid_argument for less than one turn
 		 * @throw std::logic_error before the agent is in an environment
 		 * @snippet 12-contract-net/main.cpp manager
 		 **/
-		template<typename C>
-		void ask(const std::vector<AgentId>& p_receiver_ids, const C& p_content, const int p_turns,
-				 std::function<void(const Replies&)> p_then) {
-			ask_content(p_receiver_ids, content_of(p_content), p_turns, std::move(p_then));
-		}
+		void ask(const std::vector<AgentId>& p_receiver_ids, const Content& p_content, int p_turns,
+				 std::function<void(const Replies&)> p_then);
 
 		/**
 		 * Ask one agent, as several.
 		 * @param p_receiver_id The agent
-		 * @param p_content The question: a text, a JSON value, bytes or a shared text
+		 * @param p_content The question, as for send()
 		 * @param p_turns How many turns to wait at most, 1 at least
 		 * @param p_then What to do with the reply, or without any
 		 * @throw std::invalid_argument for less than one turn
 		 * @throw std::logic_error before the agent is in an environment
 		 * @snippet 12-contract-net/main.cpp manager
 		 **/
-		template<typename C>
-		void ask(const AgentId& p_receiver_id, const C& p_content, const int p_turns,
-				 std::function<void(const Replies&)> p_then) {
-			ask_content({p_receiver_id}, content_of(p_content), p_turns, std::move(p_then));
-		}
+		void ask(const AgentId& p_receiver_id, const Content& p_content, int p_turns,
+				 std::function<void(const Replies&)> p_then);
 
 		/**
 		 * The draws of the simulation (Environment::random): the same run for the same seed in the Sequential modes.
@@ -893,59 +707,6 @@ namespace cam {
 		Waits& waits(int p_turns);
 
 		/**
-		 * Ask several agents (ask).
-		 * @param p_receiver_ids The agents
-		 * @param p_content The question
-		 * @param p_turns How many turns to wait at most
-		 * @param p_then What to do with the replies
-		 **/
-		void ask_content(const std::vector<AgentId>& p_receiver_ids, const MessageContent& p_content, int p_turns,
-						 std::function<void(const Replies&)> p_then);
-
-		/**
-		 * A value as the content of a message.
-		 * @param p_message The value
-		 * @return The content
-		 **/
-		static MessageContent content_of(json p_message);
-
-		/**
-		 * Send one content to several agents: a JSON value is made once and shared by all of them.
-		 * @param p_receiver_ids The ids of the receivers
-		 * @param p_content The content
-		 * @param p_options Send options
-		 * @return Success, or the first error
-		 **/
-		Result<void> send_content_to_many(const std::vector<AgentId>& p_receiver_ids, const MessageContent& p_content,
-										  const SendOptions& p_options) const;
-
-		/**
-		 * Bytes, a shared text or a content already made as the content of a message.
-		 * @param p_content The content
-		 * @return The content
-		 **/
-		template<typename C>
-			requires std::same_as<C, std::vector<std::uint8_t>> || std::same_as<C, Text> ||
-					 std::same_as<C, MessageContent>
-		static MessageContent content_of(const C& p_content) {
-			return p_content;
-		}
-
-		/**
-		 * A text as the content of a message.
-		 * @param p_text The text
-		 * @return The content
-		 **/
-		static MessageContent content_of(const std::string& p_text) { return p_text; }
-
-		/**
-		 * A text as the content of a message.
-		 * @param p_text The text
-		 * @return The content
-		 **/
-		static MessageContent content_of(const char* p_text) { return std::string(p_text ? p_text : ""); }
-
-		/**
 		 * Receive a message already built (environment only).
 		 * @param p_message The new message
 		 **/
@@ -955,35 +716,6 @@ namespace cam {
 		 * Reset the agent on its arrival after a migration (environment only): setup runs again, and it is no longer dead.
 		 **/
 		void reset();
-
-		/**
-		 * Send a shared text by id.
-		 * @param p_receiver_id The receiver
-		 * @param p_text The text
-		 * @param p_options Send options
-		 * @return Success, or UnknownDestination
-		 **/
-		Result<void> send_text(const AgentId& p_receiver_id, const Text& p_text, const SendOptions& p_options) const;
-
-		/**
-		 * Send a shared text by name or by fragment of name.
-		 * @param p_name The name or the fragment
-		 * @param p_text The text
-		 * @param p_is_fragment True for a fragment
-		 * @param p_first_only True for the first agent found only
-		 * @param p_options Send options
-		 * @return Success, or the error of the network scope
-		 **/
-		Result<void> send_text_by_name(const std::string& p_name, const Text& p_text, bool p_is_fragment,
-									   bool p_first_only, const SendOptions& p_options) const;
-
-		/**
-		 * Send a shared text to every other agent.
-		 * @param p_text The text
-		 * @param p_options Send options
-		 * @return Success, or the error of the network scope
-		 **/
-		Result<void> broadcast_text(const Text& p_text, const SendOptions& p_options) const;
 
 		/**
 		 * Run the phases of one turn (setup, action), without any check.

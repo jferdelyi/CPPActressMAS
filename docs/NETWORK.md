@@ -63,7 +63,7 @@ By id, a message finds its agent wherever it is. **By name, by fragment or to al
 you ask for the network:
 
 ``` cpp
-send_by_name("supervisor", "ready", true, {.m_scope = cam::Scope::Network});
+send_by_name("supervisor", "ready", {.m_scope = cam::Scope::Network});
 ```
 
 What arrives is given to the agents between two turns. `environments()` lists the others, `statistics()` counts what was

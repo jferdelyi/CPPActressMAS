@@ -202,8 +202,7 @@ int main(int argc, char** argv) {
 	l_environment.start();
 
 	// pa1.Send("provider1", "force-unregister"): provider1 writes to itself, from outside any turn
-	l_environment.send_content_by_name(l_pa1, "provider1", cam::MessageContent(std::string("force-unregister")), false,
-									   true);
+	l_environment.send_by_name(l_pa1, "provider1", "force-unregister");
 
 	l_environment.add<ProviderAgent>("provider5", ServiceType::Sub);
 

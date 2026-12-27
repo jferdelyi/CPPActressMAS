@@ -32,10 +32,6 @@
 namespace {
 
 	// Bytes given by pointer and length become a bytes content (empty when the pointer is null).
-	cam::MessageContent make_content(const uint8_t* p_message, const size_t& p_length) {
-		return p_message ? std::vector<std::uint8_t>(p_message, p_message + p_length) : std::vector<std::uint8_t>();
-	}
-
 	// The name of the sender of a message sent from outside the agents: unknown
 	const std::string s_no_name;
 
@@ -200,10 +196,10 @@ void cam::Environment::remove(const AgentId& p_agent_id) {
 	}
 }
 
-cam::Result<void> cam::Environment::send_content(const AgentId& p_sender_id, const AgentId& p_receiver_id,
-												 MessageContent p_content, const SendOptions& p_options) const {
+cam::Result<void> cam::Environment::send(const AgentId& p_sender_id, const AgentId& p_receiver_id, Content p_content,
+										 const SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return send_content(p_sender_id, s_no_name, p_receiver_id, std::move(p_content), p_options);
+	return send_content(p_sender_id, s_no_name, p_receiver_id, std::move(p_content).take(), p_options);
 }
 
 cam::Result<void> cam::Environment::send_content(const AgentId& p_sender_id, const std::string& p_sender_name,
@@ -246,13 +242,6 @@ CAM_KEPT_APART cam::Result<void> cam::Environment::send_elsewhere(const AgentId&
 	}
 	// An adapter, the reply address of a request made here, or an agent of another environment
 	return m_member.send(p_sender_id, p_sender_name, p_receiver_id, p_content, p_options);
-}
-
-cam::Result<void> cam::Environment::send(const AgentId& p_sender_id, const AgentId& p_receiver_id,
-										 const uint8_t* p_message, const size_t& p_length,
-										 const SendOptions& p_options) const {
-	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return send_content(p_sender_id, s_no_name, p_receiver_id, make_content(p_message, p_length), p_options);
 }
 
 cam::MessagePointer cam::Environment::make_message(const AgentId& p_sender_id, const std::string& p_sender_name,
@@ -393,12 +382,18 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 	return true;
 }
 
-cam::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-														 MessageContent p_content, const bool p_is_fragment,
-														 const bool p_first_only, const SendOptions& p_options) const {
+cam::Result<void> cam::Environment::send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
+												 Content p_content, const SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return send_content_by_name(p_sender_id, s_no_name, p_receiver_name, std::move(p_content), p_is_fragment,
-								p_first_only, p_options);
+	return send_content_by_name(p_sender_id, s_no_name, p_receiver_name, std::move(p_content).take(), false,
+								!p_options.m_to_all, p_options);
+}
+
+cam::Result<void> cam::Environment::send_by_fragment_name(const AgentId& p_sender_id, const std::string& p_fragment,
+														  Content p_content, const SendOptions& p_options) const {
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	return send_content_by_name(p_sender_id, s_no_name, p_fragment, std::move(p_content).take(), true,
+								!p_options.m_to_all, p_options);
 }
 
 cam::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
@@ -414,18 +409,10 @@ cam::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender
 									p_receiver_name, p_first_only, p_sender_id, p_sender_name, p_content, p_options);
 }
 
-cam::Result<void> cam::Environment::send_by_name(const AgentId& p_sender_id, const std::string& p_receiver_name,
-												 const uint8_t* p_message, const size_t& p_length,
-												 const bool p_is_fragment, const bool p_first_only,
-												 const SendOptions& p_options) const {
-	return send_content_by_name(p_sender_id, p_receiver_name, make_content(p_message, p_length), p_is_fragment,
-								p_first_only, p_options);
-}
-
-cam::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id, MessageContent p_content,
-													  const SendOptions& p_options) const {
+cam::Result<void> cam::Environment::broadcast(const AgentId& p_sender_id, Content p_content,
+											  const SendOptions& p_options) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return broadcast_content(p_sender_id, s_no_name, std::move(p_content), p_options);
+	return broadcast_content(p_sender_id, s_no_name, std::move(p_content).take(), p_options);
 }
 
 cam::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
@@ -439,23 +426,19 @@ cam::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id
 									p_options);
 }
 
-cam::Result<void> cam::Environment::broadcast(const AgentId& p_sender_id, const uint8_t* p_message,
-											  const size_t& p_length, const SendOptions& p_options) const {
-	return broadcast_content(p_sender_id, make_content(p_message, p_length), p_options);
-}
-
-cam::FutureReply cam::Environment::ask(const AgentId& p_receiver_id, MessageContent p_content,
+cam::FutureReply cam::Environment::ask(const AgentId& p_receiver_id, Content p_content,
 									   const std::chrono::milliseconds p_timeout, const SendOptions& p_options) const {
 	// Registered before the send: a local agent may answer from its turn before this call returns
 	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	if (auto l_sent = send_content(l_address, s_no_name, p_receiver_id, std::move(p_content), p_options); !l_sent) {
+	if (auto l_sent = send_content(l_address, s_no_name, p_receiver_id, std::move(p_content).take(), p_options);
+		!l_sent) {
 		m_member.fail_ask(l_address, l_sent.error());
 	}
 	return std::move(l_reply);
 }
 
-cam::FutureReply cam::Environment::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+cam::FutureReply cam::Environment::ask_by_name(const std::string& p_receiver_name, Content p_content,
 											   const std::chrono::milliseconds p_timeout,
 											   const SendOptions& p_options) const {
 	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
@@ -468,8 +451,8 @@ cam::FutureReply cam::Environment::ask_by_name(const std::string& p_receiver_nam
 												"no agent named " + p_receiver_name));
 		return std::move(l_reply);
 	}
-	if (auto l_sent =
-			send_content_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content), false, true, p_options);
+	if (auto l_sent = send_content_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content).take(), false,
+										   true, p_options);
 		!l_sent) {
 		m_member.fail_ask(l_address, l_sent.error());
 	}

@@ -42,6 +42,32 @@ namespace {
 	}
 	//! [kind]
 
+	//! [contents]
+	// A type of the program, once it says how it becomes a JSON value
+	struct Reading {
+			double m_degrees = 0.0;
+	};
+
+	void to_json(cam::json& p_json, const Reading& p_reading) {
+		p_json = cam::json{{"degrees", p_reading.m_degrees}};
+	}
+
+	// Everything a send takes: a text, a list in braces, a value of the program, bytes, a text that many share
+	class Reporter final : public cam::Agent {
+		public:
+			explicit Reporter(const std::string& p_name) : Agent(p_name) {}
+
+			void setup() override {
+				send_by_name("archivist", "hello");
+				send_by_name("archivist", {{"state", "ready"}, {"turn", 0}});
+				send_by_name("archivist", Reading{21.5});
+				send_by_name("archivist", std::vector<std::uint8_t>{1, 2, 3});
+				send_by_name("archivist", cam::Text("a long text, not copied for each receiver"));
+				stop();
+			}
+	};
+	//! [contents]
+
 	//! [pointer]
 	// Keeps the last two messages: a MessagePointer kept is a message kept, without a copy
 	class Archivist final : public cam::Agent {
@@ -121,8 +147,8 @@ TEST_CASE("an agent keeps messages") {
 	cam::Environment l_environment({.m_turns = 4, .m_mode = cam::Mode::Sequential});
 	const auto l_archivist = std::make_shared<Archivist>("archivist");
 	const cam::AgentId l_id = l_environment.add(l_archivist);
-	REQUIRE(l_environment.send_content("ext", l_id, std::string("first")));
-	REQUIRE(l_environment.send_content("ext", l_id, std::string("second")));
+	REQUIRE(l_environment.send("ext", l_id, "first"));
+	REQUIRE(l_environment.send("ext", l_id, "second"));
 	l_environment.start();
 	REQUIRE(l_archivist->m_last);
 	REQUIRE(l_archivist->m_previous);
@@ -135,4 +161,15 @@ TEST_CASE("an agent keeps messages") {
 	l_archivist->forget();
 	CHECK_FALSE(l_archivist->m_last);
 	CHECK_FALSE(l_archivist->m_previous);
+}
+
+TEST_CASE("a send takes a text, a value, a type of the program or bytes") {
+	cam::Environment l_environment({.m_turns = 2, .m_mode = cam::Mode::Sequential});
+	const auto l_archivist = std::make_shared<Archivist>("archivist");
+	l_environment.add(l_archivist);
+	l_environment.add<Reporter>("reporter");
+	l_environment.start();
+	REQUIRE(l_archivist->m_last);
+	CHECK(describe(*l_archivist->m_last) == "a text: a long text, not copied for each receiver");
+	CHECK(describe(*l_archivist->m_previous) == "3 bytes");
 }

@@ -47,6 +47,7 @@ ctest --preset debug-unit
 
 | Test | What it checks |
 |---|---|
+| `unit.content` | what a send takes, from an agent and from outside |
 | `unit.mpsc_queue`, `unit.recycling_allocator`, `unit.message_pointer` | the mailbox and the memory, with several threads |
 | `unit.agent_id`, `unit.identifier`, `unit.shared_helpers` | identifiers, errors, clock |
 | `unit.dotnet_random` | the random numbers of .NET |

@@ -72,6 +72,11 @@ namespace {
 
 } // namespace
 
+cam::MessageContent cam::Content::of_json(json p_value) {
+	// The block of the value and its counter is recycled per thread
+	return std::shared_ptr<const json>(std::allocate_shared<json>(RecyclingAllocator<json>(), std::move(p_value)));
+}
+
 cam::Message::Message(AgentId p_sender, AgentId p_receiver, const json& p_message) :
 		m_sender(p_sender),
 		m_receiver(p_receiver),

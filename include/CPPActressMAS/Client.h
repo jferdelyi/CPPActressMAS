@@ -105,7 +105,7 @@ namespace cam {
 		 * @return The reply, or UnknownDestination, Timeout, Cancelled
 		 * @snippet usages/adapter.cpp client
 		 **/
-		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, Content p_content,
 									  std::chrono::milliseconds p_timeout, const SendOptions& p_options = {}) const;
 
 		/**
@@ -118,7 +118,7 @@ namespace cam {
 		 * @return The reply, or UnknownDestination, NotConnected, Timeout, Cancelled
 		 * @snippet usages/adapter.cpp client
 		 **/
-		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
 											  std::chrono::milliseconds p_timeout,
 											  const SendOptions& p_options = {}) const;
 

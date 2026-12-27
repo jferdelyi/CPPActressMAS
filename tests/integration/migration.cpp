@@ -42,8 +42,8 @@ namespace {
 
 	cam::test::Recorder g_recorder;
 
-	const std::uint8_t* raw(const std::string& p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text.data());
+	std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 	std::string code(const cam::Result<void>& p_result) {
@@ -246,7 +246,7 @@ namespace {
 				m_kind(p_kind) {}
 		void default_action() override {
 			const std::string l_text = m_prefix + std::to_string(++m_count);
-			const auto l_result = m_kind == FeedKind::Bytes  ? send(m_target_id, raw(l_text), l_text.size())
+			const auto l_result = m_kind == FeedKind::Bytes  ? send(m_target_id, raw(l_text))
 								  : m_kind == FeedKind::Text ? send(m_target_id, l_text)
 															 : send(m_target_id, cam::Text(l_text));
 			g_recorder.record(name() + ":" + l_text + ":" + code(l_result));
@@ -301,7 +301,7 @@ namespace {
 			l_options.m_scope = cam::Scope::Network;
 			const std::string l_text = m_prefix + std::to_string(++m_count);
 			const auto l_result = m_receiver_name.empty() ? broadcast(l_text, l_options)
-														  : send_by_name(m_receiver_name, l_text, true, l_options);
+														  : send_by_name(m_receiver_name, l_text, l_options);
 			g_recorder.record(name() + ":" + l_text + ":" + code(l_result));
 		}
 

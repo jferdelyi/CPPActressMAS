@@ -173,13 +173,13 @@ TEST_CASE("a program without agents asks those of another, and lends them its bu
 	Line l_line;
 	{
 		cam::Client l_client(l_network);
-		REQUIRE(wait_until([&] { return l_client.ask(l_clerk, std::string("time?"), 5s).get().has_value(); }));
+		REQUIRE(wait_until([&] { return l_client.ask(l_clerk, "time?", 5s).get().has_value(); }));
 		//! [client]
 		const cam::SendOptions l_everywhere = {.m_scope = cam::Scope::Network};
-		const auto l_by_name = l_client.ask_by_name("clerk", std::string("time?"), 5s, l_everywhere).get();
+		const auto l_by_name = l_client.ask_by_name("clerk", "time?", 5s, l_everywhere).get();
 		CHECK(l_by_name.value()->as_text() == "noon");
 
-		const auto l_by_id = l_client.ask(l_clerk, std::string("time?"), 5s).get();  // the id came in a message, say
+		const auto l_by_id = l_client.ask(l_clerk, "time?", 5s).get();  // the id came in a message, say
 		CHECK(l_by_id.value()->as_text() == "noon");
 		//! [client]
 		//! [client_adapter]

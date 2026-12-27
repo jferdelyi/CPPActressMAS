@@ -44,8 +44,8 @@ namespace {
 
 	const std::string s_hello = "hello";
 
-	const std::uint8_t* raw(const std::string& p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text.data());
+	std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 	std::string code(const cam::Result<void>& p_result) {
@@ -95,7 +95,7 @@ namespace {
 			if (m_sent) {
 				return;
 			}
-			const auto l_result = send(m_target_id, raw(s_hello), s_hello.size());
+			const auto l_result = send(m_target_id, raw(s_hello));
 			m_sent = static_cast<bool>(l_result);
 			g_recorder.record(name() + ":" + (m_sent ? std::string("sent") : code(l_result)));
 		}
@@ -114,11 +114,10 @@ namespace {
 			}
 			m_done = true;
 			g_recorder.record(name() + ":by name:" +
-							  code(send_by_name("r", raw(s_hello), s_hello.size(), false,
-												cam::SendOptions{.m_scope = cam::Scope::Network})));
-			g_recorder.record(
-				name() + ":broadcast:" +
-				code(broadcast(raw(s_hello), s_hello.size(), cam::SendOptions{.m_scope = cam::Scope::Network})));
+							  code(send_by_name("r", raw(s_hello),
+												cam::SendOptions{.m_scope = cam::Scope::Network, .m_to_all = true})));
+			g_recorder.record(name() + ":broadcast:" +
+							  code(broadcast(raw(s_hello), cam::SendOptions{.m_scope = cam::Scope::Network})));
 		}
 
 	private:
@@ -169,7 +168,7 @@ namespace {
 		void default_action() override { ping(); }
 
 	private:
-		void ping() { (void) send(m_peer, raw(s_hello), s_hello.size()); }
+		void ping() { (void) send(m_peer, raw(s_hello)); }
 
 		std::atomic<int>& m_received;
 		cam::AgentId m_peer;
@@ -454,7 +453,7 @@ TEST_SUITE("transparent_loopback") {
 		CHECK(g_recorder.contains("answerer:answer:ok"));
 		CHECK(l_a.statistics().m_unknown_destination == l_unknown + 1);
 		// No message ever came from this address: no route to it
-		const auto l_nowhere = l_b.send("ext", cam::AgentId::generate(), raw(s_hello), s_hello.size());
+		const auto l_nowhere = l_b.send("ext", cam::AgentId::generate(), raw(s_hello));
 		REQUIRE_FALSE(l_nowhere);
 		CHECK(l_nowhere.error().m_code == cam::ErrorCode::UnknownDestination);
 	}

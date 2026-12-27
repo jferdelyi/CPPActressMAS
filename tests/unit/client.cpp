@@ -337,8 +337,7 @@ TEST_CASE(
 	// The administration service is the one of an environment, asked by its id: a client has none of its own
 	for (const auto l_scope: {cam::Scope::Local, cam::Scope::Network}) {
 		CAPTURE(static_cast<int>(l_scope));
-		auto l_by_name =
-			l_probe.ask_by_name("cam-admin", std::make_shared<const cam::json>(l_request), 5s, {.m_scope = l_scope});
+		auto l_by_name = l_probe.ask_by_name("cam-admin", l_request, 5s, {.m_scope = l_scope});
 		REQUIRE(l_by_name.wait_for(0s) == std::future_status::ready);
 		CHECK(outcome(std::move(l_by_name)) == "error:unknown destination");
 	}

@@ -32,7 +32,8 @@ namespace {
 
 			void setup() override {
 				broadcast("training at nine");  // every agent but the coach
-				send_by_fragment_name("red-", "bring the ball", false);  // every agent whose name holds "red-"
+				send_by_fragment_name("red-", "bring the ball",
+									  {.m_to_all = true});  // every agent whose name holds "red-"
 				stop();
 			}
 	};

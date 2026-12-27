@@ -90,7 +90,7 @@ namespace {
 			explicit Captain(const std::string& p_name) : Agent(p_name) {}
 
 			void default_action() override {
-				const cam::Result<void> l_sent = send_to_many(agents_by_fragment("sailor"), "all hands");
+				const cam::Result<void> l_sent = send(agents_by_fragment("sailor"), "all hands");
 				if (!l_sent) {  // the first receiver that could not be reached; the others got it
 					g_notes.push_back(l_sent.error().m_message);
 				}

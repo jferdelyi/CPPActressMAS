@@ -271,7 +271,7 @@ TEST_CASE("the bus pushes to an agent, asks an agent through MQTT 5, and an agen
 		}
 	}
 	// Acts: an order of an agent is published
-	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_actor, std::string("go")));
+	REQUIRE(l_site.send(cam::AgentId::generate(), l_actor, std::string("go")));
 	CHECK(cam::test::wait_until([&] { return l_bus.has_seen(g_prefix + "/bornes/07/consigne"); }, 5s));
 	for (const auto& l_seen: l_bus.seen()) {
 		if (l_seen.m_topic == g_prefix + "/bornes/07/consigne") {
@@ -326,7 +326,7 @@ TEST_CASE("a question without a response topic, a question left unanswered and a
 	const Started l_started(l_site);
 	REQUIRE(l_bus.publish(g_prefix + "/bornes/09/question", "{\"q\":\"etat\"}"));  // no response topic
 	REQUIRE(l_bus.publish(g_prefix + "/muet/question", "?", g_prefix + "/reponses/2", "c2"));
-	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_actor, std::string("autre chose")));
+	REQUIRE(l_site.send(cam::AgentId::generate(), l_actor, std::string("autre chose")));
 	CHECK(cam::test::wait_until(
 		[&] {
 			const auto l_statistics = l_adapter->statistics();

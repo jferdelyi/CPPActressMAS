@@ -43,8 +43,8 @@ namespace {
 
 	using cam::Mode;
 
-	const std::uint8_t* raw(const char* p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text);
+	std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 	// ---------------------------------------------------------------- shared agents
@@ -106,7 +106,7 @@ namespace {
 		const cam::AgentId l_id = l_env.add<Plain>("target");
 		l_env.start();  // agent inserted
 		l_env.remove(l_id);  // used to erase m_agents only, not m_agents_by_name
-		l_env.send_by_name("ext", "target", raw("x"), 1, false, false);  // used to dereference a null pointer
+		l_env.send_by_name("ext", "target", raw("x"), {.m_to_all = true});  // used to dereference a null pointer
 		std::cout << "OK no crash\n";
 	}
 
@@ -188,7 +188,7 @@ namespace {
 
 	struct Pinger final : cam::Agent {  // reads is_dead() of every victim each turn
 		explicit Pinger(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { send_by_name("victim", cam::json("ping"), false); }
+		void default_action() override { send_by_name("victim", cam::json("ping"), {.m_to_all = true}); }
 	};
 
 	void stop_and_send_parallel() {  // fixed: atomic dead flag
@@ -260,7 +260,7 @@ namespace {
 		}
 	};
 
-	// send_content() from another thread looked the receiver up in the collection that the turn boundary changed when it
+	// send() from another thread looked the receiver up in the collection that the turn boundary changed when it
 	// inserted the agents added from outside, and lost messages; it takes the shared lock of the collection now. The end
 	// does not depend on a message.
 	void outside_add_and_send_parallel() {
@@ -273,7 +273,7 @@ namespace {
 		}
 		for (int i = 0; i < 100; i++) {
 			l_env.add<Quitter>("quitter");
-			l_env.send_content("outside", l_sink, cam::MessageContent(std::string("m")));
+			l_env.send("outside", l_sink, cam::MessageContent(std::string("m")));
 		}
 		g_outside_done = true;
 		l_runner.join();
@@ -281,7 +281,7 @@ namespace {
 	}
 
 	// remove() from another thread looked the agent up and marked it without synchronisation, then the turn boundary
-	// erased it while a send_content() from that thread looked its receiver up in the same collection.
+	// erased it while a send() from that thread looked its receiver up in the same collection.
 	void outside_remove_and_send_parallel() {
 		// Bounded: a collection corrupted by the race of old could never empty
 		cam::Environment l_env({.m_turns = 20000, .m_mode = Mode::Parallel});
@@ -296,7 +296,7 @@ namespace {
 		}
 		for (const auto& l_id: l_plain) {
 			l_env.remove(l_id);
-			l_env.send_content("outside", l_sink, cam::MessageContent(std::string("m")));
+			l_env.send("outside", l_sink, cam::MessageContent(std::string("m")));
 		}
 		g_outside_done = true;
 		l_runner.join();

@@ -43,8 +43,8 @@ namespace {
 		return {p_text.begin(), p_text.end()};
 	}
 
-	const std::uint8_t* raw(const std::string& p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text.data());
+	std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 	// Records every message it receives as "<name>:<content>".
@@ -73,13 +73,13 @@ namespace {
 				m_first_only(p_first_only) {}
 		void setup() override {
 			if (m_mode == "name") {
-				send_by_name(m_target, cam::json("by name"), m_first_only);
+				send_by_name(m_target, cam::json("by name"), {.m_to_all = !m_first_only});
 			} else if (m_mode == "fragment") {
-				send_by_fragment_name(m_target, cam::json("by fragment"), m_first_only);
+				send_by_fragment_name(m_target, cam::json("by fragment"), {.m_to_all = !m_first_only});
 			} else if (m_mode == "fragment string") {
-				send_by_fragment_name(m_target, std::string("string by fragment"), m_first_only);
+				send_by_fragment_name(m_target, std::string("string by fragment"), {.m_to_all = !m_first_only});
 			} else if (m_mode == "fragment chars") {
-				send_by_fragment_name(m_target, "chars by fragment", m_first_only);
+				send_by_fragment_name(m_target, "chars by fragment", {.m_to_all = !m_first_only});
 			} else if (m_mode == "broadcast") {
 				broadcast(cam::json("to all"));
 			}
@@ -109,11 +109,11 @@ namespace {
 		void setup() override {
 			const std::string l_name_bytes = "name bytes";
 			const std::string l_broadcast_bytes = "broadcast bytes";
-			send_by_name("worker", std::string("name text"), false);
-			send_by_name("worker", raw(l_name_bytes), l_name_bytes.size(), false);
-			send_by_name("worker", cam::json("name json"), false);
+			send_by_name("worker", std::string("name text"), {.m_to_all = true});
+			send_by_name("worker", raw(l_name_bytes), {.m_to_all = true});
+			send_by_name("worker", cam::json("name json"), {.m_to_all = true});
 			broadcast(std::string("broadcast text"));
-			broadcast(raw(l_broadcast_bytes), l_broadcast_bytes.size());
+			broadcast(raw(l_broadcast_bytes));
 			broadcast(cam::json("broadcast json"));
 		}
 	};
@@ -147,8 +147,8 @@ namespace {
 		explicit TextSharer(const std::string& p_name) : Agent(p_name) {}
 		void setup() override {
 			broadcast(cam::Text("to all"));
-			send_by_name("worker", cam::Text("by name"), false);
-			send_by_fragment_name("work", cam::Text("by fragment"), false);
+			send_by_name("worker", cam::Text("by name"), {.m_to_all = true});
+			send_by_fragment_name("work", cam::Text("by fragment"), {.m_to_all = true});
 		}
 	};
 
@@ -177,7 +177,7 @@ namespace {
 			if (m_mode == "id") {
 				send(m_target_id, std::move(l_text));
 			} else if (m_mode == "name") {
-				send_by_name("reader", std::move(l_text), true);
+				send_by_name("reader", std::move(l_text));
 			} else {
 				broadcast(std::move(l_text));
 			}
@@ -202,7 +202,7 @@ namespace {
 		IdSpeaker(const std::string& p_name, cam::AgentId p_target_id) : Agent(p_name), m_target_id(p_target_id) {}
 		void setup() override {
 			const std::string l_bytes = "id bytes";
-			send(m_target_id, raw(l_bytes), l_bytes.size());
+			send(m_target_id, raw(l_bytes));
 			send(m_target_id, std::string("id text"));
 			send(m_target_id, cam::json("id json"));
 		}
@@ -652,7 +652,7 @@ TEST_SUITE("unit") {
 		CHECK(l_env.agents_count() == 0);
 		CHECK(l_env.agents_by_name("target").empty());
 		const std::string l_text = "x";
-		l_env.send_by_name("ext", "target", raw(l_text), l_text.size(), false, false);
+		l_env.send_by_name("ext", "target", raw(l_text), {.m_to_all = true});
 		l_env.continue_simulation(1);
 		CHECK(g_recorder.count() == 0);
 	}
@@ -699,7 +699,8 @@ TEST_SUITE("unit") {
 		CHECK(l_textual.to_json() == cam::json(l_text));
 		CHECK(l_textual.to_string() == l_text);
 
-		const cam::Message l_raw("s", "r", raw(l_text), l_text.size());
+		const std::vector<std::uint8_t> l_bytes = raw(l_text);
+		const cam::Message l_raw("s", "r", l_bytes.data(), l_bytes.size());
 		CHECK(l_raw.kind() == cam::ContentKind::Bytes);
 		CHECK(l_raw.as_bytes().size() == l_text.size());
 		CHECK(l_raw.to_string() == l_text);

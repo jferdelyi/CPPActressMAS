@@ -75,7 +75,7 @@ namespace {
 	private:
 		void report(const long p_value) const {
 			const std::string l_text = std::to_string(p_value);
-			send_by_name("a" + std::to_string(m_parent_id), bench::raw(l_text), l_text.size(), true);
+			send_by_name("a" + std::to_string(m_parent_id), bench::raw(l_text));
 		}
 	};
 

@@ -116,8 +116,7 @@ TEST_SUITE("message_parse") {
 		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_reader = l_env.add<Reader>("reader");
 		l_env.start();
-		const std::string l_text = "end";
-		l_env.send("env", l_reader, reinterpret_cast<const std::uint8_t*>(l_text.data()), l_text.size());
+		l_env.send("env", l_reader, std::vector<std::uint8_t>{'e', 'n', 'd'});
 		l_env.continue_simulation(1);
 		CHECK(g_recorder.contains("format [env -> reader]: end"));
 	}

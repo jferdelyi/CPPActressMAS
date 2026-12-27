@@ -44,7 +44,7 @@ namespace {
 				if (!m_asked && find_environment("pong")) {
 					// Beyond this process
 					const cam::SendOptions l_network{.m_scope = cam::Scope::Network};
-					m_asked = send_by_name("pong", "any news?", true, l_network).has_value();
+					m_asked = send_by_name("pong", "any news?", l_network).has_value();
 				}
 			}
 

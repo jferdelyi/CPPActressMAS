@@ -48,7 +48,7 @@ namespace {
 
 		void setup() override {
 			if (m_index % 2 == 0) {
-				send_by_name("a" + std::to_string(m_index + 1), MESSAGE, true);
+				send_by_name("a" + std::to_string(m_index + 1), MESSAGE);
 				m_sent++;
 				s_messages.fetch_add(1, std::memory_order_relaxed);
 			}

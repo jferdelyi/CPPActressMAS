@@ -40,8 +40,8 @@ the agents of the namespace reach and answer them, though no list of environment
 the agents and the environments of the namespace, not those of its client.
 
 - **Reached as an agent.** A message sent to the adapter by id, by name or by fragment of name reaches it, from this
-  environment or from another one: the adapter is announced like an agent (presence, directory events). By name with
-  `first_only`, the agents of that name come first.
+  environment or from another one: the adapter is announced like an agent (presence, directory events). By name, the
+  agents of that name come first; the adapter has its turn without one, or with `m_to_all`.
 - **Not an agent.** It has no turns and no behavior, receives no broadcast, and does not count as an agent: an
   environment with adapters only stays idle (`EnvironmentConfig::m_stop_if_empty = false`) and still serves them.
 - **Received at the turn boundary.** `receive` is called at the turn boundary (or when an idle environment wakes), on

@@ -29,13 +29,13 @@ class MyAgent : public cam::Agent {
 		explicit MyAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			broadcast();
+			broadcast("");
 			s_message_count += AGENT_COUNT;
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
 			if (s_message_count < MESSAGE_COUNT_MAX) {
-				send(p_message->sender());
+				send(p_message->sender(), "");
 				s_message_count++;
 			}
 		}

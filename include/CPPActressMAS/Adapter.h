@@ -80,22 +80,22 @@ namespace cam {
 		/**
 		 * Send a message to an agent (or an adapter) by id, here or in another environment.
 		 * @param p_receiver_id The receiver
-		 * @param p_content The content (text, JSON value or bytes)
+		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
 		 * @snippet usages/adapter.cpp context_id
 		 **/
-		virtual Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) = 0;
+		virtual Result<void> send(const AgentId& p_receiver_id, Content p_content) = 0;
 
 		/**
 		 * Send a message to the first agent (or adapter) of a name in each environment, as Agent::send_by_name does: here
 		 * and, once the environment is connected, in the others.
 		 * @param p_receiver_name The name
-		 * @param p_content The content (text, JSON value or bytes)
+		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
 		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name (the environment knows
 		 *         them all; the send of an agent drops such a message instead); or the error of the network
 		 * @snippet usages/adapter.cpp context
 		 **/
-		virtual Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) = 0;
+		virtual Result<void> send_by_name(const std::string& p_receiver_name, Content p_content) = 0;
 
 		/**
 		 * Ask an agent and get its reply (Environment::ask).
@@ -105,7 +105,7 @@ namespace cam {
 		 * @return The reply, or an error (UnknownDestination, Timeout, Cancelled)
 		 * @snippet usages/adapter.cpp context_id
 		 **/
-		[[nodiscard]] virtual FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+		[[nodiscard]] virtual FutureReply ask(const AgentId& p_receiver_id, Content p_content,
 											  std::chrono::milliseconds p_timeout) = 0;
 
 		/**
@@ -116,7 +116,7 @@ namespace cam {
 		 * @return The reply, or an error (UnknownDestination, NotConnected, Timeout, Cancelled)
 		 * @snippet usages/adapter.cpp context
 		 **/
-		[[nodiscard]] virtual FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+		[[nodiscard]] virtual FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
 													  std::chrono::milliseconds p_timeout) = 0;
 	};
 

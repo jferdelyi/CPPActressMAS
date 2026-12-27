@@ -107,7 +107,7 @@ namespace {
 				cam::SendOptions l_options;
 				l_options.m_scope = cam::Scope::Network;
 				m_sent = true;
-				if (!send_by_name(m_target, std::string("hello"), true, l_options)) {
+				if (!send_by_name(m_target, std::string("hello"), l_options)) {
 					g_recorder.record(name() + ":refused");
 				}
 			}

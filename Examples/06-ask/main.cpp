@@ -65,13 +65,12 @@ int main() {
 
 	//! [ask]
 	// Each question waits for its reply, at most for its deadline
-	auto l_reading = l_environment.ask_by_name("sensor", std::string("reading?"), 2s);
+	auto l_reading = l_environment.ask_by_name("sensor", "reading?", 2s);
 	std::cout << "reading? " << outcome(l_reading.get()) << std::endl;
 	//! [ask]
-	std::cout << "colour? " << outcome(l_environment.ask_by_name("sensor", std::string("colour?"), 200ms).get())
-			  << std::endl;
+	std::cout << "colour? " << outcome(l_environment.ask_by_name("sensor", "colour?", 200ms).get()) << std::endl;
 	std::cout << "reading? to a sensor that is not there: "
-			  << outcome(l_environment.ask_by_name("thermometer", std::string("reading?"), 2s).get()) << std::endl;
+			  << outcome(l_environment.ask_by_name("thermometer", "reading?", 2s).get()) << std::endl;
 
 	return 0;
 }

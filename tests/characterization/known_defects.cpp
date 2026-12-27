@@ -46,8 +46,8 @@ namespace {
 
 	using cam::Mode;
 
-	const std::uint8_t* raw(const char* p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text);
+	std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 	struct Plain final : cam::Agent {
@@ -169,7 +169,7 @@ TEST_SUITE("characterization") {
 		g_received = 0;
 		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
 		const cam::AgentId l_id = l_env.add<Inbox>("dest");
-		l_env.send("ext", l_id, raw("lost?"), 5);  // the agent is not inserted yet: the message waits in its queue
+		l_env.send("ext", l_id, raw("lost?"));  // the agent is not inserted yet: the message waits in its queue
 		l_env.start();  // turn 0: setup; turn 1: reads it
 		CHECK(g_received == 1);  // C#: Add is immediate, the message is queued
 	}
@@ -201,7 +201,7 @@ TEST_SUITE("characterization") {
 		g_away = l_copy_env.id();
 		const cam::AgentId l_id = l_env.add<Migrant>("orig");
 		l_env.start();  // setup turn
-		l_env.send("ext", l_id, raw("go"), 2);
+		l_env.send("ext", l_id, raw("go"));
 		l_env.start();  // handles "go" and asks to move during that handling
 		REQUIRE(g_processed == std::vector<std::string>{"orig:go"});
 		l_copy_env.start();  // offer accepted
@@ -238,7 +238,7 @@ TEST_SUITE("characterization") {
 		g_away = l_copy_env.id();
 		const cam::AgentId l_id = l_env.add<LateMigrant>("orig");
 		l_env.start();
-		l_env.send("ext", l_id, raw("old"), 3);
+		l_env.send("ext", l_id, raw("old"));
 		l_env.start();  // consumes "old"
 		l_env.start();  // idle 1
 		l_env.start();  // idle 2: asks to move
@@ -380,7 +380,7 @@ TEST_SUITE("characterization") {
 		}
 		l_env.start();
 		const auto l_lookup = l_env.agents_by_fragment("a");
-		l_env.send_by_name("ext", "a", raw("x"), 1, true, true);
+		l_env.send_by_fragment_name("ext", "a", raw("x"));
 		l_env.continue_simulation(1);
 		REQUIRE(l_lookup.size() == 9);
 		REQUIRE(g_receivers.size() == 1);
@@ -466,7 +466,7 @@ TEST_SUITE("characterization") {
 		const cam::AgentId l_id = l_env.add<StopInAction>("s");
 		l_env.start();
 		for (const char* l_text: {"1", "2", "3"}) {
-			l_env.send("ext", l_id, raw(l_text), 1);
+			l_env.send("ext", l_id, raw(l_text));
 		}
 		l_env.continue_simulation(1);  // s stops on "1" then handles "2" and "3" in the same turn
 		CHECK(g_after_stop == 2);

@@ -926,22 +926,22 @@ const std::string& cam::Member::AdapterSlot::name() const {
 	return m_name;
 }
 
-cam::Result<void> cam::Member::AdapterSlot::send(const AgentId& p_receiver_id, MessageContent p_content) {
-	return m_member.m_host.adapter_send(m_id, m_name, p_receiver_id, std::move(p_content));
+cam::Result<void> cam::Member::AdapterSlot::send(const AgentId& p_receiver_id, Content p_content) {
+	return m_member.m_host.adapter_send(m_id, m_name, p_receiver_id, std::move(p_content).take());
 }
 
-cam::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name, MessageContent p_content) {
-	return m_member.m_host.adapter_send_by_name(m_id, m_name, p_receiver_name, std::move(p_content));
+cam::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name, Content p_content) {
+	return m_member.m_host.adapter_send_by_name(m_id, m_name, p_receiver_name, std::move(p_content).take());
 }
 
-cam::FutureReply cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, MessageContent p_content,
+cam::FutureReply cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, Content p_content,
 											   const std::chrono::milliseconds p_timeout) {
-	return m_member.m_host.adapter_ask(p_receiver_id, std::move(p_content), p_timeout);
+	return m_member.m_host.adapter_ask(p_receiver_id, std::move(p_content).take(), p_timeout);
 }
 
-cam::FutureReply cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+cam::FutureReply cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, Content p_content,
 													   const std::chrono::milliseconds p_timeout) {
-	return m_member.m_host.adapter_ask_by_name(m_admin_role, p_receiver_name, std::move(p_content), p_timeout);
+	return m_member.m_host.adapter_ask_by_name(m_admin_role, p_receiver_name, std::move(p_content).take(), p_timeout);
 }
 
 cam::Result<cam::AgentId> cam::Member::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {

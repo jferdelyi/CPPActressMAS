@@ -38,9 +38,8 @@ Each name links to its header, where every parameter is described. The same text
 
 | Function | What it does |
 |---|---|
-| `send(id, content)` | sends to one agent |
-| `send_to_many(ids, content)` | sends to each agent of a list; a JSON value is made once for all |
-| `send_by_name(name, content)` | sends to the first agent of that name, or to all of them |
+| `send(id, content)`, `send(ids, content)` | sends to one agent, or to each agent of a list |
+| `send_by_name(name, content)` | sends to the first agent of that name; `{.m_to_all = true}` as last parameter: to all of them |
 | `send_by_fragment_name(fragment, content)` | the same, for the names that hold a fragment |
 | `broadcast(content)` | sends to every other agent |
 | `stop()` | leaves the environment |
@@ -60,7 +59,8 @@ Each name links to its header, where every parameter is described. The same text
 | `environment()` | the environment it runs in |
 | `is_setup()`, `is_dead()`, `is_in_transit()` | its state |
 
-A content is a text, a JSON value, or bytes with their size.
+A [content](include/CPPActressMAS/Message.h) is a text, a JSON value or a list in braces, a type of the program with its
+`to_json()`, bytes (`std::vector<std::uint8_t>`), or a shared `Text`: `send(id, {{"state", "ready"}})`.
 
 **Shared values**: any type of the program. In `Parallel`, every agent of a turn reads the value of its beginning, and the
 changes of all of them add up for the next one. In the sequential modes, a change is read at once.
@@ -110,10 +110,9 @@ that moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a 
 
 | Function | What it does |
 |---|---|
-| `ask(id, content, timeout)`, `ask_by_name(name, content, timeout)` | asks an agent; a `std::future` of its reply ([06-ask](Examples/06-ask/README.md)) |
+| `ask(id, content, timeout)`, `ask_by_name(name, content, timeout)` | asks an agent; a `FutureReply`, the `std::future` of its reply ([06-ask](Examples/06-ask/README.md)) |
 | `ask_environment(id, request, timeout)` | asks another environment what it is, or to act ([docs/ADMIN.md](docs/ADMIN.md)) |
-| `send(...)`, `send_by_name(...)`, `broadcast(...)` | send bytes in the name of an agent |
-| `send_content(...)`, `send_content_by_name(...)`, `broadcast_content(...)` | the same, for any content |
+| `send(sender, id, content)`, `send_by_name(sender, name, content)`, `send_by_fragment_name(...)`, `broadcast(sender, content)` | send as an agent does, in the name of `sender` |
 | `attach(adapter, role)`, `detach(name)` | joins an [adapter](#adapter), removes it |
 
 - **An `ask` fails** with `UnknownDestination` (nobody of that id or name), `Timeout`, or `Cancelled` (the environment ended
@@ -184,7 +183,7 @@ meadow.add<Sheep>({2, 5});                                    // its id, or noth
   end of the last turn; the very first one may be empty.
 - **In the sequential modes**, everything is seen at once. **In `Parallel`**, every agent of a turn sees the grid of its
   beginning; a cell is taken at once, by one agent only, and the cell left is free from the next turn.
-- **`share`, `change_all_ground` and `create_space`** are for the program, between two turns or before the start: they throw
+- **`allow_many`, `change_all_ground` and `create_space`** are for the program, between two turns or before the start: they throw
   while the agents run.
 - **An agent that arrives from another environment** has no cell: it calls `move_to()` in its `setup()`.
 
@@ -279,7 +278,7 @@ cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam:
 | `m_container` | none | the name on an ActressMAS server |
 
 **[`SendOptions`](include/CPPActressMAS/Network.h)**, the last parameter of every send: `m_scope`
-(`Scope::Network` to reach the other environments), `m_encoding`, `m_include_sender`.
+(`Scope::Network` to reach the other environments), `m_to_all`, `m_encoding`, `m_include_sender`.
 
 ## The network
 

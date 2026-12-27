@@ -106,7 +106,7 @@ class PingAgent final : public ContainerAgent {
 			// "pong-agent@Container2": the agent of that name in the other environments
 			cam::SendOptions l_options;
 			l_options.m_scope = cam::Scope::Network;
-			send_by_name("pong-agent", "request-info", true, l_options);
+			send_by_name("pong-agent", "request-info", l_options);
 		}
 
 		void action(const cam::MessagePointer& p_message) override {

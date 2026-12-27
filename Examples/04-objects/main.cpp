@@ -46,7 +46,7 @@ namespace {
 		public:
 			explicit Customer(const std::string& p_name) : Agent(p_name) {}
 
-			void setup() override { send_by_name("shop", cam::json(Order{"apple", 3})); }
+			void setup() override { send_by_name("shop", Order{"apple", 3}); }
 
 			void action(const cam::MessagePointer& p_message) override {
 				cam::print(name(), " got: ", p_message->as_text());

@@ -127,8 +127,8 @@ namespace bench {
 	 * @param p_text The text
 	 * @return The bytes
 	 **/
-	inline const std::uint8_t* raw(const std::string& p_text) {
-		return reinterpret_cast<const std::uint8_t*>(p_text.data());
+	inline std::vector<std::uint8_t> raw(const std::string& p_text) {
+		return {p_text.begin(), p_text.end()};
 	}
 
 } // namespace bench

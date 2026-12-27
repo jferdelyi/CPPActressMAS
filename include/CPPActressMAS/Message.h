@@ -18,10 +18,13 @@
 #pragma once
 
 #include <atomic>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -91,6 +94,93 @@ namespace cam {
 	 **/
 	using MessageContent =
 		std::variant<std::monostate, std::string, std::shared_ptr<const json>, std::vector<std::uint8_t>, Text>;
+
+	/**
+	 * What a message can carry: a text, bytes, a content already made, or any value that converts to JSON.
+	 **/
+	template<typename C>
+	concept ConceptContent =
+		std::same_as<std::remove_cvref_t<C>, MessageContent> || std::same_as<std::remove_cvref_t<C>, Text> ||
+		std::same_as<std::remove_cvref_t<C>, std::shared_ptr<const json>> || std::convertible_to<C, std::string> ||
+		std::constructible_from<json, C>;
+
+	/**
+	 * What a send or a question takes: a text, a JSON value (or a type with its to_json(), or a list in braces), bytes
+	 * (std::vector<std::uint8_t>) or a shared Text. Made from any of them where it is given; a value given away is moved.
+	 **/
+	class Content final {
+	private:
+		/**
+		 * The content of the message.
+		 **/
+		MessageContent m_value;
+
+		// Those that send it
+		friend class Agent;
+		friend class Client;
+		friend class Environment;
+		friend class Member;
+
+		/**
+		 * A JSON value as the content of a message, shared read-only by its receivers.
+		 * @param p_value The value
+		 * @return The content
+		 **/
+		static MessageContent of_json(json p_value);
+
+		/**
+		 * A value as the content of a message.
+		 * @param p_value The value
+		 * @return The content
+		 **/
+		template<typename C> static MessageContent of(C&& p_value) {
+			using Value = std::remove_cvref_t<C>;
+			if constexpr (std::same_as<Value, json>) {
+				return of_json(std::forward<C>(p_value));
+			} else if constexpr (std::same_as<Value, MessageContent>) {
+				return std::forward<C>(p_value);
+			} else if constexpr (std::same_as<Value, Text> || std::same_as<Value, std::vector<std::uint8_t>> ||
+								 std::same_as<Value, std::shared_ptr<const json>>) {
+				return MessageContent(std::forward<C>(p_value));
+			} else if constexpr (std::convertible_to<C, const char*>) {
+				const char* const l_text = p_value;
+				return MessageContent(std::string(l_text ? l_text : ""));
+			} else if constexpr (std::same_as<Value, std::string_view>) {
+				return MessageContent(std::string(p_value));
+			} else if constexpr (std::convertible_to<C, std::string>) {
+				return MessageContent(std::string(std::forward<C>(p_value)));
+			} else {
+				return of_json(json(std::forward<C>(p_value)));
+			}
+		}
+
+		/**
+		 * Give the content away.
+		 * @return The content of the message
+		 **/
+		[[nodiscard]] MessageContent&& take() && { return std::move(m_value); }
+
+	public:
+		/**
+		 * Nothing: a message without content.
+		 **/
+		Content() = default;
+
+		/**
+		 * Any content.
+		 * @param p_value The value
+		 * @snippet usages/message.cpp contents
+		 **/
+		template<typename C>
+			requires(!std::same_as<std::remove_cvref_t<C>, Content> && ConceptContent<C>)
+		Content(C&& p_value) : m_value(of(std::forward<C>(p_value))) {}  // NOLINT(google-explicit-constructor)
+
+		/**
+		 * A JSON value from a list in braces, as json does.
+		 * @param p_values The list
+		 **/
+		Content(json::initializer_list_t p_values) : m_value(of_json(json(p_values))) {}
+	};
 
 	class Environment;
 	class Member;

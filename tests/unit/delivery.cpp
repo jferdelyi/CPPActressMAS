@@ -72,7 +72,7 @@ namespace {
 		Announcer(const std::string& p_name, std::string p_text) : Agent(p_name), m_text(std::move(p_text)) {}
 		void default_action() override {
 			broadcast(m_text);
-			send_by_name("keeper", m_text, false);
+			send_by_name("keeper", m_text, {.m_to_all = true});
 			stop();
 		}
 
@@ -321,8 +321,8 @@ namespace {
 			}
 			m_done = true;
 			environment()->remove(m_removed);
-			send_by_name("twin", std::string("by name"), true);
-			send_by_fragment_name("wi", std::string("by fragment"), true);
+			send_by_name("twin", std::string("by name"));
+			send_by_fragment_name("wi", std::string("by fragment"));
 		}
 
 	private:
@@ -389,7 +389,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				const auto l_result = send_to_many(m_receivers, std::string("share"));
+				const auto l_result = send(m_receivers, std::string("share"));
 				g_recorder.record(name() + ":" +
 								  (l_result ? std::string("ok") : cam::to_string(l_result.error().m_code)));
 			}
@@ -408,7 +408,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				const auto l_result = send_to_many(m_receivers, std::string("share"));
+				const auto l_result = send(m_receivers, std::string("share"));
 				const std::string l_named =
 					l_result                                                           ? "ok"
 					: l_result.error().m_message.find("nobody-1") != std::string::npos ? "nobody-1"
@@ -498,10 +498,9 @@ TEST_SUITE("delivery") {
 		std::thread l_runner([&l_env] { l_env.start(); });
 		REQUIRE(cam::test::wait_until([] { return g_recorder.contains("collector:setup"); }, std::chrono::seconds(30)));
 		for (int i = 0; i < 100; i++) {
-			l_env.send_content("outside", l_collector,
-							   cam::MessageContent(std::string("outside:" + std::to_string(i))));
+			l_env.send("outside", l_collector, cam::MessageContent(std::string("outside:" + std::to_string(i))));
 		}
-		l_env.send_content("outside", l_collector, cam::MessageContent(std::string("end")));
+		l_env.send("outside", l_collector, cam::MessageContent(std::string("end")));
 		l_runner.join();
 		const auto l_numbers = per_sender("collector");
 		REQUIRE(l_numbers.contains("outside"));
@@ -544,11 +543,11 @@ TEST_SUITE("delivery") {
 		std::thread l_runner([&l_env] { l_env.start(); });
 		REQUIRE(cam::test::wait_until([] { return g_recorder.contains("worker:setup"); }, std::chrono::seconds(30)));
 		for (int i = 0; i < 10; i++) {
-			l_env.send_content("outside", l_worker, cam::MessageContent(std::string("outside:" + std::to_string(i))));
+			l_env.send("outside", l_worker, cam::MessageContent(std::string("outside:" + std::to_string(i))));
 		}
 		CHECK(cam::test::wait_until([] { return g_recorder.contains("worker:outside:9"); }, std::chrono::seconds(30)));
 		// The worker stops the idle agent from inside (the case below removes it from another thread)
-		l_env.send_content("outside", l_worker, cam::MessageContent(std::string("end")));
+		l_env.send("outside", l_worker, cam::MessageContent(std::string("end")));
 		l_runner.join();
 		CHECK(per_sender("worker")["outside"].size() == 10);
 		CHECK(g_recorder.count_of("worker:end") == 1);
@@ -573,7 +572,7 @@ TEST_SUITE("delivery") {
 		});
 		int l_sent = 0;
 		while (!l_done.load()) {
-			(void) l_env.send_content("outside", cam::AgentId::generate(), cam::MessageContent(std::string("x")));
+			(void) l_env.send("outside", cam::AgentId::generate(), cam::MessageContent(std::string("x")));
 			++l_sent;
 			l_first = true;
 		}
@@ -719,7 +718,7 @@ TEST_SUITE("delivery") {
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_reader = l_env.add<Reader>("reader");
 		l_env.start();  // setup turn: the reader is inserted
-		l_env.send_content("outside", l_reader, cam::MessageContent(std::string("from outside")));
+		l_env.send("outside", l_reader, cam::MessageContent(std::string("from outside")));
 		l_env.continue_simulation(1);
 		CHECK(g_recorder.count_of("[outside -> reader]: from outside") == 1);  // the raw id, as before
 		CHECK(g_recorder.count_of("sender name:none") == 1);
@@ -825,7 +824,7 @@ TEST_SUITE("delivery") {
 		const auto l_found = l_env.agents_by_fragment("ker");
 		REQUIRE(l_found.size() == 1);
 		CHECK(l_found[0] == l_worker);
-		l_env.send_content_by_name("ext", "ker", cam::MessageContent(std::string("inside")), true, false);
+		l_env.send_by_fragment_name("ext", "ker", cam::MessageContent(std::string("inside")), {.m_to_all = true});
 		l_env.continue_simulation(1);
 		CHECK(g_recorder.count_of("worker-3:inside") == 1);
 		CHECK_FALSE(g_recorder.contains("boss:inside"));
@@ -875,10 +874,9 @@ TEST_SUITE("delivery") {
 		REQUIRE(cam::test::wait_until([] { return g_recorder.contains("collector:setup"); }, std::chrono::seconds(30)));
 		for (int i = 0; i < 100; i++) {
 			l_env.add<Quitter>("quitter");
-			l_env.send_content("outside", l_collector,
-							   cam::MessageContent(std::string("outside:" + std::to_string(i))));
+			l_env.send("outside", l_collector, cam::MessageContent(std::string("outside:" + std::to_string(i))));
 		}
-		l_env.send_content("outside", l_collector, cam::MessageContent(std::string("end")));
+		l_env.send("outside", l_collector, cam::MessageContent(std::string("end")));
 		l_runner.join();
 		const auto l_numbers = per_sender("collector");
 		REQUIRE(l_numbers.contains("outside"));
@@ -899,11 +897,11 @@ TEST_SUITE("delivery") {
 		std::thread l_runner([&l_env] { l_env.start(); });
 		REQUIRE(cam::test::wait_until([] { return g_recorder.contains("worker:setup"); }, std::chrono::seconds(30)));
 		for (int i = 0; i < 10; i++) {
-			l_env.send_content("outside", l_worker, cam::MessageContent(std::string("outside:" + std::to_string(i))));
+			l_env.send("outside", l_worker, cam::MessageContent(std::string("outside:" + std::to_string(i))));
 		}
 		CHECK(cam::test::wait_until([] { return g_recorder.contains("worker:outside:9"); }, std::chrono::seconds(30)));
 		l_env.remove(l_idle);
-		l_env.send_content("outside", l_worker, cam::MessageContent(std::string("end")));
+		l_env.send("outside", l_worker, cam::MessageContent(std::string("end")));
 		l_runner.join();
 		CHECK(per_sender("worker")["outside"].size() == 10);
 		CHECK(g_recorder.count_of("worker:end") == 1);
@@ -930,14 +928,14 @@ TEST_SUITE("delivery") {
 			}
 			l_env.start();  // inserted: their order is the order of addition
 			REQUIRE(l_env.agent_by_name("twin") == l_twins[0]);
-			l_env.send_content_by_name("ext", "twin", cam::MessageContent(std::string("x")), false, true);
+			l_env.send_by_name("ext", "twin", cam::MessageContent(std::string("x")));
 			l_env.continue_simulation(1);
 			CHECK(g_recorder.entries() == std::vector<std::string>{"got:" + l_twins[0].str()});
 
 			g_recorder.clear();
 			l_env.remove(l_twins[0]);  // outside a turn: at once
 			REQUIRE(l_env.agent_by_name("twin") == l_twins[1]);
-			l_env.send_content_by_name("ext", "twin", cam::MessageContent(std::string("x")), false, true);
+			l_env.send_by_name("ext", "twin", cam::MessageContent(std::string("x")));
 			l_env.continue_simulation(1);
 			CHECK(g_recorder.entries() == std::vector<std::string>{"got:" + l_twins[1].str()});
 		}
@@ -966,7 +964,7 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("crier:read:hear") == 0);
 	}
 
-	TEST_CASE("send_to_many serves each receiver once, and an unknown one does not stop the others") {
+	TEST_CASE("send serves each receiver once, and an unknown one does not stop the others") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		const cam::AgentId l_a = l_env.add<Hearer>("a");
@@ -978,7 +976,7 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("distributor:unknown destination") == 1);
 	}
 
-	TEST_CASE("send_to_many gives the error of its first receiver that fails") {
+	TEST_CASE("send gives the error of its first receiver that fails") {
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 3, .m_mode = Mode::Sequential});
 		const cam::AgentId l_a = l_env.add<Hearer>("a");
@@ -989,11 +987,10 @@ TEST_SUITE("delivery") {
 		CHECK(g_recorder.count_of("distributor:names:nobody-1") == 1);
 	}
 
-	TEST_CASE("a JSON value given away is not copied, one kept is, and send_to_many makes one for all") {
+	TEST_CASE("a JSON value given away is not copied, one kept is, and send makes one for all") {
 		struct Giver final : cam::Agent {
 			explicit Giver(const std::string& p_name) : Agent(p_name) {}
 			using Agent::send;
-			using Agent::send_to_many;
 		};
 		// Keeps what it receives: where a text of a JSON value stands tells whether the value was copied
 		struct Keeper final : cam::Agent {
@@ -1015,7 +1012,7 @@ TEST_SUITE("delivery") {
 		const cam::json l_kept = std::string(100, 'k');
 		REQUIRE(l_giver->send(l_ids[0], std::move(l_given)));
 		REQUIRE(l_giver->send(l_ids[0], l_kept));
-		REQUIRE(l_giver->send_to_many(l_ids, l_kept));
+		REQUIRE(l_giver->send(l_ids, l_kept));
 		l_env.start();
 		REQUIRE(l_first->m_kept.size() == 3);
 		REQUIRE(l_second->m_kept.size() == 1);

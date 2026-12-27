@@ -141,12 +141,10 @@ TEST_CASE("messages from outside the agents") {
 	//! [outside]
 	// The sender is whoever you say: "ext" here, an id no agent has. To get a reply, ask() instead
 	const cam::AgentId l_ada = l_environment.agent_by_name("pupil-ada").value();
-	(void) l_environment.send_content("ext", l_ada, std::string("by id"));
-	(void) l_environment.send_content_by_name("ext", "pupil-bob", std::string("by name"), false, true);
-	const auto l_value =
-		std::make_shared<const cam::json>(cam::json{{"by", "part of a name"}});  // a JSON value is shared
-	(void) l_environment.send_content_by_name("ext", "pupil-", l_value, true, false);
-	(void) l_environment.broadcast_content("ext", std::string("to all"));
+	(void) l_environment.send("ext", l_ada, "by id");
+	(void) l_environment.send_by_name("ext", "pupil-bob", "by name");
+	(void) l_environment.send_by_fragment_name("ext", "pupil-", {{"by", "part of a name"}}, {.m_to_all = true});
+	(void) l_environment.broadcast("ext", "to all");
 	//! [outside]
 	l_environment.start();
 	CHECK(g_notes == std::vector<std::string>{"pupil-ada: by id", "pupil-ada: {\"by\":\"part of a name\"}",
@@ -161,9 +159,9 @@ TEST_CASE("bytes from outside the agents") {
 	//! [bytes]
 	// Opaque bytes, read by the agent with as_bytes()
 	const std::vector<std::uint8_t> l_frame = {'a', 'b'};
-	(void) l_environment.send("ext", l_ada, l_frame.data(), l_frame.size());
-	(void) l_environment.send_by_name("ext", "ada", l_frame.data(), l_frame.size(), false, true);
-	(void) l_environment.broadcast("ext", l_frame.data(), l_frame.size());
+	(void) l_environment.send("ext", l_ada, l_frame);
+	(void) l_environment.send_by_name("ext", "ada", l_frame);
+	(void) l_environment.broadcast("ext", l_frame);
 	//! [bytes]
 	l_environment.start();
 	CHECK(g_notes == std::vector<std::string>{"ada: ab", "ada: ab", "ada: ab"});

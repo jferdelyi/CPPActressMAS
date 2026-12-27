@@ -196,11 +196,11 @@ namespace cam {
 
 			[[nodiscard]] const AgentId& id() const override;
 			[[nodiscard]] const std::string& name() const override;
-			Result<void> send(const AgentId& p_receiver_id, MessageContent p_content) override;
-			Result<void> send_by_name(const std::string& p_receiver_name, MessageContent p_content) override;
-			[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, MessageContent p_content,
+			Result<void> send(const AgentId& p_receiver_id, Content p_content) override;
+			Result<void> send_by_name(const std::string& p_receiver_name, Content p_content) override;
+			[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, Content p_content,
 										  std::chrono::milliseconds p_timeout) override;
-			[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+			[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
 												  std::chrono::milliseconds p_timeout) override;
 
 			/**

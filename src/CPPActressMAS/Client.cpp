@@ -76,17 +76,17 @@ std::optional<std::string> cam::Client::wait_for_environment(const std::string& 
 	return m_member.wait_for_environment(p_name, p_timeout);
 }
 
-cam::FutureReply cam::Client::ask(const AgentId& p_receiver_id, MessageContent p_content,
+cam::FutureReply cam::Client::ask(const AgentId& p_receiver_id, Content p_content,
 								  const std::chrono::milliseconds p_timeout, const SendOptions& p_options) const {
 	// Registered before the send: an adapter of the client may answer before this call returns
 	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
-	if (auto l_sent = send(l_address, s_no_name, p_receiver_id, std::move(p_content), p_options); !l_sent) {
+	if (auto l_sent = send(l_address, s_no_name, p_receiver_id, std::move(p_content).take(), p_options); !l_sent) {
 		m_member.fail_ask(l_address, l_sent.error());
 	}
 	return std::move(l_reply);
 }
 
-cam::FutureReply cam::Client::ask_by_name(const std::string& p_receiver_name, MessageContent p_content,
+cam::FutureReply cam::Client::ask_by_name(const std::string& p_receiver_name, Content p_content,
 										  const std::chrono::milliseconds p_timeout,
 										  const SendOptions& p_options) const {
 	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
@@ -103,7 +103,8 @@ cam::FutureReply cam::Client::ask_by_name(const std::string& p_receiver_name, Me
 												"no adapter named " + p_receiver_name));
 		return std::move(l_reply);
 	}
-	if (auto l_sent = send_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content), p_options); !l_sent) {
+	if (auto l_sent = send_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content).take(), p_options);
+		!l_sent) {
 		m_member.fail_ask(l_address, l_sent.error());
 	}
 	return std::move(l_reply);

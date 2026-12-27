@@ -585,8 +585,7 @@ int main(int argc, char** argv) {
 	// end of exchanges
 
 	for (int j = 0; j < l_no_postmen; j++) {
-		l_environment.send_content_by_name(cam::AgentId("env"), "postman" + std::to_string(j + 1),
-										   cam::MessageContent(std::string("finish")), false, true);
+		l_environment.send_by_name(cam::AgentId("env"), "postman" + std::to_string(j + 1), "finish");
 	}
 
 	l_environment.continue_simulation(1);

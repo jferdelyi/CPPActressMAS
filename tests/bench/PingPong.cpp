@@ -46,7 +46,7 @@ namespace {
 		void setup() override {
 			for (int i = 0; i < s_agents; i++) {
 				if (i != m_index) {
-					send_by_name("a" + std::to_string(i), MESSAGE, true);
+					send_by_name("a" + std::to_string(i), MESSAGE);
 					s_messages.fetch_add(1, std::memory_order_relaxed);
 				}
 			}

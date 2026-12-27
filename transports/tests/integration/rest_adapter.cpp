@@ -356,7 +356,7 @@ TEST_CASE("a method that a path does not take gets 405 and the methods it takes;
 	httplib::Client l_client("127.0.0.1", l_web->port());
 	// A value set on a path that is no route: read by a GET
 	const auto l_order = std::make_shared<const cam::json>(cam::json{{"path", "/v1/limit"}, {"payload", 40}});
-	REQUIRE(l_site.send_content(cam::AgentId::generate(), l_id.value(), l_order));
+	REQUIRE(l_site.send(cam::AgentId::generate(), l_id.value(), l_order));
 	REQUIRE(cam::test::wait_until(
 		[&l_client] {
 			const auto l_read = l_client.Get("/v1/limit");

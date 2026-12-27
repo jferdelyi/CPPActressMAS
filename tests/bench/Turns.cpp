@@ -148,7 +148,7 @@ namespace {
 		// Writes once more, if it still has to
 		void write() {
 			if (m_texts-- > 0) {
-				send_to_many(m_receivers, std::string("hello"));
+				send(m_receivers, std::string("hello"));
 			}
 		}
 

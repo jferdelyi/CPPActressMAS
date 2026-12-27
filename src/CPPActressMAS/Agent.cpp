@@ -253,15 +253,20 @@ void cam::Agent::after(const int p_turns, std::function<void()> p_then) {
 	waits(p_turns).m_delays.push_back({m_commons->turn() + static_cast<std::uint64_t>(p_turns), std::move(p_then)});
 }
 
-void cam::Agent::ask_content(const std::vector<AgentId>& p_receiver_ids, const MessageContent& p_content,
-							 const int p_turns, std::function<void(const Replies&)> p_then) {
+void cam::Agent::ask(const AgentId& p_receiver_id, const Content& p_content, const int p_turns,
+					 std::function<void(const Replies&)> p_then) {
+	ask(std::vector<AgentId>{p_receiver_id}, p_content, p_turns, std::move(p_then));
+}
+
+void cam::Agent::ask(const std::vector<AgentId>& p_receiver_ids, const Content& p_content, const int p_turns,
+					 std::function<void(const Replies&)> p_then) {
 	Waits& l_waits = waits(p_turns);
 	const AgentId l_address = AgentId::generate();
 	// Opened before the send: a reply may come before this returns
 	m_commons->open(l_address, l_waits);
 	std::size_t l_expected = 0;
 	for (const AgentId& l_receiver_id: p_receiver_ids) {
-		if (host()->send_content(l_address, name(), l_receiver_id, MessageContent(p_content), {})) {
+		if (host()->send_content(l_address, name(), l_receiver_id, MessageContent(p_content.m_value), {})) {
 			l_expected++;
 		}
 	}
@@ -295,55 +300,16 @@ void cam::Agent::receive(MessagePointer&& p_message) {
 	m_messages.enqueue(std::move(p_message));
 }
 
-namespace {
-
-	// The bytes of a message as its content; none without bytes
-	cam::MessageContent bytes_content(const uint8_t* p_message, const size_t& p_length) {
-		return p_message ? std::vector<std::uint8_t>(p_message, p_message + p_length) : std::vector<std::uint8_t>();
-	}
-
-	// A text as the content of a message; empty without text
-	cam::MessageContent text_content(const char* p_text) {
-		return std::string(p_text ? p_text : "");
-	}
-
-} // namespace
-
-cam::MessageContent cam::Agent::content_of(json p_message) {
-	// Shared read-only by its receivers; the block of the value and its counter is recycled per thread
-	return std::shared_ptr<const json>(std::allocate_shared<json>(RecyclingAllocator<json>(), std::move(p_message)));
-}
-
-cam::Result<void> cam::Agent::send(const AgentId& p_receiver_id, json p_message, const SendOptions& p_options) const {
-	return host()->send_content(id(), name(), p_receiver_id, content_of(std::move(p_message)), p_options);
-}
-
-cam::Result<void> cam::Agent::send(const AgentId& p_receiver_id, std::string p_text,
+cam::Result<void> cam::Agent::send(const AgentId& p_receiver_id, Content p_content,
 								   const SendOptions& p_options) const {
-	return host()->send_content(id(), name(), p_receiver_id, MessageContent(std::move(p_text)), p_options);
+	return host()->send_content(id(), name(), p_receiver_id, std::move(p_content).take(), p_options);
 }
 
-cam::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const char* p_text,
+cam::Result<void> cam::Agent::send(const std::vector<AgentId>& p_receiver_ids, const Content& p_content,
 								   const SendOptions& p_options) const {
-	return host()->send_content(id(), name(), p_receiver_id, text_content(p_text), p_options);
-}
-
-cam::Result<void> cam::Agent::send_text(const AgentId& p_receiver_id, const Text& p_text,
-										const SendOptions& p_options) const {
-	return host()->send_content(id(), name(), p_receiver_id, MessageContent(p_text), p_options);
-}
-
-cam::Result<void> cam::Agent::send(const AgentId& p_receiver_id, const uint8_t* p_message, const size_t& p_length,
-								   const SendOptions& p_options) const {
-	return host()->send_content(id(), name(), p_receiver_id, bytes_content(p_message, p_length), p_options);
-}
-
-cam::Result<void> cam::Agent::send_content_to_many(const std::vector<AgentId>& p_receiver_ids,
-												   const MessageContent& p_content,
-												   const SendOptions& p_options) const {
 	Result<void> l_result;
 	for (const AgentId& l_receiver_id: p_receiver_ids) {
-		auto l_sent = host()->send_content(id(), name(), l_receiver_id, MessageContent(p_content), p_options);
+		auto l_sent = host()->send_content(id(), name(), l_receiver_id, MessageContent(p_content.m_value), p_options);
 		if (!l_sent && l_result) {
 			l_result = std::move(l_sent);
 		}
@@ -351,81 +317,20 @@ cam::Result<void> cam::Agent::send_content_to_many(const std::vector<AgentId>& p
 	return l_result;
 }
 
-cam::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, json p_message, const bool p_first_only,
+cam::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, Content p_content,
 										   const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_receiver_name, content_of(std::move(p_message)), false,
-										p_first_only, p_options);
+	return host()->send_content_by_name(id(), name(), p_receiver_name, std::move(p_content).take(), false,
+										!p_options.m_to_all, p_options);
 }
 
-cam::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, std::string p_text,
-										   const bool p_first_only, const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_receiver_name, MessageContent(std::move(p_text)), false,
-										p_first_only, p_options);
-}
-
-cam::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const char* p_text,
-										   const bool p_first_only, const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_receiver_name, text_content(p_text), false, p_first_only,
-										p_options);
-}
-
-cam::Result<void> cam::Agent::send_text_by_name(const std::string& p_name, const Text& p_text, const bool p_is_fragment,
-												const bool p_first_only, const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_name, MessageContent(p_text), p_is_fragment, p_first_only,
-										p_options);
-}
-
-cam::Result<void> cam::Agent::send_by_name(const std::string& p_receiver_name, const uint8_t* p_message,
-										   const size_t& p_length, const bool p_first_only,
-										   const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_receiver_name, bytes_content(p_message, p_length), false,
-										p_first_only, p_options);
-}
-
-cam::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, json p_message,
-													const bool p_first_only, const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_fragment_name, content_of(std::move(p_message)), true,
-										p_first_only, p_options);
-}
-
-cam::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, std::string p_text,
-													const bool p_first_only, const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_fragment_name, MessageContent(std::move(p_text)), true,
-										p_first_only, p_options);
-}
-
-cam::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, const char* p_text,
-													const bool p_first_only, const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_fragment_name, text_content(p_text), true, p_first_only,
-										p_options);
-}
-
-cam::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment_name, const uint8_t* p_message,
-													const size_t& p_length, const bool p_first_only,
+cam::Result<void> cam::Agent::send_by_fragment_name(const std::string& p_fragment, Content p_content,
 													const SendOptions& p_options) const {
-	return host()->send_content_by_name(id(), name(), p_fragment_name, bytes_content(p_message, p_length), true,
-										p_first_only, p_options);
+	return host()->send_content_by_name(id(), name(), p_fragment, std::move(p_content).take(), true,
+										!p_options.m_to_all, p_options);
 }
 
-cam::Result<void> cam::Agent::broadcast(json p_message, const SendOptions& p_options) const {
-	return host()->broadcast_content(id(), name(), content_of(std::move(p_message)), p_options);
-}
-
-cam::Result<void> cam::Agent::broadcast(std::string p_text, const SendOptions& p_options) const {
-	return host()->broadcast_content(id(), name(), MessageContent(std::move(p_text)), p_options);
-}
-
-cam::Result<void> cam::Agent::broadcast(const char* p_text, const SendOptions& p_options) const {
-	return host()->broadcast_content(id(), name(), text_content(p_text), p_options);
-}
-
-cam::Result<void> cam::Agent::broadcast_text(const Text& p_text, const SendOptions& p_options) const {
-	return host()->broadcast_content(id(), name(), MessageContent(p_text), p_options);
-}
-
-cam::Result<void> cam::Agent::broadcast(const uint8_t* p_message, const size_t& p_length,
-										const SendOptions& p_options) const {
-	return host()->broadcast_content(id(), name(), bytes_content(p_message, p_length), p_options);
+cam::Result<void> cam::Agent::broadcast(Content p_content, const SendOptions& p_options) const {
+	return host()->broadcast_content(id(), name(), std::move(p_content).take(), p_options);
 }
 
 void cam::Agent::reset() {
