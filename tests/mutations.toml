@@ -5,10 +5,9 @@
 # mutation in the same commit, and a mutation that no test catches gets its test.
 # The files of the library changed most often over the last 100 commits, the first five with the equals of the fifth, have
 # three mutations or more each:
-#   include/CPPActressMAS/Environment.h, include/CPPActressMAS/Agent.h, src/CPPActressMAS/Environment.cpp,
-#   include/CPPActressMAS/transport/Types.h, include/CPPActressMAS/Message.h, src/CPPActressMAS/detail/Member.cpp,
-#   transports/transport/mqtt/MqttTransport.cpp
-# src/CPPActressMAS/transport/Endpoint.cpp, which follows them, has three too.
+#   include/CPPActressMAS/Environment.h, src/CPPActressMAS/Environment.cpp, include/CPPActressMAS/Agent.h,
+#   include/CPPActressMAS/detail/AgentCollection.h, src/CPPActressMAS/detail/AgentCollection.cpp
+# src/CPPActressMAS/Agent.cpp and transports/transport/mqtt/MqttTransport.cpp, which follow them, have three too.
 # Retired: M21 made a search of every agent of a name say it delivered when it found none; no caller reads what that
 # search returns, so nothing could catch it (M34 breaks the search of the first agent of a name instead).
 
@@ -964,6 +963,7 @@ new = '''m_commons.is_parallel_turn() || m_is_sharing'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
 
 # A thread of the pool takes the call of the end for the one of a turn
+# (it yields between the two reads: without it, the bug is back too, but shows two times out of three only)
 [[mutation]]
 id = "M124"
 file = "src/CPPActressMAS/detail/TurnPool.cpp"
@@ -979,6 +979,7 @@ old = '''		Activity l_called = CALLED;
 new = '''		if (m_stop.load(std::memory_order_acquire)) {
 			return;
 		}
+		std::this_thread::yield();
 		Activity l_called = CALLED;
 		if (!l_activity.compare_exchange_strong(l_called, WORKING, std::memory_order_acq_rel)) {
 			continue;  // the call was taken back
@@ -1042,6 +1043,14 @@ file = "src/CPPActressMAS/Agent.cpp"
 old = '''if (m_commons && !l_has_left) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 60 --output-on-failure'''
+
+# An agent sees what it shows itself among the others
+[[mutation]]
+id = "M132"
+file = "include/CPPActressMAS/Agent.h"
+old = '''return Look<View>(commons(), &id());'''
+new = '''return Look<View>(commons(), nullptr);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 120 --output-on-failure'''
 
 # A type of the program is sent as the text of its JSON value
 [[mutation]]

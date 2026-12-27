@@ -313,7 +313,7 @@ namespace {
 	// so every namespace of this process carries a random suffix.
 	const std::string& process_suffix() {
 		static const std::string s_suffix = [] {
-			std::random_device l_device;
+			std::random_device l_device;  // unseeded: a name that no other run has
 			return std::to_string(l_device() % 1000000);
 		}();
 		return s_suffix;

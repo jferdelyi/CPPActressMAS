@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
 		g_ca_file = *l_ca_file;
 		g_other_ca_file = *l_other_ca_file;
 	}
-	std::random_device l_device;
+	std::random_device l_device;  // unseeded: a name that no other run has
 	g_prefix = "cam-test-adapter-" + std::to_string(l_device() % 1000000);
 	doctest::Context l_context(argc, argv);
 	return l_context.run();
