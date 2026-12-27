@@ -62,8 +62,11 @@ token from a file or a variable of your system, not from the code.
 - Two people of the same network cannot be told apart, and no log says who did what.
 - A member of a namespace may flood it: the boxes of the agents have no bound, as in ActressMAS.
 - `rustls-webpki` 0.102.8 comes with `rumqttc` 0.25.1, in the Rust tools. It has five advisories. `rumqttc` uses it for
-  an error type only; the certificates are checked by a corrected version. The weekly audit names these five, and fails
-  on any other.
+  an error type only; the certificates are checked by a corrected version. The weekly audit ignores these five
+  by name.
+- `zbus` 5.19.0 comes with AccessKit, which serves the screen readers, in the windows of the Rust tools under Linux. A
+  message from another program of the session can cut the window off from D-Bus (RUSTSEC-2026-0724). No version of
+  AccessKit takes the corrected `zbus` yet. The weekly audit ignores this advisory by name too, and fails on any other.
 - Zenoh stays at 1.7.1: the versions from 1.9.0 to 1.10.2 bring `lz4_flex` 0.10.0 (RUSTSEC-2026-0041). The C library of 1.7.1 holds an
   affected version too. It is used when the compression of Zenoh is on, which this project never turns on.
 

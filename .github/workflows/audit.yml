@@ -27,10 +27,14 @@ jobs:
       - name: cargo-audit
         run: cargo install --locked cargo-audit --version 0.23.0
       # rustls-webpki 0.102.8 comes with rumqttc 0.25.1, which uses it as an error type only: the certificates are
-      # checked by rustls 0.23 through rustls-webpki 0.103. Its five advisories are ignored until rumqttc moves on; any
-      # other advisory fails the run
+      # checked by rustls 0.23 through rustls-webpki 0.103. Its five advisories are ignored until rumqttc moves on.
+      # zbus 5.19.0 comes with AccessKit, for the screen readers, in the windows under Linux only.
+      # RUSTSEC-2026-0724 is a local denial of service: a message can cut the window off from D-Bus.
+      # It is corrected in zbus 6.9.0, which no version of accesskit_unix takes (0.24.2 asks for 5.19):
+      # ignored until one does.
+      # Any other advisory fails the run
       - name: Audit tools/Cargo.lock
         run: >-
           cargo audit --file tools/Cargo.lock
           --ignore RUSTSEC-2026-0049 --ignore RUSTSEC-2026-0098 --ignore RUSTSEC-2026-0099
-          --ignore RUSTSEC-2026-0104 --ignore RUSTSEC-2026-0382
+          --ignore RUSTSEC-2026-0104 --ignore RUSTSEC-2026-0382 --ignore RUSTSEC-2026-0724
