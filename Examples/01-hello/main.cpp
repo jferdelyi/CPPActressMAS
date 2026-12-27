@@ -30,13 +30,13 @@ namespace {
 			explicit Greeter(const std::string& p_name) : Agent(p_name) {}
 
 			// Once, before the first turn of the agent
-			void setup() override { cam::print("Hello, I am ", get_name()); }
+			void setup() override { cam::print("Hello, I am ", name()); }
 
 			// Each turn in which no message came
 			void default_action() override {
-				cam::print(get_name(), ": turn ", turn());
+				cam::print(name(), ": turn ", turn());
 				if (turn() == 3) {
-					cam::print(get_name(), ": goodbye");
+					cam::print(name(), ": goodbye");
 					stop();
 				}
 			}

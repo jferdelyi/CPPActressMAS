@@ -53,11 +53,11 @@ Each name links to its header, where every parameter is described. The same text
 | `find_environment(name)` | the id of another environment, once it is online |
 | `random()` | the [draws](#random) of the simulation |
 | `cam::print(parts...)` | prints one line, whole, whatever the other threads print |
-| `get_id()`, `get_name()` | its identity |
-| `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find the others |
-| `get_agent_name(id)`, `agents_count()` | the name of another agent; how many there are |
+| `id()`, `name()` | its identity |
+| `agents_by_name(name)`, `agent_by_name(name)`, `agents_by_fragment(fragment)`, `all_agents()` | find the others |
+| `agent_name(id)`, `agents_count()` | the name of another agent; how many there are |
 | `format(message)` | a message as `[sender -> receiver]: content` |
-| `get_environment()` | the environment it runs in |
+| `environment()` | the environment it runs in |
 | `is_setup()`, `is_dead()`, `is_in_transit()` | its state |
 
 A content is a text, a JSON value, or bytes with their size.
@@ -99,9 +99,9 @@ that moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a 
 |---|---|
 | `add<T>(arguments...)`, `add(agent)` | adds an agent; gives its id |
 | `remove(id)`, `get(id)` | removes an agent; gives an agent, to a class derived from the environment |
-| `get_agents_by_name(name)`, `get_first_agent_by_name(name)`, `get_filtered_agents(fragment)`, `all_agents()` | find agents |
-| `get_agent_name(id)`, `agents_count()`, `random_agent()` | a name; how many; one at random |
-| `seed()`, `random()`, `get_id()` | the seed of its random order; its [draws](#random); its id |
+| `agents_by_name(name)`, `agent_by_name(name)`, `agents_by_fragment(fragment)`, `all_agents()` | find agents |
+| `agent_name(id)`, `agents_count()`, `random_agent()` | a name; how many; one at random |
+| `seed()`, `random()`, `id()` | the seed of its random order; its [draws](#random); its id |
 | `look<View>()` | what the agents show, between two turns |
 | `share(value)`, `shared<T>()`, `change<T>(function)` | a value every agent reads and changes, by its type |
 | `create_space<S>(arguments...)`, `space<S>()` | makes a [grid](#grid) before the agents run; finds it by its type |
@@ -131,7 +131,7 @@ environment. `wait()` waits without stopping, and gives the exception that ended
 | Function | What it does |
 |---|---|
 | `connect()`, `connect(transport)`, `disconnect()`, `is_connected()` | joins its network, leaves it |
-| `set_network(network)`, `get_network()` | the network it uses |
+| `set_network(network)`, `network()` | the network it uses |
 | `environments()` | the other environments it knows |
 | `wait_for_environment(name, delay)` | waits for one of them; its id, or nothing after the delay |
 | `statistics()` | what it sent, received, lost |
@@ -209,9 +209,9 @@ same run for the same seed. In `Parallel`, each thread draws its own series.
 |---|---|
 | `kind()` | what it carries: a text, a JSON value, bytes or nothing |
 | `as_text()`, `as_json()`, `as_bytes()` | the content, empty when it is of another kind |
-| `content()`, `get_content()` | the content as JSON whatever its kind; as it was given |
-| `get_sender()`, `get_sender_name()`, `get_receiver()` | who wrote it, to whom |
-| `get_sender_environment()` | the environment it came from, empty when it is local |
+| `content()`, `to_json()` | the content as it was given; as JSON whatever its kind |
+| `sender()`, `sender_name()`, `receiver()` | who wrote it, to whom |
+| `sender_environment()` | the environment it came from, empty when it is local |
 | `parse()`, `parse_rest()`, `parse_one()` | a text cut into an action and its parameters |
 | `to_string()`, `format()` | to print it |
 
@@ -229,7 +229,7 @@ It is written in JSON as a string (`to_json`, `from_json`).
 | `environments()`, `wait_for_environment(name, delay)` | the environments of the namespace; waits for one of them |
 | `ask(...)`, `ask_by_name(...)`, `ask_environment(...)` | as those of the [environment](#environment) |
 | `attach(adapter)`, `detach(name)` | carries an adapter: a gateway |
-| `get_id()` | its id |
+| `id()` | its id |
 
 ## Adapter
 

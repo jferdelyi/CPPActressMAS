@@ -44,9 +44,9 @@ namespace {
 
 		void default_action() override {
 			if (m_child) {
-				get_environment()->remove(*m_child);
+				environment()->remove(*m_child);
 			}
-			m_child = get_environment()->add<Child>(get_name() + "-child");
+			m_child = environment()->add<Child>(name() + "-child");
 		}
 	};
 

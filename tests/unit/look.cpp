@@ -72,7 +72,7 @@ namespace {
 				m_act(*this);
 			}
 		}
-		using Agent::get_environment;
+		using Agent::environment;
 		using Agent::look;
 		using Agent::show;
 		using Agent::turn;
@@ -132,7 +132,7 @@ TEST_CASE("what an agent showed before its first turn is seen from that turn on,
 		});
 		const auto l_viewer = std::make_shared<Actor>("viewer", [&](Actor& p_actor) {
 			p_actor.m_seen.push_back(p_actor.numbers());
-			p_actor.m_found.push_back(p_actor.number_of(l_shower->get_id()));
+			p_actor.m_found.push_back(p_actor.number_of(l_shower->id()));
 		});
 		l_environment.add(l_viewer);
 		l_environment.add(l_shower);
@@ -158,7 +158,7 @@ TEST_CASE("Parallel: what an agent shows in a turn, once or more, for the first 
 			// After the shower, when its thread gets there in time
 			(void) cam::test::wait_until([&] { return l_shown == p_actor.turn(); }, 20ms, 0ms);
 			p_actor.m_seen.push_back(p_actor.numbers());
-			p_actor.m_found.push_back(p_actor.number_of(l_shower->get_id()));
+			p_actor.m_found.push_back(p_actor.number_of(l_shower->id()));
 		}));
 		l_environment.add(l_viewers.back());
 	};
@@ -188,7 +188,7 @@ TEST_CASE("an agent shows views of several types, and sees itself by its id only
 			"both",
 			[](Actor& p_actor) {
 				p_actor.m_seen.push_back(p_actor.numbers());
-				p_actor.m_found.push_back(p_actor.number_of(p_actor.get_id()));
+				p_actor.m_found.push_back(p_actor.number_of(p_actor.id()));
 			},
 			[](Actor& p_actor) {
 				p_actor.show(Card{7});
@@ -246,9 +246,9 @@ TEST_CASE("an agent removed before its insertion, while another looks at it, liv
 			return;
 		}
 		const cam::AgentId l_id =
-			p_actor.get_environment()->add<Actor>("short", Actor::Act(), [](Actor& p_short) { p_short.show(Card{3}); });
+			p_actor.environment()->add<Actor>("short", Actor::Act(), [](Actor& p_short) { p_short.show(Card{3}); });
 		for (const auto& l_seen: p_actor.look<Card>()) {
-			std::thread([&] { p_actor.get_environment()->remove(l_id); }).join();
+			std::thread([&] { p_actor.environment()->remove(l_id); }).join();
 			l_notes.push_back(l_seen.m_name + " " + std::to_string(l_seen.m_view.m_text.size()));
 		}
 		l_notes.push_back(p_actor.look<Card>().empty() ? "gone" : "there");
@@ -314,7 +314,7 @@ TEST_CASE("an agent that goes to another environment is seen there only, as it s
 		CHECK(names_of(l_first->look<Card>()).size() == 1);
 		bool l_is_kept = false;
 		SUBCASE("removed from the first one") {
-			l_first->remove(l_shower->get_id());
+			l_first->remove(l_shower->id());
 			CHECK(l_first->look<Card>().empty());
 			l_is_kept = true;
 		}
@@ -375,7 +375,7 @@ TEST_CASE("the environment looks between two turns, never while the agents run")
 		l_environment.add<Actor>("a", [&](Actor& p_actor) {
 			p_actor.show(Card{1});
 			try {
-				(void) p_actor.get_environment()->look<Card>();
+				(void) p_actor.environment()->look<Card>();
 			} catch (const std::logic_error&) { l_refused++; }
 		});
 		l_environment.m_hook = [&](int) {
@@ -411,9 +411,9 @@ TEST_CASE("agents that come, show, look and leave from every thread of a Paralle
 	for (int i = 0; i < 50; i++) {
 		l_environment.add<Actor>("parent", [&](Actor& p_actor) {
 			const cam::AgentId l_id =
-				p_actor.get_environment()->add<Actor>("child", l_child, [](Actor& p_child) { p_child.show(Card{-1}); });
+				p_actor.environment()->add<Actor>("child", l_child, [](Actor& p_child) { p_child.show(Card{-1}); });
 			if (p_actor.turn() % 4 == 0) {
-				p_actor.get_environment()->remove(l_id);
+				p_actor.environment()->remove(l_id);
 			}
 		});
 	}

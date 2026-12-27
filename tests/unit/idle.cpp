@@ -66,7 +66,7 @@ namespace {
 	struct Visitor final : cam::Agent {
 		explicit Visitor(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			g_recorder.record(get_name() + ":acted");
+			g_recorder.record(name() + ":acted");
 			if (++m_turns >= 3) {
 				stop();
 			}
@@ -78,7 +78,7 @@ namespace {
 	struct Answerer final : cam::Agent {
 		Answerer(const std::string& p_name, std::atomic<bool>& p_leave) : Agent(p_name), m_leave(p_leave) {}
 		void action(const cam::MessagePointer& p_message) override {
-			(void) send(p_message->get_sender(), "re:" + p_message->as_text());
+			(void) send(p_message->sender(), "re:" + p_message->as_text());
 		}
 		void default_action() override {
 			if (m_leave.load()) {
@@ -97,7 +97,7 @@ namespace {
 				m_moved = can_move(m_target) && move(m_target);
 				return;
 			}
-			g_recorder.record(get_name() + ":running@" + get_environment()->get_id());
+			g_recorder.record(name() + ":running@" + environment()->id());
 			stop();
 		}
 		[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
@@ -271,12 +271,12 @@ TEST_CASE("an idle environment receives an agent by migration, runs it, then idl
 	CountingEnvironment l_home(false, loopback("idle-move"));
 	CountingEnvironment l_garage(false, loopback("idle-move"));
 	l_garage.register_agent_type<Mover>("IdleMover");
-	l_home.add<Mover>("mover", l_garage.get_id());
+	l_home.add<Mover>("mover", l_garage.id());
 	{
 		const Started l_garage_started(l_garage);
 		const Started l_home_started(l_home);
-		CHECK(cam::test::wait_until([&l_garage] { return g_recorder.contains("mover:running@" + l_garage.get_id()); },
-									10s));
+		CHECK(
+			cam::test::wait_until([&l_garage] { return g_recorder.contains("mover:running@" + l_garage.id()); }, 10s));
 		CHECK(cam::test::wait_until([&l_garage] { return l_garage.agents_count() == 0; }, 5s));
 		std::this_thread::sleep_for(100ms);
 		const int l_turns = l_garage.m_turns.load();

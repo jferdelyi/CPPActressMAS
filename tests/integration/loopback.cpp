@@ -49,7 +49,7 @@ namespace {
 	struct Receiver final : cam::Agent {
 		explicit Receiver(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + p_message->to_string());
 			g_recorder.record("from:" + format(p_message));
 		}
 	};
@@ -66,9 +66,9 @@ namespace {
 			}
 			if (const auto l_result = send(m_target_id, raw(m_text), m_text.size()); l_result) {
 				m_sent = true;
-				g_recorder.record(get_name() + ":sent");
+				g_recorder.record(name() + ":sent");
 			} else {
-				g_recorder.record(get_name() + ":" + to_string(l_result.error().m_code));
+				g_recorder.record(name() + ":" + to_string(l_result.error().m_code));
 			}
 		}
 
@@ -82,8 +82,7 @@ namespace {
 	struct OriginReader final : cam::Agent {
 		explicit OriginReader(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":from:" + p_message->get_sender_name() + "@" +
-							  p_message->get_sender_environment());
+			g_recorder.record(name() + ":from:" + p_message->sender_name() + "@" + p_message->sender_environment());
 		}
 	};
 
@@ -95,7 +94,7 @@ namespace {
 								 : p_message->kind() == cam::ContentKind::Json  ? "json"
 								 : p_message->kind() == cam::ContentKind::Bytes ? "bytes"
 																				: "none";
-			g_recorder.record(get_name() + ":" + l_kind + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + l_kind + ":" + p_message->to_string());
 		}
 	};
 
@@ -153,7 +152,7 @@ namespace {
 			}
 			const std::string l_text = "m" + std::to_string(++m_count);
 			if (send(m_target_id, raw(l_text), l_text.size())) {
-				g_recorder.record(get_name() + ":sent:" + l_text);
+				g_recorder.record(name() + ":sent:" + l_text);
 			}
 		}
 
@@ -176,7 +175,7 @@ namespace {
 			m_done = true;
 			for (int i = 0; i < m_total; i++) {
 				if (!send(m_target_id, "b" + std::to_string(i))) {
-					g_recorder.record(get_name() + ":refused");
+					g_recorder.record(name() + ":refused");
 				}
 			}
 		}
@@ -196,8 +195,7 @@ namespace {
 			}
 			m_done = true;
 			const auto l_result = broadcast(raw("all"), 3, cam::transport::SendOptions{.m_scope = m_scope});
-			g_recorder.record(get_name() +
-							  (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
+			g_recorder.record(name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
 		}
 
 	private:
@@ -222,8 +220,7 @@ namespace {
 			const cam::transport::SendOptions l_options{.m_scope = m_scope};
 			const auto l_result = m_fragment ? send_by_fragment_name(m_target, raw("hi"), 2, m_first_only, l_options)
 											 : send_by_name(m_target, raw("hi"), 2, m_first_only, l_options);
-			g_recorder.record(get_name() +
-							  (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
+			g_recorder.record(name() + (l_result ? ":sent" : ":" + std::string(to_string(l_result.error().m_code))));
 		}
 
 	private:
@@ -270,10 +267,9 @@ namespace {
 	struct Prober final : cam::Agent {
 		Prober(const std::string& p_name, std::string p_target) : Agent(p_name), m_target(std::move(p_target)) {}
 		void default_action() override {
-			g_recorder.record(get_name() + ":target:" + (can_move(m_target) ? "yes" : "no"));
-			g_recorder.record(get_name() + ":own:" + (can_move(get_environment()->get_id()) ? "yes" : "no"));
-			g_recorder.record(get_name() +
-							  ":unknown:" + (can_move("cccccccc-0000-4000-8000-000000000003") ? "yes" : "no"));
+			g_recorder.record(name() + ":target:" + (can_move(m_target) ? "yes" : "no"));
+			g_recorder.record(name() + ":own:" + (can_move(environment()->id()) ? "yes" : "no"));
+			g_recorder.record(name() + ":unknown:" + (can_move("cccccccc-0000-4000-8000-000000000003") ? "yes" : "no"));
 		}
 
 	private:
@@ -308,7 +304,7 @@ namespace {
 		// A learnt B from its retained presence at connect.
 		const auto l_known = l_a.environments();
 		REQUIRE(l_known.size() == 1);
-		CHECK(l_known[0].m_id == l_b.get_id());
+		CHECK(l_known[0].m_id == l_b.id());
 		CHECK(l_known[0].m_name == "B");
 		CHECK(l_known[0].m_online);
 		CHECK(l_known[0].m_node == p_transport->node_id());
@@ -390,7 +386,7 @@ TEST_SUITE("loopback") {
 		CHECK_FALSE(l_env.is_connected());
 		CHECK(l_env.environments().empty());
 		CHECK(l_env.statistics().m_sent == 0);
-		CHECK(cam::transport::is_canonical_uuid(l_env.get_id()));  // the id exists offline
+		CHECK(cam::transport::is_canonical_uuid(l_env.id()));  // the id exists offline
 
 		const auto l_twice = l_env.disconnect();
 		REQUIRE_FALSE(l_twice);
@@ -433,7 +429,7 @@ TEST_SUITE("loopback") {
 		auto l_transport = open_loopback();
 		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
-		l_a.add<Prober>("p", l_b.get_id());
+		l_a.add<Prober>("p", l_b.id());
 		l_a.start();  // setup
 		l_a.start();  // offline: never
 		REQUIRE(l_b.connect(l_transport, named("B")));
@@ -477,7 +473,7 @@ TEST_SUITE("loopback") {
 			l_a.start();  // directory learnt; the sender set up
 			l_a.start();  // the sender sends to r through the transport
 			l_b.start();  // the message is applied at the boundary and read in the turn
-			CHECK(g_recorder.count_of("r:from:" + l_long_name + "@" + l_a.get_id()) == 1);
+			CHECK(g_recorder.count_of("r:from:" + l_long_name + "@" + l_a.id()) == 1);
 			REQUIRE(l_b.disconnect());
 			REQUIRE(l_a.disconnect());
 		};
@@ -781,9 +777,8 @@ TEST_SUITE("loopback") {
 			l_envelope.m_target_id = l_receiver.str();
 			l_envelope.m_content_encoding = cam::ContentEncoding::Text;
 			l_envelope.m_content.assign(p_text.begin(), p_text.end());
-			REQUIRE(
-				l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvIn, l_peer.ns(), l_b.get_id()},
-							   std::move(l_envelope)));
+			REQUIRE(l_peer.enqueue(cam::transport::Address{cam::transport::AddressKind::EnvIn, l_peer.ns(), l_b.id()},
+								   std::move(l_envelope)));
 			CHECK(l_peer.flush_outbox().empty());
 		};
 		const auto l_rejected = l_b.statistics().m_rejected;
@@ -815,8 +810,7 @@ TEST_SUITE("loopback") {
 		l_envelope.m_target_id = l_receiver.str();
 		l_envelope.m_content_encoding = cam::ContentEncoding::Json;
 		l_envelope.m_content = {'{'};
-		REQUIRE(
-			l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_b.get_id()), std::move(l_envelope)));
+		REQUIRE(l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_b.id()), std::move(l_envelope)));
 		CHECK(l_peer.flush_outbox().empty());
 		const auto l_rejected = l_b.statistics().m_rejected;
 		l_b.start();
@@ -830,7 +824,7 @@ TEST_SUITE("loopback") {
 		g_recorder.clear();
 		auto l_answers = std::make_shared<std::atomic<int>>(0);
 		TestEnvironment l_b("B");
-		const std::string l_id = l_b.get_id();
+		const std::string l_id = l_b.id();
 		cam::transport::LoopbackOptions l_options;
 		l_options.m_rewrite = [l_answers, l_id](cam::transport::Envelope& p_envelope) {
 			if (p_envelope.m_kind == cam::transport::EnvelopeKind::Message && p_envelope.m_sender_environment == l_id) {

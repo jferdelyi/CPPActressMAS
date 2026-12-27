@@ -181,7 +181,7 @@ namespace {
 
 			const double l_r2 = s_insect_rand->next_double();
 			if (l_r2 < 0.4) {
-				m_world->breed(*this, *get_environment(), l_new_line, l_new_column,
+				m_world->breed(*this, *environment(), l_new_line, l_new_column,
 							   m_energy / 2);  // Environment.Add(newInsect)
 				return true;
 			}
@@ -293,7 +293,7 @@ namespace {
 									l_new_line, l_new_column);
 
 			const cam::AgentId l_sheep = m_world->eat(*this, l_new_line, l_new_column);
-			get_environment()->remove(l_sheep);
+			environment()->remove(l_sheep);
 
 			return true;
 		}

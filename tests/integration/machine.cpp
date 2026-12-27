@@ -113,7 +113,7 @@ namespace {
 				Agent(p_name),
 				m_home_id(std::move(p_home_id)),
 				m_away_id(std::move(p_away_id)) {}
-		void setup() override { g_recorder.record(get_name() + ":setup@" + get_environment()->get_id()); }
+		void setup() override { g_recorder.record(name() + ":setup@" + environment()->id()); }
 		void default_action() override {
 			if (m_hops == 0) {
 				if (move(m_away_id)) {
@@ -127,8 +127,7 @@ namespace {
 				}
 			} else {
 				++m_counter;
-				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() +
-								  " counter=" + std::to_string(m_counter));
+				g_recorder.record(name() + ":done@" + environment()->id() + " counter=" + std::to_string(m_counter));
 				stop();
 			}
 		}
@@ -396,12 +395,12 @@ TEST_SUITE("machine") {
 		const auto l_ready = l_peer.wait_for_prefix("ready ", 20s);
 		REQUIRE(l_ready);
 		const std::string l_away = l_ready->substr(0, l_ready->find(' '));
-		l_parent.add<Traveler>("traveler", l_parent.get_id(), l_away);
+		l_parent.add<Traveler>("traveler", l_parent.id(), l_away);
 		l_parent.add<Keeper>("keeper");
 		const bool l_done = run_until({&l_parent}, [] { return recorded_prefix("traveler:done@"); }, 30s);
 		CHECK(l_done);
-		CHECK(g_recorder.count_of("traveler:done@" + l_parent.get_id() + " counter=3") == 1);  // state carried over
-		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.get_id()) == 2);
+		CHECK(g_recorder.count_of("traveler:done@" + l_parent.id() + " counter=3") == 1);  // state carried over
+		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.id()) == 2);
 		REQUIRE(l_parent.disconnect());
 		CHECK(l_peer.finish() == 0);
 		CHECK(l_peer.count("record traveler:setup@" + l_away) == 1);

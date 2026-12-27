@@ -199,7 +199,7 @@ class GameAgent final : public cam::Agent {
 				const auto [l_action, l_parameters] = p_message->parse_rest();
 
 				if (l_action == "state") {
-					handle_state(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
+					handle_state(agent_name(p_message->sender()).value_or(""), l_parameters);
 				}
 			} catch (const std::exception& p_exception) {
 				cam::dotnet::write_line(std::string("GameAgent error: ") + p_exception.what());
@@ -222,7 +222,7 @@ class StrategyAgent final : public cam::Agent {
 			// parameters: "<ui> <ubar>"
 			const auto l_toks = cam::dotnet::split(cam::dotnet::trim(p_parameters));
 			if (l_toks.size() < 2) {
-				cam::dotnet::write_line(get_name() + ": payoff message malformed: '" + p_parameters + "'");
+				cam::dotnet::write_line(name() + ": payoff message malformed: '" + p_parameters + "'");
 				return;
 			}
 
@@ -230,8 +230,8 @@ class StrategyAgent final : public cam::Agent {
 			const double l_u_bar = cam::dotnet::to_double(l_toks[1]);
 
 			if (l_u_bar <= 0.0) {
-				cam::dotnet::write_line(get_name() + ": average payoff non-positive (" +
-										cam::dotnet::to_string(l_u_bar) + "), proportion not updated.");
+				cam::dotnet::write_line(name() + ": average payoff non-positive (" + cam::dotnet::to_string(l_u_bar) +
+										"), proportion not updated.");
 				return;
 			}
 
@@ -240,14 +240,14 @@ class StrategyAgent final : public cam::Agent {
 			// Discrete-time replicator update: x_i' = x_i * (u_i / u_bar)
 			m_proportion = m_proportion * (l_ui / l_u_bar);
 
-			cam::dotnet::write_line(get_name() + ": ui = " + cam::dotnet::format_fixed(l_ui, 2) +
+			cam::dotnet::write_line(name() + ": ui = " + cam::dotnet::format_fixed(l_ui, 2) +
 									", ubar = " + cam::dotnet::format_fixed(l_u_bar, 2) +
 									", x(old) = " + cam::dotnet::format_fixed(l_old_proportion, 4) +
 									", x(new) = " + cam::dotnet::format_fixed(m_proportion, 2));
 		}
 
 		void handle_stop() {
-			cam::dotnet::write_line("Final proportion for " + get_name() + ": " +
+			cam::dotnet::write_line("Final proportion for " + name() + ": " +
 									cam::dotnet::format_fixed(m_proportion, 2));
 			stop();
 		}
@@ -261,7 +261,7 @@ class StrategyAgent final : public cam::Agent {
 				m_proportion(p_initial_proportion) {}
 
 		void setup() override {
-			cam::dotnet::write_line(get_name() + " (strategy " + std::to_string(m_index) +
+			cam::dotnet::write_line(name() + " (strategy " + std::to_string(m_index) +
 									") initial proportion = " + cam::dotnet::format_fixed(m_proportion, 4));
 		}
 
@@ -277,7 +277,7 @@ class StrategyAgent final : public cam::Agent {
 					handle_stop();
 				}
 			} catch (const std::exception& p_exception) {
-				cam::dotnet::write_line(get_name() + " error: " + p_exception.what());
+				cam::dotnet::write_line(name() + " error: " + p_exception.what());
 			}
 		}
 };

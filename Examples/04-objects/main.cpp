@@ -49,7 +49,7 @@ namespace {
 			void setup() override { send_by_name("shop", json(Order{"apple", 3})); }
 
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), " got: ", p_message->as_text());
+				cam::print(name(), " got: ", p_message->as_text());
 				stop();
 			}
 	};
@@ -63,8 +63,8 @@ namespace {
 			void action(const cam::MessagePointer& p_message) override {
 				const auto l_order = p_message->as_json().get<Order>();
 				const std::string l_what = std::to_string(l_order.m_quantity) + " x " + l_order.m_item;
-				cam::print(get_name(), ": ", p_message->get_sender_name(), " orders ", l_what);
-				send(p_message->get_sender(), "ready: " + l_what);
+				cam::print(name(), ": ", p_message->sender_name(), " orders ", l_what);
+				send(p_message->sender(), "ready: " + l_what);
 				stop();
 			}
 	};

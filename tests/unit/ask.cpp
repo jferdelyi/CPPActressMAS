@@ -54,11 +54,11 @@ namespace {
 				return;
 			}
 			if (l_text == "slow") {
-				m_slow_sender = p_message->get_sender();
+				m_slow_sender = p_message->sender();
 				m_slow_at = std::chrono::steady_clock::now() + 400ms;
 				return;
 			}
-			(void) send(p_message->get_sender(), "re:" + l_text);
+			(void) send(p_message->sender(), "re:" + l_text);
 		}
 		void default_action() override {
 			if (m_slow_sender && std::chrono::steady_clock::now() >= m_slow_at) {
@@ -113,8 +113,8 @@ TEST_CASE("an agent asked from outside answers its sender, and the reply resolve
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
 		CHECK(l_result.value()->as_text() == "re:hello");
-		CHECK(l_result.value()->get_sender() == l_running.m_answerer);
-		CHECK(l_result.value()->get_sender_name() == "answerer");
+		CHECK(l_result.value()->sender() == l_running.m_answerer);
+		CHECK(l_result.value()->sender_name() == "answerer");
 	}
 }
 

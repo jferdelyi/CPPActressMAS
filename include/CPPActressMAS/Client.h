@@ -77,7 +77,7 @@ namespace cam {
 		 * @return The id
 		 * @snippet usages/adapter.cpp client_id
 		 **/
-		[[nodiscard]] const std::string& get_id() const;
+		[[nodiscard]] const std::string& id() const;
 
 		/**
 		 * The environments the client knows in its namespace, offline ones included; the other clients are left out.

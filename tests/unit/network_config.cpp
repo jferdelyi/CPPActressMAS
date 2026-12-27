@@ -71,8 +71,8 @@ TEST_SUITE("network_config") {
 		CHECK(l_network.m_mqtt_version == cam::MqttVersion::V5);
 		CHECK(l_network.m_verify_peer);
 		const cam::Environment l_env;
-		CHECK(l_env.get_network().m_protocol == Protocol::None);
-		CHECK(l_env.get_network().m_namespace == "default");
+		CHECK(l_env.network().m_protocol == Protocol::None);
+		CHECK(l_env.network().m_namespace == "default");
 	}
 
 	TEST_CASE("each protocol builds its URL on the meeting point, with the port of the protocol by default") {
@@ -178,7 +178,7 @@ TEST_SUITE("network_config") {
 		const auto l_result = l_env.set_network({.m_namespace = "UPPER"});
 		REQUIRE_FALSE(l_result);
 		CHECK(l_result.error().m_code == cam::transport::ErrorCode::InvalidConfiguration);
-		CHECK(l_env.get_network().m_namespace == "default");
+		CHECK(l_env.network().m_namespace == "default");
 	}
 
 	TEST_CASE("the network changes outside a connection only") {
@@ -188,10 +188,10 @@ TEST_SUITE("network_config") {
 			l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"});
 		REQUIRE_FALSE(l_connected);
 		CHECK(l_connected.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
-		CHECK(l_env.get_network().m_namespace == "unit-network-set");
+		CHECK(l_env.network().m_namespace == "unit-network-set");
 		REQUIRE(l_env.disconnect());
 		REQUIRE(l_env.set_network({.m_protocol = Protocol::Loopback, .m_namespace = "unit-network-set-2"}));
-		CHECK(l_env.get_network().m_namespace == "unit-network-set-2");
+		CHECK(l_env.network().m_namespace == "unit-network-set-2");
 		REQUIRE(l_env.connect());
 		CHECK(l_env.is_connected());
 		REQUIRE(l_env.disconnect());

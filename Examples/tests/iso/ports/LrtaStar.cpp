@@ -153,9 +153,9 @@ class MapAgent final : public cam::Agent {
 				const auto [l_action, l_parameters] = p_message->parse_rest();
 
 				if (l_action == "expand") {
-					handle_expand(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
+					handle_expand(agent_name(p_message->sender()).value_or(""), l_parameters);
 				} else if (l_action == "heuristicsQuery") {
-					handle_heuristics_query(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
+					handle_heuristics_query(agent_name(p_message->sender()).value_or(""), l_parameters);
 				} else if (l_action == "finished") {
 					stop();
 				}
@@ -249,10 +249,10 @@ class SearchAgent final : public cam::Agent {
 			const std::string l_next_state =
 				l_min_states[static_cast<std::size_t>(m_rand.next(static_cast<std::int32_t>(l_min_states.size())))];
 
-			cam::dotnet::write_line(get_name() + " moves to state " + l_next_state);
+			cam::dotnet::write_line(name() + " moves to state " + l_next_state);
 
 			if (l_next_state == m_goal_state) {
-				cam::dotnet::write_line(get_name() + " reached goal state " + l_next_state);
+				cam::dotnet::write_line(name() + " reached goal state " + l_next_state);
 				send_by_name("map", "finished");
 				stop();
 				return;
@@ -260,7 +260,7 @@ class SearchAgent final : public cam::Agent {
 
 			m_heuristics[m_current_state] = l_fn_min;
 
-			cam::dotnet::write_line(get_name() + " updates h(" + m_current_state +
+			cam::dotnet::write_line(name() + " updates h(" + m_current_state +
 									") = " + std::to_string(m_heuristics[m_current_state]));
 
 			m_current_state = l_next_state;

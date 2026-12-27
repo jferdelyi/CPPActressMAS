@@ -53,8 +53,8 @@ bool cam::EnvironmentAgentRelay::has_endpoint() const {
 	return m_environment.has_endpoint();
 }
 
-const std::string& cam::EnvironmentAgentRelay::get_id() const {
-	return m_environment.get_id();
+const std::string& cam::EnvironmentAgentRelay::id() const {
+	return m_environment.id();
 }
 
 std::vector<cam::transport::EnvironmentInfo> cam::EnvironmentAgentRelay::environments() const {

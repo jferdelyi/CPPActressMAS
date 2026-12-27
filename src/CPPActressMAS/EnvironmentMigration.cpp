@@ -61,7 +61,7 @@ cam::transport::Result<void> cam::Environment::request_move(const Agent& p_agent
 			ErrorCategory::Validation, ErrorCode::UnknownAgentType,
 			"agent type without a wire name: name it with CAM_AGENT_TYPE(T) or Environment::register_agent_type");
 	}
-	m_move_requests.add(MoveRequest{p_agent.get_id(), p_environment_id, p_options.m_priority});
+	m_move_requests.add(MoveRequest{p_agent.id(), p_environment_id, p_options.m_priority});
 	return {};
 }
 
@@ -88,16 +88,16 @@ void cam::Environment::process_move_requests() {
 		transport::AgentTransfer l_transfer;
 		l_transfer.m_transfer_id = generate_uuid();
 		l_transfer.m_type_name = AgentTypes::name_of(std::type_index(typeid(l_agent_ref))).value_or("");
-		l_transfer.m_agent_id = l_agent->get_id().str();
-		l_transfer.m_agent_name = l_agent->get_name();
+		l_transfer.m_agent_id = l_agent->id().str();
+		l_transfer.m_agent_name = l_agent->name();
 		l_transfer.m_state_encoding = ContentEncoding::MessagePack;
 		l_transfer.m_state = json::to_msgpack(l_agent->save_state());
 		for (const auto& l_message: l_transit.m_carried) {
-			if (l_message->get_receiver() != l_agent->get_id()) {
+			if (l_message->receiver() != l_agent->id()) {
 				continue;  // the reply to a question: it stays here, with the question
 			}
-			const auto l_encoding = transport::wire_encoding(l_message->get_content(), {});
-			auto l_bytes = l_encoding ? transport::encode_content(l_message->get_content(), l_encoding.value())
+			const auto l_encoding = transport::wire_encoding(l_message->content(), {});
+			auto l_bytes = l_encoding ? transport::encode_content(l_message->content(), l_encoding.value())
 									  : transport::Result<std::vector<std::uint8_t>>(l_encoding.error());
 			if (!l_bytes) {
 				on_delivery_failure(l_bytes.error());
@@ -107,14 +107,14 @@ void cam::Environment::process_move_requests() {
 			l_queued.m_version_minor = transport::ENVELOPE_VERSION_MINOR;
 			l_queued.m_kind = transport::EnvelopeKind::Message;
 			l_queued.m_sender_environment = m_member.m_id;
-			l_queued.m_origin_environment = l_message->get_sender_environment();
+			l_queued.m_origin_environment = l_message->sender_environment();
 			l_queued.m_epoch = l_endpoint.epoch();
 			l_queued.m_stream_kind = transport::StreamKind::In;
 			l_queued.m_stream_target = l_request.m_target;
-			l_queued.m_sender_agent = l_message->get_sender().str();
-			l_queued.m_sender_name = l_message->get_sender_name();
+			l_queued.m_sender_agent = l_message->sender().str();
+			l_queued.m_sender_name = l_message->sender_name();
 			l_queued.m_target_kind = transport::TargetKind::Id;
-			l_queued.m_target_id = l_agent->get_id().str();
+			l_queued.m_target_id = l_agent->id().str();
 			l_queued.m_content_encoding = l_encoding.value();
 			l_queued.m_content = std::move(l_bytes.value());
 			l_transfer.m_queue.push_back(std::move(l_queued));
@@ -288,7 +288,7 @@ void cam::Environment::release_arrival(const std::string& p_transfer_id, const P
 		return;  // an origin before 1.3 removed its agent at the acceptance: nothing to give back
 	}
 	const std::string l_reason = "released: " + p_why;
-	const AgentId l_agent_id = p_arrival.m_agent->get_id();
+	const AgentId l_agent_id = p_arrival.m_agent->id();
 	send_control(transport::EnvelopeKind::AgentReject, p_arrival.m_origin, p_transfer_id, l_agent_id.str(), false,
 				 l_reason);
 	// Kept as long as the origin may confirm again: the hold it was told, then the time an answer may take
@@ -302,13 +302,13 @@ void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::st
 										const std::vector<MessagePointer>& p_messages) {
 	transport::Endpoint& l_endpoint = m_member.endpoint_for(p_host);
 	for (const auto& l_message: p_messages) {
-		if (l_message->get_receiver() != p_agent_id) {
+		if (l_message->receiver() != p_agent_id) {
 			continue;  // the reply to a question that ended with the move
 		}
 		if (m_member.enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_host),
-									 transport::TargetKind::Id, p_agent_id.str(), {}, false,
-									 l_message->get_sender().str(), l_message->get_sender_name(),
-									 l_message->get_content(), {}, l_message->get_sender_environment())) {
+									 transport::TargetKind::Id, p_agent_id.str(), {}, false, l_message->sender().str(),
+									 l_message->sender_name(), l_message->content(), {},
+									 l_message->sender_environment())) {
 			m_member.m_endpoint->count_forwarded();
 		}
 	}
@@ -542,7 +542,7 @@ struct cam::Environment::Moves {
 	static void start(Environment& p_environment, const transport::AgentControl& p_control,
 					  const PendingArrival& p_arrival) {
 		Member& l_member = p_environment.m_member;
-		const AgentId l_agent_id = p_arrival.m_agent->get_id();
+		const AgentId l_agent_id = p_arrival.m_agent->id();
 		const auto& l_config = l_member.m_endpoint->config();
 		// Kept as long as the origin may confirm again, as a release
 		const auto l_keep = l_config.m_accept_hold_timeout + l_config.m_migration_timeout;
@@ -561,7 +561,7 @@ struct cam::Environment::Moves {
 		transport::DirectoryEvent l_event;
 		l_event.m_event = transport::DirectoryEventKind::AgentMoved;
 		l_event.m_agent_id = l_agent_id.str();
-		l_event.m_agent_name = p_arrival.m_agent->get_name();
+		l_event.m_agent_name = p_arrival.m_agent->name();
 		l_event.m_environment_id = l_member.m_id;
 		l_event.m_previous_environment_id = p_arrival.m_origin;
 		l_member.publish_directory(l_event);

@@ -280,16 +280,16 @@ namespace wanderers {
 				for (std::size_t k = 0; k < l_count; k++) {
 					Neighbours l_neighbours;
 					if (k % l_columns > 0) {
-						l_neighbours.m_beyond["left"] = l_order[k - 1]->get_id();
+						l_neighbours.m_beyond["left"] = l_order[k - 1]->id();
 					}
 					if (k % l_columns + 1 < l_columns && k + 1 < l_count) {
-						l_neighbours.m_beyond["right"] = l_order[k + 1]->get_id();
+						l_neighbours.m_beyond["right"] = l_order[k + 1]->id();
 					}
 					if (k >= l_columns) {
-						l_neighbours.m_beyond["up"] = l_order[k - l_columns]->get_id();
+						l_neighbours.m_beyond["up"] = l_order[k - l_columns]->id();
 					}
 					if (k + l_columns < l_count) {
-						l_neighbours.m_beyond["down"] = l_order[k + l_columns]->get_id();
+						l_neighbours.m_beyond["down"] = l_order[k + l_columns]->id();
 					}
 					l_order[k]->change<Neighbours>(
 						[l_neighbours](Neighbours& p_neighbours) { p_neighbours = l_neighbours; });

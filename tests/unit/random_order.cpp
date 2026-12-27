@@ -53,8 +53,8 @@ namespace {
 
 	struct NamedAgent : cam::Agent {
 		explicit NamedAgent(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { g_turn.push_back(get_name() + "(setup)"); }
-		void default_action() override { g_turn.push_back(get_name()); }
+		void setup() override { g_turn.push_back(name() + "(setup)"); }
+		void default_action() override { g_turn.push_back(name()); }
 	};
 
 	// B stops in its first action (turn 1), as StoppingAgent of TraceOrder
@@ -73,7 +73,7 @@ namespace {
 			NamedAgent::default_action();
 			if (!m_spawned) {
 				m_spawned = true;
-				get_environment()->add<NamedAgent>("F");
+				environment()->add<NamedAgent>("F");
 			}
 		}
 

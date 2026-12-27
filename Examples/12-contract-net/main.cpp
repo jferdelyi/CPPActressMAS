@@ -36,7 +36,7 @@ namespace {
 			void decide(const Replies& p_replies) {
 				std::map<std::string, cam::MessagePointer> l_answers;  // by name: they come in any order
 				for (const auto& l_reply: p_replies) {
-					l_answers[l_reply->get_sender_name()] = l_reply;
+					l_answers[l_reply->sender_name()] = l_reply;
 				}
 				std::map<std::string, int> l_prices;
 				for (const auto& [l_name, l_answer]: l_answers) {
@@ -55,7 +55,7 @@ namespace {
 				const auto l_best =
 					std::ranges::min_element(l_prices, {}, [](const auto& p_proposal) { return p_proposal.second; });
 				for (const auto& [l_name, l_price]: l_prices) {
-					const cam::AgentId& l_contractor = l_answers[l_name]->get_sender();
+					const cam::AgentId& l_contractor = l_answers[l_name]->sender();
 					if (l_name != l_best->first) {
 						cam::print("reject ", l_name);
 						send(l_contractor, json{{"performative", "reject-proposal"}});
@@ -64,8 +64,7 @@ namespace {
 					cam::print("accept ", l_name);
 					ask(l_contractor, json{{"performative", "accept-proposal"}}, 5, [this](const Replies& p_reports) {
 						for (const auto& l_report: p_reports) {
-							cam::print(l_report->get_sender_name(), ": ",
-									   l_report->as_json()["result"].get<std::string>());
+							cam::print(l_report->sender_name(), ": ", l_report->as_json()["result"].get<std::string>());
 						}
 						stop();
 					});
@@ -78,7 +77,7 @@ namespace {
 			// One question to every contractor; the replies come together
 			void setup() override {
 				cam::print("cfp: carry 12 t to the port");
-				ask(get_filtered_agents("contractor-"),
+				ask(agents_by_fragment("contractor-"),
 					json{{"performative", "cfp"}, {"task", "carry 12 t to the port"}}, 5,
 					[this](const Replies& p_replies) { decide(p_replies); });
 			}
@@ -97,13 +96,13 @@ namespace {
 			void action(const cam::MessagePointer& p_message) override {
 				const std::string l_performative = p_message->as_json()["performative"].get<std::string>();
 				if (l_performative == "cfp") {
-					send(p_message->get_sender(), m_price ? json{{"performative", "propose"}, {"price", *m_price}}
-														  : json{{"performative", "refuse"}});
+					send(p_message->sender(), m_price ? json{{"performative", "propose"}, {"price", *m_price}}
+													  : json{{"performative", "refuse"}});
 					if (!m_price) {
 						stop();  // nothing more is coming
 					}
 				} else if (l_performative == "accept-proposal") {
-					send(p_message->get_sender(), json{{"performative", "inform"}, {"result", "done"}});
+					send(p_message->sender(), json{{"performative", "inform"}, {"result", "done"}});
 					stop();
 				} else if (l_performative == "reject-proposal") {
 					stop();

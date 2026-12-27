@@ -46,17 +46,17 @@ namespace {
 	// Acts at every turn.
 	struct Worker final : cam::Agent {
 		explicit Worker(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { g_recorder.record(get_name() + ":acted"); }
+		void default_action() override { g_recorder.record(name() + ":acted"); }
 	};
 
 	// Throws at each of its actions, or at its first one only.
 	struct Thrower final : cam::Agent {
 		Thrower(const std::string& p_name, const bool p_once) : Agent(p_name), m_once(p_once) {}
 		void default_action() override {
-			g_recorder.record(get_name() + ":acted");
+			g_recorder.record(name() + ":acted");
 			if (!m_once || !m_thrown) {
 				m_thrown = true;
-				throw std::runtime_error("boom from " + get_name());
+				throw std::runtime_error("boom from " + name());
 			}
 		}
 
@@ -69,12 +69,12 @@ namespace {
 	struct Phases final : cam::Agent {
 		explicit Phases(const std::string& p_name) : Agent(p_name) {}
 		void setup() override {
-			show(get_name());
-			g_recorder.record(get_name() + ":setup");
+			show(name());
+			g_recorder.record(name() + ":setup");
 		}
 		void default_action() override {
-			g_recorder.record(get_name() + ":see:" + std::to_string(std::ranges::distance(look<std::string>())));
-			g_recorder.record(get_name() + ":act");
+			g_recorder.record(name() + ":see:" + std::to_string(std::ranges::distance(look<std::string>())));
+			g_recorder.record(name() + ":act");
 		}
 	};
 
@@ -100,7 +100,7 @@ namespace {
 					std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				}
 			}
-			g_recorder.record(get_name() + ":acted");
+			g_recorder.record(name() + ":acted");
 		}
 	};
 

@@ -126,7 +126,7 @@ void cam::MessagePointer::destroy(const Message* p_message) noexcept {
 
 cam::Message::Message() : m_sender(), m_receiver(), m_content() {}
 
-const std::string& cam::Message::get_sender_environment() const {
+const std::string& cam::Message::sender_environment() const {
 	return m_sender_environment ? *m_sender_environment : s_no_text;
 }
 
@@ -158,7 +158,7 @@ const std::vector<std::uint8_t>& cam::Message::as_bytes() const {
 	return l_bytes ? *l_bytes : s_no_bytes;
 }
 
-json cam::Message::content() const {
+json cam::Message::to_json() const {
 	switch (kind()) {
 		case ContentKind::Text: return as_text();
 		case ContentKind::Json: return as_json();

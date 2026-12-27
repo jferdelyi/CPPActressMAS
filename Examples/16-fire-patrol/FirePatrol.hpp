@@ -151,13 +151,13 @@ namespace fire {
 			Weather() : Agent("weather") {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				auto& l_terrain = get_environment()->space<Terrain>();
+				auto& l_terrain = environment()->space<Terrain>();
 				const cam::Cell l_cell{p_message->as_json()["light"].get<int>(), 0};
 				const bool l_lit = l_terrain.holds(l_cell) && l_terrain.change_ground(l_cell, [](Ground& p_ground) {
 					return std::exchange(p_ground, p_ground == Ground::Grass ? Ground::Fire : p_ground) ==
 						   Ground::Grass;
 				});
-				send(p_message->get_sender(), json{{"lit", l_lit}});
+				send(p_message->sender(), json{{"lit", l_lit}});
 			}
 	};
 	//! [weather]

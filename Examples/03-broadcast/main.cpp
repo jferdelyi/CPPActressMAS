@@ -48,7 +48,7 @@ namespace {
 			void action(const cam::MessagePointer& p_message) override {
 				m_heard++;
 				// The players print in the same turn, from several threads: each line stays whole
-				cam::print(get_name(), " heard: ", p_message->as_text());
+				cam::print(name(), " heard: ", p_message->as_text());
 			}
 
 			// A turn without a message: nothing more is coming

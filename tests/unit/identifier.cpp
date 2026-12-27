@@ -169,6 +169,6 @@ TEST_SUITE("unit") {
 		const cam::AgentId l_id = l_env.add<Idle>("idle");
 		CHECK(l_id.size() == cam::AGENT_ID_LENGTH);
 		CHECK(is_base62(l_id.str()));
-		CHECK(cam::transport::is_canonical_uuid(l_env.get_id()));
+		CHECK(cam::transport::is_canonical_uuid(l_env.id()));
 	}
 }

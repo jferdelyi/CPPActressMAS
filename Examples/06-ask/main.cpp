@@ -37,7 +37,7 @@ namespace {
 
 			void action(const cam::MessagePointer& p_message) override {
 				if (p_message->as_text() == "reading?") {
-					send(p_message->get_sender(), "21.5 degrees");
+					send(p_message->sender(), "21.5 degrees");
 				}
 			}
 	};

@@ -162,7 +162,7 @@ class GameAgent final : public cam::Agent {
 				const auto [l_action, l_parameters] = p_message->parse_rest();
 
 				if (l_action == "action") {
-					handle_action(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
+					handle_action(agent_name(p_message->sender()).value_or(""), l_parameters);
 				}
 			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
@@ -202,7 +202,7 @@ class PlayerAgent final : public cam::Agent {
 
 			count(m_my_action_counts, l_chosen_action)++;
 
-			cam::dotnet::write_line(get_name() + " (round " + std::to_string(m_round) + ") plays " + l_chosen_action);
+			cam::dotnet::write_line(name() + " (round " + std::to_string(m_round) + ") plays " + l_chosen_action);
 
 			send_by_name(m_game_agent_name, "action " + l_chosen_action);
 		}
@@ -224,13 +224,13 @@ class PlayerAgent final : public cam::Agent {
 			const double l_my_pb =
 				l_my_total > 0 ? static_cast<double>(count(m_my_action_counts, Game::s_action_b)) / l_my_total : 0.0;
 
-			cam::dotnet::write_line(get_name() + ": belief about " + m_opponent_name +
+			cam::dotnet::write_line(name() + ": belief about " + m_opponent_name +
 									": P(A)=" + cam::dotnet::format_fixed(l_opp_pa, 2) +
 									", P(B)=" + cam::dotnet::format_fixed(l_opp_pb, 2) +
 									" [counts A=" + std::to_string(count(m_opponent_action_counts, Game::s_action_a)) +
 									", B=" + std::to_string(count(m_opponent_action_counts, Game::s_action_b)) + "]");
 
-			cam::dotnet::write_line(get_name() + ": empirical strategy: P(A)=" + cam::dotnet::format_fixed(l_my_pa, 2) +
+			cam::dotnet::write_line(name() + ": empirical strategy: P(A)=" + cam::dotnet::format_fixed(l_my_pa, 2) +
 									", P(B)=" + cam::dotnet::format_fixed(l_my_pb, 2) +
 									" [counts A=" + std::to_string(count(m_my_action_counts, Game::s_action_a)) +
 									", B=" + std::to_string(count(m_my_action_counts, Game::s_action_b)) +
@@ -251,7 +251,7 @@ class PlayerAgent final : public cam::Agent {
 					l_payoff = cam::dotnet::to_double(l_toks[1]);
 				}
 
-				cam::dotnet::write_line(get_name() + " observes opponent played " + l_opponent_action +
+				cam::dotnet::write_line(name() + " observes opponent played " + l_opponent_action +
 										", payoff = " + cam::dotnet::format_fixed(l_payoff, 2));
 			}
 		}
@@ -306,7 +306,7 @@ class PlayerAgent final : public cam::Agent {
 				} else if (l_action == "result") {
 					handle_result(l_parameters);
 				} else if (l_action == "stop") {
-					cam::dotnet::write_line(get_name() + ": stopping.");
+					cam::dotnet::write_line(name() + ": stopping.");
 					print_strategy_probabilities();
 					stop();
 				}

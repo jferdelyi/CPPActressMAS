@@ -61,9 +61,9 @@ namespace {
 					(void) send_by_name("web", json{{"path", "/v1/stations/07/setpoint"}, {"payload", 32}});
 				}
 			} else if (l_path.ends_with("/state")) {
-				(void) send(p_message->get_sender(), json{{"state", "supervised"}, {"asked", l_content["payload"]}});
+				(void) send(p_message->sender(), json{{"state", "supervised"}, {"asked", l_content["payload"]}});
 			} else if (l_path.ends_with("/echo")) {
-				(void) send(p_message->get_sender(), "echo:" + l_content["payload"].dump());
+				(void) send(p_message->sender(), "echo:" + l_content["payload"].dump());
 			}
 		}
 	};
@@ -174,7 +174,7 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 	const auto l_environment =
 		l_client.Post("/v1/cam-admin", R"({"cam-admin": 1, "op": "environment"})", "application/json");
 	REQUIRE(l_environment);
-	CHECK(json::parse(l_environment->body)["id"] == l_site.get_id());
+	CHECK(json::parse(l_environment->body)["id"] == l_site.id());
 }
 
 TEST_CASE("with a token, a request without it or with another one gets 401 and reaches no agent") {

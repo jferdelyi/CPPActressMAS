@@ -110,9 +110,9 @@ cam::Environment::~Environment() {
 }
 
 cam::AgentId cam::Environment::add(AgentPointer p_agent) {
-	refuse_reserved_name(p_agent->get_name());
+	refuse_reserved_name(p_agent->name());
 	p_agent->set_environment(this, &m_agent_host);
-	const AgentId l_id = p_agent->get_id();
+	const AgentId l_id = p_agent->id();
 	m_agent_collection.add(std::move(p_agent));
 	wake();
 	return l_id;
@@ -144,7 +144,7 @@ void cam::Environment::remove(const AgentPointer& p_agent) {
 	if (!p_agent) {
 		return;  // unknown
 	}
-	const AgentId l_id = p_agent->get_id();
+	const AgentId l_id = p_agent->id();
 	// An agent added and not inserted yet leaves at once, as the immediate Remove of the C#; an inserted agent has left the
 	// table of the added agents before it was marked inserted, so the table is searched for the others only
 	const bool l_inserted = (p_agent->m_state.load(std::memory_order_relaxed) & Agent::INSERTED) != 0;
@@ -170,7 +170,7 @@ void cam::Environment::remove(const AgentPointer& p_agent) {
 
 void cam::Environment::announce_removal(const Agent& p_agent) {
 	if (m_member.announces_agents()) {
-		m_member.announce_agent(transport::DirectoryEventKind::AgentRemoved, p_agent.get_id(), p_agent.get_name());
+		m_member.announce_agent(transport::DirectoryEventKind::AgentRemoved, p_agent.id(), p_agent.name());
 	}
 }
 
@@ -314,7 +314,7 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 		l_visit(l_id, l_agent);
 	}
 	for (const auto& l_agent: l_pending) {
-		l_visit(l_agent->get_id(), l_agent);
+		l_visit(l_agent->id(), l_agent);
 	}
 	if (l_last_agent) {
 		(*l_last_agent)
@@ -347,7 +347,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 														p_is_fragment, true, p_sender_environment);
 		}
 		l_first->receive(
-			make_message(p_sender_id, p_sender_name, l_first->get_id(), std::move(p_content), p_sender_environment));
+			make_message(p_sender_id, p_sender_name, l_first->id(), std::move(p_content), p_sender_environment));
 		return true;
 	}
 	// The adapters of that name take a copy; then every matching agent: each receiver is served once the next one is known,
@@ -387,8 +387,8 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 	const std::vector<AgentPointer> l_pending =
 		p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_receiver_name);
 	for (const AgentPointer& l_agent: l_pending) {
-		if (!p_is_fragment || l_agent->get_name().find(p_receiver_name) != std::string::npos) {
-			l_visit(l_agent->get_id(), l_agent.get());
+		if (!p_is_fragment || l_agent->name().find(p_receiver_name) != std::string::npos) {
+			l_visit(l_agent->id(), l_agent.get());
 		}
 	}
 	if (!l_last_agent) {
@@ -719,7 +719,7 @@ json cam::Environment::admin_operation(const std::string& p_operation, const jso
 		return Admin::error(p_operation, "unknown agent");
 	}
 	if (p_operation == "remove") {
-		remove(l_agent->get_id());
+		remove(l_agent->id());
 		return Admin::done(p_operation, p_request);
 	}
 	// "move": the migration of the agent, started now, even while the simulation holds
@@ -948,10 +948,9 @@ size_t cam::Environment::agents_count() const {
 	return m_agent_collection.count();
 }
 
-std::vector<cam::AgentId> cam::Environment::get_agents_by_name(const std::string& p_name,
-															   const bool p_first_only) const {
+std::vector<cam::AgentId> cam::Environment::agents_by_name(const std::string& p_name) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return find_agents(p_name, false, p_first_only);
+	return find_agents(p_name, false, false);
 }
 
 std::vector<cam::AgentId> cam::Environment::all_agents() const {
@@ -969,29 +968,29 @@ std::vector<cam::AgentId> cam::Environment::list_agents() const {
 	}
 	for (const auto& l_agent: m_agent_collection.pending_agents()) {
 		if (!l_agent->is_dead()) {
-			l_agents.push_back(l_agent->get_id());
+			l_agents.push_back(l_agent->id());
 		}
 	}
 	return l_agents;
 }
 
-std::optional<cam::AgentId> cam::Environment::get_first_agent_by_name(const std::string& p_name) const {
-	const auto& l_agents = get_agents_by_name(p_name, true);
+std::optional<cam::AgentId> cam::Environment::agent_by_name(const std::string& p_name) const {
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	const auto l_agents = find_agents(p_name, false, true);
 	if (l_agents.empty()) {
 		return {};
 	}
 	return l_agents[0];
 }
 
-std::optional<std::string> cam::Environment::get_agent_name(const AgentId& p_id) const {
+std::optional<std::string> cam::Environment::agent_name(const AgentId& p_id) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return find_agent_name(p_id);
 }
 
-std::vector<cam::AgentId> cam::Environment::get_filtered_agents(const std::string& p_fragment_name,
-																const bool p_first_only) const {
+std::vector<cam::AgentId> cam::Environment::agents_by_fragment(const std::string& p_fragment) const {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	return find_agents(p_fragment_name, true, p_first_only);
+	return find_agents(p_fragment, true, false);
 }
 
 std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_name, const bool p_is_fragment,
@@ -999,12 +998,12 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 	if (p_first_only) {
 		AgentPointer l_hold;
 		const Agent* const l_first = find_first_agent(p_name, p_is_fragment, l_hold);
-		return l_first ? std::vector<AgentId>{l_first->get_id()} : std::vector<AgentId>{};
+		return l_first ? std::vector<AgentId>{l_first->id()} : std::vector<AgentId>{};
 	}
 	// The living agents whose name matches, in their order; the agents added and not inserted yet come last
 	std::vector<AgentId> l_found;
 	const auto l_matches = [&](const Agent& p_agent) {
-		const std::string& l_name = p_agent.get_name();
+		const std::string& l_name = p_agent.name();
 		return !p_agent.is_dead() && (p_is_fragment ? l_name.find(p_name) != std::string::npos : l_name == p_name);
 	};
 	for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
@@ -1015,7 +1014,7 @@ std::vector<cam::AgentId> cam::Environment::find_agents(const std::string& p_nam
 	for (const auto& l_agent:
 		 p_is_fragment ? m_agent_collection.pending_agents() : m_agent_collection.pending_named(p_name)) {
 		if (l_matches(*l_agent)) {
-			l_found.push_back(l_agent->get_id());
+			l_found.push_back(l_agent->id());
 		}
 	}
 	return l_found;
@@ -1037,10 +1036,10 @@ cam::Agent* cam::Environment::find_first_agent(const std::string& p_name, const 
 
 std::optional<std::string> cam::Environment::find_agent_name(const AgentId& p_id) const {
 	if (const Agent* const l_agent = m_agent_collection.find(p_id)) {
-		return l_agent->get_name();
+		return l_agent->name();
 	}
 	if (const AgentPointer l_pending = m_agent_collection.get_pending(p_id)) {
-		return l_pending->get_name();
+		return l_pending->name();
 	}
 	return {};
 }
@@ -1159,12 +1158,12 @@ void cam::Environment::list_present_agents(std::vector<std::pair<std::string, st
 	p_agents.reserve(m_agent_collection.m_agents.size());
 	for (const auto& [l_id, l_agent]: m_agent_collection.m_agents) {
 		if (!l_agent->is_dead()) {
-			p_agents.emplace_back(l_id.str(), l_agent->get_name());
+			p_agents.emplace_back(l_id.str(), l_agent->name());
 		}
 	}
 	for (const auto& l_agent: m_agent_collection.pending_agents()) {
 		if (!l_agent->is_dead()) {
-			p_agents.emplace_back(l_agent->get_id().str(), l_agent->get_name());
+			p_agents.emplace_back(l_agent->id().str(), l_agent->name());
 		}
 	}
 }

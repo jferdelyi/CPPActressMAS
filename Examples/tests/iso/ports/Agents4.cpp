@@ -40,7 +40,7 @@ class MyAgent final : public cam::Agent {
 			}
 			for (int i = 1; i <= 3; i++) {
 				send_by_name("writer",
-							 "Agent " + get_name() + " turn " + std::to_string(m_turn) + " index " + std::to_string(i));
+							 "Agent " + name() + " turn " + std::to_string(m_turn) + " index " + std::to_string(i));
 			}
 			m_turn++;
 		}

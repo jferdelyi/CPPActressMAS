@@ -103,7 +103,7 @@ namespace cam {
 		transport::Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id,
 											 const transport::SendOptions& p_options) override;
 		[[nodiscard]] bool has_endpoint() const override;
-		[[nodiscard]] const std::string& get_id() const override;
+		[[nodiscard]] const std::string& id() const override;
 		[[nodiscard]] std::vector<transport::EnvironmentInfo> environments() const override;
 		[[nodiscard]] std::optional<std::string> find_environment(const std::string& p_name) const override;
 		[[nodiscard]] Random& random() override;

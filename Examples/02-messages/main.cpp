@@ -31,11 +31,11 @@ namespace {
 
 			// Each message received, one call per message
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
+				cam::print(name(), ": ", p_message->as_text(), " from ", p_message->sender_name());
 				if (p_message->as_text() == "goodbye") {
 					stop();
 				} else {
-					send(p_message->get_sender(), "pong");  // the sender, by its id
+					send(p_message->sender(), "pong");  // the sender, by its id
 				}
 			}
 	};
@@ -52,7 +52,7 @@ namespace {
 			void setup() override { send_by_name("bob", "ping 1"); }
 
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
+				cam::print(name(), ": ", p_message->as_text(), " from ", p_message->sender_name());
 				if (m_round == 3) {
 					send_by_name("bob", "goodbye");
 					stop();

@@ -113,7 +113,7 @@ namespace {
 	// ---------------------------------------------------------------- random agent (fixed)
 	struct PickerEnvironment final : cam::Environment {  // random_agent() was protected and returned the agent
 		using cam::Environment::Environment;
-		[[nodiscard]] std::string pick() const { return get_agent_name(*random_agent()).value_or("?"); }
+		[[nodiscard]] std::string pick() const { return agent_name(*random_agent()).value_or("?"); }
 	};
 
 	void random_agent_bound() {  // one bounded draw, an id returned
@@ -156,10 +156,10 @@ namespace {
 		void default_action() override {
 			for (int i = 0; i < 50; i++) {
 				change<json>([&](json& p_heard) {
-					p_heard[get_name() + std::to_string(i % 5)] = i;  // insertions: concurrent rebalance
-					p_heard.erase(get_name() + std::to_string((i + 2) % 5));
+					p_heard[name() + std::to_string(i % 5)] = i;  // insertions: concurrent rebalance
+					p_heard.erase(name() + std::to_string((i + 2) % 5));
 				});
-				volatile std::size_t l_size = shared<json>().size() + get_environment()->shared<json>().size();
+				volatile std::size_t l_size = shared<json>().size() + environment()->shared<json>().size();
 				(void) l_size;
 			}
 		}
@@ -206,9 +206,9 @@ namespace {
 	struct Remover final : cam::Agent {
 		explicit Remover(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			const auto l_victims = get_agents_by_name("victim");  // everybody reads the collection
-			if (get_name() == "killer" && !l_victims.empty()) {
-				get_environment()->remove(l_victims[l_victims.size() / 2]);  // used to erase at once; now marked
+			const auto l_victims = agents_by_name("victim");  // everybody reads the collection
+			if (name() == "killer" && !l_victims.empty()) {
+				environment()->remove(l_victims[l_victims.size() / 2]);  // used to erase at once; now marked
 			}
 		}
 	};
@@ -226,10 +226,10 @@ namespace {
 	struct SequentialKiller final : cam::Agent {
 		explicit SequentialKiller(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			if (get_name() == "killer") {
-				const auto l_victims = get_agents_by_name("victim");
+			if (name() == "killer") {
+				const auto l_victims = agents_by_name("victim");
 				if (!l_victims.empty()) {
-					get_environment()->remove(l_victims[0]);  // during the range-for of run_turn(): now marked
+					environment()->remove(l_victims[0]);  // during the range-for of run_turn(): now marked
 				}
 			}
 		}

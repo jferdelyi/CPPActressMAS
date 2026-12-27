@@ -78,7 +78,7 @@ class Container final : public cam::Environment {
 		// Once stopped, every agent leaves at the turn boundary and the run ends, without any output
 		void turn_finished(int) override {
 			if (s_stop) {
-				for (const auto& l_id: get_filtered_agents("")) {
+				for (const auto& l_id: agents_by_fragment("")) {
 					remove(l_id);
 				}
 			}
@@ -88,7 +88,7 @@ class Container final : public cam::Environment {
 // The agents of a container write to its console
 class ContainerAgent : public cam::Agent {
 	protected:
-		[[nodiscard]] Container& container() const { return *static_cast<Container*>(get_environment()); }
+		[[nodiscard]] Container& container() const { return *static_cast<Container*>(environment()); }
 
 		// Global.Rtb.AppendText: the text box of the form, the console of the reference without WinForms
 		void append_text(const std::string& p_text) const { container().write(p_text); }
@@ -102,7 +102,7 @@ class PingAgent final : public ContainerAgent {
 		explicit PingAgent(const std::string& p_name) : ContainerAgent(p_name) {}
 
 		void setup() override {
-			append_text("[" + get_name() + "] Sending request\r\n");
+			append_text("[" + name() + "] Sending request\r\n");
 			// "pong-agent@Container2": the agent of that name in the other environments
 			cam::transport::SendOptions l_options;
 			l_options.m_scope = cam::transport::Scope::Network;
@@ -120,7 +120,7 @@ class PongAgent final : public ContainerAgent {
 	public:
 		explicit PongAgent(const std::string& p_name) : ContainerAgent(p_name) {}
 
-		void setup() override { append_text("[" + get_name() + "] Waiting for requests...\r\n"); }
+		void setup() override { append_text("[" + name() + "] Waiting for requests...\r\n"); }
 
 		void action(const cam::MessagePointer& p_message) override {
 			try {
@@ -128,11 +128,11 @@ class PongAgent final : public ContainerAgent {
 
 				if (p_message->to_string() == "request-info") {
 					std::string l_info =
-						"Info 1 from agent " + get_name() + " in container " + container().container_name();
-					send(p_message->get_sender(), l_info);
+						"Info 1 from agent " + name() + " in container " + container().container_name();
+					send(p_message->sender(), l_info);
 
-					l_info = "Info 2 from agent " + get_name() + " in container " + container().container_name();
-					send(p_message->get_sender(), l_info);
+					l_info = "Info 2 from agent " + name() + " in container " + container().container_name();
+					send(p_message->sender(), l_info);
 				}
 			} catch (const std::exception& p_exception) { append_text(std::string(p_exception.what()) + "\r\n"); }
 		}

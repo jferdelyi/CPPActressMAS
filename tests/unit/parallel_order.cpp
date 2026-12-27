@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // Order of the agents of an environment, the one of their addition, in Parallel mode as in the Sequential ones:
-// all_agents (AllAgents), get_filtered_agents (FilteredAgents), random_agent (RandomAgent), the perception
+// all_agents (AllAgents), agents_by_fragment (FilteredAgents), random_agent (RandomAgent), the perception
 // (GetListOfObservableAgents) and the exceptions of a turn. The Parallel mode of the C# follows its
 // ConcurrentDictionary, whose order .NET does not guarantee. Agents record into a Recorder and never assert.
 
@@ -44,9 +44,9 @@ namespace {
 	// Shows its name; the planet looks at every other agent and records the names it sees, in their order.
 	struct Named final : cam::Agent {
 		explicit Named(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { show(get_name()); }
+		void setup() override { show(name()); }
 		void default_action() override {
-			if (get_name() != "planet") {
+			if (name() != "planet") {
 				return;
 			}
 			std::string l_names;
@@ -74,7 +74,7 @@ namespace {
 	struct Spawner final : cam::Agent {
 		explicit Spawner(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			get_environment()->add<Child>(get_name() + "-" + std::to_string(m_children), m_children % 2 == 1);
+			environment()->add<Child>(name() + "-" + std::to_string(m_children), m_children % 2 == 1);
 			m_children++;
 		}
 
@@ -85,13 +85,13 @@ namespace {
 	// Throws at its first action.
 	struct Thrower final : cam::Agent {
 		explicit Thrower(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { throw std::runtime_error(get_name()); }
+		void default_action() override { throw std::runtime_error(name()); }
 	};
 
 	std::vector<std::string> names_of(const cam::Environment& p_environment, const std::vector<cam::AgentId>& p_ids) {
 		std::vector<std::string> l_names;
 		for (const auto& l_id: p_ids) {
-			l_names.push_back(p_environment.get_agent_name(l_id).value_or("?"));
+			l_names.push_back(p_environment.agent_name(l_id).value_or("?"));
 		}
 		return l_names;
 	}
@@ -106,22 +106,20 @@ namespace {
 
 TEST_SUITE("parallel order") {
 
-	TEST_CASE("all_agents and get_filtered_agents follow the addition, before and after the first turn") {
+	TEST_CASE("all_agents and agents_by_fragment follow the addition, before and after the first turn") {
 		cam::Environment l_environment(1, Mode::Parallel);
 		add_all<Named>(l_environment);
 		CHECK(names_of(l_environment, l_environment.all_agents()) == s_added);  // added, not inserted yet
 		l_environment.start();
 		CHECK(names_of(l_environment, l_environment.all_agents()) == s_added);
-		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer")) ==
+		CHECK(names_of(l_environment, l_environment.agents_by_fragment("explorer")) ==
 			  std::vector<std::string>{"explorer1", "explorer2", "explorer3", "explorer4", "explorer5"});
-		CHECK(names_of(l_environment, l_environment.get_filtered_agents("explorer", true)) ==
-			  std::vector<std::string>{"explorer1"});
 	}
 
 	TEST_CASE("a removed agent leaves the order and an agent added again comes last") {
 		cam::Environment l_environment(0, Mode::Parallel);
 		add_all<Named>(l_environment);
-		l_environment.remove(l_environment.get_first_agent_by_name("explorer4").value());
+		l_environment.remove(l_environment.agent_by_name("explorer4").value());
 		CHECK(names_of(l_environment, l_environment.all_agents()) ==
 			  std::vector<std::string>{"planet", "explorer1", "explorer2", "explorer3", "explorer5"});
 		l_environment.add<Named>("explorer4");
@@ -139,7 +137,7 @@ TEST_SUITE("parallel order") {
 		cam::DotnetRandom l_random(42);
 		for (int i = 0; i < 12; i++) {
 			const auto l_index = static_cast<std::size_t>(l_random.next(6));
-			CHECK(l_environment.get_agent_name(l_environment.random_agent().value()) == s_added[l_index]);
+			CHECK(l_environment.agent_name(l_environment.random_agent().value()) == s_added[l_index]);
 		}
 	}
 

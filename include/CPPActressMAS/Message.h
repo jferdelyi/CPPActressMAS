@@ -220,7 +220,7 @@ namespace cam {
 		 * @snippet 02-messages/main.cpp reply
 		 * @snippet 09-network/main.cpp pong
 		 **/
-		[[nodiscard]] const AgentId& get_sender() const { return m_sender; }
+		[[nodiscard]] const AgentId& sender() const { return m_sender; }
 
 		/**
 		 * Get the name of the sender, as the C# Message.Sender: kept by the message, even once the sender is removed
@@ -230,14 +230,14 @@ namespace cam {
 		 * @snippet 02-messages/main.cpp reply
 		 * @snippet 12-contract-net/main.cpp manager
 		 **/
-		[[nodiscard]] const std::string& get_sender_name() const { return m_sender_name; }
+		[[nodiscard]] const std::string& sender_name() const { return m_sender_name; }
 
 		/**
 		 * Get receiver.
 		 * @return Receiver.
 		 * @snippet usages/message.cpp address
 		 **/
-		[[nodiscard]] const AgentId& get_receiver() const { return m_receiver; }
+		[[nodiscard]] const AgentId& receiver() const { return m_receiver; }
 
 		/**
 		 * Get the environment of the sender: empty for a local message, the id of the origin environment
@@ -245,7 +245,7 @@ namespace cam {
 		 * @return Environment id or empty
 		 * @snippet usages/message.cpp address
 		 **/
-		[[nodiscard]] const std::string& get_sender_environment() const;
+		[[nodiscard]] const std::string& sender_environment() const;
 
 		/**
 		 * Kind of content carried.
@@ -259,7 +259,7 @@ namespace cam {
 		 * @return The content
 		 * @snippet usages/message.cpp content
 		 **/
-		[[nodiscard]] const MessageContent& get_content() const { return m_content; }
+		[[nodiscard]] const MessageContent& content() const { return m_content; }
 
 		/**
 		 * Text content; empty when the message carries something else (see kind()).
@@ -288,7 +288,7 @@ namespace cam {
 		 * @return message JSON
 		 * @snippet usages/message.cpp text
 		 **/
-		[[nodiscard]] json content() const;
+		[[nodiscard]] json to_json() const;
 
 		/**
 		 * Format message to string: the text itself, the JSON dump, the bytes as characters.

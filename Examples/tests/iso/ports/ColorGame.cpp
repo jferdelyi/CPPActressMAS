@@ -57,11 +57,11 @@ class MyAgent : public cam::Agent {
 
 		void set_color(const std::string& p_color) {
 			m_color = p_color;
-			show(Observables{get_name(), p_color});
+			show(Observables{name(), p_color});
 		}
 
 		void see() {
-			std::cout << "I am " << get_name() << ". I am looking around..." << std::endl;
+			std::cout << "I am " << name() << ". I am looking around..." << std::endl;
 			m_observable_agents.clear();
 			for (const auto& l_seen: look<Observables>()) {
 				if (perception_filter(l_seen.m_view)) {

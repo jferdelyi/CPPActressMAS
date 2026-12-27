@@ -234,7 +234,7 @@ namespace {
 			explicit Operator(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				(void) send(p_message->get_sender(), "loud and clear");
+				(void) send(p_message->sender(), "loud and clear");
 			}
 	};
 

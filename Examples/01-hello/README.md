@@ -31,7 +31,7 @@ greeter: goodbye
 | `Agent::setup()` | `CPPActressMAS/Agent.h` | Called once, before the first turn of the agent |
 | `Agent::default_action()` | `CPPActressMAS/Agent.h` | Called at each turn in which no message came |
 | `Agent::stop()` | `CPPActressMAS/Agent.h` | Removes the agent at the end of its turn |
-| `Agent::get_name()` | `CPPActressMAS/Agent.h` | The name given to `add` |
+| `Agent::name()` | `CPPActressMAS/Agent.h` | The name given to `add` |
 
 Its test, `examples.Hello.approval`, compares its output with
 [`tests/examples/expected/Hello.txt`](../tests/examples/expected/Hello.txt).

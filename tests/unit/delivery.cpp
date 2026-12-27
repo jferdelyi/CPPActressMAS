@@ -58,9 +58,9 @@ namespace {
 	// Records every text it receives as "<content>"; stops at "end".
 	struct Collector final : cam::Agent {
 		explicit Collector(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { g_recorder.record(get_name() + ":setup"); }
+		void setup() override { g_recorder.record(name() + ":setup"); }
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->as_text());
+			g_recorder.record(name() + ":" + p_message->as_text());
 			if (p_message->as_text() == "end") {
 				stop();
 			}
@@ -100,7 +100,7 @@ namespace {
 			}
 			m_turns--;
 			for (int i = 0; i < m_per_turn; i++) {
-				send(m_receiver_id, get_name() + ":" + std::to_string(m_next++));
+				send(m_receiver_id, name() + ":" + std::to_string(m_next++));
 			}
 		}
 
@@ -125,7 +125,7 @@ namespace {
 		explicit Idle(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
 			if (p_message->as_text() == "stop") {
-				g_recorder.record(get_name() + ":stopped");
+				g_recorder.record(name() + ":stopped");
 				stop();
 			}
 		}
@@ -134,9 +134,9 @@ namespace {
 	// Records every text it receives as "<name>:<content>"; at "end", tells the idle agent to stop, then stops.
 	struct Worker final : cam::Agent {
 		explicit Worker(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { g_recorder.record(get_name() + ":setup"); }
+		void setup() override { g_recorder.record(name() + ":setup"); }
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->as_text());
+			g_recorder.record(name() + ":" + p_message->as_text());
 			if (p_message->as_text() == "end") {
 				send_by_name("idle", std::string("stop"));
 				stop();
@@ -147,10 +147,10 @@ namespace {
 	// Stops once p_expected agents have quit.
 	struct Waiter final : cam::Agent {
 		Waiter(const std::string& p_name, const std::size_t p_expected) : Agent(p_name), m_expected(p_expected) {}
-		void setup() override { g_recorder.record(get_name() + ":setup"); }
+		void setup() override { g_recorder.record(name() + ":setup"); }
 		void default_action() override {
 			if (g_recorder.count_of("quit") == m_expected) {
-				g_recorder.record(get_name() + ":end");
+				g_recorder.record(name() + ":end");
 				stop();
 			}
 		}
@@ -179,14 +179,14 @@ namespace {
 	struct Activated final : cam::Agent {
 		explicit Activated(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			g_recorder.record(get_name() + ":default:" + std::to_string(g_turn.load()));
-			if (get_name() == "b" && !m_pinged) {
+			g_recorder.record(name() + ":default:" + std::to_string(g_turn.load()));
+			if (name() == "b" && !m_pinged) {
 				m_pinged = true;
 				send_by_name("a", std::string("ping"));
 			}
 		}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->as_text() + ":" + std::to_string(g_turn.load()));
+			g_recorder.record(name() + ":" + p_message->as_text() + ":" + std::to_string(g_turn.load()));
 		}
 
 	private:
@@ -196,7 +196,7 @@ namespace {
 	// Observes the others and records "see:<turn>" at each perception.
 	struct Observer final : cam::Agent {
 		explicit Observer(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { show(get_name()); }
+		void setup() override { show(name()); }
 		void default_action() override {
 			if (!look<std::string>().empty()) {
 				g_recorder.record("see:" + std::to_string(g_turn.load()));
@@ -207,11 +207,11 @@ namespace {
 	// Sends itself "self" at setup, and again from each of its first two readings; records the turn of each reading.
 	struct SelfSender final : cam::Agent {
 		explicit SelfSender(const std::string& p_name) : Agent(p_name) {}
-		void setup() override { send(get_id(), std::string("self")); }
+		void setup() override { send(id(), std::string("self")); }
 		void action(const cam::MessagePointer&) override {
 			g_recorder.record("self:" + std::to_string(g_turn.load()));
 			if (++m_readings < 3) {
-				send(get_id(), std::string("self"));
+				send(id(), std::string("self"));
 			}
 		}
 
@@ -240,7 +240,7 @@ namespace {
 		explicit Reader(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
 			g_recorder.record(format(p_message));
-			const std::string& l_name = p_message->get_sender_name();
+			const std::string& l_name = p_message->sender_name();
 			g_recorder.record("sender name:" + (l_name.empty() ? std::string("none") : l_name));
 		}
 	};
@@ -254,16 +254,16 @@ namespace {
 				return;
 			}
 			m_done = true;
-			const cam::AgentId l_id = get_environment()->add<Collector>("newcomer");
+			const cam::AgentId l_id = environment()->add<Collector>("newcomer");
 			if (m_remove) {
-				get_environment()->remove(l_id);
+				environment()->remove(l_id);
 				send(l_id, std::string("after removal"));
 				g_recorder.record("count after removal:" + std::to_string(agents_count()));
 				return;
 			}
 			g_recorder.record("count:" + std::to_string(agents_count()));
-			g_recorder.record("by name:" + std::to_string(get_agents_by_name("newcomer").size()));
-			g_recorder.record("name:" + get_agent_name(l_id).value_or("none"));
+			g_recorder.record("by name:" + std::to_string(agents_by_name("newcomer").size()));
+			g_recorder.record("name:" + agent_name(l_id).value_or("none"));
 			send(l_id, std::string("by id"));
 			send_by_name("newcomer", std::string("by name"));
 			send_by_fragment_name("newc", std::string("by fragment"));
@@ -284,13 +284,13 @@ namespace {
 				return;
 			}
 			m_done = true;
-			get_environment()->add<Collector>("newcomer");
-			const auto l_victims = get_agents_by_name("victim");
+			environment()->add<Collector>("newcomer");
+			const auto l_victims = agents_by_name("victim");
 			if (l_victims.size() != 1) {
 				g_recorder.record("victims:" + std::to_string(l_victims.size()));
 				return;
 			}
-			get_environment()->remove(l_victims.front());
+			environment()->remove(l_victims.front());
 			send(l_victims.front(), std::string("after removal"));
 			g_recorder.record("count after cull:" + std::to_string(agents_count()));
 		}
@@ -319,7 +319,7 @@ namespace {
 				return;
 			}
 			m_done = true;
-			get_environment()->remove(m_removed);
+			environment()->remove(m_removed);
 			send_by_name("twin", std::string("by name"), true);
 			send_by_fragment_name("wi", std::string("by fragment"), true);
 		}
@@ -332,14 +332,14 @@ namespace {
 	// Records its id at each message it reads.
 	struct Namesake final : cam::Agent {
 		explicit Namesake(const std::string& p_name) : Agent(p_name) {}
-		void action(const cam::MessagePointer&) override { g_recorder.record("got:" + get_id().str()); }
+		void action(const cam::MessagePointer&) override { g_recorder.record("got:" + id().str()); }
 	};
 
 	// Records every text it reads as "<name>:read:<text>".
 	struct Hearer final : cam::Agent {
 		explicit Hearer(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":read:" + p_message->as_text());
+			g_recorder.record(name() + ":read:" + p_message->as_text());
 		}
 	};
 
@@ -349,7 +349,7 @@ namespace {
 				Agent(p_name),
 				m_include_sender(p_include_sender) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":read:" + p_message->as_text());
+			g_recorder.record(name() + ":read:" + p_message->as_text());
 		}
 		void default_action() override {
 			if (!m_done) {
@@ -367,7 +367,7 @@ namespace {
 	struct PlainCrier final : cam::Agent {
 		explicit PlainCrier(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":read:" + p_message->as_text());
+			g_recorder.record(name() + ":read:" + p_message->as_text());
 		}
 		void default_action() override {
 			if (!m_done) {
@@ -389,7 +389,7 @@ namespace {
 			if (!m_done) {
 				m_done = true;
 				const auto l_result = send_to_many(m_receivers, std::string("share"));
-				g_recorder.record(get_name() + ":" +
+				g_recorder.record(name() + ":" +
 								  (l_result ? std::string("ok") : cam::transport::to_string(l_result.error().m_code)));
 			}
 		}
@@ -413,7 +413,7 @@ namespace {
 					: l_result.error().m_message.find("nobody-1") != std::string::npos ? "nobody-1"
 					: l_result.error().m_message.find("nobody-2") != std::string::npos ? "nobody-2"
 																					   : "other";
-				g_recorder.record(get_name() + ":names:" + l_named);
+				g_recorder.record(name() + ":names:" + l_named);
 			}
 		}
 
@@ -430,9 +430,9 @@ namespace {
 				m_done = true;
 				std::string l_names;
 				for (const auto& l_id: all_agents()) {
-					l_names += (l_names.empty() ? "" : ",") + get_agent_name(l_id).value_or("?");
+					l_names += (l_names.empty() ? "" : ",") + agent_name(l_id).value_or("?");
 				}
-				g_recorder.record(get_name() + ":" + l_names);
+				g_recorder.record(name() + ":" + l_names);
 			}
 		}
 
@@ -644,9 +644,9 @@ TEST_SUITE("delivery") {
 				for (std::size_t i = 0; i < 2; ++i) {
 					CHECK(l_keeper->m_kept[i]->as_text() == l_text);
 					CHECK(l_keeper->m_kept[i]->kind() == cam::ContentKind::Text);
-					const auto* const l_shared = std::get_if<cam::Text>(&l_keeper->m_kept[i]->get_content());
+					const auto* const l_shared = std::get_if<cam::Text>(&l_keeper->m_kept[i]->content());
 					CHECK((l_shared != nullptr) == (l_size > 22));
-					const auto* const l_first = std::get_if<cam::Text>(&l_keepers[0]->m_kept[i]->get_content());
+					const auto* const l_first = std::get_if<cam::Text>(&l_keepers[0]->m_kept[i]->content());
 					CHECK((!l_shared || (l_first && &l_shared->str() == &l_first->str())));
 				}
 			}
@@ -713,7 +713,7 @@ TEST_SUITE("delivery") {
 
 	TEST_CASE("a message names no sender when it is built by hand or sent from outside the agents") {
 		const cam::Message l_message(cam::AgentId("a"), cam::AgentId("b"), std::string("by hand"));
-		CHECK(l_message.get_sender_name().empty());
+		CHECK(l_message.sender_name().empty());
 		g_recorder.clear();
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_reader = l_env.add<Reader>("reader");
@@ -811,7 +811,7 @@ TEST_SUITE("delivery") {
 			CHECK_FALSE(g_recorder.contains("victim:after removal"));
 			CHECK(g_recorder.count_of("newcomer:setup") == 1);
 			CHECK(l_env.agents_count() == 2);
-			CHECK(l_env.get_agents_by_name("victim").empty());
+			CHECK(l_env.agents_by_name("victim").empty());
 		}
 	}
 
@@ -821,7 +821,7 @@ TEST_SUITE("delivery") {
 		const cam::AgentId l_worker = l_env.add<Collector>("worker-3");
 		l_env.add<Collector>("boss");
 		l_env.start();  // setup turn
-		const auto l_found = l_env.get_filtered_agents("ker");
+		const auto l_found = l_env.agents_by_fragment("ker");
 		REQUIRE(l_found.size() == 1);
 		CHECK(l_found[0] == l_worker);
 		l_env.send_content_by_name("ext", "ker", cam::MessageContent(std::string("inside")), true, false);
@@ -859,7 +859,7 @@ TEST_SUITE("delivery") {
 		l_env.add<Adder>("adder", false);
 		l_env.start();
 		CHECK(l_env.agents_count() == 2);
-		CHECK(l_env.get_agents_by_name("newcomer").size() == 1);
+		CHECK(l_env.agents_by_name("newcomer").size() == 1);
 		CHECK_FALSE(g_recorder.contains("newcomer:setup"));
 		l_env.continue_simulation(2);
 		CHECK(g_recorder.count_of("newcomer:setup") == 1);
@@ -928,14 +928,14 @@ TEST_SUITE("delivery") {
 				l_twins.push_back(l_env.add<Namesake>("twin"));
 			}
 			l_env.start();  // inserted: their order is the order of addition
-			REQUIRE(l_env.get_first_agent_by_name("twin") == l_twins[0]);
+			REQUIRE(l_env.agent_by_name("twin") == l_twins[0]);
 			l_env.send_content_by_name("ext", "twin", cam::MessageContent(std::string("x")), false, true);
 			l_env.continue_simulation(1);
 			CHECK(g_recorder.entries() == std::vector<std::string>{"got:" + l_twins[0].str()});
 
 			g_recorder.clear();
 			l_env.remove(l_twins[0]);  // outside a turn: at once
-			REQUIRE(l_env.get_first_agent_by_name("twin") == l_twins[1]);
+			REQUIRE(l_env.agent_by_name("twin") == l_twins[1]);
 			l_env.send_content_by_name("ext", "twin", cam::MessageContent(std::string("x")), false, true);
 			l_env.continue_simulation(1);
 			CHECK(g_recorder.entries() == std::vector<std::string>{"got:" + l_twins[1].str()});

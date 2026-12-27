@@ -67,7 +67,7 @@ namespace {
 		void move_failed(const cam::transport::Error& p_error) override {
 			g_recorder.record(is_in_transit() ? "still in transit" : "stays");
 			g_recorder.record(cam::transport::to_string(p_error.m_code));
-			(void) send(get_id(), "after");  // it acts as in a turn
+			(void) send(id(), "after");  // it acts as in a turn
 		}
 		void action(const cam::MessagePointer& p_message) override { g_recorder.record(p_message->as_text()); }
 		bool find_now() const { return find_environment("target").has_value(); }
@@ -89,8 +89,8 @@ TEST_CASE("the program waits for an environment, and is woken by its arrival") {
 	cam::Environment l_site(named("site", "meet-wake"));
 	const cam::Run l_site_run = l_site.start_in_background();
 	REQUIRE(l_found.wait_for(5s) == std::future_status::ready);  // well before the end of its delay
-	CHECK(l_found.get() == l_site.get_id());
-	CHECK(l_office.wait_for_environment("site", 0ms) == l_site.get_id());  // there already
+	CHECK(l_found.get() == l_site.id());
+	CHECK(l_office.wait_for_environment("site", 0ms) == l_site.id());  // there already
 }
 
 TEST_CASE("nothing after the delay") {
@@ -107,7 +107,7 @@ TEST_CASE("a client waits for an environment too") {
 	CHECK_FALSE(l_client.wait_for_environment("site", 10ms));
 	cam::Environment l_site(named("site", "meet-client"));
 	const cam::Run l_run = l_site.start_in_background();
-	CHECK(l_client.wait_for_environment("site", 20s) == l_site.get_id());
+	CHECK(l_client.wait_for_environment("site", 20s) == l_site.id());
 }
 
 TEST_CASE("an environment that left is not found any more") {

@@ -32,7 +32,7 @@ namespace {
 		public:
 			explicit Clumsy(const std::string& p_name) : Agent(p_name) {}
 
-			void default_action() override { throw std::runtime_error(get_name() + " fell"); }
+			void default_action() override { throw std::runtime_error(name() + " fell"); }
 	};
 
 } // namespace

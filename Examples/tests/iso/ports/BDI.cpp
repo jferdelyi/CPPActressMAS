@@ -104,7 +104,7 @@ class TerrainAgent final : public cam::Agent {
 		TerrainAgent(const std::string& p_name, const bool p_adjacent) : Agent(p_name), m_adjacent(p_adjacent) {}
 
 		void setup() override {
-			std::cout << "Starting " << get_name() << std::endl;
+			std::cout << "Starting " << name() << std::endl;
 
 			m_size = shared<json>()["Size"];
 
@@ -147,19 +147,19 @@ class TerrainAgent final : public cam::Agent {
 						m_patrol_position--;
 					}
 
-					update_visual_field(p_message->get_sender());
+					update_visual_field(p_message->sender());
 					m_turns++;
 				} else if (l_action == "get-water") {
 					if (state_at(m_patrol_position) == TerrainState::Water) {
 						m_states[m_patrol_position] = TerrainState::GettingWater;
-						send(p_message->get_sender(), "got-water");
+						send(p_message->sender(), "got-water");
 					}
-					update_visual_field(p_message->get_sender());
+					update_visual_field(p_message->sender());
 				} else if (l_action == "drop-water") {
 					if (state_at(m_patrol_position) == TerrainState::Fire) {
 						m_states[m_patrol_position] = TerrainState::Normal;
-						send(p_message->get_sender(), "fire-out");
-						update_visual_field(p_message->get_sender());
+						send(p_message->sender(), "fire-out");
+						update_visual_field(p_message->sender());
 					}  // as the C#, no answer away from a fire: the patrol waits forever
 				}
 
@@ -307,7 +307,7 @@ class PatrolAgent final : public cam::Agent {
 		explicit PatrolAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			std::cout << "Starting " << get_name() << std::endl;
+			std::cout << "Starting " << name() << std::endl;
 
 			m_size = shared<json>()["Size"];
 

@@ -57,7 +57,7 @@ namespace {
 		void action(const cam::MessagePointer& p_message) override {
 			m_received++;
 			if (m_sent < s_messages_per_agent) {
-				send(p_message->get_sender(), MESSAGE);
+				send(p_message->sender(), MESSAGE);
 				m_sent++;
 				s_messages.fetch_add(1, std::memory_order_relaxed);
 			}

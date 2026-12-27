@@ -42,12 +42,12 @@ class ManagerAgent final : public cam::Agent {
 		void action(const cam::MessagePointer& p_message) override {
 			cam::dotnet::write_line(format(p_message));
 			const auto [l_action, l_parameters] = p_message->parse();
-			const std::string l_sender = get_agent_name(p_message->get_sender()).value_or("");
+			const std::string l_sender = agent_name(p_message->sender()).value_or("");
 
 			if (l_action == "report") {
-				cam::dotnet::write_line("\t[" + get_name() + "]: " + l_sender + " reporting");
+				cam::dotnet::write_line("\t[" + name() + "]: " + l_sender + " reporting");
 			} else if (l_action == "reply") {
-				cam::dotnet::write_line("\t[" + get_name() + "]: " + l_sender + " replying");
+				cam::dotnet::write_line("\t[" + name() + "]: " + l_sender + " replying");
 			}
 		}
 };
@@ -59,9 +59,9 @@ class WorkerAgent final : public cam::Agent {
 			static std::mutex s_mutex;
 			static cam::DotnetRandom s_rand(cam::dotnet::next_site_seed("WorkerAgent.cs:9"));
 			constexpr std::int32_t l_no_workers = 5;
-			std::string l_name = get_name();
+			std::string l_name = name();
 			const std::scoped_lock l_lock(s_mutex);
-			while (l_name == get_name()) {
+			while (l_name == name()) {
 				l_name = "Worker" + std::to_string(s_rand.next(l_no_workers));
 			}
 			return l_name;
@@ -78,7 +78,7 @@ class WorkerAgent final : public cam::Agent {
 				send_by_name("Manager", "report");
 				send_by_name(next_worker(), "request");
 			} else if (l_action == "request") {
-				send(p_message->get_sender(), "reply");
+				send(p_message->sender(), "reply");
 			} else if (l_action == "request_reply") {  // as the C#: no message carries this label
 				send_by_name("Manager", "reply");
 				send_by_name(next_worker(), "request");

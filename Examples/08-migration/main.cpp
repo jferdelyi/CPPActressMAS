@@ -45,7 +45,7 @@ namespace {
 			// Run at home, then again on the island once it has arrived
 			void setup() override {
 				if (m_away) {
-					cam::print(get_name(), ": arrived on the island with ", m_souvenirs.dump());
+					cam::print(name(), ": arrived on the island with ", m_souvenirs.dump());
 					send_by_name("keeper", "hello");
 				}
 			}
@@ -56,21 +56,21 @@ namespace {
 					return;
 				}
 				if (const auto l_island = find_environment("island")) {
-					cam::print(get_name(), ": leaving home");
+					cam::print(name(), ": leaving home");
 					m_away = move(*l_island).has_value();
 				}
 			}
 
 			// The island refused it, or did not answer
 			void move_failed(const cam::transport::Error& p_error) override {
-				cam::print(get_name(), ": cannot leave, ", p_error.m_message);
+				cam::print(name(), ": cannot leave, ", p_error.m_message);
 				stop();
 			}
 
 			// On the island: the keeper's gift, then a postcard to the friend left at home
 			void action(const cam::MessagePointer& p_message) override {
 				m_souvenirs.push_back(p_message->as_text());
-				cam::print(get_name(), ": now carries ", m_souvenirs.dump());
+				cam::print(name(), ": now carries ", m_souvenirs.dump());
 				// The other environments too
 				send_by_name("friend", "greetings from the island", true, {.m_scope = cam::transport::Scope::Network});
 				stop();
@@ -84,8 +84,8 @@ namespace {
 			explicit Keeper(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
-				send(p_message->get_sender(), "a shell");
+				cam::print(name(), ": ", p_message->as_text(), " from ", p_message->sender_name());
+				send(p_message->sender(), "a shell");
 				stop();
 			}
 	};
@@ -96,7 +96,7 @@ namespace {
 			explicit Friend(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), ": postcard \"", p_message->as_text(), "\"");
+				cam::print(name(), ": postcard \"", p_message->as_text(), "\"");
 				stop();
 			}
 	};

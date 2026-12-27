@@ -76,7 +76,7 @@ TEST_CASE("a message says what it carries") {
 TEST_CASE("a message as a value, as a text, as a line of a log") {
 	//! [text]
 	const cam::Message l_message("ada", "bob", json{{"x", 1}});
-	CHECK(l_message.content().at("x") == 1);         // a JSON value, whatever the kind: a text becomes a JSON string
+	CHECK(l_message.to_json().at("x") == 1);         // a JSON value, whatever the kind: a text becomes a JSON string
 	CHECK(l_message.to_string() == "{\"x\":1}");     // a text, whatever the kind
 	CHECK(l_message.format() == "[ada -> bob]: {\"x\":1}");  // with the ids; Agent::format puts the names
 	//! [text]
@@ -99,8 +99,8 @@ TEST_CASE("a command in words") {
 TEST_CASE("where a message goes and where it comes from") {
 	//! [address]
 	const cam::Message l_message("ada", "bob", std::string("hello"));
-	CHECK(l_message.get_receiver() == "bob");
-	CHECK(l_message.get_sender_environment().empty());  // the id of its environment when it comes from another one
+	CHECK(l_message.receiver() == "bob");
+	CHECK(l_message.sender_environment().empty());  // the id of its environment when it comes from another one
 	//! [address]
 }
 
@@ -108,12 +108,12 @@ TEST_CASE("the content as it was given") {
 	//! [content]
 	// To pass a content on as it is, whatever its kind
 	const cam::Message l_received("ada", "bob", cam::MessageContent(cam::Text("a long text")));
-	const cam::Message l_passed_on("bob", "eve", l_received.get_content());
+	const cam::Message l_passed_on("bob", "eve", l_received.content());
 
 	// A shared text: both messages hold the same characters
-	const auto& l_text = std::get<cam::Text>(l_received.get_content());
+	const auto& l_text = std::get<cam::Text>(l_received.content());
 	CHECK(l_text.str() == "a long text");
-	CHECK(&l_text.str() == &std::get<cam::Text>(l_passed_on.get_content()).str());
+	CHECK(&l_text.str() == &std::get<cam::Text>(l_passed_on.content()).str());
 	//! [content]
 }
 

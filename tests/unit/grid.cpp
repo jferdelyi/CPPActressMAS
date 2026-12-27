@@ -65,7 +65,7 @@ namespace {
 				m_act(*this);
 			}
 		}
-		using Situated::get_environment;
+		using Situated::environment;
 		using Situated::here;
 		using Situated::look;
 		using Situated::move_to;
@@ -228,7 +228,7 @@ TEST_CASE("agents of a shared cell that stop in the middle of a loop do not hide
 	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
 		for (const auto& l_other: p_walker.look(1)) {
 			l_seen.insert(l_other.m_view.m_number);
-			p_walker.get_environment()->remove(l_other.m_id);
+			p_walker.environment()->remove(l_other.m_id);
 		}
 		CHECK(p_walker.space().size() == 1);
 	});
@@ -264,7 +264,7 @@ TEST_CASE("an agent that stops before its first turn is not counted any more") {
 	l_field.add<Walker>({0, 0}, 1, [&](Walker& p_walker) {
 		if (p_walker.turn() == 1) {
 			const auto l_young = std::make_shared<Walker>(2);
-			p_walker.get_environment()->add(l_young);
+			p_walker.environment()->add(l_young);
 			CHECK(l_young->move_to({1, 0}));
 			l_sizes.push_back(p_walker.space().size());
 			l_young->stop();
@@ -329,7 +329,7 @@ TEST_CASE("a space is made once, before the agents run, and asked for by its typ
 				p_call();
 			} catch (const std::logic_error&) { l_refused++; }
 		};
-		l_refuses([&] { p_walker.get_environment()->create_space<cam::Grid<int>>(2, 1); });
+		l_refuses([&] { p_walker.environment()->create_space<cam::Grid<int>>(2, 1); });
 		l_refuses([&] { p_walker.space().share({0, 0}); });
 		l_refuses([&] { p_walker.space().change_all_ground([](int&) {}); });
 	});
@@ -383,10 +383,9 @@ TEST_CASE("the agents of a grid are seen by look() too, and read from outside wi
 	const cam::Run l_run = l_environment.start_in_background();
 	const cam::Run l_tool_run = l_tool.start_in_background();
 	REQUIRE(l_tool.wait_for_environment("field", 20s));
-	const auto l_answer = l_tool
-							  .ask_environment(l_environment.get_id(),
-											   json{{"cam-admin", 1}, {"op", "agents"}, {"observables", true}}, 20s)
-							  .get();
+	const auto l_answer =
+		l_tool.ask_environment(l_environment.id(), json{{"cam-admin", 1}, {"op", "agents"}, {"observables", true}}, 20s)
+			.get();
 	REQUIRE(l_answer);
 	CHECK(l_answer.value()->as_json()["agents"][0]["observables"] == json{{"number", 4}, {"x", 2}, {"y", 1}});
 }

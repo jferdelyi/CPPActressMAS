@@ -102,9 +102,9 @@ namespace {
 	int run_client(const cam::NetworkConfig& p_network) {
 		try {
 			const cam::Client l_desk(p_network, {.m_name = "desk"});
-			std::cout << "ready " << l_desk.get_id() << std::endl;
+			std::cout << "ready " << l_desk.id() << std::endl;
 			wait_for_the_end_of_input();
-			print_others(l_desk.environments(), l_desk.get_id());
+			print_others(l_desk.environments(), l_desk.id());
 		} catch (const cam::transport::TransportError& p_error) {
 			std::cerr << "cannot connect: " << p_error.what() << std::endl;
 			return 1;
@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
 	if (l_labo) {
 		l_labo_simulation = std::thread(&cam::Environment::start, &*l_labo);
 	}
-	std::cout << "ready " << l_site.get_id() << std::endl;
+	std::cout << "ready " << l_site.id() << std::endl;
 	wait_for_the_end_of_input();
 	l_site.stop();
 	l_simulation.join();
@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
 			l_created_simulation.join();
 		}
 	}
-	print_others(l_site.environments(), l_site.get_id());
+	print_others(l_site.environments(), l_site.id());
 	const auto l_statistics = l_site.statistics();
 	std::cout << "statistics received " << l_statistics.m_received << " rejected " << l_statistics.m_rejected
 			  << " lost " << l_statistics.m_lost << " duplicates " << l_statistics.m_duplicates << " out_of_order "

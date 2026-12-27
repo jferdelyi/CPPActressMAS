@@ -63,7 +63,7 @@ namespace {
 	std::string g_order;
 	struct Logger final : cam::Agent {
 		explicit Logger(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { g_order += get_name(); }
+		void default_action() override { g_order += name(); }
 	};
 
 	std::map<std::string, int> histogram(const std::string& p_order, const std::size_t p_group) {
@@ -80,7 +80,7 @@ namespace {
 		explicit Inbox(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
 			++g_received;
-			g_processed.push_back(get_name() + ":" + p_message->to_string());
+			g_processed.push_back(name() + ":" + p_message->to_string());
 		}
 	};
 
@@ -176,7 +176,7 @@ TEST_SUITE("characterization") {
 	struct Migrant final : cam::Agent {  // moves while handling "go"
 		explicit Migrant(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_processed.push_back(get_name() + ":" + p_message->to_string());
+			g_processed.push_back(name() + ":" + p_message->to_string());
 			if (p_message->to_string() == "go") {
 				(void) move(g_away);
 			}
@@ -193,7 +193,7 @@ TEST_SUITE("characterization") {
 		l_copy_env.register_agent_type<Migrant>("Migrant");
 		REQUIRE(l_copy_env.connect(l_transport));
 		REQUIRE(l_env.connect(l_transport));
-		g_away = l_copy_env.get_id();
+		g_away = l_copy_env.id();
 		const cam::AgentId l_id = l_env.add<Migrant>("orig");
 		l_env.start();  // setup turn
 		l_env.send("ext", l_id, raw("go"), 2);
@@ -211,7 +211,7 @@ TEST_SUITE("characterization") {
 		explicit LateMigrant(const std::string& p_name) : Agent(p_name) {}
 		int m_idle = 0;
 		void action(const cam::MessagePointer& p_message) override {
-			g_processed.push_back(get_name() + ":" + p_message->to_string());
+			g_processed.push_back(name() + ":" + p_message->to_string());
 		}
 		void default_action() override {
 			if (++m_idle == 2) {
@@ -230,7 +230,7 @@ TEST_SUITE("characterization") {
 		l_copy_env.register_agent_type<LateMigrant>("LateMigrant");
 		REQUIRE(l_copy_env.connect(l_transport));
 		REQUIRE(l_env.connect(l_transport));
-		g_away = l_copy_env.get_id();
+		g_away = l_copy_env.id();
 		const cam::AgentId l_id = l_env.add<LateMigrant>("orig");
 		l_env.start();
 		l_env.send("ext", l_id, raw("old"), 3);
@@ -277,7 +277,7 @@ TEST_SUITE("characterization") {
 		l_env.add<StillBorn>("zombie");
 		l_env.start();  // inserted already dead: neither counted nor found, never run, erased at the next boundary
 		CHECK(l_env.agents_count() == 0);
-		CHECK(l_env.get_agents_by_name("zombie").empty());
+		CHECK(l_env.agents_by_name("zombie").empty());
 	}
 
 	// ---------------------------------------------------------------- setup of run_turn
@@ -310,7 +310,7 @@ TEST_SUITE("characterization") {
 	// ---------------------------------------------------------------- exception thrown by an agent
 	struct Thrower final : cam::Agent {
 		explicit Thrower(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { throw std::runtime_error("boom from " + get_name()); }
+		void default_action() override { throw std::runtime_error("boom from " + name()); }
 	};
 
 	TEST_CASE("fixed: an exception thrown by an agent in Parallel mode propagates out of start") {
@@ -337,7 +337,7 @@ TEST_SUITE("characterization") {
 		CHECK(l_text.kind() == cam::ContentKind::Text);
 		CHECK(l_text.to_string() == "hello");
 		const auto l_refused = cam::transport::wire_encoding(
-			l_message.get_content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
+			l_message.content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
 		CHECK_FALSE(l_refused);  // used to be silently encoded in MessagePack and tagged Raw
 	}
 
@@ -364,7 +364,7 @@ TEST_SUITE("characterization") {
 	std::vector<cam::AgentId> g_receivers;
 	struct Named final : cam::Agent {
 		explicit Named(const std::string& p_name) : Agent(p_name) {}
-		void action(const cam::MessagePointer&) override { g_receivers.push_back(get_id()); }
+		void action(const cam::MessagePointer&) override { g_receivers.push_back(id()); }
 	};
 
 	TEST_CASE("fixed: the first agent found by fragment is the first agent sent to") {
@@ -374,10 +374,10 @@ TEST_SUITE("characterization") {
 			l_env.add<Named>("a" + std::to_string(i));
 		}
 		l_env.start();
-		const auto l_lookup = l_env.get_filtered_agents("a", true);
+		const auto l_lookup = l_env.agents_by_fragment("a");
 		l_env.send_by_name("ext", "a", raw("x"), 1, true, true);
 		l_env.continue_simulation(1);
-		REQUIRE(l_lookup.size() == 1);
+		REQUIRE(l_lookup.size() == 9);
 		REQUIRE(g_receivers.size() == 1);
 		CHECK(l_lookup[0] == g_receivers[0]);  // the send used to follow the hash order of the name index
 	}

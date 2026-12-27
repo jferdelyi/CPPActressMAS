@@ -54,7 +54,7 @@ namespace {
 
 		void action(const cam::MessagePointer& p_message) override {
 			if (s_messages.load(std::memory_order_relaxed) < MAX_MESSAGES) {
-				send(p_message->get_sender(), MESSAGE);
+				send(p_message->sender(), MESSAGE);
 				s_messages.fetch_add(1, std::memory_order_relaxed);
 			}
 		}

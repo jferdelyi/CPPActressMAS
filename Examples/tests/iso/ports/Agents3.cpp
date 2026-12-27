@@ -54,8 +54,7 @@ class MyAgent final : public cam::Agent {
 		void action(const cam::MessagePointer& p_message) override {
 			cam::dotnet::write_line("\t" + format(p_message));
 			const std::string l_content = p_message->to_string();
-			if (get_agent_name(p_message->get_sender()) == "monitor" &&
-				(l_content == "start" || l_content == "continue")) {
+			if (agent_name(p_message->sender()) == "monitor" && (l_content == "start" || l_content == "continue")) {
 				send_by_name("monitor", "done");
 			}
 		}
@@ -81,8 +80,8 @@ class MonitorAgent final : public cam::Agent {
 
 			cam::dotnet::write_line("monitor: start round 1 in setup");
 
-			for (const auto& l_agent: get_filtered_agents("agent")) {
-				const std::string l_name = get_agent_name(l_agent).value_or("");
+			for (const auto& l_agent: agents_by_fragment("agent")) {
+				const std::string l_name = agent_name(l_agent).value_or("");
 				m_agent_names.push_back(l_name);
 				m_finished.emplace(l_name, false);
 			}
@@ -97,7 +96,7 @@ class MonitorAgent final : public cam::Agent {
 			cam::dotnet::write_line("\t" + format(p_message));
 
 			if (p_message->to_string() == "done") {
-				m_finished[get_agent_name(p_message->get_sender()).value_or("")] = true;
+				m_finished[agent_name(p_message->sender()).value_or("")] = true;
 			}
 
 			if (all_finished()) {

@@ -32,7 +32,7 @@ class EchoAgent final : public cam::Agent {
 public:
 	explicit EchoAgent(const std::string& p_name) : Agent(p_name) {}
 
-	void setup() override { send_by_name(get_name(), "ping"); }
+	void setup() override { send_by_name(name(), "ping"); }
 
 	void action(const cam::MessagePointer&) override {
 		s_received = true;

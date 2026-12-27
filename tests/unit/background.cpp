@@ -66,7 +66,7 @@ namespace {
 
 	struct Talker final : cam::Agent {
 		explicit Talker(const std::string& p_name) : Agent(p_name) {}
-		void default_action() override { cam::print(get_name(), " says ", 1, '-', 2.5, " and ", get_name()); }
+		void default_action() override { cam::print(name(), " says ", 1, '-', 2.5, " and ", name()); }
 	};
 
 	// What a stream receives while it is in place of another

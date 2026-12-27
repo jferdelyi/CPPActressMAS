@@ -98,7 +98,7 @@ namespace {
 	class Drawer final : public Counter {
 	public:
 		explicit Drawer(const std::string& p_name) : Counter(p_name) {}
-		void default_action() override { m_count += get_environment()->random_agent().has_value() ? 1 : 0; }
+		void default_action() override { m_count += environment()->random_agent().has_value() ? 1 : 0; }
 	};
 
 	// Counts its messages.
@@ -117,7 +117,7 @@ namespace {
 		Mother(const std::string& p_name, const int p_children) : Counter(p_name), m_children(p_children) {}
 		void default_action() override {
 			for (; m_children > 0; m_children--) {
-				send(get_environment()->add<Reader>("child" + std::to_string(m_children)), "hello");
+				send(environment()->add<Reader>("child" + std::to_string(m_children)), "hello");
 			}
 		}
 	};
@@ -242,7 +242,7 @@ namespace {
 	class Finder final : public Counter {
 	public:
 		explicit Finder(const std::string& p_name) : Counter(p_name) {}
-		void default_action() override { m_count += static_cast<long long>(get_filtered_agents("a1").size()); }
+		void default_action() override { m_count += static_cast<long long>(agents_by_fragment("a1").size()); }
 	};
 
 	// The ids of the agents, in the order of their addition

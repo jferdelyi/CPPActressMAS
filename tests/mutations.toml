@@ -192,7 +192,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 id = "M24"
 file = "include/CPPActressMAS/Environment.h"
 old = '''
-			refuse_reserved_name(l_agent->get_name());
+			refuse_reserved_name(l_agent->name());
 			if (!p_accepts'''
 new = '''
 			if (!p_accepts'''
@@ -378,7 +378,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M44"
 file = "src/CPPActressMAS/Environment.cpp"
-old = '''p_agents.emplace_back(l_agent->get_id().str(), l_agent->get_name());'''
+old = '''p_agents.emplace_back(l_agent->id().str(), l_agent->name());'''
 new = '''(void) l_agent;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_loopback_tests && ctest --preset core -R '^integration[.]loopback$' --timeout 120 --output-on-failure'''
 
@@ -729,7 +729,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M90"
 file = "src/CPPActressMAS/EnvironmentMigration.cpp"
-old = '''l_message->get_receiver() != l_agent->get_id()'''
+old = '''l_message->receiver() != l_agent->id()'''
 new = '''false'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_ask_agents_tests && ctest --preset core -R '^unit[.]ask_agents$' --timeout 60 --output-on-failure'''
 

@@ -80,8 +80,7 @@ class AuctioneerAgent final : public cam::Agent {
 				m_turns_to_wait = 2;
 
 				if (l_action == "bid") {
-					handle_bid(get_agent_name(p_message->get_sender()).value_or(""),
-							   cam::dotnet::to_int32(l_parameters));
+					handle_bid(agent_name(p_message->sender()).value_or(""), cam::dotnet::to_int32(l_parameters));
 				}
 			} catch (const std::exception& p_exception) { cam::dotnet::write_line(p_exception.what()); }
 		}
@@ -114,8 +113,8 @@ class BidderAgent final : public cam::Agent {
 		}
 
 		void handle_winner(const std::string& p_winner) {
-			if (p_winner == get_name()) {
-				cam::dotnet::write_line("[" + get_name() + "]: I have won with " + std::to_string(m_current_bid));
+			if (p_winner == name()) {
+				cam::dotnet::write_line("[" + name() + "]: I have won with " + std::to_string(m_current_bid));
 			}
 
 			stop();
@@ -132,7 +131,7 @@ class BidderAgent final : public cam::Agent {
 		}
 
 		void setup() override {
-			cam::dotnet::write_line("[" + get_name() + "]: My valuation is " + std::to_string(m_valuation));
+			cam::dotnet::write_line("[" + name() + "]: My valuation is " + std::to_string(m_valuation));
 		}
 
 		void action(const cam::MessagePointer& p_message) override {

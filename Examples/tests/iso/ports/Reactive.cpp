@@ -144,7 +144,7 @@ class PlanetAgent final : public cam::Agent {
 		explicit PlanetAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			cam::dotnet::write_line("Starting " + get_name());
+			cam::dotnet::write_line("Starting " + name());
 
 			const json l_memory = shared<json>();
 			const int l_size = l_memory.at("Size").get<int>();
@@ -171,7 +171,7 @@ class PlanetAgent final : public cam::Agent {
 			try {
 				cam::dotnet::write_line("\t" + format(p_message));
 				const auto [l_action, l_parameters] = p_message->parse_rest();
-				const std::string l_sender = get_agent_name(p_message->get_sender()).value_or("");
+				const std::string l_sender = agent_name(p_message->sender()).value_or("");
 
 				if (l_action == "position") {
 					handle_position(l_sender, l_parameters);
@@ -258,7 +258,7 @@ class ExplorerAgent final : public cam::Agent {
 		explicit ExplorerAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			cam::dotnet::write_line("Starting " + get_name());
+			cam::dotnet::write_line("Starting " + name());
 
 			m_size = shared<json>().at("Size").get<int>();
 

@@ -55,12 +55,12 @@ namespace {
 				return;
 			}
 			m_done = true;
-			for (const cam::AgentId& l_id: get_agents_by_name("victim")) {
-				get_environment()->remove(l_id);
+			for (const cam::AgentId& l_id: agents_by_name("victim")) {
+				environment()->remove(l_id);
 				send(l_id, std::string("late"));
 			}
 			g_recorder.record("killer:count:" + std::to_string(agents_count()));
-			g_recorder.record("killer:found:" + std::to_string(get_agents_by_name("victim").size()));
+			g_recorder.record("killer:found:" + std::to_string(agents_by_name("victim").size()));
 		}
 
 	private:
@@ -71,7 +71,7 @@ namespace {
 	struct SelfRemover final : cam::Agent {
 		explicit SelfRemover(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			get_environment()->remove(get_id());
+			environment()->remove(id());
 			g_recorder.record("self:after");
 		}
 	};
@@ -80,8 +80,8 @@ namespace {
 	struct DoubleQuitter final : cam::Agent {
 		explicit DoubleQuitter(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			get_environment()->remove(get_id());
-			get_environment()->remove(get_id());
+			environment()->remove(id());
+			environment()->remove(id());
 			stop();
 		}
 	};
@@ -114,7 +114,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				get_environment()->remove(m_removed);
+				environment()->remove(m_removed);
 			}
 		}
 
@@ -156,7 +156,7 @@ namespace {
 			if (!m_done) {
 				m_done = true;
 				++g_duels;
-				get_environment()->remove(m_rival);
+				environment()->remove(m_rival);
 				g_destroyed_in_turn += g_destroyed.load();
 			}
 		}
@@ -171,7 +171,7 @@ namespace {
 	struct Mourner final : cam::Agent {
 		Mourner(const std::string& p_name, const cam::AgentId p_friend) : Agent(p_name), m_friend(p_friend) {}
 		~Mourner() override {
-			get_environment()->remove(m_friend);
+			environment()->remove(m_friend);
 			++g_destroyed;
 		}
 
@@ -185,7 +185,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				get_environment()->remove(get_environment()->add<Tracked>("brief"));
+				environment()->remove(environment()->add<Tracked>("brief"));
 			}
 			g_recorder.record("destroyed:" + std::to_string(g_destroyed));
 		}
@@ -213,7 +213,7 @@ TEST_SUITE("removal") {
 		CHECK(g_recorder.contains("killer:count:1"));
 		CHECK(g_recorder.contains("killer:found:0"));
 		CHECK(l_env.agents_count() == 1);
-		CHECK(l_env.get_agents_by_name("victim").empty());
+		CHECK(l_env.agents_by_name("victim").empty());
 	}
 
 	TEST_CASE("in Sequential mode a victim removed before its turn is skipped, after its turn it has run") {
@@ -248,8 +248,8 @@ TEST_SUITE("removal") {
 		for (int i = 0; i < l_pairs; i++) {
 			const auto l_first = std::make_shared<Duelist>("first" + std::to_string(i));
 			const auto l_second = std::make_shared<Duelist>("second" + std::to_string(i));
-			l_first->m_rival = l_second->get_id();
-			l_second->m_rival = l_first->get_id();
+			l_first->m_rival = l_second->id();
+			l_second->m_rival = l_first->id();
 			l_env.add(l_first);
 			l_env.add(l_second);
 		}
@@ -359,7 +359,7 @@ TEST_SUITE("removal") {
 				const std::string l_alive = "twin" + std::to_string(1 - l_removed);
 				CHECK(g_recorder.count_of(l_alive + ":hello") == 1);
 				CHECK_FALSE(g_recorder.contains("twin" + std::to_string(l_removed) + ":hello"));
-				CHECK(l_env.get_agents_by_name("twin").size() == 1);
+				CHECK(l_env.agents_by_name("twin").size() == 1);
 			}
 		}
 	}
@@ -375,7 +375,7 @@ TEST_SUITE("removal") {
 			}
 			l_env.start();
 			CHECK(l_env.agents_count() == 1);
-			CHECK(l_env.get_filtered_agents("i").size() == 1);  // only the killer
+			CHECK(l_env.agents_by_fragment("i").size() == 1);  // only the killer
 		}
 	}
 
@@ -389,7 +389,7 @@ TEST_SUITE("removal") {
 			l_env.start();
 			CHECK(g_destroyed == 1);
 			CHECK(l_env.agents_count() == 1);
-			CHECK(l_env.get_agents_by_name("late").empty());
+			CHECK(l_env.agents_by_name("late").empty());
 		}
 	}
 
@@ -419,7 +419,7 @@ TEST_SUITE("removal") {
 			CHECK(l_in_range);
 			l_env.continue_simulation(2);  // the last ones are inserted, then erased
 			CHECK(l_env.agents_count() == 1);
-			CHECK(l_env.get_filtered_agents("added").empty());
+			CHECK(l_env.agents_by_fragment("added").empty());
 		}
 	}
 }

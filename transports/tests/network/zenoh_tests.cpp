@@ -75,7 +75,7 @@ namespace {
 	struct Receiver final : cam::Agent {
 		explicit Receiver(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + p_message->to_string());
 			g_recorder.record("format:" + format(p_message));
 		}
 		void default_action() override {
@@ -94,7 +94,7 @@ namespace {
 				++m_attempts;
 				if (send(m_target_id, json("hello from afar"))) {
 					m_sent = true;
-					g_recorder.record(get_name() + ":sent:" + std::to_string(m_attempts));
+					g_recorder.record(name() + ":sent:" + std::to_string(m_attempts));
 				}
 			}
 			if (g_stop_keepers.load()) {
@@ -146,7 +146,7 @@ namespace {
 		explicit Beacon(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			if (++m_turns == 2) {
-				g_recorder.record(get_name() + ":ready");
+				g_recorder.record(name() + ":ready");
 			}
 			if (g_stop_keepers.load()) {
 				stop();
@@ -184,7 +184,7 @@ namespace {
 			l_options.m_scope = cam::transport::Scope::Network;
 			const std::string l_text = "w" + std::to_string(m_next++);
 			(void) broadcast(l_text, l_options);
-			g_recorder.record(get_name() + ":" + l_text);
+			g_recorder.record(name() + ":" + l_text);
 			if (g_stop_keepers.load()) {
 				stop();
 			}
@@ -213,11 +213,11 @@ namespace {
 	struct Watcher final : cam::Agent {
 		explicit Watcher(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			for (const auto& l_environment: get_environment()->environments()) {
+			for (const auto& l_environment: environment()->environments()) {
 				if (l_environment.m_online &&
 					std::find(m_seen.begin(), m_seen.end(), l_environment.m_id) == m_seen.end()) {
 					m_seen.push_back(l_environment.m_id);
-					g_recorder.record(get_name() + ":seen:" + l_environment.m_name);
+					g_recorder.record(name() + ":seen:" + l_environment.m_name);
 				}
 			}
 			if (g_stop_keepers.load()) {
@@ -236,7 +236,7 @@ namespace {
 				Agent(p_name),
 				m_home_id(std::move(p_home_id)),
 				m_away_id(std::move(p_away_id)) {}
-		void setup() override { g_recorder.record(get_name() + ":setup@" + get_environment()->get_id()); }
+		void setup() override { g_recorder.record(name() + ":setup@" + environment()->id()); }
 		void default_action() override {
 			// The counter follows the agent: one per successful move, one at the end (attempts do not count).
 			if (m_hops == 0) {
@@ -251,8 +251,7 @@ namespace {
 				}
 			} else {
 				++m_counter;
-				g_recorder.record(get_name() + ":done@" + get_environment()->get_id() +
-								  " counter=" + std::to_string(m_counter));
+				g_recorder.record(name() + ":done@" + environment()->id() + " counter=" + std::to_string(m_counter));
 				stop();
 			}
 		}
@@ -555,15 +554,15 @@ TEST_SUITE("zenoh") {
 		REQUIRE(connect(l_home, zenoh(17450, "cam-test-migration")));
 		REQUIRE(connect(l_away, zenoh(17450, "cam-test-migration")));
 
-		l_home.add<Traveler>("traveler", l_home.get_id(), l_away.get_id());
+		l_home.add<Traveler>("traveler", l_home.id(), l_away.id());
 		l_home.add<Keeper>("keeper-home");
 		l_away.add<Keeper>("keeper-away");
 
 		const bool l_done = run_until({&l_away, &l_home}, [] { return recorded_prefix("traveler:done@"); }, 30s);
 		CHECK(l_done);
-		CHECK(g_recorder.count_of("traveler:setup@" + l_home.get_id()) == 2);
-		CHECK(g_recorder.count_of("traveler:setup@" + l_away.get_id()) == 1);
-		CHECK(g_recorder.count_of("traveler:done@" + l_home.get_id() + " counter=3") == 1);
+		CHECK(g_recorder.count_of("traveler:setup@" + l_home.id()) == 2);
+		CHECK(g_recorder.count_of("traveler:setup@" + l_away.id()) == 1);
+		CHECK(g_recorder.count_of("traveler:done@" + l_home.id() + " counter=3") == 1);
 		CHECK(l_home.statistics().m_migrations_completed == 2);
 		CHECK(l_away.statistics().m_migrations_completed == 2);
 		CHECK_FALSE(recorded_prefix("home:failure"));
@@ -651,7 +650,7 @@ TEST_SUITE("zenoh") {
 		const auto l_environments = l_env_a.environments();
 		CHECK(std::count_if(l_environments.begin(), l_environments.end(),
 							[&l_env_b](const cam::transport::EnvironmentInfo& p_info) {
-								return p_info.m_id == l_env_b.get_id();
+								return p_info.m_id == l_env_b.id();
 							}) == 1);
 		REQUIRE(l_env_a.disconnect());
 		REQUIRE(l_env_b.disconnect());
@@ -1010,12 +1009,12 @@ TEST_SUITE("zenoh") {
 		const auto l_ready = l_peer.wait_for_prefix("ready ", 20s);
 		REQUIRE(l_ready);
 		const std::string l_away = l_ready->substr(0, l_ready->find(' '));
-		l_parent.add<Traveler>("traveler", l_parent.get_id(), l_away);
+		l_parent.add<Traveler>("traveler", l_parent.id(), l_away);
 		l_parent.add<Keeper>("keeper");
 		const bool l_done = run_until({&l_parent}, [] { return recorded_prefix("traveler:done@"); }, 30s);
 		CHECK(l_done);
-		CHECK(g_recorder.count_of("traveler:done@" + l_parent.get_id() + " counter=3") == 1);  // state carried over
-		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.get_id()) == 2);
+		CHECK(g_recorder.count_of("traveler:done@" + l_parent.id() + " counter=3") == 1);  // state carried over
+		CHECK(g_recorder.count_of("traveler:setup@" + l_parent.id()) == 2);
 		REQUIRE(l_parent.disconnect());
 		CHECK(l_peer.finish() == 0);
 		CHECK(l_peer.count("record traveler:setup@" + l_away) == 1);
@@ -1196,7 +1195,7 @@ TEST_SUITE("zenoh") {
 		l_message.m_sender_environment = l_sender;
 		l_message.m_epoch = 1;
 		l_message.m_stream_kind = cam::transport::StreamKind::In;
-		l_message.m_stream_target = l_environment.get_id();
+		l_message.m_stream_target = l_environment.id();
 		l_message.m_sequence = 1;
 		l_message.m_sender_agent = cam::AgentId::generate().str();
 		l_message.m_target_kind = cam::transport::TargetKind::Id;
@@ -1213,7 +1212,7 @@ TEST_SUITE("zenoh") {
 				}
 				(void) l_zenoh.value()->publish(l_on_zenoh,
 												cam::transport::Address{cam::transport::AddressKind::EnvIn,
-																		"cam-test-one-path", l_environment.get_id()},
+																		"cam-test-one-path", l_environment.id()},
 												l_message);
 				l_message.m_sequence++;  // a flow delivers its sequences in order, from 1
 				std::this_thread::sleep_for(100ms);

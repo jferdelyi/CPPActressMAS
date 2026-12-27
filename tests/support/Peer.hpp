@@ -61,7 +61,7 @@ namespace cam::test::peer {
 	struct Echo final : cam::Agent {
 		Echo(const std::string& p_name, const std::atomic<bool>& p_stop) : Agent(p_name), m_stop(p_stop) {}
 		void action(const cam::MessagePointer& p_message) override {
-			m_pending.push_back(p_message->get_sender());
+			m_pending.push_back(p_message->sender());
 			reply();
 		}
 		void default_action() override {
@@ -90,7 +90,7 @@ namespace cam::test::peer {
 				m_recorder(p_recorder),
 				m_stop(p_stop) {}
 		void action(const cam::MessagePointer& p_message) override {
-			m_recorder.record(get_name() + ":" + p_message->to_string());
+			m_recorder.record(name() + ":" + p_message->to_string());
 		}
 		void default_action() override {
 			if (m_stop.load()) {
@@ -114,7 +114,7 @@ namespace cam::test::peer {
 				m_recorder(p_recorder),
 				m_stop(p_stop) {}
 		void action(const cam::MessagePointer& p_message) override {
-			m_recorder.record(get_name() + ":" + p_message->to_string());
+			m_recorder.record(name() + ":" + p_message->to_string());
 		}
 		void default_action() override {
 			if (!m_sent) {
@@ -143,7 +143,7 @@ namespace cam::test::peer {
 		void default_action() override {
 			if (!m_done) {
 				std::size_t l_online = 0;
-				for (const auto& l_environment: get_environment()->environments()) {
+				for (const auto& l_environment: environment()->environments()) {
 					l_online += l_environment.m_online ? 1 : 0;
 				}
 				if (l_online >= m_environments) {
@@ -245,7 +245,7 @@ namespace cam::test::peer {
 		std::optional<cam::Client> l_client;
 		if (p_with_client) {
 			l_client.emplace(p_network, cam::transport::EndpointConfig{.m_name = "peer-client"});
-			std::cout << "client " << l_client->get_id() << std::endl;
+			std::cout << "client " << l_client->id() << std::endl;
 		}
 		PeerEnvironment l_a("peer-a", p_recorder);
 		PeerEnvironment l_b("peer-b", p_recorder);
@@ -264,7 +264,7 @@ namespace cam::test::peer {
 		const cam::AgentId l_echo = l_a.add<Echo>("echo", p_stop);
 		l_a.add<Listener>("listener-a", p_recorder, p_stop);
 		l_b.add<Listener>("listener-b", p_recorder, p_stop);
-		std::cout << "ready " << l_a.get_id() << " " << l_b.get_id() << std::endl;
+		std::cout << "ready " << l_a.id() << " " << l_b.id() << std::endl;
 		std::cout << "agent echo " << l_echo.str() << std::endl;
 		std::thread l_thread_a(&cam::Environment::start, &l_a);
 		std::thread l_thread_b(&cam::Environment::start, &l_b);

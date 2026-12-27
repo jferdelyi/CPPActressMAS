@@ -47,7 +47,7 @@ public:
 
 	void action(const cam::MessagePointer& p_message) override {
 		std::cout << format(p_message) << '\n';
-		send(p_message->get_sender(), "pong");
+		send(p_message->sender(), "pong");
 	}
 };
 

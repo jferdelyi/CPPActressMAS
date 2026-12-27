@@ -71,7 +71,7 @@ TEST_SUITE("connect") {
 							  .m_network = loopback("unit-connect-config"),
 							  .m_endpoint = {.m_name = "B"}});
 		CHECK_FALSE(l_a.is_connected());
-		CHECK(l_a.get_network().m_namespace == "unit-connect-config");
+		CHECK(l_a.network().m_namespace == "unit-connect-config");
 		l_a.start();
 		CHECK(l_a.is_connected());
 		l_b.start();  // B learns A from its retained presence
@@ -113,7 +113,7 @@ TEST_SUITE("connect") {
 
 	TEST_CASE("an environment without network stays offline and says so") {
 		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
-		CHECK(l_env.get_network().m_protocol == Protocol::None);
+		CHECK(l_env.network().m_protocol == Protocol::None);
 		CHECK_FALSE(l_env.is_connected());
 		const auto l_result = l_env.connect();
 		REQUIRE_FALSE(l_result);
@@ -124,7 +124,7 @@ TEST_SUITE("connect") {
 	TEST_CASE("the network is kept by the environment and used by connect()") {
 		cam::Environment l_env(1, cam::EnvironmentMasMode::Sequential);
 		REQUIRE(l_env.set_network(loopback("unit-connect-kept")));
-		CHECK(l_env.get_network().m_namespace == "unit-connect-kept");
+		CHECK(l_env.network().m_namespace == "unit-connect-kept");
 		REQUIRE(l_env.connect());
 		CHECK(l_env.is_connected());
 		const auto l_again = l_env.connect();
@@ -132,7 +132,7 @@ TEST_SUITE("connect") {
 		CHECK(l_again.error().m_code == cam::transport::ErrorCode::AlreadyConnected);
 		REQUIRE(l_env.disconnect());
 		CHECK_FALSE(l_env.is_connected());
-		CHECK(l_env.get_network().m_namespace == "unit-connect-kept");  // still there for a later connect()
+		CHECK(l_env.network().m_namespace == "unit-connect-kept");  // still there for a later connect()
 	}
 
 	TEST_CASE("two environments of the same loopback namespace see each other") {

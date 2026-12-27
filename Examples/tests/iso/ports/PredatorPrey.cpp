@@ -124,7 +124,7 @@ class InsectAgent : public cam::Agent {
 			int l_new_column = 0;
 			if (m_world->valid_movement(*this, l_direction, CellState::Empty, l_new_line, l_new_column)) {
 				if (Settings::s_verbose) {
-					cam::dotnet::write_line("Moving " + get_name());
+					cam::dotnet::write_line("Moving " + name());
 				}
 				m_world->move(*this, l_new_line, l_new_column);
 				return true;
@@ -151,7 +151,7 @@ class InsectAgent : public cam::Agent {
 			const int l_r = next(static_cast<std::int32_t>(l_allowed_directions.size()));
 			m_world->valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Empty,
 									l_new_line, l_new_column);
-			m_world->breed(*this, *get_environment(), l_new_line, l_new_column);  // Environment.Add(newInsect)
+			m_world->breed(*this, *environment(), l_new_line, l_new_column);  // Environment.Add(newInsect)
 			return true;
 		}
 
@@ -198,7 +198,7 @@ class AntAgent final : public InsectAgent {
 			m_world = &g_world;
 
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("AntAgent " + get_name() + " started in (" + std::to_string(m_line) + "," +
+				cam::dotnet::write_line("AntAgent " + name() + " started in (" + std::to_string(m_line) + "," +
 										std::to_string(m_column) + ")");
 			}
 		}
@@ -262,14 +262,14 @@ class DoodlebugAgent final : public InsectAgent {
 			m_world->valid_movement(*this, l_allowed_directions[static_cast<std::size_t>(l_r)], CellState::Ant,
 									l_new_line, l_new_column);
 			const cam::AgentId l_ant = m_world->eat(*this, l_new_line, l_new_column);
-			get_environment()->remove(l_ant);
+			environment()->remove(l_ant);
 			return true;
 		}
 
 		void die() {
 			// removing the doodlebug
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("Removing " + get_name());
+				cam::dotnet::write_line("Removing " + name());
 			}
 			m_world->die(*this);
 			stop();
@@ -287,8 +287,8 @@ class DoodlebugAgent final : public InsectAgent {
 			m_world = &g_world;
 
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("DoodlebugAgent " + get_name() + " started in (" + std::to_string(m_line) +
-										"," + std::to_string(m_column) + ")");
+				cam::dotnet::write_line("DoodlebugAgent " + name() + " started in (" + std::to_string(m_line) + "," +
+										std::to_string(m_column) + ")");
 			}
 		}
 
@@ -333,7 +333,7 @@ cam::AgentId World::eat(InsectAgent& p_doodlebug, const int p_new_line, const in
 
 	// moving the doodlebug
 	if (Settings::s_verbose) {
-		cam::dotnet::write_line("Moving " + p_doodlebug.get_name());
+		cam::dotnet::write_line("Moving " + p_doodlebug.name());
 	}
 
 	Cell& l_from = m_map[static_cast<std::size_t>(p_doodlebug.m_line)][static_cast<std::size_t>(p_doodlebug.m_column)];

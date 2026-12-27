@@ -58,20 +58,20 @@ namespace {
 		explicit TestEnvironment(std::string p_label, const Mode p_mode = Mode::Sequential) :
 				Environment(1, p_mode),
 				m_label(std::move(p_label)) {
-			g_labels[get_id()] = m_label;
+			g_labels[id()] = m_label;
 		}
 		// From a whole configuration
 		TestEnvironment(std::string p_label, const cam::EnvironmentConfig& p_config) :
 				Environment(p_config),
 				m_label(std::move(p_label)) {
-			g_labels[get_id()] = m_label;
+			g_labels[id()] = m_label;
 		}
 		// Accepting only the given agent types: the catalogue of the process is shared by every environment
 		TestEnvironment(std::string p_label, std::vector<std::string> p_accepted_types) :
 				Environment(
 					{.m_turns = 1, .m_mode = Mode::Sequential, .m_accepted_agent_types = std::move(p_accepted_types)}),
 				m_label(std::move(p_label)) {
-			g_labels[get_id()] = m_label;
+			g_labels[id()] = m_label;
 		}
 		void on_environment_joined(const cam::transport::EnvironmentInfo& p_info) override {
 			g_recorder.record(m_label + ":joined:" + p_info.m_name);
@@ -95,7 +95,7 @@ namespace {
 	};
 
 	std::string label_of(const cam::Environment* p_environment) {
-		return g_labels.at(p_environment->get_id());
+		return g_labels.at(p_environment->id());
 	}
 
 	// What a traveler shows
@@ -113,21 +113,20 @@ namespace {
 
 		void setup() override {
 			show(Hops{m_hops});
-			g_recorder.record(get_name() + ":setup@" + label_of(get_environment()) +
-							  " counter=" + std::to_string(m_counter));
+			g_recorder.record(name() + ":setup@" + label_of(environment()) + " counter=" + std::to_string(m_counter));
 		}
 
 		void default_action() override {
 			++m_counter;
 			if (m_hops == 0) {
 				m_hops = 1;
-				g_recorder.record(get_name() + ":move:" + code(move(m_away)));
+				g_recorder.record(name() + ":move:" + code(move(m_away)));
 			} else if (m_hops == 1) {
 				m_hops = 2;
-				g_recorder.record(get_name() + ":move:" + code(move(m_home)));
+				g_recorder.record(name() + ":move:" + code(move(m_home)));
 			} else {
-				g_recorder.record(get_name() + ":done@" + label_of(get_environment()) + " counter=" +
-								  std::to_string(m_counter) + " hops=" + std::to_string(look<Hops>(get_id())->m_count));
+				g_recorder.record(name() + ":done@" + label_of(environment()) + " counter=" +
+								  std::to_string(m_counter) + " hops=" + std::to_string(look<Hops>(id())->m_count));
 				stop();
 			}
 		}
@@ -156,7 +155,7 @@ namespace {
 		explicit Spotter(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			for (const auto& l_seen: look<Hops>()) {
-				g_recorder.record(get_name() + ":hops=" + std::to_string(l_seen.m_view.m_count));
+				g_recorder.record(name() + ":hops=" + std::to_string(l_seen.m_view.m_count));
 			}
 		}
 	};
@@ -165,14 +164,14 @@ namespace {
 	struct Hopper final : cam::Agent {
 		explicit Hopper(const std::string& p_name) : Agent(p_name) {}
 		Hopper(const std::string& p_name, std::string p_target) : Agent(p_name), m_target(std::move(p_target)) {}
-		void setup() override { g_recorder.record(get_name() + ":setup@" + label_of(get_environment())); }
+		void setup() override { g_recorder.record(name() + ":setup@" + label_of(environment())); }
 		void default_action() override {
 			if (!m_moved) {
 				m_moved = true;
-				g_recorder.record(get_name() + ":move:" + code(move(m_target)));
+				g_recorder.record(name() + ":move:" + code(move(m_target)));
 				return;
 			}
-			g_recorder.record(get_name() + ":running@" + label_of(get_environment()));
+			g_recorder.record(name() + ":running@" + label_of(environment()));
 		}
 		[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
 		void load_state(const json& p_state) override {
@@ -192,8 +191,8 @@ namespace {
 		void default_action() override {
 			if (!m_moved) {
 				m_moved = true;
-				g_recorder.record(get_name() + ":first:" + code(move(m_target)));
-				g_recorder.record(get_name() + ":second:" + code(move(m_target)));
+				g_recorder.record(name() + ":first:" + code(move(m_target)));
+				g_recorder.record(name() + ":second:" + code(move(m_target)));
 			}
 		}
 
@@ -208,19 +207,19 @@ namespace {
 		MovingReceiver(const std::string& p_name, std::string p_target) :
 				Agent(p_name),
 				m_target(std::move(p_target)) {}
-		void setup() override { g_recorder.record(get_name() + ":setup@" + label_of(get_environment())); }
+		void setup() override { g_recorder.record(name() + ":setup@" + label_of(environment())); }
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string() + "@" + label_of(get_environment()) +
-							  (p_message->get_sender_environment().empty() ? "" : " remote"));
-			g_recorder.record(get_name() + ":from:" + p_message->get_sender_name() + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + p_message->to_string() + "@" + label_of(environment()) +
+							  (p_message->sender_environment().empty() ? "" : " remote"));
+			g_recorder.record(name() + ":from:" + p_message->sender_name() + ":" + p_message->to_string());
 			if (p_message->kind() == cam::ContentKind::Text) {
-				g_recorder.record(get_name() + ":text:" + p_message->as_text());
+				g_recorder.record(name() + ":text:" + p_message->as_text());
 			}
 		}
 		void default_action() override {
 			if (!m_moved) {
 				m_moved = true;
-				g_recorder.record(get_name() + ":move:" + code(move(m_target)));
+				g_recorder.record(name() + ":move:" + code(move(m_target)));
 			}
 		}
 		[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
@@ -250,7 +249,7 @@ namespace {
 			const auto l_result = m_kind == FeedKind::Bytes  ? send(m_target_id, raw(l_text), l_text.size())
 								  : m_kind == FeedKind::Text ? send(m_target_id, l_text)
 															 : send(m_target_id, cam::Text(l_text));
-			g_recorder.record(get_name() + ":" + l_text + ":" + code(l_result));
+			g_recorder.record(name() + ":" + l_text + ":" + code(l_result));
 		}
 
 	private:
@@ -266,7 +265,7 @@ namespace {
 		void default_action() override {
 			if (!m_moved) {
 				m_moved = true;
-				g_recorder.record(get_name() + ":move:" + code(move(m_target)));
+				g_recorder.record(name() + ":move:" + code(move(m_target)));
 			}
 		}
 
@@ -282,7 +281,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				g_recorder.record(get_name() + ":move:" + code(move(m_target)));
+				g_recorder.record(name() + ":move:" + code(move(m_target)));
 			}
 		}
 
@@ -303,7 +302,7 @@ namespace {
 			const std::string l_text = m_prefix + std::to_string(++m_count);
 			const auto l_result = m_receiver_name.empty() ? broadcast(l_text, l_options)
 														  : send_by_name(m_receiver_name, l_text, true, l_options);
-			g_recorder.record(get_name() + ":" + l_text + ":" + code(l_result));
+			g_recorder.record(name() + ":" + l_text + ":" + code(l_result));
 		}
 
 	private:
@@ -325,14 +324,14 @@ namespace {
 				Agent(p_name),
 				m_route(std::move(p_route)) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string() + "@" + label_of(get_environment()));
+			g_recorder.record(name() + ":" + p_message->to_string() + "@" + label_of(environment()));
 			step();
 		}
 		void default_action() override { step(); }
 		void step() {
 			if (!is_in_transit() && m_next < m_route.size()) {
 				const std::string l_target = m_route[m_next++];
-				g_recorder.record(get_name() + ":move:" + code(move(l_target)));
+				g_recorder.record(name() + ":move:" + code(move(l_target)));
 			}
 		}
 		[[nodiscard]] json save_state() const override { return {{"route", m_route}, {"next", m_next}}; }
@@ -350,7 +349,7 @@ namespace {
 	std::vector<std::string> names_of(const cam::Environment& p_environment) {
 		std::vector<std::string> l_names;
 		for (const auto& l_id: p_environment.all_agents()) {
-			l_names.push_back(p_environment.get_agent_name(l_id).value_or("?"));
+			l_names.push_back(p_environment.agent_name(l_id).value_or("?"));
 		}
 		return l_names;
 	}
@@ -405,7 +404,7 @@ TEST_SUITE("migration") {
 		TestEnvironment l_b("B");
 
 		SUBCASE("offline: NotConnected, the agent stays and runs on") {
-			l_a.add<Hopper>("h", l_b.get_id());
+			l_a.add<Hopper>("h", l_b.id());
 			l_a.start();
 			l_a.start();
 			l_a.start();
@@ -417,7 +416,7 @@ TEST_SUITE("migration") {
 			l_a.register_agent_type<Hopper>("Hopper");
 			REQUIRE(l_a.connect(l_transport, config("A")));
 			l_a.add<Hopper>("h1", "cccccccc-0000-4000-8000-000000000003");
-			l_a.add<Hopper>("h2", l_a.get_id());
+			l_a.add<Hopper>("h2", l_a.id());
 			l_a.start();
 			l_a.start();
 			CHECK(g_recorder.contains("h1:move:unknown destination"));
@@ -428,7 +427,7 @@ TEST_SUITE("migration") {
 			l_a.register_agent_type<DoubleHopper>("DoubleHopper");
 			REQUIRE(l_b.connect(l_transport, config("B")));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			l_a.add<DoubleHopper>("d", l_b.get_id());
+			l_a.add<DoubleHopper>("d", l_b.id());
 			l_a.start();
 			l_a.start();
 			CHECK(g_recorder.contains("d:first:ok"));
@@ -439,7 +438,7 @@ TEST_SUITE("migration") {
 		SUBCASE("type not registered at the origin") {
 			REQUIRE(l_b.connect(l_transport, config("B")));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			l_a.add<Unlisted>("h", l_b.get_id());  // Hopper is named by the other cases of this process
+			l_a.add<Unlisted>("h", l_b.id());  // Hopper is named by the other cases of this process
 			l_a.start();
 			l_a.start();
 			CHECK(g_recorder.contains("h:move:unknown agent type"));
@@ -458,7 +457,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Traveler>("Traveler");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_id = l_a.add<Traveler>("t", l_a.get_id(), l_b.get_id());
+		const cam::AgentId l_id = l_a.add<Traveler>("t", l_a.id(), l_b.id());
 		l_b.start();
 
 		l_a.start();  // inserted, setup
@@ -470,7 +469,7 @@ TEST_SUITE("migration") {
 		l_a.start();  // accept: commit sent; the agent is kept apart here until B proves its start
 		l_b.start();  // commit: inserted; setup runs again with the carried state; proof sent
 		CHECK(l_b.agents_count() == 1);
-		CHECK(l_b.get_agent_name(l_id) == "t");
+		CHECK(l_b.agent_name(l_id) == "t");
 		CHECK(g_recorder.contains("t:setup@B counter=1"));
 		CHECK(l_b.statistics().m_migrations_completed == 1);
 		l_a.start();  // proof: copy destroyed
@@ -510,7 +509,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
 		l_b.add<Spotter>("s");  // inserted before the traveler arrives: it runs first in each turn of B
-		l_a.add<Traveler>("t", l_a.get_id(), l_b.get_id());
+		l_a.add<Traveler>("t", l_a.id(), l_b.id());
 		l_b.start();  // the setup of the spotter
 		l_a.start();  // setup: hops 0 observable
 		l_a.start();  // move to B
@@ -536,7 +535,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_a.start();  // setup alone, the default of A
 		l_a.start();  // move to B
 		l_b.start();  // offer: accept
@@ -556,7 +555,7 @@ TEST_SUITE("migration") {
 		l_a.register_agent_type<Hopper>("Hopper");  // B does not register it
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();  // setup
 		l_a.start();  // move: offer
@@ -585,7 +584,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 50ms, 150ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 50ms, 150ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -618,7 +617,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 50ms, 150ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 50ms, 150ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -649,7 +648,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 50ms, 100ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 1000ms, 100ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -682,7 +681,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
 		REQUIRE(l_c.connect(l_transport, config("C")));
-		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.get_id());
+		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.id());
 		l_a.add<Feeder>("f", l_receiver, "m");
 		l_c.add<Feeder>("g", l_receiver, "c");
 
@@ -747,7 +746,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<MovingReceiver>("MovingReceiver");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.get_id());
+		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.id());
 		l_b.start();
 		l_a.start();  // inserted, setup
 		l_a.start();  // r: move
@@ -767,8 +766,7 @@ TEST_SUITE("migration") {
 		l_envelope.m_priority = 7;
 		l_envelope.m_content_encoding = cam::ContentEncoding::Text;
 		l_envelope.m_content = {'u'};
-		REQUIRE(
-			l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_a.get_id()), std::move(l_envelope)));
+		REQUIRE(l_peer.enqueue(l_peer.address(cam::transport::AddressKind::EnvIn, l_a.id()), std::move(l_envelope)));
 		CHECK(l_peer.flush_outbox().empty());
 		l_a.start();
 		l_b.start();
@@ -791,7 +789,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
 		REQUIRE(l_c.connect(l_transport, config("C")));
-		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.get_id());
+		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.id());
 		l_a.add<Feeder>("f", l_receiver, "t", FeedKind::Text);
 		l_c.add<Feeder>("g", l_receiver, "s", FeedKind::SharedText);
 
@@ -824,7 +822,7 @@ TEST_SUITE("migration") {
 		l_a.register_agent_type<Stranger>("Stranger");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Stranger>("s", l_b.get_id());
+		l_a.add<Stranger>("s", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();
@@ -849,7 +847,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_a.connect(l_transport, config("A")));
 		constexpr int l_count = 8;
 		for (int i = 0; i < l_count; i++) {
-			l_a.add<Hopper>("h" + std::to_string(i), l_b.get_id());
+			l_a.add<Hopper>("h" + std::to_string(i), l_b.id());
 		}
 		l_b.start();
 		l_a.start();  // setup
@@ -876,7 +874,7 @@ TEST_SUITE("migration") {
 		auto l_transport = open_loopback();
 		LeadingEnvironment l_a(20, Mode::Parallel);
 		TestEnvironment l_b("B", Mode::Parallel);
-		g_labels[l_a.get_id()] = "A";
+		g_labels[l_a.id()] = "A";
 		l_a.m_other = &l_b;
 		l_a.register_agent_type<Traveler>("Traveler");
 		l_b.register_agent_type<Traveler>("Traveler");
@@ -884,7 +882,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_a.connect(l_transport, config("A")));
 		l_a.add<Resident>("resident");  // the environments are never empty
 		l_b.add<Resident>("resident");
-		l_a.add<Traveler>("t", l_a.get_id(), l_b.get_id());
+		l_a.add<Traveler>("t", l_a.id(), l_b.id());
 		l_a.start();
 		CHECK(entries_with("t:") == std::vector<std::string>{"t:setup@A counter=0", "t:move:ok", "t:setup@B counter=1",
 															 "t:move:ok", "t:setup@A counter=2",
@@ -904,7 +902,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -926,7 +924,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer; then A runs no more turn, as a stopped environment
@@ -946,7 +944,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -972,7 +970,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1001,7 +999,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A", 5000ms, 15000ms, 0ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1043,7 +1041,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A", 5000ms, 15000ms, 0ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1078,7 +1076,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<MovingReceiver>("MovingReceiver");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.get_id());
+		const cam::AgentId l_receiver = l_a.add<MovingReceiver>("r", l_b.id());
 		l_a.add<Feeder>("f", l_receiver, "m");
 		l_b.start();
 		l_a.start();  // r and f inserted, setup
@@ -1117,7 +1115,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 100ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 5000ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1151,7 +1149,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 100ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 50ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1178,7 +1176,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1210,7 +1208,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Traveler>("Traveler");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_id = l_a.add<Traveler>("t", l_a.get_id(), l_b.get_id());
+		const cam::AgentId l_id = l_a.add<Traveler>("t", l_a.id(), l_b.id());
 		l_b.start();
 		l_a.start();  // inserted, setup
 		l_a.start();  // counter 1: move to B
@@ -1225,7 +1223,7 @@ TEST_SUITE("migration") {
 		l_b.start();  // proof
 		CHECK(l_a.agents_count() == 1);
 		CHECK(l_b.agents_count() == 0);
-		CHECK(l_a.get_agent_name(l_id) == "t");
+		CHECK(l_a.agent_name(l_id) == "t");
 		CHECK(g_recorder.count_of("t:setup@A counter=2") == 1);
 		CHECK(l_a.statistics().m_migrations_completed == 2);
 		CHECK(l_b.statistics().m_migrations_completed == 2);
@@ -1259,7 +1257,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer, as 1.2
@@ -1298,7 +1296,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1338,7 +1336,7 @@ TEST_SUITE("migration") {
 			l_b.register_agent_type<MovingReceiver>("MovingReceiver");
 			REQUIRE(l_b.connect(l_transport, config("B")));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			l_a.add<MovingReceiver>("r", l_b.get_id());
+			l_a.add<MovingReceiver>("r", l_b.id());
 			l_a.add<NetworkCaller>("d", "b", "");
 			l_b.start();
 			l_a.start();
@@ -1362,7 +1360,7 @@ TEST_SUITE("migration") {
 		TestEnvironment l_c("C");
 		auto l_told = std::make_shared<std::atomic<int>>(0);
 		cam::transport::LoopbackOptions l_options;
-		l_options.m_rewrite = [l_told, l_id = l_c.get_id()](cam::transport::Envelope& p_envelope) {
+		l_options.m_rewrite = [l_told, l_id = l_c.id()](cam::transport::Envelope& p_envelope) {
 			if (is_kind(p_envelope, cam::transport::EnvelopeKind::AgentCommit)) {
 				for (const auto& l_position: std::get<cam::transport::AgentControl>(p_envelope.m_payload).m_delivered) {
 					*l_told += l_position.m_environment_id == l_id && l_position.m_sequence != 0 ? 1 : 0;
@@ -1377,7 +1375,7 @@ TEST_SUITE("migration") {
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
 		REQUIRE(l_c.connect(l_transport, config("C")));
-		l_a.add<MovingReceiver>("r", l_b.get_id());
+		l_a.add<MovingReceiver>("r", l_b.id());
 		l_c.add<NetworkCaller>("d", "b", "");
 		l_b.start();
 		l_a.start();  // inserted, setup
@@ -1407,7 +1405,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 400ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 50ms, 100ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1437,13 +1435,13 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_id = l_a.add<Hopper>("h", l_b.get_id());
+		const cam::AgentId l_id = l_a.add<Hopper>("h", l_b.id());
 		// Its count, its list and its name, in both environments
 		const auto l_seen = [&](const std::string& p_when, const std::size_t p_times) {
 			INFO(p_when);
 			CHECK(l_a.agents_count() + l_b.agents_count() == p_times);
 			CHECK(l_a.all_agents().size() + l_b.all_agents().size() == p_times);
-			CHECK((l_a.get_agent_name(l_id) ? 1u : 0u) + (l_b.get_agent_name(l_id) ? 1u : 0u) == p_times);
+			CHECK((l_a.agent_name(l_id) ? 1u : 0u) + (l_b.agent_name(l_id) ? 1u : 0u) == p_times);
 		};
 		l_b.start();
 		l_a.start();
@@ -1454,7 +1452,7 @@ TEST_SUITE("migration") {
 		l_seen("commit", 0);
 		l_b.start();  // started at B, proof held
 		l_seen("started at B", 1);
-		CHECK(l_b.get_agent_name(l_id) == "h");
+		CHECK(l_b.agent_name(l_id) == "h");
 		l_a.start();  // no proof yet
 		l_seen("no proof yet", 1);
 		CHECK(l_transport->release_held() >= 1);
@@ -1481,7 +1479,7 @@ TEST_SUITE("migration") {
 			l_b.register_agent_type<MovingReceiver>("MovingReceiver");
 			REQUIRE(l_b.connect(l_transport, config("B")));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			l_a.add<MovingReceiver>("r", l_b.get_id());
+			l_a.add<MovingReceiver>("r", l_b.id());
 			l_a.add<NetworkCaller>("d", "b", l_receiver_name);
 			l_b.start();
 			l_a.start();  // inserted, setup
@@ -1525,7 +1523,7 @@ TEST_SUITE("migration") {
 			l_b.register_agent_type<MovingReceiver>("MovingReceiver");
 			REQUIRE(l_b.connect(l_transport, config("B")));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			l_a.add<MovingReceiver>("r", l_b.get_id());
+			l_a.add<MovingReceiver>("r", l_b.id());
 			l_a.add<NetworkCaller>("d", "b", l_receiver_name);
 			l_b.start();
 			l_a.start();  // inserted, setup
@@ -1562,7 +1560,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1596,7 +1594,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1632,7 +1630,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1668,7 +1666,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 100ms)));
 		REQUIRE(l_a.connect(l_transport, config("A", 50ms)));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1697,7 +1695,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<Hopper>("Hopper");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		l_a.add<Hopper>("h", l_b.get_id());
+		l_a.add<Hopper>("h", l_b.id());
 		l_b.start();
 		l_a.start();
 		l_a.start();  // offer
@@ -1736,7 +1734,7 @@ TEST_SUITE("migration") {
 			REQUIRE(l_b.connect(l_transport, config("B", 5000ms, 100ms)));
 			REQUIRE(l_c.connect(l_transport, config("C")));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			const cam::AgentId l_id = l_a.add<MovingReceiver>("r", l_b.get_id());
+			const cam::AgentId l_id = l_a.add<MovingReceiver>("r", l_b.id());
 			l_c.add<Feeder>("f", l_id, "c");
 			l_b.start();
 			l_c.start();  // f: setup
@@ -1778,7 +1776,7 @@ TEST_SUITE("migration") {
 		l_b.register_agent_type<MovingReceiver>("MovingReceiver");
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const cam::AgentId l_id = l_a.add<MovingReceiver>("r", l_b.get_id());
+		const cam::AgentId l_id = l_a.add<MovingReceiver>("r", l_b.id());
 		l_a.add<Feeder>("f", l_id, "a");
 		l_b.start();
 		l_a.start();  // inserted, setup
@@ -1816,11 +1814,11 @@ TEST_SUITE("migration") {
 		for (TestEnvironment* l_environment: {&l_a, &l_b, &l_c}) {
 			l_environment->register_agent_type<Rover>("Rover");
 		}
-		l_held_from = l_b.get_id();  // the proof of B never reaches A
+		l_held_from = l_b.id();  // the proof of B never reaches A
 		REQUIRE(l_b.connect(l_transport, config("B")));
 		REQUIRE(l_c.connect(l_transport, config("C")));
 		REQUIRE(l_a.connect(l_transport, config("A")));
-		const std::vector<std::string> l_route{l_b.get_id(), l_c.get_id(), l_a.get_id()};
+		const std::vector<std::string> l_route{l_b.id(), l_c.id(), l_a.id()};
 		const cam::AgentId l_id = l_a.add<Rover>("v", l_route);
 		l_a.add<Feeder>("f", l_id, "a");
 		l_b.start();
@@ -1847,7 +1845,7 @@ TEST_SUITE("migration") {
 		}
 		CHECK(l_a.agents_count() == 2);
 		CHECK(l_b.agents_count() + l_c.agents_count() == 0);
-		CHECK(l_a.get_agent_name(l_id) == "v");
+		CHECK(l_a.agent_name(l_id) == "v");
 		CHECK(l_a.statistics().m_migrations_unconfirmed == 0);
 		// Every message to v reached it once, wherever it was
 		int l_sent = 0;
@@ -1884,7 +1882,7 @@ TEST_SUITE("migration") {
 			// explorer4 and explorer5 share a bucket of the dictionary of the C#, explorer5 first
 			for (const char* l_name: {"planet", "explorer1", "explorer2", "explorer3", "explorer4", "explorer5"}) {
 				if (std::string(l_name) == "explorer4") {
-					l_a.add<Hopper>(l_name, l_b.get_id());
+					l_a.add<Hopper>(l_name, l_b.id());
 				} else {
 					l_a.add<Resident>(l_name);
 				}
@@ -1924,7 +1922,7 @@ TEST_SUITE("migration") {
 			l_b.register_agent_type<Hopper>("Hopper");
 			REQUIRE(l_b.connect(l_transport, config("B", 5000ms, l_released ? 100ms : 15000ms)));
 			REQUIRE(l_a.connect(l_transport, config("A")));
-			l_a.add<Hopper>("h", l_b.get_id());  // its only agent
+			l_a.add<Hopper>("h", l_b.id());  // its only agent
 			std::atomic<bool> l_ended{false};
 			std::thread l_origin([&l_a, &l_ended] {
 				l_a.start();

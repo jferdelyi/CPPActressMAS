@@ -2,7 +2,7 @@
 
 Code outside the agents (a web service, a window, `main` here) can ask an agent a question and wait for its reply.
 The question leaves with a reply address of its own as sender; the agent answers it as it answers anyone, by
-`send(p_message->get_sender(), ...)`. A question the agent leaves unanswered ends at its deadline; a name that no agent
+`send(p_message->sender(), ...)`. A question the agent leaves unanswered ends at its deadline; a name that no agent
 has is told at once.
 
 The environment runs on its own thread, without a turn limit, and keeps running with no agent left

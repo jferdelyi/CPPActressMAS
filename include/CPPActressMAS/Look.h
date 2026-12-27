@@ -108,7 +108,7 @@ namespace cam {
 				const detail::Shown<View>* const* const l_all = m_look->m_all->data();
 				for (; m_rank < l_size; m_rank++) {
 					m_shown = l_all[m_rank];
-					if (m_shown && &m_shown->m_owner.get_id() != m_look->m_viewer && m_shown->is_visible(m_now)) {
+					if (m_shown && &m_shown->m_owner.id() != m_look->m_viewer && m_shown->is_visible(m_now)) {
 						return;
 					}
 				}
@@ -153,7 +153,7 @@ namespace cam {
 			 **/
 			Seen<View> operator*() const {
 				assert(m_shown && "read after the last agent");
-				return {m_shown->seen(m_now), m_shown->m_owner.get_id(), m_shown->m_owner.get_name()};
+				return {m_shown->seen(m_now), m_shown->m_owner.id(), m_shown->m_owner.name()};
 			}
 
 			/**

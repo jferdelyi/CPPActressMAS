@@ -50,7 +50,7 @@ namespace {
 		explicit Visitor(const std::string& p_name) : Agent(p_name) {}
 		Visitor(const std::string& p_name, std::string p_target) : Agent(p_name), m_target(std::move(p_target)) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + p_message->to_string());
 		}
 		void default_action() override {
 			if (!m_target.empty()) {
@@ -185,7 +185,7 @@ TEST_SUITE("migration answers") {
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
 		const cam::AgentId l_resident = l_site.add<Visitor>("r");
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		(void) l_peer.answers();
 		cam::transport::AgentTransfer l_transfer = visitor("visitor-1");
@@ -238,7 +238,7 @@ TEST_SUITE("migration answers") {
 		// rejects, to wait for its own time out
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		(void) l_peer.answers();
 		const auto l_unreadable = l_peer.rejected();
@@ -258,7 +258,7 @@ TEST_SUITE("migration answers") {
 		g_recorder.clear();
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		(void) l_peer.answers();
 		const cam::transport::AgentTransfer l_transfer = visitor("visitor-1");
@@ -285,7 +285,7 @@ TEST_SUITE("migration answers") {
 	TEST_CASE("an order for a move that is not here is counted, and answered by nothing") {
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		(void) l_peer.answers();
 		for (const EnvelopeKind l_kind: {EnvelopeKind::AgentCommit, EnvelopeKind::AgentAbort, EnvelopeKind::AgentAccept,
@@ -303,7 +303,7 @@ TEST_SUITE("migration answers") {
 		g_recorder.clear();
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		(void) l_peer.answers();
 		cam::transport::AgentTransfer l_transfer = visitor("visitor-1");
@@ -313,7 +313,7 @@ TEST_SUITE("migration answers") {
 			l_queued.m_kind = EnvelopeKind::Message;
 			l_queued.m_sender_environment = l_peer.id();
 			l_queued.m_stream_kind = cam::transport::StreamKind::In;
-			l_queued.m_stream_target = l_site.get_id();
+			l_queued.m_stream_target = l_site.id();
 			l_queued.m_sender_agent = p_sender;
 			l_queued.m_target_kind = cam::transport::TargetKind::Id;
 			l_queued.m_target_id = l_transfer.m_agent_id;
@@ -341,7 +341,7 @@ TEST_SUITE("migration answers") {
 	TEST_CASE("an acceptance after the confirmation is counted, and the confirmation is not sent again for it") {
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		l_site.add<Visitor>("v", l_peer.id());
 		l_site.start();
@@ -377,7 +377,7 @@ TEST_SUITE("migration answers") {
 	TEST_CASE("an environment that stops while it waits for a proof refuses the agents offered meanwhile") {
 		const auto l_transport = open_loopback();
 		Site l_site(l_transport);
-		Peer l_peer(l_transport, l_site.get_id());
+		Peer l_peer(l_transport, l_site.id());
 		l_site.start();
 		l_site.add<Visitor>("v", l_peer.id());
 		l_site.start();

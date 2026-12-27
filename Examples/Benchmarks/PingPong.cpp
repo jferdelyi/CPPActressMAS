@@ -35,7 +35,7 @@ class MyAgent : public cam::Agent {
 
 		void action(const cam::MessagePointer& p_message) override {
 			if (s_message_count < MESSAGE_COUNT_MAX) {
-				send(p_message->get_sender());
+				send(p_message->sender());
 				s_message_count++;
 			}
 		}

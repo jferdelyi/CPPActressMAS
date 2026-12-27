@@ -113,7 +113,7 @@ namespace cam {
 		 * Get the id of the environment.
 		 * @return The id
 		 **/
-		[[nodiscard]] virtual const std::string& get_id() const = 0;
+		[[nodiscard]] virtual const std::string& id() const = 0;
 
 		/**
 		 * The environments of the space.

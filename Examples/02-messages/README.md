@@ -34,7 +34,7 @@ bob: goodbye from alice
 | `Agent::send(id, text)` | `CPPActressMAS/Agent.h` | Bob answers the sender of the message, by its id |
 | `Agent::action(message)` | `CPPActressMAS/Agent.h` | Called once for each message received |
 | `Message::as_text()` | `CPPActressMAS/Message.h` | The content of a text message |
-| `Message::get_sender()`, `Message::get_sender_name()` | `CPPActressMAS/Message.h` | Who wrote the message: its id, its name |
+| `Message::sender()`, `Message::sender_name()` | `CPPActressMAS/Message.h` | Who wrote the message: its id, its name |
 
 Its test, `examples.Messages.approval`, compares its output with
 [`tests/examples/expected/Messages.txt`](../tests/examples/expected/Messages.txt).

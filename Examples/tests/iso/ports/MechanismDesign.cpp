@@ -45,7 +45,7 @@ class BeneficiaryAgent final : public cam::Agent {
 		std::string m_net_benefits_text;
 
 		void handle_report() {
-			if (settings::s_a_is_lying && get_name() == "a") {
+			if (settings::s_a_is_lying && name() == "a") {
 				std::cout << "[a]: My *reported* net benefits are (0 20 10 70)" << std::endl;
 				send_by_name("dm", "benefits 0 20 10 70");
 			} else {
@@ -56,7 +56,7 @@ class BeneficiaryAgent final : public cam::Agent {
 		void handle_result(const std::vector<std::string>& p_parameters) {
 			const int l_lights = cam::dotnet::to_int32(p_parameters.at(0));
 			const int l_tax = cam::dotnet::to_int32(p_parameters.at(1));
-			std::cout << "[" + get_name() + "]: My net benefit after tax is "
+			std::cout << "[" + name() + "]: My net benefit after tax is "
 					  << m_net_benefits.at(static_cast<std::size_t>(l_lights)) - l_tax << std::endl;
 			stop();
 		}
@@ -66,11 +66,11 @@ class BeneficiaryAgent final : public cam::Agent {
 
 		void setup() override {
 			std::vector<int> l_total_benefits;
-			if (get_name() == "a") {
+			if (name() == "a") {
 				l_total_benefits = {0, 60, 90, 155};
-			} else if (get_name() == "b") {
+			} else if (name() == "b") {
 				l_total_benefits = {0, 80, 120, 140};
-			} else if (get_name() == "c") {
+			} else if (name() == "c") {
 				l_total_benefits = {0, 120, 200, 220};
 			}
 			m_net_benefits.clear();
@@ -80,7 +80,7 @@ class BeneficiaryAgent final : public cam::Agent {
 										 i * settings::UNIT_COST / settings::NO_BENEFICIARIES);
 				m_net_benefits_text += (i == 0 ? "" : " ") + std::to_string(m_net_benefits.back());
 			}
-			std::cout << "[" + get_name() + "]: My net benefits are (" + m_net_benefits_text + ")" << std::endl;
+			std::cout << "[" + name() + "]: My net benefits are (" + m_net_benefits_text + ")" << std::endl;
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
@@ -126,7 +126,7 @@ class DecisionMakerAgent final : public cam::Agent {
 					l_best_option = i;
 				}
 			}
-			std::cout << "[" + get_name() + "]: We will install " << l_best_option << " lights" << std::endl;
+			std::cout << "[" + name() + "]: We will install " << l_best_option << " lights" << std::endl;
 
 			for (int k = 0; k < settings::NO_BENEFICIARIES; k++) {  // without k
 				int l_best_option_without_k = -1;
@@ -150,11 +150,11 @@ class DecisionMakerAgent final : public cam::Agent {
 				const char l_beneficiary = static_cast<char>('a' + k);
 				if (l_best_option != l_best_option_without_k) {
 					m_taxes[static_cast<std::size_t>(k)] = l_largest_without_k - l_previous_largest_without_k;
-					std::cout << "[" + get_name() + "]: " << l_beneficiary << " is pivotal - from "
+					std::cout << "[" + name() + "]: " << l_beneficiary << " is pivotal - from "
 							  << l_best_option_without_k << " - and its tax is " << m_taxes[static_cast<std::size_t>(k)]
 							  << std::endl;
 				} else {
-					std::cout << "[" + get_name() + "]: " << l_beneficiary << " is not pivotal and its tax is 0"
+					std::cout << "[" + name() + "]: " << l_beneficiary << " is not pivotal and its tax is 0"
 							  << std::endl;
 				}
 			}
@@ -181,7 +181,7 @@ class DecisionMakerAgent final : public cam::Agent {
 				std::cout << "\t" + format(p_message) << std::endl;
 				const auto [l_action, l_parameters] = p_message->parse();
 				if (l_action == "benefits") {
-					handle_benefits(get_agent_name(p_message->get_sender()).value_or(""), l_parameters);
+					handle_benefits(agent_name(p_message->sender()).value_or(""), l_parameters);
 				}
 			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}

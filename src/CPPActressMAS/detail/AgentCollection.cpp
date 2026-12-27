@@ -47,7 +47,7 @@ namespace {
 
 	// A search may give this agent: alive, and not passed over
 	bool is_candidate(const cam::Agent& p_agent, const std::unordered_set<cam::AgentId>* p_skip) {
-		return !p_agent.is_dead() && !(p_skip && p_skip->contains(p_agent.get_id()));
+		return !p_agent.is_dead() && !(p_skip && p_skip->contains(p_agent.id()));
 	}
 
 } // namespace
@@ -113,8 +113,8 @@ void cam::AgentCollection::add(AgentPointer p_agent) {
 cam::AgentPointer cam::AgentCollection::PendingShard::find(const AgentId& p_id) {
 	// The last ones first, before any index: an agent often writes to the one it just added
 	const auto l_last = m_agents.rbegin() + static_cast<std::ptrdiff_t>(std::min(m_agents.size(), SCANNED_AGENTS));
-	const auto l_found = std::find_if(m_agents.rbegin(), l_last,
-									  [&p_id](const AgentPointer& p_agent) { return p_agent->get_id() == p_id; });
+	const auto l_found =
+		std::find_if(m_agents.rbegin(), l_last, [&p_id](const AgentPointer& p_agent) { return p_agent->id() == p_id; });
 	if (l_found != l_last) {
 		return *l_found;
 	}
@@ -122,7 +122,7 @@ cam::AgentPointer cam::AgentCollection::PendingShard::find(const AgentId& p_id) 
 		return nullptr;
 	}
 	for (; m_indexed < m_agents.size(); m_indexed++) {
-		m_index.emplace(m_agents[m_indexed]->get_id(), m_agents[m_indexed]);
+		m_index.emplace(m_agents[m_indexed]->id(), m_agents[m_indexed]);
 	}
 	const auto l_it = m_index.find(p_id);
 	return l_it == m_index.end() ? nullptr : l_it->second;
@@ -164,13 +164,13 @@ std::vector<cam::AgentPointer> cam::AgentCollection::pending_agents() const {
 }
 
 std::vector<cam::AgentPointer> cam::AgentCollection::pending_named(const std::string& p_name) const {
-	return pending_where([&p_name](const Agent& p_agent) { return p_agent.get_name() == p_name; });
+	return pending_where([&p_name](const Agent& p_agent) { return p_agent.name() == p_name; });
 }
 
 cam::Agent* cam::AgentCollection::first_like(const std::string& p_fragment,
 											 const std::unordered_set<AgentId>* p_skip) const {
 	for (const auto& [l_id, l_agent]: m_agents) {
-		if (is_candidate(*l_agent, p_skip) && l_agent->get_name().find(p_fragment) != std::string::npos) {
+		if (is_candidate(*l_agent, p_skip) && l_agent->name().find(p_fragment) != std::string::npos) {
 			return l_agent.get();
 		}
 	}
@@ -180,8 +180,7 @@ cam::Agent* cam::AgentCollection::first_like(const std::string& p_fragment,
 cam::AgentPointer cam::AgentCollection::first_pending(const std::string& p_name, const bool p_is_fragment,
 													  const std::unordered_set<AgentId>* p_skip) const {
 	for (const auto& l_agent: p_is_fragment ? pending_agents() : pending_named(p_name)) {
-		if (is_candidate(*l_agent, p_skip) &&
-			(!p_is_fragment || l_agent->get_name().find(p_name) != std::string::npos)) {
+		if (is_candidate(*l_agent, p_skip) && (!p_is_fragment || l_agent->name().find(p_name) != std::string::npos)) {
 			return l_agent;
 		}
 	}
@@ -261,8 +260,8 @@ bool cam::AgentCollection::remove_unless_running(const AgentId& p_id) {
 
 void cam::AgentCollection::insert(const AgentPointer& p_agent) {
 	const std::unique_lock<std::shared_mutex> l_lock(m_agents_mutex);
-	m_agents.insert(std::make_pair(p_agent->get_id(), p_agent));
-	add_name(p_agent->get_name(), p_agent->get_id());
+	m_agents.insert(std::make_pair(p_agent->id(), p_agent));
+	add_name(p_agent->name(), p_agent->id());
 	mark_inserted(*p_agent);
 }
 
@@ -286,7 +285,7 @@ std::optional<cam::AgentId> cam::AgentCollection::random_agent() const {
 	}
 	for (const auto& l_agent: pending_agents()) {
 		if (!l_agent->is_dead()) {
-			l_alive.push_back(l_agent->get_id());
+			l_alive.push_back(l_agent->id());
 		}
 	}
 	if (l_alive.empty()) {
@@ -322,7 +321,7 @@ void cam::AgentCollection::remove_locked(const AgentId& p_id) {
 	}
 	// Drop the (name, id) entry of the name index as well, otherwise a later send_by_name()
 	// dereferences a null pointer.
-	remove_name(l_it->second->get_name(), p_id);
+	remove_name(l_it->second->name(), p_id);
 	mark_removed(*l_it->second);
 	m_agents.erase(l_it);
 }
@@ -333,7 +332,7 @@ const cam::AgentCollection::NameIndex& cam::AgentCollection::agents_by_name() co
 		if (!m_names_indexed.load(std::memory_order_relaxed)) {
 			m_agents_by_name.reserve(m_agents.size());
 			for (const auto& [l_id, l_agent]: m_agents) {
-				m_agents_by_name.emplace(l_agent->get_name(), l_id);
+				m_agents_by_name.emplace(l_agent->name(), l_id);
 			}
 			m_names_indexed.store(true, std::memory_order_release);
 		}
@@ -375,7 +374,7 @@ bool cam::AgentCollection::freeze(const AgentId& p_id) {
 		l_frozen.m_next = std::next(l_it)->first;
 	}
 	Agent& l_agent = *l_it->second;
-	remove_name(l_agent.get_name(), p_id);
+	remove_name(l_agent.name(), p_id);
 	mark_removed(l_agent);
 	m_agents.erase(l_it);
 	m_frozen.insert_or_assign(p_id, std::move(l_frozen));
@@ -409,7 +408,7 @@ cam::AgentPointer cam::AgentCollection::thaw(const AgentId& p_id) {
 	}
 	const AgentPointer& l_agent = l_frozen.m_agent;
 	m_agents.insert_at_position(l_position, std::make_pair(p_id, l_agent));
-	add_name(l_agent->get_name(), p_id);
+	add_name(l_agent->name(), p_id);
 	mark_inserted(*l_agent);
 	l_agent->order() = l_frozen.m_order;  // it comes back to its place
 	return std::move(l_frozen.m_agent);
@@ -521,9 +520,9 @@ cam::AgentCollection::BufferChanges cam::AgentCollection::process_buffers(const 
 				return false;
 			}
 			mark_removed(l_agent);
-			remove_name(l_agent.get_name(), p_entry.first);
+			remove_name(l_agent.name(), p_entry.first);
 			if (p_track_changes) {
-				l_changes.m_removed.emplace_back(p_entry.first, l_agent.get_name());
+				l_changes.m_removed.emplace_back(p_entry.first, l_agent.name());
 			}
 			return true;
 		});
@@ -558,11 +557,11 @@ void cam::AgentCollection::insert_pending(BufferChanges& p_changes, const bool p
 	}
 	for (AgentPointer& l_added_agent: l_added) {
 		Agent& l_agent = *l_added_agent;
-		m_agents.emplace(l_agent.get_id(), std::move(l_added_agent));
-		add_name(l_agent.get_name(), l_agent.get_id());
+		m_agents.emplace(l_agent.id(), std::move(l_added_agent));
+		add_name(l_agent.name(), l_agent.id());
 		mark_inserted(l_agent);
 		if (p_track_changes) {
-			p_changes.m_added.emplace_back(l_agent.get_id(), l_agent.get_name());
+			p_changes.m_added.emplace_back(l_agent.id(), l_agent.name());
 		}
 	}
 }

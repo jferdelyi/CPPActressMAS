@@ -47,9 +47,9 @@ class MyAgent final : public cam::Agent {
 		explicit MyAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			cam::dotnet::write_line(get_name() + " starting");
+			cam::dotnet::write_line(name() + " starting");
 			for (int i = 1; i <= 10; i++) {
-				cam::dotnet::write_line(get_name() + " sending " + std::to_string(i));
+				cam::dotnet::write_line(name() + " sending " + std::to_string(i));
 				send_by_name("monitor", std::to_string(i));
 				const std::int32_t l_dt = next_pause();
 				std::this_thread::sleep_for(std::chrono::milliseconds(l_dt));  // milliseconds
@@ -62,7 +62,7 @@ class MonitorAgent final : public cam::Agent {
 		explicit MonitorAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void action(const cam::MessagePointer& p_message) override {
-			cam::dotnet::write_line(get_name() + " has received " + format(p_message));
+			cam::dotnet::write_line(name() + " has received " + format(p_message));
 		}
 };
 

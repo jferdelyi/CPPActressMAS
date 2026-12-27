@@ -52,7 +52,7 @@ namespace site {
 						(void) send_by_name(m_bus, json{{m_key, l_station + "/setpoint"}, {"payload", 32}});
 					}
 				} else if (l_where.ends_with("/state")) {
-					(void) send(p_message->get_sender(), json{{"stations", m_stations_seen}, {"state", "supervised"}});
+					(void) send(p_message->sender(), json{{"stations", m_stations_seen}, {"state", "supervised"}});
 				}
 			}
 	};

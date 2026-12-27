@@ -57,7 +57,7 @@ class MyAgent final : public cam::Agent {
 		explicit MyAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			m_observables = {get_name(), cam::dotnet::format_fixed(Numbers::generate_number(), 2)};
+			m_observables = {name(), cam::dotnet::format_fixed(Numbers::generate_number(), 2)};
 			show(m_observables);
 		}
 
@@ -78,7 +78,7 @@ class MyAgent final : public cam::Agent {
 
 		void default_action() override {
 			see();
-			std::cout << "I am " << get_name() << ". ";
+			std::cout << "I am " << name() << ". ";
 
 			if (m_observable_agents.empty()) {
 				std::cout << "I did't see anything interesting." << std::endl;

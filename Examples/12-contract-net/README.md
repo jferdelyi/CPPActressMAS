@@ -38,9 +38,9 @@ contractor-c: done
 | Function | Header | Role here |
 |---|---|---|
 | `ask(ids, content, turns, then)` | `CPPActressMAS/Agent.h` | The call for proposals to every contractor, and the acceptance to the winner; `then` receives the replies |
-| `get_filtered_agents(fragment)` | `CPPActressMAS/Agent.h` | Who the contractors are |
+| `agents_by_fragment(fragment)` | `CPPActressMAS/Agent.h` | Who the contractors are |
 | `send(id, content)` | `CPPActressMAS/Agent.h` | The answers, the rejections, the report |
-| `Message::get_sender()`, `Message::get_sender_name()` | `CPPActressMAS/Message.h` | Who answered, to answer them back |
+| `Message::sender()`, `Message::sender_name()` | `CPPActressMAS/Message.h` | Who answered, to answer them back |
 | `Message::as_json()` | `CPPActressMAS/Message.h` | The performative and the rest of the message |
 | `EnvironmentMasMode::Parallel` | `CPPActressMAS/EnvironmentConfig.h` | The contractors act in the same turn, on several threads |
 

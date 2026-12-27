@@ -575,7 +575,7 @@ namespace cam {
 				return false;
 			}
 			if (!m_commons.is_parallel_turn()) {
-				m_environment.remove(l_other->m_owner.get_id());
+				m_environment.remove(l_other->m_owner.id());
 				return move(p_placed, p_cell);
 			}
 			{
@@ -583,7 +583,7 @@ namespace cam {
 				if (p_placed.is_stopped() || l_other->is_stopped() || !claim(p_placed, l_rank)) {
 					return false;
 				}
-				m_environment.remove(l_other->m_owner.get_id());
+				m_environment.remove(l_other->m_owner.id());
 			}
 			head_for(p_placed, p_cell);
 			return true;
@@ -676,7 +676,7 @@ namespace cam {
 				 * @return Its cell, its view and its id
 				 **/
 				Seen operator*() const {
-					return {{m_x, m_y}, m_placed->seen(m_around.m_grid->m_commons), m_placed->m_owner.get_id()};
+					return {{m_x, m_y}, m_placed->seen(m_around.m_grid->m_commons), m_placed->m_owner.id()};
 				}
 
 				/**
@@ -1121,7 +1121,7 @@ namespace cam {
 			for (int x = 0; x < m_width; x++) {
 				for (const Placed* l_placed = first_seen(m_cells[rank({x, y})]); l_placed;
 					 l_placed = first_seen(l_placed->m_beside)) {
-					l_picture->m_agents.push_back({{x, y}, l_placed->seen(m_commons), l_placed->m_owner.get_id()});
+					l_picture->m_agents.push_back({{x, y}, l_placed->seen(m_commons), l_placed->m_owner.id()});
 				}
 			}
 		}
@@ -1197,7 +1197,7 @@ namespace cam {
 				return *m_placed.m_grid;
 			}
 			(void) commons();  // throws outside an environment
-			return get_environment()->template space<Grid<View, Ground>>();
+			return environment()->template space<Grid<View, Ground>>();
 		}
 
 		/**

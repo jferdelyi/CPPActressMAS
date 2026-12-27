@@ -98,7 +98,7 @@ class Container final : public cam::Environment {
 		// Once stopped, every agent leaves at the turn boundary and the run ends, without any output
 		void turn_finished(int) override {
 			if (s_stop) {
-				for (const auto& l_id: get_filtered_agents("")) {
+				for (const auto& l_id: agents_by_fragment("")) {
 					remove(l_id);
 				}
 			}
@@ -108,7 +108,7 @@ class Container final : public cam::Environment {
 // The agents of a container write to its console
 class ContainerAgent : public cam::Agent {
 	protected:
-		[[nodiscard]] Container& container() const { return *static_cast<Container*>(get_environment()); }
+		[[nodiscard]] Container& container() const { return *static_cast<Container*>(environment()); }
 
 		void write_line(const std::string& p_text) const { container().write_line(p_text); }
 
@@ -138,15 +138,15 @@ class StaticAgent final : public ContainerAgent {
 		explicit StaticAgent(const std::string& p_name) : ContainerAgent(p_name) {}
 
 		void setup() override {
-			write_line("Static agent " + get_name() + " starting");
-			m_info = "Info from agent " + get_name() + " in container " + container().container_name();
+			write_line("Static agent " + name() + " starting");
+			m_info = "Info from agent " + name() + " in container " + container().container_name();
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
 			write_line("\t" + format(p_message));
 
 			if (p_message->to_string() == "request-info") {
-				send(p_message->get_sender(), m_info);
+				send(p_message->sender(), m_info);
 			}
 		}
 };

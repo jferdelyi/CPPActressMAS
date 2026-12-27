@@ -57,10 +57,10 @@ struct CatalogueMover final : cam::Agent {
 	void default_action() override {
 		if (!m_moved) {
 			m_moved = true;
-			g_catalogue_recorder.record(get_name() + ":move:" + (move(m_target) ? "ok" : "refused"));
+			g_catalogue_recorder.record(name() + ":move:" + (move(m_target) ? "ok" : "refused"));
 			return;
 		}
-		g_catalogue_recorder.record(get_name() + ":running");
+		g_catalogue_recorder.record(name() + ":running");
 	}
 	[[nodiscard]] json save_state() const override { return {{"target", m_target}, {"moved", m_moved}}; }
 	void load_state(const json& p_state) override {
@@ -96,7 +96,7 @@ TEST_SUITE("agent_types") {
 		CHECK(cam::AgentTypes::name_of(std::type_index(typeid(CatalogueMacro))) == "CatalogueMacro");
 		const auto l_factory = cam::AgentTypes::factory_of("CatalogueMacro");
 		REQUIRE(l_factory);
-		CHECK(l_factory("built")->get_name() == "built");
+		CHECK(l_factory("built")->name() == "built");
 	}
 
 	TEST_CASE("an explicit name replaces the automatic one; conflicting names are refused") {
@@ -129,7 +129,7 @@ TEST_SUITE("agent_types") {
 		cam::Environment l_b(1, cam::EnvironmentMasMode::Sequential);
 		REQUIRE(l_b.connect(l_transport, {.m_name = "B"}));
 		REQUIRE(l_a.connect(l_transport, {.m_name = "A"}));
-		const cam::AgentId l_id = l_a.add<CatalogueMover>("m", l_b.get_id());
+		const cam::AgentId l_id = l_a.add<CatalogueMover>("m", l_b.id());
 		l_b.start();
 		l_a.start();  // inserted, setup
 		l_a.start();  // move: offer
@@ -140,7 +140,7 @@ TEST_SUITE("agent_types") {
 		CHECK(g_catalogue_recorder.contains("m:move:ok"));
 		CHECK(g_catalogue_recorder.contains("m:running"));
 		CHECK(l_a.agents_count() == 0);
-		CHECK(l_b.get_agent_name(l_id) == "m");
+		CHECK(l_b.agent_name(l_id) == "m");
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
 	}

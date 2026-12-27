@@ -51,7 +51,7 @@ namespace {
 	struct Receiver final : cam::Agent {
 		explicit Receiver(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + p_message->to_string());
 		}
 	};
 
@@ -99,7 +99,7 @@ namespace {
 									   : p_message->kind() == cam::ContentKind::Json  ? "json"
 									   : p_message->kind() == cam::ContentKind::Bytes ? "bytes"
 																					  : "none";
-			g_recorder.record(get_name() + ":" + l_kind + ":" + p_message->to_string());
+			g_recorder.record(name() + ":" + l_kind + ":" + p_message->to_string());
 		}
 	};
 
@@ -123,8 +123,8 @@ namespace {
 		explicit Finder(const std::string& p_name) : Agent(p_name) {}
 		void setup() override {
 			for (const std::string l_name: {"agent-2", "nobody"}) {
-				const auto l_id = get_first_agent_by_name(l_name);
-				g_recorder.record("found:" + (l_id ? get_agent_name(*l_id).value_or("?") : std::string("none")));
+				const auto l_id = agent_by_name(l_name);
+				g_recorder.record("found:" + (l_id ? agent_name(*l_id).value_or("?") : std::string("none")));
 			}
 		}
 	};
@@ -192,8 +192,8 @@ namespace {
 	struct OriginReceiver final : cam::Agent {
 		explicit OriginReceiver(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(p_message->get_sender().str() + "|" + p_message->get_receiver().str() + "|" +
-							  p_message->get_sender_environment() + "|" + p_message->to_string());
+			g_recorder.record(p_message->sender().str() + "|" + p_message->receiver().str() + "|" +
+							  p_message->sender_environment() + "|" + p_message->to_string());
 		}
 	};
 
@@ -218,9 +218,9 @@ namespace {
 				m_stop_first(p_stop_first),
 				m_spawn_first(p_spawn_first) {}
 		void default_action() override {
-			g_recorder.record(std::to_string(m_turn) + ":" + get_name());
+			g_recorder.record(std::to_string(m_turn) + ":" + name());
 			if (m_turn == 0 && m_spawn_first) {
-				get_environment()->add<OrderedAgent>(get_name() + "+", false, false);
+				environment()->add<OrderedAgent>(name() + "+", false, false);
 			}
 			if (m_turn == 0 && m_stop_first) {
 				stop();
@@ -238,7 +238,7 @@ namespace {
 	struct Quitter final : cam::Agent {
 		explicit Quitter(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
-			g_recorder.record(get_name() + ":quit");
+			g_recorder.record(name() + ":quit");
 			stop();
 		}
 	};
@@ -272,7 +272,7 @@ namespace {
 		void spawn() {
 			if (m_children < 5) {
 				m_children++;
-				get_environment()->add<Child>("child", get_id(), m_children);
+				environment()->add<Child>("child", id(), m_children);
 			}
 		}
 		int m_children = 0;
@@ -556,13 +556,13 @@ TEST_SUITE("unit") {
 		l_env.start();
 
 		CHECK(l_env.agents_count() == 3);
-		CHECK(l_env.get_agents_by_name("agent-1") == std::vector<cam::AgentId>{l_a1});
-		CHECK(l_env.get_first_agent_by_name("agent-2") == l_a2);
-		CHECK_FALSE(l_env.get_first_agent_by_name("nobody").has_value());
-		CHECK(l_env.get_filtered_agents("agent-").size() == 2);
-		CHECK(l_env.get_filtered_agents("agent-", true).size() == 1);
-		CHECK(l_env.get_agent_name(l_a1) == "agent-1");
-		CHECK_FALSE(l_env.get_agent_name("unknown").has_value());
+		CHECK(l_env.agents_by_name("agent-1") == std::vector<cam::AgentId>{l_a1});
+		CHECK(l_env.agent_by_name("agent-2") == l_a2);
+		CHECK_FALSE(l_env.agent_by_name("nobody").has_value());
+		CHECK(l_env.agents_by_fragment("agent-").size() == 2);
+		CHECK(l_env.agents_by_fragment("agent-").front() == l_a1);
+		CHECK(l_env.agent_name(l_a1) == "agent-1");
+		CHECK_FALSE(l_env.agent_name("unknown").has_value());
 	}
 
 	TEST_CASE("an agent looks the others up by name, and finds nothing for an unknown name") {
@@ -607,8 +607,8 @@ TEST_SUITE("unit") {
 		const cam::AgentId l_sender("sender");
 		const cam::AgentId l_receiver("receiver");
 		const cam::Message l_shared_json(l_sender, l_receiver, std::make_shared<const json>(json{{"k", 1}}));
-		CHECK(l_shared_json.get_sender() == l_sender);
-		CHECK(l_shared_json.get_receiver() == l_receiver);
+		CHECK(l_shared_json.sender() == l_sender);
+		CHECK(l_shared_json.receiver() == l_receiver);
 		CHECK(l_shared_json.kind() == cam::ContentKind::Json);
 		CHECK(l_shared_json.as_json().at("k") == 1);
 		const cam::Message l_content(l_sender, l_receiver, cam::MessageContent(cam::Text("shared text")));
@@ -650,7 +650,7 @@ TEST_SUITE("unit") {
 		REQUIRE(l_env.agents_count() == 1);
 		l_env.remove(l_id);
 		CHECK(l_env.agents_count() == 0);
-		CHECK(l_env.get_agents_by_name("target").empty());
+		CHECK(l_env.agents_by_name("target").empty());
 		const std::string l_text = "x";
 		l_env.send_by_name("ext", "target", raw(l_text), l_text.size(), false, false);
 		l_env.continue_simulation(1);
@@ -687,16 +687,16 @@ TEST_SUITE("unit") {
 		const cam::Message l_message("sender", "receiver", l_content);
 		CHECK(l_message.kind() == cam::ContentKind::Json);
 		CHECK(l_message.as_json() == l_content);
-		CHECK(l_message.content() == l_content);
-		CHECK(l_message.get_sender() == "sender");
-		CHECK(l_message.get_receiver() == "receiver");
+		CHECK(l_message.to_json() == l_content);
+		CHECK(l_message.sender() == "sender");
+		CHECK(l_message.receiver() == "receiver");
 		CHECK(l_message.format() == "[sender -> receiver]: " + l_content.dump());
 
 		const std::string l_text = "plain text";
 		const cam::Message l_textual("s", "r", l_text);
 		CHECK(l_textual.kind() == cam::ContentKind::Text);
 		CHECK(l_textual.as_text() == l_text);
-		CHECK(l_textual.content() == json(l_text));
+		CHECK(l_textual.to_json() == json(l_text));
 		CHECK(l_textual.to_string() == l_text);
 
 		const cam::Message l_raw("s", "r", raw(l_text), l_text.size());
@@ -709,24 +709,24 @@ TEST_SUITE("unit") {
 		using cam::transport::decode_content;
 		using cam::transport::encode_content;
 		using cam::transport::wire_encoding;
-		CHECK(wire_encoding(l_textual.get_content(), {}).value() == cam::ContentEncoding::Text);
-		CHECK(wire_encoding(l_raw.get_content(), {}).value() == cam::ContentEncoding::Raw);
-		CHECK(wire_encoding(l_message.get_content(), {}).value() == cam::ContentEncoding::MessagePack);
-		const auto l_refused = wire_encoding(l_message.get_content(),
-											 cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
+		CHECK(wire_encoding(l_textual.content(), {}).value() == cam::ContentEncoding::Text);
+		CHECK(wire_encoding(l_raw.content(), {}).value() == cam::ContentEncoding::Raw);
+		CHECK(wire_encoding(l_message.content(), {}).value() == cam::ContentEncoding::MessagePack);
+		const auto l_refused =
+			wire_encoding(l_message.content(), cam::transport::SendOptions{.m_encoding = cam::ContentEncoding::Raw});
 		REQUIRE_FALSE(l_refused);
 		CHECK(l_refused.error().m_code == cam::transport::ErrorCode::InvalidEnvelope);
 		for (const auto l_format:
 			 {cam::ContentEncoding::MessagePack, cam::ContentEncoding::Cbor, cam::ContentEncoding::Bson,
 			  cam::ContentEncoding::Ubjson, cam::ContentEncoding::BjData, cam::ContentEncoding::Json}) {
-			const auto l_bytes = encode_content(l_message.get_content(), l_format);
+			const auto l_bytes = encode_content(l_message.content(), l_format);
 			REQUIRE(l_bytes);
 			const auto l_back = decode_content(l_bytes.value(), l_format);
 			REQUIRE(l_back);
 			CHECK(*std::get<std::shared_ptr<const json>>(l_back.value()) == l_content);
 		}
-		const auto l_text_back = decode_content(
-			encode_content(l_textual.get_content(), cam::ContentEncoding::Text).value(), cam::ContentEncoding::Text);
+		const auto l_text_back = decode_content(encode_content(l_textual.content(), cam::ContentEncoding::Text).value(),
+												cam::ContentEncoding::Text);
 		REQUIRE(l_text_back);
 		CHECK(std::get<std::string>(l_text_back.value()) == l_text);
 		const auto l_garbage = decode_content(raw_bytes("not msgpack"), cam::ContentEncoding::MessagePack);

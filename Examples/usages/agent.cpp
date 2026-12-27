@@ -56,16 +56,15 @@ namespace {
 			void default_action() override {
 				g_notes.push_back("agents: " + std::to_string(agents_count()));
 
-				const std::optional<cam::AgentId> l_ada =
-					get_first_agent_by_name("pupil-ada");  // nothing if nobody has it
+				const std::optional<cam::AgentId> l_ada = agent_by_name("pupil-ada");  // nothing if nobody has it
 				g_notes.push_back(l_ada ? "ada is here" : "ada is away");
-				g_notes.push_back("called ada: " + std::to_string(get_agents_by_name("pupil-ada").size()));
+				g_notes.push_back("called ada: " + std::to_string(agents_by_name("pupil-ada").size()));
 
-				for (const cam::AgentId& l_id: get_filtered_agents("pupil-")) {  // every name that holds "pupil-"
-					g_notes.push_back(get_agent_name(l_id).value_or("gone"));
+				for (const cam::AgentId& l_id: agents_by_fragment("pupil-")) {  // every name that holds "pupil-"
+					g_notes.push_back(agent_name(l_id).value_or("gone"));
 				}
 				for (const cam::AgentId& l_id: all_agents()) {
-					if (l_id != get_id()) {  // all_agents() gives this agent too
+					if (l_id != id()) {  // all_agents() gives this agent too
 						send(l_id, "sit down");
 					}
 				}
@@ -79,7 +78,7 @@ namespace {
 			explicit Pupil(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				g_notes.push_back(get_name() + ": " + p_message->as_text());
+				g_notes.push_back(name() + ": " + p_message->as_text());
 				stop();
 			}
 	};
@@ -91,7 +90,7 @@ namespace {
 			explicit Captain(const std::string& p_name) : Agent(p_name) {}
 
 			void default_action() override {
-				const cam::transport::Result<void> l_sent = send_to_many(get_filtered_agents("sailor"), "all hands");
+				const cam::transport::Result<void> l_sent = send_to_many(agents_by_fragment("sailor"), "all hands");
 				if (!l_sent) {  // the first receiver that could not be reached; the others got it
 					g_notes.push_back(l_sent.error().m_message);
 				}
@@ -139,7 +138,7 @@ namespace {
 			explicit Parent(const std::string& p_name) : Agent(p_name) {}
 
 			void setup() override {
-				get_environment()->add<Worker>("child of " + get_name());
+				environment()->add<Worker>("child of " + name());
 				stop();
 			}
 	};
@@ -163,9 +162,9 @@ namespace {
 			void setup() override { show(Mood{m_mood}); }
 
 			void default_action() override {
-				for (const cam::AgentId& l_id: shared<Friends>().m_of.at(get_name())) {
+				for (const cam::AgentId& l_id: shared<Friends>().m_of.at(name())) {
 					const Mood* const l_mood = look<Mood>(l_id);  // null for an agent that is gone, or shows none
-					g_notes.push_back(get_name() + " sees " + (l_mood ? l_mood->m_word : "nobody"));
+					g_notes.push_back(name() + " sees " + (l_mood ? l_mood->m_word : "nobody"));
 				}
 			}
 	};

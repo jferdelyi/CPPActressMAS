@@ -67,8 +67,8 @@ namespace {
 		void default_action() override {
 			m_turns.push_back(g_turn);
 			if (m_is_parent && g_turn == BIRTH_TURN) {
-				const auto l_child = std::make_shared<Runner>(get_name() + "-child", false, false);
-				get_environment()->add(l_child);
+				const auto l_child = std::make_shared<Runner>(name() + "-child", false, false);
+				environment()->add(l_child);
 				const std::lock_guard<std::mutex> l_lock(g_children_mutex);
 				g_children.push_back(l_child);
 			}
@@ -89,7 +89,7 @@ namespace {
 		void default_action() override {
 			m_actions++;
 			if (m_throws) {
-				throw std::runtime_error(get_name());
+				throw std::runtime_error(name());
 			}
 		}
 		int m_actions = 0;
@@ -234,7 +234,7 @@ TEST_SUITE("parallel_turns") {
 		l_env.add(l_resident);
 		l_env.add(l_removed);
 		l_env.start();
-		l_env.remove(l_removed->get_id());
+		l_env.remove(l_removed->id());
 		l_env.add(l_newcomer);
 		l_env.continue_simulation(3);
 		CHECK(l_resident->m_actions == 4);

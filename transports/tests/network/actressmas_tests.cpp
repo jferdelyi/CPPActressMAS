@@ -77,9 +77,9 @@ namespace {
 	struct Responder final : cam::Agent {
 		Responder(const std::string& p_name, std::string p_label) : Agent(p_name), m_label(std::move(p_label)) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(m_label + ":" + get_name() + ":received:" + p_message->to_string());
+			g_recorder.record(m_label + ":" + name() + ":received:" + p_message->to_string());
 			g_recorder.record(m_label + ":format:" + format(p_message));
-			(void) send(p_message->get_sender(), "reply from " + m_label);
+			(void) send(p_message->sender(), "reply from " + m_label);
 		}
 		void default_action() override {
 			if (g_stop_keepers.load()) {
@@ -99,16 +99,16 @@ namespace {
 				m_target(std::move(p_target)),
 				m_containers(p_containers) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":received:" + p_message->to_string());
-			g_recorder.record(get_name() + ":format:" + format(p_message));
+			g_recorder.record(name() + ":received:" + p_message->to_string());
+			g_recorder.record(name() + ":format:" + format(p_message));
 		}
 		void default_action() override {
-			if (!m_sent && get_environment()->environments().size() >= m_containers) {
+			if (!m_sent && environment()->environments().size() >= m_containers) {
 				cam::transport::SendOptions l_options;
 				l_options.m_scope = cam::transport::Scope::Network;
 				m_sent = true;
 				if (!send_by_name(m_target, std::string("hello"), true, l_options)) {
-					g_recorder.record(get_name() + ":refused");
+					g_recorder.record(name() + ":refused");
 				}
 			}
 			if (g_stop_keepers.load()) {

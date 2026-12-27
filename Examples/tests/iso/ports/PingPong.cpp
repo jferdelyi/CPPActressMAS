@@ -55,7 +55,7 @@ class MyAgent final : public cam::Agent {
 
 		void action(const cam::MessagePointer& p_message) override {
 			if (Global::s_no_messages < Global::s_max_messages) {
-				send(p_message->get_sender(), "msg");
+				send(p_message->sender(), "msg");
 				Global::s_no_messages++;
 			}
 		}

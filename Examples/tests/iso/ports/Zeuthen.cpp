@@ -50,7 +50,7 @@ class BargainingAgent final : public cam::Agent {
 		double new_proposal(const double p_d1, const double p_d2) const {
 			// the new proposal is computed iteratively, so that the procedure is general and can be applied for any pair of utility functions
 			// for our example, with linear utility functions, the new proposal can be computed analytically
-			if (get_name() == "agent1") {
+			if (name() == "agent1") {
 				for (double d = p_d1; d <= p_d2; d += eps()) {
 					if (m_my_utility_function(d) * m_others_utility_function(d) >
 						m_my_utility_function(p_d2) * m_others_utility_function(p_d2)) {
@@ -89,17 +89,17 @@ class BargainingAgent final : public cam::Agent {
 			const double l_my_risk = risk(m_my_utility_function, m_my_proposal, m_others_proposal);
 			const double l_others_risk = risk(m_others_utility_function, m_others_proposal, m_my_proposal);
 
-			cam::dotnet::write_line("[" + get_name() + "]: My risk is " + cam::dotnet::format_fixed(l_my_risk, 4) +
+			cam::dotnet::write_line("[" + name() + "]: My risk is " + cam::dotnet::format_fixed(l_my_risk, 4) +
 									" and the other's risk is " + cam::dotnet::format_fixed(l_others_risk, 4));
 
 			if ((l_my_risk < l_others_risk) || (are_equal(l_my_risk, l_others_risk) &&
 												m_rand->next_double() < 0.5)) {  // on equality, concede randomly
 				m_my_proposal = new_proposal(m_my_proposal, m_others_proposal);
-				cam::dotnet::write_line("[" + get_name() + "]: I will concede with new proposal " +
+				cam::dotnet::write_line("[" + name() + "]: I will concede with new proposal " +
 										cam::dotnet::format_fixed(m_my_proposal, 1));
 				send_by_name(m_others_name, "propose " + cam::dotnet::to_string(m_my_proposal));
 			} else {
-				cam::dotnet::write_line("[" + get_name() + "]: I will not concede");
+				cam::dotnet::write_line("[" + name() + "]: I will not concede");
 
 				const double l_eps = eps();
 				// to avoid a blockage when finishing with equal risks
@@ -115,7 +115,7 @@ class BargainingAgent final : public cam::Agent {
 		}
 
 		void handle_accept() {
-			cam::dotnet::write_line("[" + get_name() + "]: I accept " + cam::dotnet::format_fixed(m_my_proposal, 1));
+			cam::dotnet::write_line("[" + name() + "]: I accept " + cam::dotnet::format_fixed(m_my_proposal, 1));
 			send_by_name(m_others_name, "accept");
 			stop();
 		}
@@ -126,7 +126,7 @@ class BargainingAgent final : public cam::Agent {
 		explicit BargainingAgent(const std::string& p_name) : Agent(p_name) {}
 
 		void setup() override {
-			if (get_name() == "agent1") {
+			if (name() == "agent1") {
 				m_my_utility_function = g_functions["Utility1"];
 				m_others_utility_function = g_functions["Utility2"];
 

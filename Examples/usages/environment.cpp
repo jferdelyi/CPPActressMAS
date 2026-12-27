@@ -38,7 +38,7 @@ namespace {
 			explicit Listener(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				g_notes.push_back(get_name() + ": " + p_message->to_string());
+				g_notes.push_back(name() + ": " + p_message->to_string());
 			}
 	};
 
@@ -105,11 +105,11 @@ TEST_CASE("the agents, from outside") {
 	l_environment.add<Listener>("teacher");
 
 	CHECK(l_environment.all_agents().size() == 3);
-	CHECK(l_environment.get_filtered_agents("pupil-").size() == 2);  // every name that holds "pupil-"
-	CHECK(l_environment.get_agents_by_name("teacher").size() == 1);
-	CHECK(l_environment.get_first_agent_by_name("pupil-ada") == l_ada);
-	CHECK_FALSE(l_environment.get_first_agent_by_name("nobody"));
-	CHECK(l_environment.get_agent_name(l_ada) == "pupil-ada");
+	CHECK(l_environment.agents_by_fragment("pupil-").size() == 2);  // every name that holds "pupil-"
+	CHECK(l_environment.agents_by_name("teacher").size() == 1);
+	CHECK(l_environment.agent_by_name("pupil-ada") == l_ada);
+	CHECK_FALSE(l_environment.agent_by_name("nobody"));
+	CHECK(l_environment.agent_name(l_ada) == "pupil-ada");
 	//! [find]
 }
 
@@ -125,7 +125,7 @@ TEST_CASE("an agent at random, the same at each run") {
 		std::vector<std::string> l_drawn;
 		for (int i = 0; i < 5; i++) {
 			const std::optional<cam::AgentId> l_id = l_environment.random_agent();  // nothing when no agent is left
-			l_drawn.push_back(l_environment.get_agent_name(l_id.value()).value());
+			l_drawn.push_back(l_environment.agent_name(l_id.value()).value());
 		}
 		return l_drawn;
 	};
@@ -140,7 +140,7 @@ TEST_CASE("messages from outside the agents") {
 	l_environment.add<Listener>("pupil-bob");
 	//! [outside]
 	// The sender is whoever you say: "ext" here, an id no agent has. To get a reply, ask() instead
-	const cam::AgentId l_ada = l_environment.get_first_agent_by_name("pupil-ada").value();
+	const cam::AgentId l_ada = l_environment.agent_by_name("pupil-ada").value();
 	(void) l_environment.send_content("ext", l_ada, std::string("by id"));
 	(void) l_environment.send_content_by_name("ext", "pupil-bob", std::string("by name"), false, true);
 	const auto l_value = std::make_shared<const json>(json{{"by", "part of a name"}});  // a JSON value is shared

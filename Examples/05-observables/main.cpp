@@ -56,11 +56,11 @@ namespace {
 				// The agents that show a light, whoever they are; the other ships show nothing
 				const cam::Look<Light> l_lights = look<Light>();
 				for (const auto& l_seen: l_lights) {
-					cam::print(get_name(), " sees the light ", l_seen.m_view.m_is_on ? "on" : "off");
+					cam::print(name(), " sees the light ", l_seen.m_view.m_is_on ? "on" : "off");
 					m_has_seen = true;
 				}
 				if (m_has_seen && l_lights.empty()) {
-					cam::print(get_name(), ": the light is gone");
+					cam::print(name(), ": the light is gone");
 					stop();
 				}
 			}

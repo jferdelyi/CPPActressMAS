@@ -39,7 +39,7 @@ namespace {
 	struct Child final : cam::Agent {
 		explicit Child(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
-			g_recorder.record(get_name() + ":" + p_message->as_text());
+			g_recorder.record(name() + ":" + p_message->as_text());
 		}
 	};
 
@@ -53,8 +53,8 @@ namespace {
 			add_children("first");
 			send_all("one");
 			for (std::size_t i = 0; i < m_ids.size(); i += 3) {
-				get_environment()->remove(m_ids[i]);
-				g_recorder.record(get_environment()->get_agent_name(m_ids[i]) ? "still there" : "gone");
+				environment()->remove(m_ids[i]);
+				g_recorder.record(environment()->agent_name(m_ids[i]) ? "still there" : "gone");
 			}
 			add_children("second");
 			send_all("two");
@@ -63,7 +63,7 @@ namespace {
 	private:
 		void add_children(const std::string& p_prefix) {
 			for (int i = 0; i < m_children; i++) {
-				m_ids.push_back(get_environment()->add<Child>(p_prefix + std::to_string(i)));
+				m_ids.push_back(environment()->add<Child>(p_prefix + std::to_string(i)));
 			}
 		}
 		void send_all(const std::string& p_text) const {
@@ -79,7 +79,7 @@ namespace {
 	struct Seeker final : cam::Agent {
 		Seeker(const std::string& p_name, std::string p_wanted) : Agent(p_name), m_wanted(std::move(p_wanted)) {}
 		void default_action() override {
-			g_recorder.record(get_environment()->get_agents_by_name(m_wanted).size() == 1 ? "found" : "not found");
+			g_recorder.record(environment()->agents_by_name(m_wanted).size() == 1 ? "found" : "not found");
 			send_by_name(m_wanted, "hello");
 		}
 		void action(const cam::MessagePointer&) override { g_recorder.record("hello"); }
@@ -140,15 +140,15 @@ TEST_SUITE("agent_search") {
 		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
 		const cam::AgentId l_before = l_env.add<Child>("before");
 		l_env.start();
-		CHECK(l_env.get_first_agent_by_name("before") == l_before);
+		CHECK(l_env.agent_by_name("before") == l_before);
 		const cam::AgentId l_after = l_env.add<Child>("after");
 		l_env.remove(l_before);
 		l_env.continue_simulation(1);
-		CHECK_FALSE(l_env.get_first_agent_by_name("before").has_value());
-		CHECK(l_env.get_first_agent_by_name("after") == l_after);
+		CHECK_FALSE(l_env.agent_by_name("before").has_value());
+		CHECK(l_env.agent_by_name("after") == l_after);
 		const cam::AgentId l_again = l_env.add<Child>("before");
 		l_env.continue_simulation(1);
-		CHECK(l_env.get_first_agent_by_name("before") == l_again);
+		CHECK(l_env.agent_by_name("before") == l_again);
 	}
 
 	TEST_CASE("random_agent draws over the living agents alone while a stopped one waits for the boundary") {

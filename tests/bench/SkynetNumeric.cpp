@@ -47,7 +47,7 @@ namespace {
 		void setup() override {
 			for (int i = 1; i <= CHILD_COUNT; i++) {
 				if (const long l_new_id = m_id * 10 + i; l_new_id < s_max_agents) {
-					get_environment()->add<SkynetNumericAgent>("a" + std::to_string(l_new_id), l_new_id, m_id);
+					environment()->add<SkynetNumericAgent>("a" + std::to_string(l_new_id), l_new_id, m_id);
 					m_messages_left++;
 				}
 			}
@@ -58,10 +58,10 @@ namespace {
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
-			m_sum += p_message->content().get<long>();
+			m_sum += p_message->to_json().get<long>();
 			m_messages_left--;
 			if (m_messages_left == 0) {
-				if (get_name() == "a0") {
+				if (name() == "a0") {
 					std::cout << "Long Sum = " << m_sum << "\n";
 				} else {
 					report(m_sum);

@@ -92,7 +92,7 @@ TEST_CASE("the network of an environment, changed while it is offline") {
 	cam::Environment l_environment({.m_network = loopback("usages-first")});
 	CHECK_FALSE(l_environment.is_connected());  // start() connects it, or connect() before
 
-	cam::NetworkConfig l_network = l_environment.get_network();
+	cam::NetworkConfig l_network = l_environment.network();
 	l_network.m_namespace = "usages-second";
 	REQUIRE(l_environment.set_network(l_network));
 
@@ -137,7 +137,7 @@ TEST_CASE("one environment reads another") {
 		std::cout << "no answer: " << l_answer.error().m_message << std::endl;
 	}
 	//! [admin]
-	CHECK(l_id == l_site.get_id());
+	CHECK(l_id == l_site.id());
 	REQUIRE(l_answer);
 	CHECK(l_answer.value()->as_json().dump().find("rover") != std::string::npos);
 }

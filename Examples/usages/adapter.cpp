@@ -122,7 +122,7 @@ namespace {
 
 			void action(const cam::MessagePointer& p_message) override {
 				if (p_message->as_text() == "time?") {
-					send(p_message->get_sender(), "noon");
+					send(p_message->sender(), "noon");
 				} else {
 					send_by_name("line", "noted: " + p_message->as_text().substr(0, 10));
 				}
@@ -188,7 +188,7 @@ TEST_CASE("a program without agents asks those of another, and lends them its bu
 		REQUIRE(l_client.detach("line"));
 		//! [client_adapter]
 		//! [client_id]
-		CHECK(l_client.get_id() != l_environment.get_id());  // its own in the namespace, for a log
+		CHECK(l_client.id() != l_environment.id());  // its own in the namespace, for a log
 		//! [client_id]
 	}
 	CHECK(l_line.written() == std::vector<std::string>{"open as line", "closed"});

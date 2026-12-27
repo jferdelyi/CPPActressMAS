@@ -74,7 +74,7 @@ TEST_CASE("a type built from more than its name") {
 	const cam::AgentTypes::Factory l_factory = cam::AgentTypes::factory_of("driver");
 	REQUIRE(l_factory);  // empty for a name nobody gave
 	const cam::AgentPointer l_driver = l_factory("ada");
-	CHECK(l_driver->get_name() == "ada");
+	CHECK(l_driver->name() == "ada");
 	//! [add]
 	CHECK(std::dynamic_pointer_cast<UsageDriver>(l_driver)->car() == "no car yet");
 }

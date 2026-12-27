@@ -49,9 +49,9 @@ namespace {
 			}
 
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), ": ", p_message->as_text());
+				cam::print(name(), ": ", p_message->as_text());
 				if (++m_answers == 2) {
-					send(p_message->get_sender(), "thanks");
+					send(p_message->sender(), "thanks");
 					stop();
 				}
 			}
@@ -64,14 +64,14 @@ namespace {
 			explicit Pong(const std::string& p_name) : Agent(p_name) {}
 
 			void action(const cam::MessagePointer& p_message) override {
-				cam::print(get_name(), ": ", p_message->as_text(), " from ", p_message->get_sender_name());
+				cam::print(name(), ": ", p_message->as_text(), " from ", p_message->sender_name());
 				if (p_message->as_text() == "thanks") {
 					stop();
 					return;
 				}
 				// The sender is an id: the answer goes back to the other process without a name to look up
-				send(p_message->get_sender(), "the sea is calm");
-				send(p_message->get_sender(), "the wind rises");
+				send(p_message->sender(), "the sea is calm");
+				send(p_message->sender(), "the wind rises");
 			}
 	};
 	//! [pong]

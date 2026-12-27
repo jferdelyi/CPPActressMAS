@@ -42,7 +42,7 @@ class PrisonerAgent : public cam::Agent {
 		void handle_turn() { send_by_name("police", "play " + choose_action(m_last_outcome)); }
 
 		void handle_end() {
-			std::cout << "[" + get_name() + "]: I have " << m_points << " points" << std::endl;
+			std::cout << "[" + name() + "]: I have " << m_points << " points" << std::endl;
 			stop();
 		}
 
@@ -148,7 +148,7 @@ class PoliceAgent final : public cam::Agent {
 			try {
 				std::cout << "\t" + format(p_message) << std::endl;
 				const auto [l_play, l_chosen_action] = p_message->parse_one();  // l_play = "play"
-				handle_play(get_agent_name(p_message->get_sender()).value_or(""), l_chosen_action);
+				handle_play(agent_name(p_message->sender()).value_or(""), l_chosen_action);
 			} catch (const std::exception& p_exception) { std::cout << p_exception.what() << std::endl; }
 		}
 };
@@ -168,7 +168,7 @@ class IPDEnvironment final : public cam::Environment {
 				std::cout << "Round " << p_turn / 2 + 1 << std::endl;
 			}
 			if (p_turn == m_round_turns - 1) {
-				for (const auto& l_prisoner: get_filtered_agents("Prisoner")) {
+				for (const auto& l_prisoner: agents_by_fragment("Prisoner")) {
 					send_content("env", l_prisoner, std::string("end"));
 				}
 			}

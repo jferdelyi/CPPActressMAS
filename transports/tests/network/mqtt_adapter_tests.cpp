@@ -188,9 +188,9 @@ namespace {
 		explicit Supervisor(const std::string& p_name) : Agent(p_name) {}
 		void action(const cam::MessagePointer& p_message) override {
 			const json& l_content = p_message->as_json();
-			g_recorder.record(get_name() + ":" + l_content.dump());
+			g_recorder.record(name() + ":" + l_content.dump());
 			if (l_content.value("topic", std::string()).find("/question") != std::string::npos) {
-				(void) send(p_message->get_sender(), json{{"etat", "ok"}, {"vu", l_content["payload"]}});
+				(void) send(p_message->sender(), json{{"etat", "ok"}, {"vu", l_content["payload"]}});
 			}
 		}
 	};

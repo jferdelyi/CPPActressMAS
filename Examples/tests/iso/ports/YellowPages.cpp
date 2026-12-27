@@ -83,7 +83,7 @@ class BrokerAgent final : public cam::Agent {
 			try {
 				cam::dotnet::write_line("\t" + format(p_message));
 				const auto [l_action, l_parameters] = p_message->parse();
-				const std::string l_sender = get_agent_name(p_message->get_sender()).value_or("");
+				const std::string l_sender = agent_name(p_message->sender()).value_or("");
 
 				if (l_action == "register") {
 					handle_register(l_sender, l_parameters.at(0));
@@ -120,7 +120,7 @@ class ClientAgent final : public cam::Agent {
 		}
 
 		void handle_response(const std::string& p_result) const {
-			cam::dotnet::write_line("[" + get_name() + "]: " + to_string(m_type) + "(" +
+			cam::dotnet::write_line("[" + name() + "]: " + to_string(m_type) + "(" +
 									std::to_string(m_operation_parameter1) + ", " +
 									std::to_string(m_operation_parameter2) + ") = " + p_result);
 		}
@@ -156,7 +156,7 @@ class ProviderAgent final : public cam::Agent {
 			const int l_p1 = cam::dotnet::to_int32(p_parameters.at(0));
 			const int l_p2 = cam::dotnet::to_int32(p_parameters.at(1));
 			const int l_result = (m_type == ServiceType::Add) ? (l_p1 + l_p2) : (l_p1 - l_p2);
-			send_by_name(get_agent_name(p_message->get_sender()).value_or(""), "response " + std::to_string(l_result));
+			send_by_name(agent_name(p_message->sender()).value_or(""), "response " + std::to_string(l_result));
 		}
 
 	public:

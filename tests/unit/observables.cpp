@@ -108,7 +108,7 @@ namespace {
 		explicit TickWatcher(const std::string& p_name) : Agent(p_name) {}
 		void default_action() override {
 			for (const auto& l_seen: look<Tick>()) {
-				g_recorder.record(get_name() + ":tick=" + std::to_string(l_seen.m_view.m_value));
+				g_recorder.record(name() + ":tick=" + std::to_string(l_seen.m_view.m_value));
 			}
 		}
 	};
@@ -157,7 +157,7 @@ namespace {
 		void default_action() override {
 			if (!m_done) {
 				m_done = true;
-				get_environment()->add<Newborn>("newcomer");
+				environment()->add<Newborn>("newcomer");
 			}
 		}
 

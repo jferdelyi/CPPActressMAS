@@ -172,8 +172,8 @@ class ManagerAgent final : public cam::Agent {
 		int m_max_level = 0;
 
 		[[nodiscard]] std::string random_agent_name() const {
-			const auto l_id = get_environment()->random_agent();
-			return l_id ? get_agent_name(*l_id).value_or("") : "";
+			const auto l_id = environment()->random_agent();
+			return l_id ? agent_name(*l_id).value_or("") : "";
 		}
 
 		static bool starts_with_worker(const std::string& p_name) { return p_name.starts_with("worker"); }
@@ -194,7 +194,7 @@ class ManagerAgent final : public cam::Agent {
 		}
 
 		void select_agents() {
-			[[maybe_unused]] const auto l_no_agents = get_environment()->agents_count();
+			[[maybe_unused]] const auto l_no_agents = environment()->agents_count();
 
 			m_agent_bidders[0] = "";
 			while ((m_agent_bidders[0].empty()) || !starts_with_worker(m_agent_bidders[0])) {
@@ -232,7 +232,7 @@ class ManagerAgent final : public cam::Agent {
 			if (m_task_count >= m_no_tasks) {
 				cam::dotnet::write_line("Manager has finished");
 
-				for (const auto& l_worker: get_environment()->get_filtered_agents("worker")) {
+				for (const auto& l_worker: environment()->agents_by_fragment("worker")) {
 					send(l_worker, "report");
 				}
 			} else {
@@ -323,7 +323,7 @@ class WorkerAgent final : public cam::Agent {
 		void handle_reward(const double p_reward) { m_total_reward += p_reward; }
 
 		void handle_report() const {
-			cam::dotnet::write_line("Agent " + get_name() + " has " + cam::dotnet::format_fixed(m_total_reward, 3));
+			cam::dotnet::write_line("Agent " + name() + " has " + cam::dotnet::format_fixed(m_total_reward, 3));
 		}
 
 	public:

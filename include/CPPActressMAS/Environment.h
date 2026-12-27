@@ -439,7 +439,7 @@ namespace cam {
 
 		/**
 		 * Asks an agent from the outside of the multiagent system and gives its reply. The request leaves with a reply
-		 * address of its own as sender, and the agent answers it as any sender, by send(p_message->get_sender(), ...):
+		 * address of its own as sender, and the agent answers it as any sender, by send(p_message->sender(), ...):
 		 * the reply comes back whether the agent is in this environment, in another one of the process, of the machine
 		 * or of the network. For the outside of the agents only: an agent that waits for the future during its turn
 		 * holds the simulation. Callable from any thread.
@@ -587,12 +587,10 @@ namespace cam {
 		/**
 		 * Get the agents of a name, the stopped or removed ones excluded.
 		 * @param p_name The name
-		 * @param p_first_only If true, the first one found only
 		 * @return Their ids
 		 * @snippet usages/environment.cpp find
 		 **/
-		[[nodiscard]] std::vector<AgentId> get_agents_by_name(const std::string& p_name,
-															  bool p_first_only = false) const;
+		[[nodiscard]] std::vector<AgentId> agents_by_name(const std::string& p_name) const;
 
 		/**
 		 * Get all the agents, as AllAgents of the C# gives their names, the stopped or removed ones excluded, in
@@ -609,7 +607,7 @@ namespace cam {
 		 * @return Its id, or nothing
 		 * @snippet usages/environment.cpp find
 		 **/
-		[[nodiscard]] std::optional<AgentId> get_first_agent_by_name(const std::string& p_name) const;
+		[[nodiscard]] std::optional<AgentId> agent_by_name(const std::string& p_name) const;
 
 		/**
 		 * Get the name of an agent.
@@ -617,18 +615,16 @@ namespace cam {
 		 * @return Its name, or nothing
 		 * @snippet usages/environment.cpp find
 		 **/
-		[[nodiscard]] std::optional<std::string> get_agent_name(const AgentId& p_id) const;
+		[[nodiscard]] std::optional<std::string> agent_name(const AgentId& p_id) const;
 
 		/**
-		 * Get all agents by fragment name (the stopped or removed ones excluded), in the order of all_agents(), as
-		 * FilteredAgents of the C#.
-		 * @param p_fragment_name the fragment name of agent
-		 * @param p_first_only if true the first found
-		 * @return All agents by fragment name
+		 * Get the agents whose name holds a fragment, the stopped or removed ones excluded, in the order of all_agents(),
+		 * as FilteredAgents of the C#.
+		 * @param p_fragment The fragment
+		 * @return Their ids
 		 * @snippet usages/environment.cpp find
 		 **/
-		[[nodiscard]] std::vector<AgentId> get_filtered_agents(const std::string& p_fragment_name,
-															   bool p_first_only = false) const;
+		[[nodiscard]] std::vector<AgentId> agents_by_fragment(const std::string& p_fragment) const;
 
 		/**
 		 * Returns the id of a randomly selected agent from the environment: one draw of the generator of this
@@ -662,7 +658,7 @@ namespace cam {
 		 * @return The id
 		 * @snippet usages/environment_network.cpp admin
 		 **/
-		[[nodiscard]] const std::string& get_id() const { return m_member.m_id; }
+		[[nodiscard]] const std::string& id() const { return m_member.m_id; }
 
 		/**
 		 * Share a value with every agent of the environment, by its type: any type of the program that can be copied.
@@ -744,7 +740,7 @@ namespace cam {
 		 * @return The network
 		 * @snippet usages/environment_network.cpp network
 		 **/
-		[[nodiscard]] const NetworkConfig& get_network() const { return m_member.m_network; }
+		[[nodiscard]] const NetworkConfig& network() const { return m_member.m_network; }
 
 		/**
 		 * Replace the network of this environment, used by the next start() or connect(). Called by the simulation thread,
@@ -1040,14 +1036,14 @@ namespace cam {
 			static const bool s_catalogued = AgentTypes::catalogue<T>();  // once per type: its wire name for migration
 			(void) s_catalogued;
 			const std::shared_ptr<T> l_agent = make_agent<T>(std::forward<decltype(p_args)>(p_args)...);
-			refuse_reserved_name(l_agent->get_name());
+			refuse_reserved_name(l_agent->name());
 			if (!p_accepts(*l_agent)) {
 				return std::nullopt;
 			}
 			l_agent->set_environment(this, &m_agent_host);
 			m_agent_collection.add(l_agent);
 			wake();
-			return l_agent->get_id();
+			return l_agent->id();
 		}
 
 		/**

@@ -195,14 +195,14 @@ namespace cam {
 		 * @return Id of the agent
 		 * @snippet usages/agent.cpp others
 		 **/
-		[[nodiscard]] const AgentId& get_id() const { return m_messages.m_between.m_id; }
+		[[nodiscard]] const AgentId& id() const { return m_messages.m_between.m_id; }
 
 		/**
 		 * Return name.
 		 * @return Name of the agent
 		 * @snippet 01-hello/main.cpp agent
 		 **/
-		[[nodiscard]] const std::string& get_name() const { return m_messages.m_between.m_name; }
+		[[nodiscard]] const std::string& name() const { return m_messages.m_between.m_name; }
 
 		/**
 		 * True once setup() has run.
@@ -537,12 +537,10 @@ namespace cam {
 		/**
 		 * Get the agents of a name.
 		 * @param p_name The name
-		 * @param p_first_only If true, the first one found only
 		 * @return Their ids
 		 * @snippet usages/agent.cpp others
 		 **/
-		[[nodiscard]] std::vector<AgentId> get_agents_by_name(const std::string& p_name,
-															  bool p_first_only = false) const;
+		[[nodiscard]] std::vector<AgentId> agents_by_name(const std::string& p_name) const;
 
 		/**
 		 * Get the first agent of a name.
@@ -550,7 +548,7 @@ namespace cam {
 		 * @return Its id, or nothing
 		 * @snippet usages/agent.cpp others
 		 **/
-		[[nodiscard]] std::optional<AgentId> get_first_agent_by_name(const std::string& p_name) const;
+		[[nodiscard]] std::optional<AgentId> agent_by_name(const std::string& p_name) const;
 
 		/**
 		 * Get the name of an agent.
@@ -558,7 +556,7 @@ namespace cam {
 		 * @return Its name, or nothing
 		 * @snippet usages/agent.cpp others
 		 **/
-		[[nodiscard]] std::optional<std::string> get_agent_name(const AgentId& p_id) const;
+		[[nodiscard]] std::optional<std::string> agent_name(const AgentId& p_id) const;
 
 		/**
 		 * As Format() of the C# message: "[sender -> receiver]: content", the sender named by the message itself
@@ -571,14 +569,12 @@ namespace cam {
 		[[nodiscard]] std::string format(const MessagePointer& p_message) const;
 
 		/**
-		 * Get all agents by fragment name.
-		 * @param p_fragment_name the fragment name of agent
-		 * @param p_first_only if true the first found
-		 * @return All agents by fragment name
+		 * Get the agents whose name holds a fragment.
+		 * @param p_fragment The fragment
+		 * @return Their ids
 		 * @snippet usages/agent.cpp others
 		 **/
-		[[nodiscard]] std::vector<AgentId> get_filtered_agents(const std::string& p_fragment_name,
-															   bool p_first_only = false) const;
+		[[nodiscard]] std::vector<AgentId> agents_by_fragment(const std::string& p_fragment) const;
 
 		/**
 		 * Get all the agents of the environment, as AllAgents of the C# gives their names: in the order of
@@ -625,7 +621,7 @@ namespace cam {
 		 * @return The environment
 		 * @snippet usages/agent.cpp environment
 		 **/
-		Environment* get_environment() const {
+		Environment* environment() const {
 			assert(m_environment);
 			return m_environment;
 		}
@@ -670,7 +666,7 @@ namespace cam {
 		 * @throw std::logic_error before the agent is in an environment
 		 * @snippet 05-observables/main.cpp see
 		 **/
-		template<typename View> [[nodiscard]] Look<View> look() const { return Look<View>(commons(), &get_id()); }
+		template<typename View> [[nodiscard]] Look<View> look() const { return Look<View>(commons(), &id()); }
 
 		/**
 		 * Look at one agent, without going through the others.

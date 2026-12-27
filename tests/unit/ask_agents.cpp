@@ -57,7 +57,7 @@ namespace {
 			if (m_on_message) {
 				m_on_message(*this, p_message);
 			} else {
-				g_recorder.record(get_name() + " got " + p_message->to_string());
+				g_recorder.record(name() + " got " + p_message->to_string());
 			}
 		}
 		void default_action() override {
@@ -82,7 +82,7 @@ namespace {
 	std::shared_ptr<Scripted> answering(const std::string& p_name) {
 		auto l_agent = scripted(p_name);
 		l_agent->m_on_message = [](Scripted& p_self, const cam::MessagePointer& p_message) {
-			p_self.send(p_message->get_sender(), p_self.get_name());
+			p_self.send(p_message->sender(), p_self.name());
 		};
 		return l_agent;
 	}
@@ -150,7 +150,7 @@ TEST_CASE("a silent agent costs the delay, no more, and the replies that came ar
 		l_asker->m_on_setup = [&](Scripted& p_self) {
 			p_self.ask(l_ids, "who?", 6, [&, l_self = &p_self](const cam::Agent::Replies& p_replies) {
 				for (const auto& l_reply: p_replies) {
-					l_heard.push_back(l_reply->get_sender_name() + ":" + l_reply->as_text());
+					l_heard.push_back(l_reply->sender_name() + ":" + l_reply->as_text());
 				}
 				l_turn = l_self->turn();
 				l_calls++;
@@ -188,7 +188,7 @@ TEST_CASE("a late reply is dropped, and an agent that stopped hears nothing") {
 		std::atomic<int> l_late{0};
 		const auto l_slow = scripted("slow");
 		l_slow->m_on_message = [&](Scripted& p_self, const cam::MessagePointer& p_message) {
-			p_self.after(4, [&, l_self = &p_self, l_sender = p_message->get_sender()] {
+			p_self.after(4, [&, l_self = &p_self, l_sender = p_message->sender()] {
 				l_late += l_self->send(l_sender, "at last") ? 0 : 1;  // the address is dead
 			});
 		};
@@ -323,7 +323,7 @@ TEST_CASE("a move that takes place leaves the questions behind, one that does no
 				return;
 			}
 			l_is_gone = true;
-			p_self.ask(p_self.get_first_agent_by_name("near").value(), "who?", 1000000000,
+			p_self.ask(p_self.agent_by_name("near").value(), "who?", 1000000000,
 					   [&](const cam::Agent::Replies& p_replies) { l_replies += static_cast<int>(p_replies.size()); });
 			CHECK(p_self.move(*l_there));
 		};
@@ -349,7 +349,7 @@ TEST_CASE("an agent kept longer than its environment, or given to another one, w
 	int l_calls = 0;
 	const auto l_agent = scripted("kept");
 	l_agent->m_on_setup = [&](Scripted& p_self) {
-		p_self.ask(p_self.get_id(), "?", 100, [&](const cam::Agent::Replies&) { l_calls++; });
+		p_self.ask(p_self.id(), "?", 100, [&](const cam::Agent::Replies&) { l_calls++; });
 		p_self.after(100, [&] { l_calls++; });
 	};
 	l_agent->m_on_message = [](Scripted&, const cam::MessagePointer&) {};
@@ -387,10 +387,10 @@ TEST_CASE("an agent in no environment, or less than one turn, is told so") {
 	Scripted l_early("early");
 	CHECK_THROWS_AS((void) l_early.turn(), std::logic_error);
 	CHECK_THROWS_AS(l_early.after(1, [] {}), std::logic_error);
-	CHECK_THROWS_AS(l_early.ask(l_early.get_id(), "?", 1, [](const cam::Agent::Replies&) {}), std::logic_error);
+	CHECK_THROWS_AS(l_early.ask(l_early.id(), "?", 1, [](const cam::Agent::Replies&) {}), std::logic_error);
 	cam::Environment l_environment(turns(1, Mode::Sequential));
 	const auto l_agent = scripted("a");
 	l_environment.add(l_agent);
 	CHECK_THROWS_WITH_AS(l_agent->after(0, [] {}), "an agent waits one turn at least, not 0", std::invalid_argument);
-	CHECK_THROWS_AS(l_agent->ask(l_agent->get_id(), "?", -1, [](const cam::Agent::Replies&) {}), std::invalid_argument);
+	CHECK_THROWS_AS(l_agent->ask(l_agent->id(), "?", -1, [](const cam::Agent::Replies&) {}), std::invalid_argument);
 }

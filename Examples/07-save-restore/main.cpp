@@ -41,9 +41,9 @@ namespace {
 
 			void default_action() override {
 				m_count++;
-				cam::print(get_name(), ": ", m_count);
+				cam::print(name(), ": ", m_count);
 				if (m_count == 3) {
-					cam::print(get_name(), ": saved ", save_state().dump());
+					cam::print(name(), ": saved ", save_state().dump());
 					send_by_name("archive", save_state());
 					stop();
 				} else if (m_count == 6) {
@@ -61,8 +61,8 @@ namespace {
 			void action(const cam::MessagePointer& p_message) override {
 				auto l_counter = std::make_shared<Counter>("counter");
 				l_counter->load_state(p_message->as_json());
-				get_environment()->add(l_counter);  // a new agent, with a new id, from the next turn
-				cam::print(get_name(), ": restored ", p_message->as_json().dump());
+				environment()->add(l_counter);  // a new agent, with a new id, from the next turn
+				cam::print(name(), ": restored ", p_message->as_json().dump());
 				stop();
 			}
 	};

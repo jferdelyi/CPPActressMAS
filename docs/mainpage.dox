@@ -10,8 +10,8 @@
  * |---|---|
  * | give it a behaviour | cam::Agent::setup, cam::Agent::action, cam::Agent::default_action |
  * | send a message | cam::Agent::send, cam::Agent::send_by_name, cam::Agent::send_by_fragment_name, cam::Agent::send_to_many, cam::Agent::broadcast |
- * | read a message | cam::Message::as_text, cam::Message::as_json, cam::Message::as_bytes, cam::Message::parse, cam::Message::get_sender |
- * | find the others | cam::Agent::get_first_agent_by_name, cam::Agent::get_filtered_agents, cam::Agent::all_agents |
+ * | read a message | cam::Message::as_text, cam::Message::as_json, cam::Message::as_bytes, cam::Message::parse, cam::Message::sender |
+ * | find the others | cam::Agent::agent_by_name, cam::Agent::agents_by_fragment, cam::Agent::all_agents |
  * | see the others without a message | cam::Agent::show, cam::Agent::look |
  * | move or save it | cam::Agent::move, cam::Agent::save_state, cam::Agent::load_state |
  * | end it | cam::Agent::stop |

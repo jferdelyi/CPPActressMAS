@@ -67,7 +67,7 @@ namespace {
 			}
 			++m_rounds;
 			for (int i = 0; i < 10; ++i) {
-				get_environment()->add<Child>("child", get_id());
+				environment()->add<Child>("child", id());
 			}
 		}
 	};

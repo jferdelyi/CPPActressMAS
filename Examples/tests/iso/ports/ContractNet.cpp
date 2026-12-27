@@ -348,7 +348,7 @@ class PostmanAgent final : public cam::Agent {
 		}
 
 		void display_status() const {
-			cam::dotnet::write_line("\n" + get_name() + "\nTour: " + m_tasks.solution() +
+			cam::dotnet::write_line("\n" + name() + "\nTour: " + m_tasks.solution() +
 									"\nPayoff: " + cam::dotnet::format_fixed(m_tasks.payoff() + m_money, 2) + " (" +
 									cam::dotnet::format_fixed(m_tasks.payoff(), 2) + " + " +
 									cam::dotnet::format_fixed(m_money, 2) + ")");
@@ -366,7 +366,7 @@ class PostmanAgent final : public cam::Agent {
 				if (!l_task) {
 					throw std::invalid_argument("Value cannot be null. (Parameter 'task')");
 				}
-				const auto l_message = CNPMessages::create(get_name(), Performatives::CallForProposals, *l_task, l_dif);
+				const auto l_message = CNPMessages::create(name(), Performatives::CallForProposals, *l_task, l_dif);
 				broadcast(json(l_message->m_index));
 			}
 		}
@@ -391,7 +391,7 @@ class PostmanAgent final : public cam::Agent {
 
 			if (l_best_proposal) {
 				const std::string l_receiver = l_best_proposal->m_sender;
-				l_best_proposal->m_sender = get_name();
+				l_best_proposal->m_sender = name();
 				l_best_proposal->m_performative = Performatives::Propose;
 				send_by_name(l_receiver, json(l_best_proposal->m_index));
 			}
@@ -423,7 +423,7 @@ class PostmanAgent final : public cam::Agent {
 			if (l_best_proposal) {
 				// the initiator awards the contract for the task and pays the participant
 				const std::string l_receiver = l_best_proposal->m_sender;
-				l_best_proposal->m_sender = get_name();
+				l_best_proposal->m_sender = name();
 				l_best_proposal->m_performative = Performatives::AcceptProposal;
 				send_by_name(l_receiver, json(l_best_proposal->m_index));
 				m_tasks.remove_task(l_best_proposal->m_task.m_name);
@@ -456,10 +456,9 @@ class PostmanAgent final : public cam::Agent {
 					return;
 				}
 
-				const auto l_msg = CNPMessages::get(p_message->content().get<int>());
-				cam::dotnet::write_line("\n" + get_agent_name(p_message->get_sender()).value_or("") + " -> " +
-										get_name() + ": " + to_string(l_msg->m_performative) + " " +
-										l_msg->m_task.m_name + " " +
+				const auto l_msg = CNPMessages::get(p_message->to_json().get<int>());
+				cam::dotnet::write_line("\n" + agent_name(p_message->sender()).value_or("") + " -> " + name() + ": " +
+										to_string(l_msg->m_performative) + " " + l_msg->m_task.m_name + " " +
 										cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + " " +
 										cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + " " +
 										cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
@@ -480,7 +479,7 @@ class PostmanAgent final : public cam::Agent {
 							l_msg->m_contract_price = l_average_price - l_payoff;
 
 							m_cfps.push_back(l_msg);
-							cam::dotnet::write_line(get_name() + " receives cfp " + l_msg->m_task.m_name + " with " +
+							cam::dotnet::write_line(name() + " receives cfp " + l_msg->m_task.m_name + " with " +
 													cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
 													cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
 													cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
@@ -492,7 +491,7 @@ class PostmanAgent final : public cam::Agent {
 						// the agent has the role of intiator
 
 						m_proposals.push_back(l_msg);
-						cam::dotnet::write_line(get_name() + " receives proposal " + l_msg->m_task.m_name + " with " +
+						cam::dotnet::write_line(name() + " receives proposal " + l_msg->m_task.m_name + " with " +
 												cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
 												cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
 												cam::dotnet::format_fixed(l_msg->m_contract_price, 2));
@@ -502,7 +501,7 @@ class PostmanAgent final : public cam::Agent {
 						// the agent has the role of participant
 
 						// the participant receives the task and the payment
-						cam::dotnet::write_line(get_name() + " is given " + l_msg->m_task.m_name + " with " +
+						cam::dotnet::write_line(name() + " is given " + l_msg->m_task.m_name + " with " +
 												cam::dotnet::format_fixed(l_msg->m_initiator_payoff, 2) + "/" +
 												cam::dotnet::format_fixed(l_msg->m_participant_payoff, 2) + "/" +
 												cam::dotnet::format_fixed(l_msg->m_contract_price, 2));

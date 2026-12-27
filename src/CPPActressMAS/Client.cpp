@@ -64,7 +64,7 @@ cam::Client::~Client() {
 	}
 }
 
-const std::string& cam::Client::get_id() const {
+const std::string& cam::Client::id() const {
 	return m_member.m_id;
 }
 

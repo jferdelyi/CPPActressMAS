@@ -90,11 +90,11 @@ namespace cam::test {
 		void receive(const cam::MessagePointer& p_message) override {
 			{
 				const std::lock_guard<std::mutex> l_lock(m_mutex);
-				m_received.push_back({p_message->get_sender(), p_message->get_sender_name(), p_message->to_string(),
+				m_received.push_back({p_message->sender(), p_message->sender_name(), p_message->to_string(),
 									  std::this_thread::get_id()});
 			}
 			if (cam::AdapterContext* const l_context = m_context.load(); m_echo && l_context) {
-				(void) l_context->send(p_message->get_sender(), "re:" + p_message->to_string());
+				(void) l_context->send(p_message->sender(), "re:" + p_message->to_string());
 			}
 		}
 

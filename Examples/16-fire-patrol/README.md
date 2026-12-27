@@ -44,7 +44,7 @@ believes, wants and plans. In pause, a fire is lit at the next turn.
 | `Situated::show(mind)` | `CPPActressMAS/Grid.h` | What the window reads of the patrol, with `Grid::picture()` |
 | `Environment::space<Terrain>()` | `CPPActressMAS/Environment.h` | How the weather, which has no cell, reaches the terrain |
 | `Environment::ask_by_name()` | `CPPActressMAS/Environment.h` | The window lights a fire, and gets the answer of the weather |
-| `Message::get_sender()` | `CPPActressMAS/Message.h` | Who the weather answers: here, the world outside |
+| `Message::sender()` | `CPPActressMAS/Message.h` | Who the weather answers: here, the world outside |
 
 Its test, `examples.FirePatrol` ([`tests/examples/fire_patrol.cpp`](../tests/examples/fire_patrol.cpp)), runs the patrol
 without the window: the fires it puts out, two side by side among them, its plan action by action, and the fires lit

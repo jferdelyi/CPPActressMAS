@@ -69,7 +69,7 @@ namespace {
 	struct Answerer final : cam::Agent {
 		Answerer(const std::string& p_name, std::atomic<bool>& p_leave) : Agent(p_name), m_leave(p_leave) {}
 		void action(const cam::MessagePointer& p_message) override {
-			(void) send(p_message->get_sender(), "re:" + p_message->as_text());
+			(void) send(p_message->sender(), "re:" + p_message->as_text());
 		}
 		void default_action() override {
 			if (m_leave.load()) {
@@ -338,13 +338,13 @@ TEST_CASE("an adapter asks the administration service of its environment by its 
 		REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 		auto l_result = l_reply.get();
 		REQUIRE(l_result);
-		CHECK(l_result.value()->get_sender().str() == "cam-admin");
+		CHECK(l_result.value()->sender().str() == "cam-admin");
 		return l_result.value();
 	};
 	// A JSON value gets a JSON value
 	const json l_environment_answer =
 		l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "environment"}}))->as_json();
-	CHECK(l_environment_answer["id"] == l_environment.get_id());
+	CHECK(l_environment_answer["id"] == l_environment.id());
 	const json l_agents = l_ask(std::make_shared<const json>(json{{"cam-admin", 1}, {"op", "agents"}}))->as_json();
 	REQUIRE(l_agents.contains("agents"));
 	REQUIRE(l_agents["agents"].size() == 1);
@@ -400,7 +400,7 @@ TEST_CASE("the administration service answers its name from its own environment 
 	for (const auto& l_message: l_received) {
 		if (l_message.m_sender.str() == "cam-admin") {
 			++l_answers;
-			CHECK(json::parse(l_message.m_text)["id"] == l_second.get_id());
+			CHECK(json::parse(l_message.m_text)["id"] == l_second.id());
 		} else {
 			CHECK(l_message.m_sender_name == "my-cam-admin");
 			CHECK(l_message.m_text == "re:by fragment");
@@ -453,7 +453,7 @@ TEST_CASE("an environment without a network path serves its adapters and its adm
 	REQUIRE(l_reply.wait_for(5s) == std::future_status::ready);
 	const auto l_result = l_reply.get();
 	REQUIRE(l_result);
-	CHECK(l_result.value()->as_json()["id"] == l_environment.get_id());
+	CHECK(l_result.value()->as_json()["id"] == l_environment.id());
 }
 
 TEST_CASE("offline, an adapter is refused a name no agent nor adapter has, and reaches the others") {

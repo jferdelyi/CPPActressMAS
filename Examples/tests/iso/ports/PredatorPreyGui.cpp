@@ -163,7 +163,7 @@ class InsectAgent : public cam::Agent {
 	protected:
 		int m_turns_survived = 0;
 
-		[[nodiscard]] World& world() const { return *static_cast<World*>(get_environment()); }
+		[[nodiscard]] World& world() const { return *static_cast<World*>(environment()); }
 
 		bool try_to_move() {
 			const auto l_direction = static_cast<Direction>(Settings::rand_no_gen().next(4));
@@ -171,7 +171,7 @@ class InsectAgent : public cam::Agent {
 			int l_new_column = 0;
 			if (world().valid_movement(*this, l_direction, CellState::Empty, l_new_line, l_new_column)) {
 				if (Settings::s_verbose) {
-					cam::dotnet::write_line("Moving " + get_name());
+					cam::dotnet::write_line("Moving " + name());
 				}
 				world().move(*this, l_new_line, l_new_column);
 				return true;
@@ -245,7 +245,7 @@ class AntAgent final : public InsectAgent {
 			m_turns_survived = 0;
 
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("AntAgent " + get_name() + " started in (" + std::to_string(m_line) + "," +
+				cam::dotnet::write_line("AntAgent " + name() + " started in (" + std::to_string(m_line) + "," +
 										std::to_string(m_column) + ")");
 			}
 		}
@@ -319,7 +319,7 @@ class DoodlebugAgent final : public InsectAgent {
 		void die() {
 			// removing the doodlebug
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("Removing " + get_name());
+				cam::dotnet::write_line("Removing " + name());
 			}
 			world().die(*this);
 		}
@@ -335,8 +335,8 @@ class DoodlebugAgent final : public InsectAgent {
 			m_last_eaten = 0;
 
 			if (Settings::s_verbose) {
-				cam::dotnet::write_line("DoodlebugAgent " + get_name() + " started in (" + std::to_string(m_line) +
-										"," + std::to_string(m_column) + ")");
+				cam::dotnet::write_line("DoodlebugAgent " + name() + " started in (" + std::to_string(m_line) + "," +
+										std::to_string(m_column) + ")");
 			}
 		}
 
@@ -371,12 +371,12 @@ void World::eat(InsectAgent& p_doodlebug, const int p_new_line, const int p_new_
 	remove(l_ant);  // from ActressMas.Environment
 
 	if (Settings::s_verbose) {
-		cam::dotnet::write_line("Removing " + get_agent_name(l_ant).value_or(""));
+		cam::dotnet::write_line("Removing " + agent_name(l_ant).value_or(""));
 	}
 
 	// moving the doodlebug
 	if (Settings::s_verbose) {
-		cam::dotnet::write_line("Moving " + p_doodlebug.get_name());
+		cam::dotnet::write_line("Moving " + p_doodlebug.name());
 	}
 
 	cell(p_new_line, p_new_column) = cell(p_doodlebug.m_line, p_doodlebug.m_column);

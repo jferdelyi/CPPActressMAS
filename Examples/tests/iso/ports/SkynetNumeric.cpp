@@ -52,7 +52,7 @@ class MyAgent final : public cam::Agent {
 			for (int i = 1; i <= Global::s_no_children; i++) {
 				const std::int64_t l_new_id = m_id * 10 + i;
 				if (l_new_id < Global::s_max_agents) {
-					get_environment()->add<MyAgent>("a" + std::to_string(l_new_id), l_new_id, m_id);
+					environment()->add<MyAgent>("a" + std::to_string(l_new_id), l_new_id, m_id);
 					m_messages_left++;
 				}
 			}
@@ -63,10 +63,10 @@ class MyAgent final : public cam::Agent {
 		}
 
 		void action(const cam::MessagePointer& p_message) override {
-			m_sum += p_message->content().get<std::int64_t>();
+			m_sum += p_message->to_json().get<std::int64_t>();
 			m_messages_left--;
 			if (m_messages_left == 0) {
-				if (get_name() == "a0") {
+				if (name() == "a0") {
 					cam::dotnet::write_line("Long Sum = " + std::to_string(m_sum));  // root reporting
 				} else {
 					send_by_name("a" + std::to_string(m_parent_id), json(m_sum));  // send sum to parent

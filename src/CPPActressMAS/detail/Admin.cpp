@@ -242,8 +242,8 @@ json cam::Admin::observables_of(const Agent& p_agent) {
 
 json cam::Admin::summary(const Agent& p_agent) {
 	const auto l_type = AgentTypes::name_of(std::type_index(typeid(p_agent)));
-	return {{"id", p_agent.get_id().str()},
-			{"name", p_agent.get_name()},
+	return {{"id", p_agent.id().str()},
+			{"name", p_agent.name()},
 			{"type", l_type ? json(*l_type) : json(nullptr)},
 			{"state", state_of(p_agent)}};
 }
