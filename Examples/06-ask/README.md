@@ -1,13 +1,19 @@
-# 06 · ask: the world outside asks, an agent answers
+# 06 · ask: the outside asks the system, never an agent
 
-Code outside the agents (a web service, a window, `main` here) can ask an agent a question and wait for its reply.
-The question leaves with a reply address of its own as sender; the agent answers it as it answers anyone, by
-`send(p_message->sender(), ...)`. A question the agent leaves unanswered ends at its deadline; a name that no agent
-has is told at once.
+A building answers two requests, and nothing else. Whoever asks names the system and the request; it knows neither the
+rooms nor the valve.
 
-The environment runs on its own thread, without a turn limit, and keeps running with no agent left
-(`m_stop_if_empty = false`); the main thread ends it with `stop()`. An agent must not ask this way during its turn: it
-would hold the simulation while it waits. It has an `ask` of its own ([12-contract-net](../12-contract-net/README.md)).
+- **`temperature`** is answered by the environment itself: a function, called between two turns, makes the average of what
+  the rooms show.
+- **`valve order`** is answered by an agent. The valve asks the boiler room first, then replies when it is ready. That the
+  valve answers is the affair of the building: the outside never sees its name.
+
+The program that runs the agents asks with `Environment::ask`, another program with `cam::Client::ask`. Both get a
+`std::future`. A request left without a reply ends at its deadline; one that nobody declared is refused at once, even when
+an agent has that name.
+
+An agent must not wait for such a future: it would hold the simulation. Agents ask each other with `Agent::ask`, as the
+valve does here; [12-contract-net](../12-contract-net/README.md) asks several at once.
 
 ## Run it
 
@@ -20,19 +26,23 @@ build/debug/Examples/Ask
 ## What you see
 
 ```
-reading? reply "21.5 degrees"
-colour? no reply in time
-reading? to a sensor that is not there: nobody of that name
+valve order, open: open
+valve order, sing: no reply in time
+temperature: {"average":34.0,"rooms":3}
+valve: the system does not answer that
 ```
 
 ## What it uses
 
 | Function | Header | Role here |
 |---|---|---|
-| `Environment::ask_by_name(name, content, timeout)` | `CPPActressMAS/Environment.h` | Asks the first agent of that name; a `std::future` of the reply |
-| `Result`, `ErrorCode::Timeout`, `ErrorCode::UnknownDestination` | `CPPActressMAS/Result.h` | The reply, or why there is none |
-| `EnvironmentConfig::m_stop_if_empty` | `CPPActressMAS/EnvironmentConfig.h` | Keeps the environment running until `stop()` |
-| `Environment::start_in_background()`, `Environment::stop()` | `CPPActressMAS/Environment.h` | The turns on their own thread, ended from `main` |
+| `Environment::answer(request, function)` | `CPPActressMAS/Environment.h` | The average temperature, from what the rooms show |
+| `Environment::answer_by(request, agent)` | `CPPActressMAS/Environment.h` | The valve takes the orders |
+| `Environment::ask(request, content, timeout)` | `CPPActressMAS/Environment.h` | The program asks its own system |
+| `Client::ask(environment, request, content, timeout)` | `CPPActressMAS/Client.h` | Another program asks it |
+| `Agent::ask(id, content, turns, then)` | `CPPActressMAS/Agent.h` | The valve asks the boiler room, without waiting |
+| `Environment::look<View>()` | `CPPActressMAS/Environment.h` | What the rooms show |
+| `ErrorCode::Timeout`, `ErrorCode::UnknownDestination` | `CPPActressMAS/Result.h` | Why there is no answer |
 
 Its test, `examples.Ask.approval`, compares its output with
 [`tests/examples/expected/Ask.txt`](../tests/examples/expected/Ask.txt).

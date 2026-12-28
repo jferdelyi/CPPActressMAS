@@ -93,7 +93,7 @@ namespace cam {
 	 * The administration channel (cam-admin), version 1: a request is a JSON value sent to an environment,
 	 * {"cam-admin": 1, "op": ..., ...}; the environment answers at its turn boundary, while no agent runs. Reading
 	 * ("environment", "agents", "agent", "types") needs the role read; acting ("pause", "resume", "step", "add",
-	 * "remove", "move") needs the role act. These functions check the requests and build the answers from what the
+	 * "remove", "move", "send", "create", "stop") needs the role act. These functions check the requests and build the answers from what the
 	 * environment gathers or did; every answer repeats "cam-admin" and "op", and an answer with "error" tells why the
 	 * request failed (docs/ADMIN.md).
 	 **/
@@ -125,7 +125,8 @@ namespace cam {
 		/**
 		 * The operation of a request (check() said it is valid).
 		 * @param p_request The request
-		 * @return "environment", "agents", "agent", "types", "pause", "resume", "step", "add", "remove" or "move"
+		 * @return "environment", "agents", "agent", "types", "pause", "resume", "step", "add", "remove", "move",
+		 * "send", "create" or "stop"
 		 **/
 		[[nodiscard]] static std::string operation(const json& p_request);
 
@@ -183,7 +184,7 @@ namespace cam {
 		[[nodiscard]] static json added(const Agent& p_agent);
 
 		/**
-		 * The answer to "remove", "move", "create" or "stop", once done or started.
+		 * The answer to "remove", "move", "send", "create" or "stop", once done or started.
 		 * @param p_operation The operation
 		 * @param p_request The request, whose "id", "to" and "name" the answer repeats when it has them
 		 * @return The answer

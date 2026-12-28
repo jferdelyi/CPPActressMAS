@@ -17,7 +17,7 @@
 
 // The multi-agent system joined to the world outside through an adapter (docs/ADAPTERS.md): here a REST adapter, on a
 // free port of 127.0.0.1. The stations push their power, the supervisor lowers the setpoint of a station that draws too
-// much (it sets the value of a path, read by a GET), an operator asks the supervisor for the state of the site, and a
+// much (it sets the value of a path, read by a GET), an operator asks for the state of the site, and a
 // tool reads the agents through the administration channel. The HTTP clients are played by cpp-httplib, in this
 // program. mqtt.cpp puts the same supervisor behind an MQTT adapter.
 
@@ -77,12 +77,15 @@ int main() {
 	l_site.add<site::Supervisor>("supervisor", "web", "path");
 
 	//! [attach]
+	// What the outside may ask, and the agent that answers
+	l_site.answer_by("power", "supervisor");
+	l_site.answer_by("state", "supervisor");
 	// The adapter has the name of an agent: the supervisor sends to "web" to set the value of a path
 	const auto l_web = std::make_shared<cam::RestAdapter>(
 		"web",
 		cam::RestAdapterConfig{.m_port = 0,  // a free port of 127.0.0.1
-							   .m_push = {{"/v1/stations/:id/power", "supervisor"}},
-							   .m_ask = {{"/v1/site/state", "supervisor"}, {"/v1/cam-admin", "cam-admin", true}}});
+							   .m_push = {{"/v1/stations/:id/power", "power"}},
+							   .m_ask = {{"/v1/site/state", "state"}, {"/v1/cam-admin", "cam-admin", true}}});
 	if (const auto l_attached = l_site.attach(l_web); !l_attached) {
 		std::cout << "the REST adapter cannot listen: " << l_attached.error().m_message << std::endl;
 		return 1;

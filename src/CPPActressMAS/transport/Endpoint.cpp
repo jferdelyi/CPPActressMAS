@@ -561,6 +561,15 @@ namespace cam::transport {
 		return l_it != m_environments.end() && l_it->second.m_online;
 	}
 
+	std::optional<PresenceKind> Endpoint::kind_of(const std::string& p_member_id) const {
+		const std::shared_lock<std::shared_mutex> l_lock(m_directory_mutex);
+		const auto l_it = m_environments.find(p_member_id);
+		if (l_it == m_environments.end() || !l_it->second.m_online) {
+			return std::nullopt;
+		}
+		return l_it->second.m_kind;
+	}
+
 	std::optional<std::string> Endpoint::previous_host(const std::string& p_agent_id) const {
 		const std::shared_lock<std::shared_mutex> l_lock(m_directory_mutex);
 		const auto l_it = m_moved_from.find(p_agent_id);

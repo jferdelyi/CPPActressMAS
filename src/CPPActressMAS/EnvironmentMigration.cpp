@@ -369,14 +369,21 @@ void cam::Environment::expire_migrations() {
 struct cam::Environment::Moves {
 	// Why an offer cannot be taken, whatever goes on here, or nothing: then the factory of its type
 	static std::optional<std::string> refusal(const Environment& p_environment,
-											  const transport::AgentTransfer& p_transfer,
+											  const transport::AgentTransfer& p_transfer, const bool p_is_local,
 											  AgentTypes::Factory& p_factory) {
 		// The name of the administration service is reserved: no agent takes it, even one that arrives
 		if (p_transfer.m_agent_name == Admin::NAME) {
 			return std::string("reserved name ") + Admin::NAME;
 		}
-		const auto& l_types = p_environment.m_accepted_agent_types;
-		if (!l_types || std::find(l_types->begin(), l_types->end(), p_transfer.m_type_name) != l_types->end()) {
+		// Without a list, every type from this machine; from the network, those this environment registered
+		const auto& l_listed = p_environment.m_accepted_agent_types;
+		const auto& l_types = l_listed ? *l_listed : p_environment.m_network_agent_types;
+		const bool l_accepted = (!l_listed && p_is_local) ||
+								std::find(l_types.begin(), l_types.end(), p_transfer.m_type_name) != l_types.end();
+		if (!l_accepted && AgentTypes::factory_of(p_transfer.m_type_name)) {
+			return "unknown agent type " + p_transfer.m_type_name + ": not accepted here";
+		}
+		if (l_accepted) {
 			p_factory = AgentTypes::factory_of(p_transfer.m_type_name);
 		}
 		return p_factory ? std::nullopt : std::optional("unknown agent type " + p_transfer.m_type_name);
@@ -575,7 +582,7 @@ struct cam::Environment::Moves {
 	}
 };
 
-void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) {
+void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope, const bool p_is_local) {
 	const auto* l_transfer = std::get_if<transport::AgentTransfer>(&p_envelope.m_payload);
 	if (!l_transfer) {
 		m_member.m_endpoint->count_rejected();
@@ -594,7 +601,7 @@ void cam::Environment::apply_agent_offer(const transport::Envelope& p_envelope) 
 		return;
 	}
 	AgentTypes::Factory l_factory;
-	if (const auto l_why = Moves::refusal(*this, *l_transfer, l_factory); l_why) {
+	if (const auto l_why = Moves::refusal(*this, *l_transfer, p_is_local, l_factory); l_why) {
 		l_refuse(*l_why);
 		return;
 	}

@@ -340,8 +340,9 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 				return;
 			}
 		}
-		Client::Question l_question{l_context->ask_by_name(l_route.m_agent, l_content(l_route), m_config.m_ask_timeout),
-									p_response_topic, std::move(p_correlation)};
+		Client::Question l_question{
+			l_context->ask(l_route.m_request, l_content(l_route), m_config.m_ask_timeout, l_route.m_environment),
+			p_response_topic, std::move(p_correlation)};
 		m_asked.fetch_add(1);
 		{
 			const std::lock_guard<std::mutex> l_lock(m_client->m_questions_mutex);
@@ -354,7 +355,7 @@ void cam::MqttAdapter::on_message(const std::string& p_topic, const void* p_payl
 		if (!matches(l_route.m_pattern, p_topic)) {
 			continue;
 		}
-		if (l_context->send_by_name(l_route.m_agent, l_content(l_route))) {
+		if (l_context->tell(l_route.m_request, l_content(l_route), l_route.m_environment)) {
 			m_pushed.fetch_add(1);
 		} else {
 			m_refused.fetch_add(1);

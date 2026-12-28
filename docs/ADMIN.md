@@ -217,6 +217,20 @@ waits. Once the destination accepts it, it is listed nowhere until it starts the
 the destination, where its `setup()` runs again. If the destination refuses it, or releases it, it stays here, or comes
 back, and resumes ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 
+### `send`
+
+```json
+{"cam-admin": 1, "op": "send", "id": "MmNKy9XnjAp6KcS", "content": "hello"}
+```
+
+```json
+{"cam-admin": 1, "op": "send", "id": "MmNKy9XnjAp6KcS"}
+```
+
+A message to an agent, that it reads at its next turn. A `content` that is a string is a text for the agent; any other
+value is JSON. The answer says that the agent has it, not what it does with it. No client writes to an agent without the
+channel: this message needs the role act, as every action.
+
 ### `create`
 
 ```json
@@ -255,7 +269,8 @@ Its agents stop with it.
 | another version | `{"cam-admin": 1, "error": "version 2 unknown, this environment speaks version 1"}` |
 | no `op`, or an unknown one | `{"cam-admin": 1, "error": "no \"op\""}`, `{"cam-admin": 1, "op": "freeze", "error": "unknown operation freeze"}` |
 | an operation the role of the client does not allow | `{"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"}` |
-| `agent`, `remove` or `move` without `id`, or an unknown one (one already removed, or one that left and waits for the proof of its start elsewhere) | `"no agent \"id\""`, `"unknown agent"` |
+| `agent`, `remove`, `move` or `send` without `id`, or an unknown one (one already removed, or one that left and waits for the proof of its start elsewhere) | `"no agent \"id\""`, `"unknown agent"` |
+| `send` without `content` | `"no \"content\""` |
 | `agents` with an `observables` that is not `true` or `false` | `"\"observables\" is true or false"` |
 | `step` with a `turns` that is not a whole number from 1 to 2147483647 | `"\"turns\" is a whole number from 1 to 2147483647"` |
 | `add` without `type` or `name` | `"no agent \"type\""`, `"no agent \"name\""` |

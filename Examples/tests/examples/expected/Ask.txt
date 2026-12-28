@@ -1,3 +1,4 @@
-reading? reply "21.5 degrees"
-colour? no reply in time
-reading? to a sensor that is not there: nobody of that name
+valve order, open: open
+valve order, sing: no reply in time
+temperature: {"average":34.0,"rooms":3}
+valve: the system does not answer that

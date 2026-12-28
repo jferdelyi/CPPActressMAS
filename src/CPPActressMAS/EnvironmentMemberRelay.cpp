@@ -39,22 +39,16 @@ cam::Result<void> cam::EnvironmentMemberRelay::adapter_send(const AgentId& p_ada
 	return m_environment.adapter_send(p_adapter_id, p_adapter_name, p_receiver_id, std::move(p_content));
 }
 
-cam::Result<void> cam::EnvironmentMemberRelay::adapter_send_by_name(const AgentId& p_adapter_id,
-																	const std::string& p_adapter_name,
-																	const std::string& p_receiver_name,
-																	MessageContent p_content) {
-	return m_environment.adapter_send_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content));
+cam::Result<void> cam::EnvironmentMemberRelay::adapter_tell(const AgentId& p_adapter_id,
+															const std::string& p_adapter_name, const AdminRole p_role,
+															const std::string& p_request, MessageContent p_content) {
+	return m_environment.adapter_tell(p_adapter_id, p_adapter_name, p_role, p_request, std::move(p_content));
 }
 
-cam::FutureReply cam::EnvironmentMemberRelay::adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
-														  std::chrono::milliseconds p_timeout) {
-	return m_environment.adapter_ask(p_receiver_id, std::move(p_content), p_timeout);
-}
-
-cam::FutureReply cam::EnvironmentMemberRelay::adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name,
-																  MessageContent p_content,
-																  std::chrono::milliseconds p_timeout) {
-	return m_environment.adapter_ask_by_name(p_role, p_receiver_name, std::move(p_content), p_timeout);
+cam::FutureReply cam::EnvironmentMemberRelay::adapter_ask(const AdminRole p_role, const std::string& p_request,
+														  MessageContent p_content,
+														  const std::chrono::milliseconds p_timeout) {
+	return m_environment.adapter_ask(p_role, p_request, std::move(p_content), p_timeout);
 }
 
 void cam::EnvironmentMemberRelay::on_transport_event(TransportEvent p_event) {

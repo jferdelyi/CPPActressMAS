@@ -41,6 +41,7 @@
 #include <CPPActressMAS/AdminRights.h>
 #include <CPPActressMAS/Message.h>
 #include <CPPActressMAS/NetworkConfig.h>
+#include <CPPActressMAS/detail/Correspondents.h>
 #include <CPPActressMAS/transport/Endpoint.h>
 
 /**
@@ -91,36 +92,27 @@ namespace cam {
 										  const AgentId& p_receiver_id, MessageContent p_content) = 0;
 
 		/**
-		 * Send a content for an adapter of the member to the first agent of a name (AdapterContext::send_by_name).
+		 * Make a request of an adapter of the member to its host, without an answer (AdapterContext::tell).
 		 * @param p_adapter_id Id of the adapter
 		 * @param p_adapter_name Name of the adapter
-		 * @param p_receiver_name Name of the receiver
-		 * @param p_content The content
-		 * @return Success, or the error of the send
-		 **/
-		virtual Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-												  const std::string& p_receiver_name, MessageContent p_content) = 0;
-
-		/**
-		 * Ask an agent for an adapter of the member (AdapterContext::ask).
-		 * @param p_receiver_id The agent asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @return The reply, or an error
-		 **/
-		virtual FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
-										std::chrono::milliseconds p_timeout) = 0;
-
-		/**
-		 * Ask the first agent of a name for an adapter of the member (AdapterContext::ask_by_name).
 		 * @param p_role What the requests of the adapter to the administration channel may do
-		 * @param p_receiver_name The name asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @return The reply, or an error
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @return Success, or UnknownDestination
 		 **/
-		virtual FutureReply adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name,
-												MessageContent p_content, std::chrono::milliseconds p_timeout) = 0;
+		virtual Result<void> adapter_tell(const AgentId& p_adapter_id, const std::string& p_adapter_name,
+										  AdminRole p_role, const std::string& p_request, MessageContent p_content) = 0;
+
+		/**
+		 * Make a request of an adapter of the member to its host (AdapterContext::ask).
+		 * @param p_role What the requests of the adapter to the administration channel may do
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @param p_timeout How long the answer is awaited
+		 * @return The answer, or an error
+		 **/
+		virtual FutureReply adapter_ask(AdminRole p_role, const std::string& p_request, MessageContent p_content,
+										std::chrono::milliseconds p_timeout) = 0;
 
 		/**
 		 * Handler called when the connection of the transport changes (connected, lost, recovered).
@@ -197,11 +189,11 @@ namespace cam {
 			[[nodiscard]] const AgentId& id() const override;
 			[[nodiscard]] const std::string& name() const override;
 			Result<void> send(const AgentId& p_receiver_id, Content p_content) override;
-			Result<void> send_by_name(const std::string& p_receiver_name, Content p_content) override;
-			[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, Content p_content,
-										  std::chrono::milliseconds p_timeout) override;
-			[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
-												  std::chrono::milliseconds p_timeout) override;
+			Result<void> tell(const std::string& p_request, Content p_content,
+							  const std::string& p_environment) override;
+			[[nodiscard]] FutureReply ask(const std::string& p_request, Content p_content,
+										  std::chrono::milliseconds p_timeout,
+										  const std::string& p_environment) override;
 
 			/**
 			 * The member it is attached to.
@@ -352,6 +344,11 @@ namespace cam {
 		 * The senders of m_reply_routes in the order they were learned: past REPLY_ROUTES, the oldest is forgotten.
 		 **/
 		std::deque<AgentId> m_reply_route_order;
+
+		/**
+		 * The adapters of the clients the agents wrote to: only those may write to them.
+		 **/
+		mutable detail::Correspondents m_correspondents;
 
 		/**
 		 * True while the host sleeps until something arrives (see wait()).
@@ -729,6 +726,66 @@ namespace cam {
 		[[nodiscard]] FutureReply ask_environment(const std::string& p_environment_id, json p_request,
 												  std::chrono::milliseconds p_timeout,
 												  const SendOptions& p_options) const;
+
+		/**
+		 * The mark, in place of the name of a target, of a message that refuses a request: its content is the code of the
+		 * error.
+		 **/
+		static constexpr const char* REFUSED = "cam-refused";
+
+		/**
+		 * The sender of the answers an environment gives itself.
+		 **/
+		static constexpr const char* ENVIRONMENT_SENDER = "cam-environment";
+
+		/**
+		 * Ask another environment one of the requests it answers (see Client::ask()).
+		 * @param p_environment The environment, by its id or its name
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @param p_timeout How long the answer is awaited
+		 * @return The answer, or an error
+		 **/
+		[[nodiscard]] FutureReply ask_request(const std::string& p_environment, const std::string& p_request,
+											  const MessageContent& p_content,
+											  std::chrono::milliseconds p_timeout) const;
+
+		/**
+		 * Send a request to another environment, taken without the lock of m_guard.
+		 * @param p_sender_id The address of the answer, or the adapter that tells it
+		 * @param p_sender_name The name of that adapter; empty otherwise
+		 * @param p_environment The environment, by its id or its name
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @param p_is_answered False when no answer is awaited
+		 * @return Success, UnknownDestination, or the error of the transport
+		 **/
+		Result<void> send_request(const AgentId& p_sender_id, const std::string& p_sender_name,
+								  const std::string& p_environment, const std::string& p_request,
+								  const MessageContent& p_content, bool p_is_answered) const;
+
+		/**
+		 * Tell another member that its request is refused (turn boundary).
+		 * @param p_address The address of the answer
+		 * @param p_member_id The member that asked
+		 * @param p_code Why
+		 **/
+		void refuse_request(const AgentId& p_address, const std::string& p_member_id, ErrorCode p_code) const;
+
+		/**
+		 * End a request made here that another environment refused (turn boundary).
+		 * @param p_envelope The message
+		 * @return False when the message is not a refusal
+		 **/
+		bool take_refusal(const transport::Envelope& p_envelope) const;
+
+		/**
+		 * True when a message comes from a client that no agent called: it aims at an agent by itself, which nothing
+		 * outside the agents may do.
+		 * @param p_envelope The message
+		 * @return True when it must be refused
+		 **/
+		[[nodiscard]] bool is_uninvited(const transport::Envelope& p_envelope) const;
 
 		/**
 		 * Register a request from outside the agents under a new reply address.

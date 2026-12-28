@@ -38,8 +38,9 @@
 namespace cam {
 
 	/**
-	 * A program that talks to agents without hosting any: a tool, a console, a gateway that only relays. It joins a
-	 * namespace when built and leaves it when destroyed; in between, it asks agents and environments, from any thread.
+	 * A program that talks to environments without hosting agents: a tool, a console, a gateway that only relays. It joins
+	 * a namespace when built and leaves it when destroyed; in between, it asks the environments, from any thread. It never
+	 * reaches an agent: an environment answers the requests it declared (Environment::answer), and nothing else.
 	 * A client is a member of the space, not an environment: it announces itself as a client, has no agent, no turn and
 	 * no administration channel, and no list of environments shows it; its replies and its adapters are reached all the
 	 * same. Inside, its member of the space (detail/Member.h) and the thread that serves it. A program that hosts agents
@@ -97,30 +98,18 @@ namespace cam {
 																	  std::chrono::milliseconds p_timeout) const;
 
 		/**
-		 * Ask an agent and get its reply (Environment::ask).
-		 * @param p_receiver_id The agent asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @param p_options Send options
-		 * @return The reply, or UnknownDestination, Timeout, Cancelled
+		 * Ask an environment one of the requests it answers (Environment::answer, Environment::answer_by).
+		 * @param p_environment The environment, by its name or its id
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it: a text, a JSON value, bytes, a type of the program (Content)
+		 * @param p_timeout How long the answer is awaited
+		 * @return The answer; or UnknownDestination when the environment is unknown or does not answer that request,
+		 *         Timeout, Cancelled
+		 * @snippet 06-ask/main.cpp client
 		 * @snippet usages/adapter.cpp client
 		 **/
-		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, Content p_content,
-									  std::chrono::milliseconds p_timeout, const SendOptions& p_options = {}) const;
-
-		/**
-		 * Ask the first agent of a name and get its reply (Environment::ask_by_name).
-		 * @param p_receiver_name The name of the agent asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @param p_options Send options (the network scope reaches the environments; the local one, the adapters of
-		 * the client only)
-		 * @return The reply, or UnknownDestination, NotConnected, Timeout, Cancelled
-		 * @snippet usages/adapter.cpp client
-		 **/
-		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
-											  std::chrono::milliseconds p_timeout,
-											  const SendOptions& p_options = {}) const;
+		[[nodiscard]] FutureReply ask(const std::string& p_environment, const std::string& p_request, Content p_content,
+									  std::chrono::milliseconds p_timeout) const;
 
 		/**
 		 * Ask an environment through the administration channel (Environment::ask_environment, docs/ADMIN.md).
@@ -136,9 +125,9 @@ namespace cam {
 												  const SendOptions& p_options = {}) const;
 
 		/**
-		 * Attach an adapter (Environment::attach, docs/ADAPTERS.md): a gateway between an external bus and the agents of
-		 * the namespace, without agents of its own. A client has no administration service: an adapter that asks one by
-		 * its name gets UnknownDestination.
+		 * Attach an adapter (Environment::attach, docs/ADAPTERS.md): a gateway between an external bus and the
+		 * environments of the namespace, without agents of its own. A client answers no request and has no administration
+		 * service: the adapter names the environment it asks (AdapterRoute::m_environment).
 		 * @param p_adapter The adapter
 		 * @return Its id, or InvalidConfiguration, AlreadyExists, or the error of its open()
 		 * @snippet usages/adapter.cpp client_adapter
@@ -191,31 +180,15 @@ namespace cam {
 			}
 
 			/**
-			 * Relayed to Client::send_by_name(), its adapters and, once connected, the environments.
+			 * A client answers no request: its adapters name the environment they ask.
 			 **/
-			Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-											  const std::string& p_receiver_name, MessageContent p_content) override {
-				return m_client.send_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content),
-											 m_client.adapter_options());
-			}
+			Result<void> adapter_tell(const AgentId&, const std::string&, AdminRole, const std::string&,
+									  MessageContent) override;
 
 			/**
-			 * Relayed to Client::ask().
+			 * A client answers no request: its adapters name the environment they ask.
 			 **/
-			FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
-									std::chrono::milliseconds p_timeout) override {
-				return m_client.ask(p_receiver_id, std::move(p_content), p_timeout);
-			}
-
-			/**
-			 * Relayed to Client::ask_by_name(), its adapters and, once connected, the environments; the role is unused: a
-			 * client has no administration service.
-			 **/
-			FutureReply adapter_ask_by_name(AdminRole, const std::string& p_receiver_name, MessageContent p_content,
-											std::chrono::milliseconds p_timeout) override {
-				return m_client.ask_by_name(p_receiver_name, std::move(p_content), p_timeout,
-											m_client.adapter_options());
-			}
+			FutureReply adapter_ask(AdminRole, const std::string&, MessageContent, std::chrono::milliseconds) override;
 
 			/**
 			 * A client has no handler.
@@ -270,25 +243,6 @@ namespace cam {
 		 **/
 		Result<void> send(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
 						  MessageContent p_content, const SendOptions& p_options) const;
-
-		/**
-		 * Send to the first holder of a name: an adapter of the client and, with the network scope, the environments.
-		 * @param p_sender_id Id of the sender
-		 * @param p_sender_name Name of the sender; empty when unknown
-		 * @param p_receiver_name The name
-		 * @param p_content The content
-		 * @param p_options Send options
-		 * @return Success, or the error of the send
-		 **/
-		Result<void> send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-								  const std::string& p_receiver_name, MessageContent&& p_content,
-								  const SendOptions& p_options) const;
-
-		/**
-		 * The options of a send by name of an adapter: the network scope once connected.
-		 * @return The options
-		 **/
-		[[nodiscard]] SendOptions adapter_options() const;
 
 		/**
 		 * Guards the endpoints of the member: swapped under the exclusive lock, read by the sends under the shared one.

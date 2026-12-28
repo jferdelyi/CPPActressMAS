@@ -238,12 +238,13 @@ TEST_SUITE("content") {
 	TEST_CASE("a question from outside takes the same contents") {
 		g_recorder.clear();
 		cam::Environment l_environment({.m_turns = 3, .m_mode = Mode::Sequential});
-		const cam::AgentId l_hearer = l_environment.add<Hearer>("hearer");
-		cam::FutureReply l_by_id = l_environment.ask(l_hearer, Order{"pear", 2}, 5s);
-		cam::FutureReply l_by_name = l_environment.ask_by_name("hearer", {{"key", "value"}}, 5s);
+		l_environment.add<Hearer>("hearer");
+		l_environment.answer_by("hear", "hearer");
+		cam::FutureReply l_of_a_type = l_environment.ask("hear", Order{"pear", 2}, 5s);
+		cam::FutureReply l_of_a_list = l_environment.ask("hear", {{"key", "value"}}, 5s);
 		l_environment.start();
-		const auto l_first = l_by_id.get();
-		const auto l_second = l_by_name.get();
+		const auto l_first = l_of_a_type.get();
+		const auto l_second = l_of_a_list.get();
 		REQUIRE(l_first);
 		REQUIRE(l_second);
 		CHECK(l_first.value()->as_json() == cam::json(Order{"pear", 2}));

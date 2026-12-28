@@ -15,8 +15,8 @@
  *                                                                        *
  **************************************************************************/
 
-// A request from outside the agents (Environment::ask): the agent answers its sender as it answers anyone, and the
-// reply resolves the future of the caller; or the future ends with UnknownDestination at once, Timeout at its deadline,
+// A request from outside the agents (Environment::ask): the agent that answers it (Environment::answer_by) replies to
+// its sender as it answers anyone, and the reply resolves the future of the caller; or the future ends with UnknownDestination at once, Timeout at its deadline,
 // Cancelled when the environment ends first. A service calls it from its own threads while the environment runs.
 
 #include <doctest/doctest.h>
@@ -80,6 +80,7 @@ namespace {
 			g_stop = false;
 			g_recorder.clear();
 			m_answerer = m_environment.add<Answerer>("answerer");
+			m_environment.answer_by("repeat", "answerer");
 			m_thread = std::thread(&cam::Environment::start, &m_environment);
 		}
 		~Running() {
@@ -106,7 +107,7 @@ TEST_CASE("an agent asked from outside answers its sender, and the reply resolve
 	for (const Mode l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
 		CAPTURE(static_cast<int>(l_mode));
 		Running l_running(l_mode);
-		auto l_reply = l_running.m_environment.ask(l_running.m_answerer, std::string("hello"), 5s);
+		auto l_reply = l_running.m_environment.ask("repeat", std::string("hello"), 5s);
 		REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
@@ -116,33 +117,40 @@ TEST_CASE("an agent asked from outside answers its sender, and the reply resolve
 	}
 }
 
-TEST_CASE("an agent asked by name answers") {
+TEST_CASE("an agent answers two requests, and is not reached by its own name") {
 	Running l_running(Mode::Parallel);
-	auto l_reply = l_running.m_environment.ask_by_name("answerer", std::string("hi"), 5s);
-	CHECK(outcome(l_reply) == "re:hi");
+	l_running.m_environment.answer_by("greet", "answerer");
+	auto l_greeting = l_running.m_environment.ask("greet", std::string("hi"), 5s);
+	CHECK(outcome(l_greeting) == "re:hi");
+	auto l_repeated = l_running.m_environment.ask("repeat", std::string("hi"), 5s);
+	CHECK(outcome(l_repeated) == "re:hi");
+	auto l_by_name = l_running.m_environment.ask("answerer", std::string("hi"), 5s);
+	CHECK(outcome(l_by_name) == "error:unknown destination");
 }
 
 TEST_CASE("a request to nobody fails at once with UnknownDestination") {
 	Running l_running(Mode::Parallel);
-	auto l_by_id = l_running.m_environment.ask(cam::AgentId::generate(), std::string("anyone?"), 5s);
-	CHECK(l_by_id.wait_for(0s) == std::future_status::ready);
-	CHECK(outcome(l_by_id) == "error:unknown destination");
-	auto l_by_name = l_running.m_environment.ask_by_name("nobody", std::string("anyone?"), 5s);
-	CHECK(l_by_name.wait_for(0s) == std::future_status::ready);
-	CHECK(outcome(l_by_name) == "error:unknown destination");
+	l_running.m_environment.answer_by("open", "nobody");
+	// Nobody answers it, not even the agent of that name; then the agent that answers it is not there
+	for (const std::string l_request: {"close", "answerer", "open"}) {
+		CAPTURE(l_request);
+		auto l_reply = l_running.m_environment.ask(l_request, std::string("anyone?"), 5s);
+		CHECK(l_reply.wait_for(0s) == std::future_status::ready);
+		CHECK(outcome(l_reply) == "error:unknown destination");
+	}
 }
 
 TEST_CASE("a request without reply ends with Timeout at its deadline") {
 	Running l_running(Mode::Parallel);
 	const auto l_start = std::chrono::steady_clock::now();
-	auto l_reply = l_running.m_environment.ask(l_running.m_answerer, std::string("silent"), 200ms);
+	auto l_reply = l_running.m_environment.ask("repeat", std::string("silent"), 200ms);
 	CHECK(outcome(l_reply) == "error:timeout");
 	CHECK(std::chrono::steady_clock::now() - l_start >= 200ms);
 }
 
 TEST_CASE("a reply after the deadline is dropped and its sender told") {
 	Running l_running(Mode::Parallel);
-	auto l_reply = l_running.m_environment.ask(l_running.m_answerer, std::string("slow"), 100ms);
+	auto l_reply = l_running.m_environment.ask("repeat", std::string("slow"), 100ms);
 	CHECK(outcome(l_reply) == "error:timeout");
 	// The answerer sends 400 ms after the request: the request has ended, the address is no one
 	const auto l_deadline = std::chrono::steady_clock::now() + 5s;
@@ -156,9 +164,10 @@ TEST_CASE("a request still waiting when the environment ends is cancelled") {
 	cam::FutureReply l_reply;
 	{
 		cam::Environment l_environment(cam::EnvironmentConfig{.m_turns = 0, .m_mode = Mode::Parallel});
-		const cam::AgentId l_answerer = l_environment.add<Answerer>("answerer");
+		l_environment.add<Answerer>("answerer");
+		l_environment.answer_by("repeat", "answerer");
 		// Never started: the answerer holds the request in its inbox and never acts
-		l_reply = l_environment.ask(l_answerer, std::string("hello"), 10s);
+		l_reply = l_environment.ask("repeat", std::string("hello"), 10s);
 		CHECK(l_reply.wait_for(0s) == std::future_status::timeout);
 	}
 	CHECK(outcome(l_reply) == "error:cancelled");
@@ -174,7 +183,7 @@ TEST_CASE("requests from several threads at once each get their own reply") {
 		l_callers.emplace_back([&l_running, &l_right, t] {
 			for (int n = 0; n < REQUESTS; n++) {
 				const std::string l_text = std::to_string(t) + "-" + std::to_string(n);
-				auto l_reply = l_running.m_environment.ask(l_running.m_answerer, l_text, 10s);
+				auto l_reply = l_running.m_environment.ask("repeat", l_text, 10s);
 				if (outcome(l_reply) == "re:" + l_text) {
 					l_right.fetch_add(1);
 				}

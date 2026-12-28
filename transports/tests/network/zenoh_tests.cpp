@@ -901,23 +901,20 @@ TEST_SUITE("zenoh") {
 		g_recorder.clear();
 		TestEnvironment l_parent("parent");
 		REQUIRE(connect_beside(l_parent, zenoh(17481, "cam-test-peer-ask")));  // listens on 127.0.0.1:17481
+		const cam::Client l_client(zenoh(17481, "cam-test-peer-ask"));
 		cam::test::PeerProcess l_peer(peer_command(17481, "cam-test-peer-ask"));
 		REQUIRE(l_peer.started());
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
-		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
-		REQUIRE(l_echo_text);
-		const auto l_echo = cam::AgentId::parse(*l_echo_text);
-		REQUIRE(l_echo);
 		l_parent.add<Keeper>("keeper");
-		// Asked from this thread while the parent runs, as a service does; asked again while its directory does not
-		// know the echo yet. The echo answers an address no directory knows, through the network the request came by
+		// Asked from this thread while the parent runs, as a service does; asked again while the client does
+		// not know the peer yet. The echo answers an address no directory knows, through the network the request came by
 		cam::FutureReply l_reply;
 		std::optional<std::string> l_answer;
 		const bool l_done = run_until(
 			{&l_parent},
 			[&] {
 				if (!l_reply.valid()) {
-					l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
+					l_reply = l_client.ask("peer-a", "ping", std::string("ping"), 10s);
 				}
 				if (l_reply.wait_for(0s) != std::future_status::ready) {
 					return false;
@@ -977,10 +974,6 @@ TEST_SUITE("zenoh") {
 		cam::test::PeerProcess l_peer(peer_command(17485, "cam-test-peer-adapter"));
 		REQUIRE(l_peer.started());
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
-		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
-		REQUIRE(l_echo_text);
-		const auto l_echo = cam::AgentId::parse(*l_echo_text);
-		REQUIRE(l_echo);
 		{
 			cam::Client l_client(zenoh(17485, "cam-test-peer-adapter"), {.m_name = "parent"});
 			const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
@@ -989,7 +982,7 @@ TEST_SUITE("zenoh") {
 			REQUIRE(l_context);
 			// The echo of the peer answers the adapter by its id, which the peer learned from the presence of the client
 			CHECK(cam::test::wait_until(
-				[&] { return static_cast<bool>(l_context->send(*l_echo, std::string("ping"))); }, 20s));
+				[&] { return static_cast<bool>(l_context->tell("ping", std::string("ping"), "peer-a")); }, 20s));
 			CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 20s));
 			REQUIRE_FALSE(l_bus->received().empty());
 			CHECK(l_bus->received().front().m_text == "\"pong\"");

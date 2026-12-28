@@ -34,9 +34,9 @@ mod temporary_folder;
 use cam_console::app::{Settings, ThemeChoice};
 use cam_console::model::Lang;
 use cam_console::reader::{Act, Action, Command, Names, Outcome, ReaderConfig};
-use cam_protocol::admin::MessageContent;
 use cam_protocol::error::{Error, ErrorKind};
 use cam_protocol::network::Network;
+use cam_protocol::request::MessageContent;
 use cam_wanderers::app::{Source, WanderersApp};
 use cam_wanderers::scenario::{SavedAgent, SavedEnvironment, Scenario};
 use cam_wanderers::scene::{HEADER, INSET, UNPLACED, WanderersReading};
@@ -834,8 +834,15 @@ fn walls_asked(harness: &Harness<'_, WanderersApp>) -> Vec<(String, String, bool
 }
 
 #[test]
-fn the_box_opens_the_walls_of_every_wanderer_alive_where_the_network_only_reads_too() {
-    let mut reading = zones("read");
+fn over_a_network_that_only_reads_the_box_of_the_walls_is_grey_and_says_why() {
+    let harness = harness_of(Lang::Fr, COMFORTABLE, zones("read"));
+    assert!(harness.get_by_role_and_label(Role::CheckBox, "Lever les murs").accesskit_node().is_disabled());
+    assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
+}
+
+#[test]
+fn the_box_opens_the_walls_of_every_wanderer_alive() {
+    let mut reading = zones("act");
     wanderer(&mut reading, 5).state = cam_console::model::AgentState::Transit;
     let mut harness = harness_of(Lang::Fr, COMFORTABLE, reading.clone());
     click(&mut harness, "Lever les murs");

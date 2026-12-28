@@ -271,8 +271,8 @@ struct cam::RestAdapter::Server {
 			set_error(p_response, 503, "the adapter is closing");
 			return;
 		}
-		auto l_reply =
-			l_context->ask_by_name(p_route.m_agent, content_of(p_route, p_request), m_adapter.m_config.m_ask_timeout);
+		auto l_reply = l_context->ask(p_route.m_request, content_of(p_route, p_request),
+									  m_adapter.m_config.m_ask_timeout, p_route.m_environment);
 		m_adapter.m_asked.fetch_add(1);
 		// The reply comes by the deadline of the request; a close does not wait for it
 		while (l_reply.wait_for(POLL) != std::future_status::ready) {
@@ -304,7 +304,9 @@ struct cam::RestAdapter::Server {
 			set_error(p_response, 503, "the adapter is closing");
 			return;
 		}
-		if (const auto l_sent = l_context->send_by_name(p_route.m_agent, content_of(p_route, p_request)); !l_sent) {
+		if (const auto l_sent =
+				l_context->tell(p_route.m_request, content_of(p_route, p_request), p_route.m_environment);
+			!l_sent) {
 			m_adapter.m_refused.fetch_add(1);
 			set_error(p_response, status_of(l_sent.error().m_code), l_sent.error().m_message);
 			return;

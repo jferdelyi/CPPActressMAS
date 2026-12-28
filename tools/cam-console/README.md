@@ -43,8 +43,7 @@ the top takes a namespace, or the URL of a network: `zenoh://10.0.0.2:7447/site`
 | Send | a message to the agent, a text or JSON | `cam msg send` |
 
 - Stopping and removing ask first. What an action did is said at the top of the page.
-- Over a network, the buttons are grey unless the environment opens the actions ([docs/ADMIN.md](../../docs/ADMIN.md)). A message
-  goes through all the same.
+- Over a network, the buttons are grey unless the environment opens the actions ([docs/ADMIN.md](../../docs/ADMIN.md)).
 - The theme, the language and the namespace are kept from one launch to the next. `-n`, `--url` and `--lang fr|en`
   override them once.
 

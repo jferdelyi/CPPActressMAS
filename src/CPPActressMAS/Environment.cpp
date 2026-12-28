@@ -25,6 +25,7 @@
 
 #include <CPPActressMAS/Agent.h>
 #include <CPPActressMAS/detail/Admin.h>
+#include <CPPActressMAS/detail/Requests.h>
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/transport/codec/ContentCodec.h>
 #include <CPPActressMAS/transport/Facade.h>
@@ -85,6 +86,7 @@ cam::Environment::Environment(const EnvironmentConfig& p_config) :
 		m_agent_host(*this),
 		m_member(m_host, m_agent_collection.m_agents_mutex, p_config.m_network, p_config.m_endpoint,
 				 PresenceKind::Environment),
+		m_requests(std::make_unique<Requests>()),
 		m_accepted_agent_types(p_config.m_accepted_agent_types),
 		m_boundary(0),
 		m_stop_if_empty(p_config.m_stop_if_empty),
@@ -426,39 +428,6 @@ cam::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id
 									p_options);
 }
 
-cam::FutureReply cam::Environment::ask(const AgentId& p_receiver_id, Content p_content,
-									   const std::chrono::milliseconds p_timeout, const SendOptions& p_options) const {
-	// Registered before the send: a local agent may answer from its turn before this call returns
-	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
-	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	if (auto l_sent = send_content(l_address, s_no_name, p_receiver_id, std::move(p_content).take(), p_options);
-		!l_sent) {
-		m_member.fail_ask(l_address, l_sent.error());
-	}
-	return std::move(l_reply);
-}
-
-cam::FutureReply cam::Environment::ask_by_name(const std::string& p_receiver_name, Content p_content,
-											   const std::chrono::milliseconds p_timeout,
-											   const SendOptions& p_options) const {
-	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
-	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	// With the local scope, no agent, adapter nor service of that name means no reply: said at once rather than at the
-	// deadline
-	if (p_options.m_scope == Scope::Local && find_agents(p_receiver_name, false, true).empty() &&
-		p_receiver_name != Admin::NAME && !m_member.has_named_adapter(p_receiver_name)) {
-		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
-												"no agent named " + p_receiver_name));
-		return std::move(l_reply);
-	}
-	if (auto l_sent = send_content_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content).take(), false,
-										   true, p_options);
-		!l_sent) {
-		m_member.fail_ask(l_address, l_sent.error());
-	}
-	return std::move(l_reply);
-}
-
 cam::FutureReply cam::Environment::ask_environment(const std::string& p_environment_id, json p_request,
 												   const std::chrono::milliseconds p_timeout,
 												   const SendOptions& p_options) const {
@@ -472,7 +441,7 @@ void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::
 	if (auto l_content = transport::decode_content(p_request.m_content, p_request.m_content_encoding); !l_content) {
 		l_answer = Admin::error({}, "unreadable content: " + l_content.error().m_message);
 	} else {
-		l_answer = admin_answer(l_content.value(), p_role);
+		l_answer = admin_answer(l_content.value(), p_role, p_reply_to);
 	}
 	// The answer takes the encoding of the request: a text for a text, the same JSON encoding otherwise
 	static const AgentId s_admin(Admin::NAME);
@@ -498,7 +467,8 @@ void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::
 	}
 }
 
-cam::json cam::Environment::admin_answer(const MessageContent& p_content, const AdminRole p_role) {
+cam::json cam::Environment::admin_answer(const MessageContent& p_content, const AdminRole p_role,
+										 const AgentId& p_asker) {
 	json l_answer;
 	std::optional<json> l_request;
 	if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&p_content); l_value && *l_value) {
@@ -520,7 +490,7 @@ cam::json cam::Environment::admin_answer(const MessageContent& p_content, const 
 		} else if (const std::string l_operation = Admin::operation(*l_request); !Admin::allows(p_role, l_operation)) {
 			l_answer = Admin::refused(l_operation, p_role);
 		} else {
-			l_answer = admin_operation(l_operation, *l_request, p_role);
+			l_answer = admin_operation(l_operation, *l_request, p_role, p_asker);
 		}
 	}
 	return l_answer;
@@ -623,7 +593,7 @@ namespace {
 } // namespace
 
 cam::json cam::Environment::admin_operation(const std::string& p_operation, const json& p_request,
-											const AdminRole p_role) {
+											const AdminRole p_role, const AgentId& p_asker) {
 	if (p_operation == "environment") {
 		AdminEnvironment l_facts;
 		l_facts.m_id = m_member.m_id;
@@ -678,7 +648,7 @@ cam::json cam::Environment::admin_operation(const std::string& p_operation, cons
 	if (p_operation == "add") {
 		return add_answer(*this, p_request);
 	}
-	// "remove" and "move": an agent named by "id"; unknown, or already removed, it is not there
+	// "remove", "move" and "send": an agent named by "id"; unknown, or already removed, it is not there
 	const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
 	const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
 	if (!l_agent || l_agent->is_dead()) {
@@ -686,6 +656,15 @@ cam::json cam::Environment::admin_operation(const std::string& p_operation, cons
 	}
 	if (p_operation == "remove") {
 		remove(l_agent->id());
+		return Admin::done(p_operation, p_request);
+	}
+	if (p_operation == "send") {
+		// A string is a text for the agent; its reply, if it makes one, goes to who asked
+		const json& l_content = p_request["content"];
+		l_agent->receive(make_message(p_asker, Admin::NAME, l_agent->id(),
+									  l_content.is_string() ? MessageContent(l_content.get<std::string>())
+															: MessageContent(std::make_shared<const json>(l_content)),
+									  {}));
 		return Admin::done(p_operation, p_request);
 	}
 	// "move": the migration of the agent, started now, even while the simulation holds
@@ -1034,6 +1013,7 @@ void cam::Environment::process_buffers() {
 		// Offline (disconnected, or the loopback could not be joined): the service and the adapters are served all the same
 		m_agent_collection.process_buffers();
 		serve_admin();
+		serve_requests();
 		m_member.serve_adapters();
 		return;
 	}
@@ -1047,6 +1027,7 @@ void cam::Environment::process_buffers() {
 		m_member.announce_agent(transport::DirectoryEventKind::AgentAdded, l_id, l_name);
 	}
 	serve_admin();
+	serve_requests();
 	m_member.serve_adapters();
 }
 
@@ -1141,10 +1122,12 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 	// No agent identifier here is longer than AgentId::CAPACITY: such a message is refused and counted
 	const auto l_sender = AgentId::parse(p_envelope.m_sender_agent);
 	if (l_sender && p_envelope.m_target_kind == TargetKind::Environment) {
-		// A request of the administration channel, answered here at the turn boundary while no agent runs; its
-		// target is the id of an environment, not of an agent
+		// A request, whose target is the id of an environment, not of an agent: one that has a name is for the program,
+		// one without is for the administration channel, answered here at the turn boundary while no agent runs
 		m_member.learn_reply_route(*l_sender, l_origin);
-		if (p_envelope.m_target_id == m_member.m_id) {
+		if (p_envelope.m_target_id == m_member.m_id && !p_envelope.m_target_name.empty()) {
+			apply_request(*l_sender, p_envelope);
+		} else if (p_envelope.m_target_id == m_member.m_id) {
 			// The machine or the network, by the transport it came through
 			const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
 			answer_admin(*l_sender, p_envelope, l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
@@ -1153,8 +1136,12 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 		}
 		return;
 	}
+	if (m_member.take_refusal(p_envelope)) {
+		return;
+	}
 	const auto l_target = AgentId::parse(p_envelope.m_target_id);
-	if (!l_sender || !l_target) {
+	// The agents are reached by what belongs to the namespace; a client asks their environment
+	if (!l_sender || !l_target || m_member.is_uninvited(p_envelope)) {
 		m_member.m_endpoint->count_rejected();
 		return;
 	}
@@ -1248,7 +1235,9 @@ void cam::Environment::apply_envelope(transport::Envelope&& p_envelope, transpor
 
 	switch (p_envelope.m_kind) {
 		case EnvelopeKind::Message: apply_message(std::move(p_envelope), p_from); break;
-		case EnvelopeKind::AgentOffer: apply_agent_offer(p_envelope); break;
+		case EnvelopeKind::AgentOffer:
+			apply_agent_offer(p_envelope, p_from.transport() && p_from.transport()->capabilities().m_machine_only);
+			break;
 		case EnvelopeKind::AgentAccept:
 		case EnvelopeKind::AgentReject:
 		case EnvelopeKind::AgentCommit:
@@ -1269,47 +1258,6 @@ cam::Result<void> cam::Environment::adapter_send(const AgentId& p_adapter_id, co
 												 const AgentId& p_receiver_id, MessageContent p_content) {
 	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
 	return send_content(p_adapter_id, p_adapter_name, p_receiver_id, std::move(p_content), {});
-}
-
-cam::Result<void> cam::Environment::adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-														 const std::string& p_receiver_name, MessageContent p_content) {
-	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	// Offline, the environment knows every agent and adapter: a name nobody has is refused, so that the adapter counts
-	// it (the send of an agent drops it, as in C#)
-	if (m_member.is_offline()) {
-		if (!deliver_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content), false, true)) {
-			const std::string l_error = "no agent named " + p_receiver_name;
-			return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination, l_error);
-		}
-		return {};
-	}
-	// Here and in the other environments, where the name may be: the adapter of a client has no agent of its own
-	SendOptions l_options;
-	l_options.m_scope = Scope::Network;
-	return send_content_by_name(p_adapter_id, p_adapter_name, p_receiver_name, std::move(p_content), false, true,
-								l_options);
-}
-
-cam::FutureReply cam::Environment::adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
-											   const std::chrono::milliseconds p_timeout) {
-	return ask(p_receiver_id, std::move(p_content), p_timeout);
-}
-
-cam::FutureReply cam::Environment::adapter_ask_by_name(const AdminRole p_role, const std::string& p_receiver_name,
-													   MessageContent p_content,
-													   const std::chrono::milliseconds p_timeout) {
-	// The reply address of an ask is not the id of the adapter: the administration service is given its role here
-	if (p_receiver_name == Admin::NAME) {
-		auto [l_address, l_reply] = m_member.open_ask(p_timeout);
-		deliver_to_admin(l_address, std::move(p_content), p_role);
-		return std::move(l_reply);
-	}
-	SendOptions l_options;
-	{
-		const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-		l_options.m_scope = m_member.is_offline() ? Scope::Local : Scope::Network;
-	}
-	return ask_by_name(p_receiver_name, std::move(p_content), p_timeout, l_options);
 }
 
 cam::Result<cam::AgentId> cam::Environment::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {
@@ -1349,7 +1297,8 @@ void cam::Environment::serve_admin() {
 	std::vector<MessageContent> l_answers;
 	l_answers.reserve(l_requests.size());
 	for (const AdminRequest& l_request: l_requests) {
-		auto l_answer = std::make_shared<const json>(admin_answer(l_request.m_content, l_request.m_role));
+		auto l_answer =
+			std::make_shared<const json>(admin_answer(l_request.m_content, l_request.m_role, l_request.m_reply_to));
 		// A text for a text, a JSON value otherwise
 		if (std::holds_alternative<std::string>(l_request.m_content)) {
 			l_answers.emplace_back(l_answer->dump());

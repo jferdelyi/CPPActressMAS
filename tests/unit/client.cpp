@@ -58,9 +58,11 @@ namespace {
 
 	// Records the environments that join and leave.
 	struct Observed final : cam::Environment {
-		explicit Observed(cam::NetworkConfig p_network) :
-				Environment(cam::EnvironmentConfig{
-					.m_mode = Mode::Parallel, .m_network = std::move(p_network), .m_stop_if_empty = false}) {}
+		explicit Observed(cam::NetworkConfig p_network, std::string p_name = {}) :
+				Environment(cam::EnvironmentConfig{.m_mode = Mode::Parallel,
+												   .m_network = std::move(p_network),
+												   .m_endpoint = {.m_name = std::move(p_name)},
+												   .m_stop_if_empty = false}) {}
 		void on_environment_joined(const cam::EnvironmentInfo& p_info) override {
 			g_recorder.record("joined:" + p_info.m_id);
 		}
@@ -97,12 +99,13 @@ namespace {
 			10s);
 	}
 
-	// The reply of an agent, asked again while the directory of the client does not know it yet
-	std::string ask_agent(const cam::Client& p_client, const cam::AgentId& p_agent, const std::string& p_text) {
+	// The reply of the agent that answers "repeat", asked again while the client does not know the environment yet
+	std::string ask_agent(const cam::Client& p_client, const cam::Environment& p_environment,
+						  const std::string& p_text) {
 		std::string l_outcome;
 		(void) cam::test::wait_until(
 			[&] {
-				auto l_reply = p_client.ask(p_agent, p_text, 5s);
+				auto l_reply = p_client.ask(p_environment.id(), "repeat", p_text, 5s);
 				if (l_reply.wait_for(10s) != std::future_status::ready) {
 					l_outcome = "not resolved";
 					return true;
@@ -214,8 +217,9 @@ namespace {
 TEST_CASE(
 	"a client joins a namespace, asks an agent and an environment, and its presence goes offline when it leaves") {
 	g_recorder.clear();
-	Observed l_observed({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-ask"});
-	const cam::AgentId l_answerer = l_observed.add<Answerer>("answerer");
+	Observed l_observed({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-ask"}, "observed");
+	l_observed.add<Answerer>("answerer");
+	l_observed.answer_by("repeat", "answerer");
 	const Started l_started(l_observed);
 	Watcher l_watcher("client-ask");
 	std::string l_client_id;
@@ -224,9 +228,8 @@ TEST_CASE(
 								   {.m_name = "probe"});
 		l_client_id = l_client.id();
 		REQUIRE(knows(l_client, l_observed.id()));
-		CHECK(ask_agent(l_client, l_answerer, "hello") == "re:hello");
-		CHECK(outcome(l_client.ask_by_name("answerer", std::string("again"), 5s, {.m_scope = cam::Scope::Network})) ==
-			  "re:again");
+		CHECK(ask_agent(l_client, l_observed, "hello") == "re:hello");
+		CHECK(outcome(l_client.ask("observed", "repeat", std::string("again"), 5s)) == "re:again");
 		auto l_agents = l_client.ask_environment(l_observed.id(), cam::json{{"cam-admin", 1}, {"op", "agents"}}, 5s);
 		REQUIRE(l_agents.wait_for(10s) == std::future_status::ready);
 		const auto l_answer = l_agents.get();
@@ -254,17 +257,19 @@ TEST_CASE(
 
 TEST_CASE("a client without a protocol joins the loopback of the machine in its namespace") {
 	Observed l_observed({.m_namespace = "client-default"});  // no configuration: the loopback joined at start
-	const cam::AgentId l_answerer = l_observed.add<Answerer>("answerer");
+	l_observed.add<Answerer>("answerer");
+	l_observed.answer_by("repeat", "answerer");
 	const Started l_started(l_observed);
 	const cam::Client l_client({.m_namespace = "client-default"});
 	REQUIRE(knows(l_client, l_observed.id()));
-	CHECK(ask_agent(l_client, l_answerer, "hi") == "re:hi");
+	CHECK(ask_agent(l_client, l_observed, "hi") == "re:hi");
 }
 
 TEST_CASE("a client asked nothing ends at once, and its waiting requests end with Cancelled") {
 	cam::FutureReply l_reply;
 	Observed l_observed({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-end"});
 	l_observed.add<Answerer>("answerer");
+	l_observed.answer_by("repeat", "answerer");
 	REQUIRE(l_observed.connect());  // connected, never started: no turn boundary answers
 	{
 		const cam::Client l_client({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-end"});
@@ -277,33 +282,30 @@ TEST_CASE("a client asked nothing ends at once, and its waiting requests end wit
 }
 
 TEST_CASE(
-	"neither an environment nor another client lists a client or calls a hook for it, yet both reach its adapter") {
+	"neither an environment nor another client lists a client or calls a hook for it, and an agent answers its adapter") {
 	g_recorder.clear();
 	const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-unlisted"};
 	Observed l_observed(l_network);
-	const cam::AgentId l_answerer = l_observed.add<Answerer>("answerer");
+	l_observed.add<Answerer>("answerer");
+	l_observed.answer_by("repeat", "answerer");
 	const Started l_started(l_observed);
 	const cam::Client l_probe(l_network, {.m_name = "probe"});
 	cam::Client l_desk(l_network, {.m_name = "desk"});
 	const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
-	const auto l_echo = std::make_shared<cam::test::MemoryAdapter>("echo", false, true);  // answers "re:<text>"
 	REQUIRE(l_desk.attach(l_bus));
-	REQUIRE(l_desk.attach(l_echo));
 	cam::AdapterContext* const l_bus_context = l_bus->context();
-	cam::AdapterContext* const l_echo_context = l_echo->context();
 	REQUIRE(l_bus_context);
-	REQUIRE(l_echo_context);
 	// The environment answered the probe: it read its presence first
-	REQUIRE(ask_agent(l_probe, l_answerer, "hi") == "re:hi");
+	REQUIRE(ask_agent(l_probe, l_observed, "hi") == "re:hi");
 	// An agent answers an adapter of the desk by its id
 	CHECK(cam::test::wait_until(
-		[&] { return static_cast<bool>(l_bus_context->send(l_answerer, std::string("hello"))); }, 10s));
+		[&] { return static_cast<bool>(l_bus_context->tell("repeat", std::string("hello"), l_observed.id())); }, 10s));
 	CHECK(cam::test::wait_until([&l_bus] { return !l_bus->received().empty(); }, 10s));
 	REQUIRE_FALSE(l_bus->received().empty());
 	CHECK(l_bus->received().front().m_text == "re:hello");
-	// The probe reaches the other adapter of the desk: it read the presence of the desk
-	CHECK(ask_agent(l_probe, l_echo_context->id(), "ping") == "re:ping");
-	// Yet no list shows a client, and the environment called no hook for one
+	// A client answers no request
+	CHECK(outcome(l_probe.ask(l_desk.id(), "repeat", std::string("ping"), 5s)) == "error:unknown destination");
+	// No list shows a client, and the environment called no hook for one
 	CHECK(listed(l_probe.environments(), l_observed.id()));
 	CHECK_FALSE(listed(l_probe.environments(), l_desk.id()));
 	CHECK_FALSE(listed(l_desk.environments(), l_probe.id()));
@@ -317,16 +319,14 @@ TEST_CASE(
 	"asking a client as an environment, or a client for an administration service, ends at once in UnknownDestination") {
 	const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-not-asked"};
 	Observed l_observed(l_network);
-	const cam::AgentId l_answerer = l_observed.add<Answerer>("answerer");
+	l_observed.add<Answerer>("answerer");
+	l_observed.answer_by("repeat", "answerer");
 	const Started l_started(l_observed);
 	cam::Client l_probe(l_network, {.m_name = "probe"});
 	const cam::Client l_other(l_network, {.m_name = "other"});
-	const auto l_echo = std::make_shared<cam::test::MemoryAdapter>("echo", false, true);
-	REQUIRE(l_probe.attach(l_echo));
-	REQUIRE(l_echo->context());
-	// The environment and the other client know the probe: they reached it
-	REQUIRE(ask_agent(l_probe, l_answerer, "hi") == "re:hi");
-	REQUIRE(ask_agent(l_other, l_echo->context()->id(), "ping") == "re:ping");
+	// The environment answered both clients: it knows them
+	REQUIRE(ask_agent(l_probe, l_observed, "hi") == "re:hi");
+	REQUIRE(ask_agent(l_other, l_observed, "ping") == "re:ping");
 	const cam::json l_request{{"cam-admin", 1}, {"op", "agents"}};
 	auto l_from_environment = l_observed.ask_environment(l_probe.id(), l_request, 5s);
 	REQUIRE(l_from_environment.wait_for(0s) == std::future_status::ready);
@@ -335,9 +335,9 @@ TEST_CASE(
 	REQUIRE(l_from_client.wait_for(0s) == std::future_status::ready);
 	CHECK(outcome(std::move(l_from_client)) == "error:unknown destination");
 	// The administration service is the one of an environment, asked by its id: a client has none of its own
-	for (const auto l_scope: {cam::Scope::Local, cam::Scope::Network}) {
-		CAPTURE(static_cast<int>(l_scope));
-		auto l_by_name = l_probe.ask_by_name("cam-admin", l_request, 5s, {.m_scope = l_scope});
+	for (const std::string& l_asked: {l_probe.id(), l_observed.id()}) {
+		CAPTURE(l_asked);
+		auto l_by_name = l_probe.ask(l_asked, "cam-admin", l_request, 5s);
 		REQUIRE(l_by_name.wait_for(0s) == std::future_status::ready);
 		CHECK(outcome(std::move(l_by_name)) == "error:unknown destination");
 	}
@@ -371,9 +371,10 @@ TEST_CASE("an agent asked to move to a client stays where it is") {
 	Observed l_observed(l_network);
 	l_observed.register_agent_type<Answerer>("ClientAnswerer");
 	const cam::AgentId l_answerer = l_observed.add<Answerer>("answerer");
+	l_observed.answer_by("repeat", "answerer");
 	const Started l_started(l_observed);
 	const cam::Client l_client(l_network);
-	REQUIRE(ask_agent(l_client, l_answerer, "hi") == "re:hi");  // the environment knows the client
+	REQUIRE(ask_agent(l_client, l_observed, "hi") == "re:hi");  // the environment knows the client
 	auto l_moved = l_client.ask_environment(
 		l_observed.id(), cam::json{{"cam-admin", 1}, {"op", "move"}, {"id", l_answerer.str()}, {"to", l_client.id()}},
 		5s);

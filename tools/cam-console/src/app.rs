@@ -969,25 +969,17 @@ impl ConsoleApp {
         if action_button(ui, icons::TRASH, lang.pick("Retirer…", "Remove…"), enabled).clicked() {
             self.dialog = Some(Dialog::Confirm { act: Act { environment: card.id.clone(), action: Action::Remove { agent: panel.id.clone() }, names: names.clone() }, agents: 0, focused: false });
         }
-        // A message is not an action of the channel: a client that only reads sends one too
         ui.add_space(12.0);
-        let sendable = controls.send.is_ok();
         let label = ui.label("Message");
         let field = text_field(ui, &mut self.message, ui.available_width()).id_salt("message");
-        ui.add_enabled(sendable, field).labelled_by(label.id);
+        ui.add_enabled(enabled, field).labelled_by(label.id);
         let mut sent = false;
         ui.horizontal(|ui| {
-            check_box(ui, egui::Checkbox::new(&mut self.message_json, "JSON"), sendable).on_hover_text(lang.pick("Le message est du JSON, lu avant l'envoi", "The message is JSON, read before it is sent"));
-            sent = action_button(ui, icons::SEND, lang.pick("Envoyer", "Send"), sendable).clicked();
+            check_box(ui, egui::Checkbox::new(&mut self.message_json, "JSON"), enabled).on_hover_text(lang.pick("Le message est du JSON, lu avant l'envoi", "The message is JSON, read before it is sent"));
+            sent = action_button(ui, icons::SEND, lang.pick("Envoyer", "Send"), enabled).clicked();
         });
         // Under the controls: the error does not move them
         field_error(ui, colors, self.message_error.as_deref());
-        if let (Err(why), false) = (&controls.send, enabled) {
-            // Said once above when the actions are grey for the same reason
-            if controls.act.as_ref().err() != Some(why) {
-                ui.label(RichText::new(why).color(colors.text_muted));
-            }
-        }
         if sent {
             match check_message(&panel.id, &self.message, self.message_json, lang) {
                 Ok(action) => {

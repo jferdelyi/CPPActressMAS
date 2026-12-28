@@ -24,8 +24,9 @@ use cam_console::model::{AgentRow, AgentState, Dashboard, EnvironmentCard, Envir
 use cam_console::reader::{Act, Action, Names, NamespaceSurvey, ReaderConfig, Selection, Survey};
 use cam_protocol::Error;
 use cam_protocol::action::{self, Aim};
-use cam_protocol::admin::{AdminClient, MessageContent};
+use cam_protocol::admin::AdminClient;
 use cam_protocol::request;
+use cam_protocol::request::MessageContent;
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -396,9 +397,9 @@ impl Scene {
         if dot.state == AgentState::Transit {
             return refused("in transit", "move", &aim);
         }
-        // Its place is a message, not an action: neither the role nor an action waiting holds it
+        // Its place is a message: the role holds it, an action waiting does not
         if from.card.id == to.card.id {
-            return Dropped::Stays;
+            return from.card.controls(false, lang).act.map_or_else(Dropped::Refused, |()| Dropped::Stays);
         }
         if let Err(why) = from.card.controls(busy, lang).act {
             return Dropped::Refused(why);

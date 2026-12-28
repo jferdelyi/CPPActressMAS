@@ -190,7 +190,7 @@ fn outcomes(look: Look, folder: &Path) {
     }
     capture(look.open(readings), "lecture");
     let agent = || site::AGENT_IDS[6].to_owned();
-    let sent = Action::Send { agent: agent(), content: cam_protocol::admin::MessageContent::Text("bonjour".into()) };
+    let sent = Action::Send { agent: agent(), content: cam_protocol::request::MessageContent::Text("bonjour".into()) };
     let refusal = serde_json::json!({"cam-admin": 1, "op": "remove", "error": "unknown agent"});
     for (name, action, answer) in [("resultat", sent, serde_json::Value::Null), ("refus", Action::Remove { agent: agent() }, refusal)] {
         let mut harness = look.open(site::site());

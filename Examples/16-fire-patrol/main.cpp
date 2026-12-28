@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // The patrol of FirePatrol.hpp in a window: the terrain, and under it what the patrol has in mind. A click on the
-// terrain lights a fire: the window asks the weather, as anyone outside the system, and goes on drawing while it waits
+// terrain lights a fire: the window asks the system, as anyone outside, and goes on drawing while it waits
 // for the reply.
 
 #include <chrono>
@@ -91,7 +91,7 @@ namespace {
 		const Vector2 l_mouse = GetMousePosition();
 		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && l_mouse.y >= c_top && l_mouse.y < c_top + c_cell) {
 			const int l_cell = static_cast<int>(l_mouse.x) / c_cell;
-			p_reply = p_environment.ask_by_name("weather", cam::json{{"light", l_cell}}, std::chrono::minutes(1));
+			p_reply = p_environment.ask("fire", cam::json{{"light", l_cell}}, std::chrono::minutes(1));
 			p_status = "a fire is asked for";
 		}
 		if (p_reply.valid() && p_reply.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

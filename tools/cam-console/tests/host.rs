@@ -299,7 +299,7 @@ fn the_window_adds_an_environment_through_the_program_of_another_then_stops_it()
 
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
-fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_zenoh() {
+fn from_a_network_the_actions_are_grey_and_why_over_zenoh() {
     // The host listens on 127.0.0.1:17511; a network reads by default (docs/ADMIN.md)
     let folder = TemporaryFolder::new(cam_protocol::machine_bus::short_temp_dir().join(format!("cam-console-zenoh-act-{}", std::process::id())));
     std::fs::create_dir_all(&folder).unwrap();
@@ -312,14 +312,9 @@ fn from_a_network_the_actions_are_grey_and_why_and_a_message_is_delivered_over_z
     click(&mut harness, "display-1");
     let read = draw_until(&mut harness, |texts| says(texts, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).") && beside(texts, "Environnement").as_deref() == Some("site"));
     assert!(read, "{:?}", texts(&harness));
-    for button in ["Pause", "Un tour", "Ajouter un agent…", "Déplacer", "Retirer…"] {
+    for button in ["Pause", "Un tour", "Ajouter un agent…", "Déplacer", "Retirer…", "Envoyer"] {
         assert!(harness.get_by_role_and_label(Role::Button, button).accesskit_node().is_disabled(), "{button}");
     }
-
-    // A message is not an action: it goes, and the display shows it
-    type_in(&mut harness, Role::TextInput, "Message", "bonjour");
-    click(&mut harness, "Envoyer");
-    assert!(draw_until(&mut harness, |texts| says(texts, "Envoyé à display-1 dans « site ».") && beside(texts, "last").as_deref() == Some("bonjour")), "{:?}", texts(&harness));
 
     drop(harness);
     let output = host.stop();

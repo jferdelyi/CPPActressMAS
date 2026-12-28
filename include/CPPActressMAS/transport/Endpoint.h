@@ -451,7 +451,7 @@ namespace cam::transport {
 		 * here, in order. Thread-safe.
 		 * @param p_address The destination
 		 * @param p_envelope The envelope (moved)
-		 * @return Success, OutboxFull or NotAttached
+		 * @return Success, OutboxFull, NotAttached, or TooLarge for a content that the receiver would refuse
 		 **/
 		Result<void> enqueue(const Address& p_address, Envelope&& p_envelope);
 
@@ -585,6 +585,13 @@ namespace cam::transport {
 		 * @return True if online
 		 **/
 		[[nodiscard]] bool knows_environment(const std::string& p_environment_id) const;
+
+		/**
+		 * What a member of the namespace known online is: an environment or a client.
+		 * @param p_member_id The member
+		 * @return Its kind, or nothing when it is not known online
+		 **/
+		[[nodiscard]] std::optional<PresenceKind> kind_of(const std::string& p_member_id) const;
 
 		/**
 		 * Environment an agent left, during its forwarding grace.

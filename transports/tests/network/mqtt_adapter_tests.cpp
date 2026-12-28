@@ -213,6 +213,12 @@ namespace {
 		}
 	};
 
+	// What the outside may ask
+	void open_requests(cam::Environment& p_site) {
+		p_site.answer_by("superviseur", "superviseur");
+		p_site.answer_by("muet", "muet");
+	}
+
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
 		explicit Started(cam::Environment& p_environment) :
@@ -249,6 +255,7 @@ TEST_CASE("the bus pushes to an agent, asks an agent through MQTT 5, and an agen
 	REQUIRE(l_bus.subscribe(g_prefix + "/bornes/+/consigne"));
 	REQUIRE(l_bus.subscribe(g_prefix + "/reponses/#"));
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("superviseur");
 	const cam::AgentId l_actor = l_site.add<Actor>("acteur");
 	const auto l_adapter = std::make_shared<cam::MqttAdapter>("bornes", bornes());
@@ -291,6 +298,7 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 	REQUIRE(l_bus.connected());
 	REQUIRE(l_bus.subscribe(g_prefix + "/admin/reponses/#"));
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("superviseur");
 	cam::MqttAdapterConfig l_config = bornes();
 	l_config.m_ask.push_back({g_prefix + "/admin", "cam-admin", true});
@@ -318,6 +326,7 @@ TEST_CASE("a question without a response topic, a question left unanswered and a
 	Bus l_bus;
 	REQUIRE(l_bus.connected());
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("superviseur");
 	l_site.add<Mute>("muet");
 	const cam::AgentId l_actor = l_site.add<Actor>("acteur");
@@ -342,10 +351,11 @@ TEST_CASE("a question without a response topic, a question left unanswered and a
 	CHECK(l_statistics.m_published == 0);
 }
 
-TEST_CASE("offline, a push to a name no agent has is refused and counted") {
+TEST_CASE("offline, a push to a request nobody answers is refused and counted") {
 	Bus l_bus;
 	REQUIRE(l_bus.connected());
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("superviseur");
 	cam::MqttAdapterConfig l_config = bornes();
 	l_config.m_push.push_back({g_prefix + "/personne", "personne"});
@@ -361,6 +371,7 @@ TEST_CASE("a question beyond the queue of the adapter is not asked, and counted"
 	Bus l_bus;
 	REQUIRE(l_bus.connected());
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Mute>("muet");
 	cam::MqttAdapterConfig l_config = bornes();
 	l_config.m_max_questions = 1;
@@ -380,6 +391,7 @@ TEST_CASE("a question beyond the queue of the adapter is not asked, and counted"
 
 TEST_CASE("an adapter whose broker does not answer is not attached") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	cam::MqttAdapterConfig l_config = bornes();
 	l_config.m_port = 1;  // nothing listens there
 	l_config.m_connect_timeout = 1s;
@@ -395,6 +407,7 @@ TEST_CASE("over TLS, the adapter checks the certificate of the broker against th
 	}
 	g_recorder.clear();
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("superviseur");
 	cam::MqttAdapterConfig l_config = bornes();
 	l_config.m_port = static_cast<std::uint16_t>(g_tls_port);

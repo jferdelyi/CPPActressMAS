@@ -28,6 +28,7 @@
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
+#include "NetworkLike.hpp"
 #include "Recorder.hpp"
 
 cam::test::Recorder g_catalogue_recorder;
@@ -142,5 +143,32 @@ TEST_SUITE("agent_types") {
 		CHECK(l_b.agent_name(l_id) == "m");
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());
+	}
+
+	TEST_CASE("an agent that comes from the network enters only where its type was registered") {
+		for (const bool l_registered: {false, true}) {
+			CAPTURE(l_registered);
+			g_catalogue_recorder.clear();
+			auto l_transport = std::make_shared<cam::transport::LoopbackTransport>(
+				cam::transport::TransportConfig{}, cam::transport::LoopbackOptions{.m_machine = false});
+			REQUIRE(l_transport->open());
+			cam::Environment l_a({.m_turns = 1, .m_mode = cam::Mode::Sequential});
+			cam::Environment l_b({.m_turns = 1, .m_mode = cam::Mode::Sequential});
+			if (l_registered) {
+				l_b.register_agent_type<CatalogueMover>("CatalogueMover");
+			}
+			REQUIRE(l_b.connect(std::make_shared<cam::test::NetworkLike>(l_transport), {.m_name = "B"}));
+			REQUIRE(l_a.connect(l_transport, {.m_name = "A"}));
+			l_a.add<CatalogueMover>("m", l_b.id());
+			l_b.start();
+			for (int l_turn = 0; l_turn < 4; ++l_turn) {
+				l_a.start();
+				l_b.start();
+			}
+			CHECK(l_b.agents_count() == (l_registered ? 1 : 0));
+			CHECK(l_a.agents_count() == (l_registered ? 0 : 1));  // refused, it goes on where it was
+			REQUIRE(l_a.disconnect());
+			REQUIRE(l_b.disconnect());
+		}
 	}
 }

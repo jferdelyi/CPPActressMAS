@@ -107,12 +107,12 @@ TEST_CASE("a fire is lit from outside, on grass only") {
 	auto& l_terrain = l_environment.create_space<fire::Terrain>(6, 1);  // without a patrol
 	l_terrain.change_ground({0, 0}, [](fire::Ground& p_ground) { p_ground = fire::Ground::Water; });
 	l_environment.add<fire::Weather>();
+	l_environment.answer_by("fire", "weather");
 	std::vector<bool> l_lit;
 	{
 		const cam::Run l_simulation = l_environment.start_in_background();
 		for (const int l_place: {3, 3, 0, 6, -1}) {  // grass, the same on fire, the water, beyond both ends
-			auto l_reply =
-				l_environment.ask_by_name("weather", cam::json{{"light", l_place}}, std::chrono::seconds(20)).get();
+			auto l_reply = l_environment.ask("fire", cam::json{{"light", l_place}}, std::chrono::seconds(20)).get();
 			l_lit.push_back(l_reply && l_reply.value()->as_json()["lit"].get<bool>());
 		}
 	}

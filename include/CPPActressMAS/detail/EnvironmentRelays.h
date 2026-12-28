@@ -56,12 +56,10 @@ namespace cam {
 		void before_detach() override;
 		Result<void> adapter_send(const AgentId& p_adapter_id, const std::string& p_adapter_name,
 								  const AgentId& p_receiver_id, MessageContent p_content) override;
-		Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-										  const std::string& p_receiver_name, MessageContent p_content) override;
-		FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
+		Result<void> adapter_tell(const AgentId& p_adapter_id, const std::string& p_adapter_name, AdminRole p_role,
+								  const std::string& p_request, MessageContent p_content) override;
+		FutureReply adapter_ask(AdminRole p_role, const std::string& p_request, MessageContent p_content,
 								std::chrono::milliseconds p_timeout) override;
-		FutureReply adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
-										std::chrono::milliseconds p_timeout) override;
 		void on_transport_event(TransportEvent p_event) override;
 		void on_environment_joined(const EnvironmentInfo& p_environment) override;
 		void on_environment_left(const EnvironmentInfo& p_environment) override;

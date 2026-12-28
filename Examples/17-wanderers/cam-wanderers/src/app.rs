@@ -27,7 +27,7 @@ use crate::scenario::{Job, LoadPlan, Scenario, Step};
 use crate::scene::{CATCH_RADIUS, Carried, DOT_RADIUS, Dot, Dropped, HEADER, INSET, LANDING_READINGS, Landed, Landing, Positions, Scene, Walls, WanderersReading, WanderersSurvey, Zone, hold_message, row_in, tag_above, walls_message, walls_of};
 use cam_console::app::{Settings, action_button, check_box, field_error, give_focus, icon, quoted, text_field};
 use cam_console::icons::{self, Icon};
-use cam_console::model::{AgentState, Dashboard, Lang, Reading, check_add, counted, number, said};
+use cam_console::model::{AgentState, Dashboard, Lang, Reading, Role, check_add, counted, number, said};
 use cam_console::reader::{Act, Action, Command, Names, Outcome, Reader, ReaderConfig};
 use cam_console::style::{self, Colors};
 use cam_protocol::action::{self, Aim};
@@ -264,12 +264,21 @@ impl WanderersApp {
         if row.state != AgentState::Alive || row.type_name.as_deref() != Some(WANDERER) {
             return;
         }
+        // Said nowhere: the pointer that passes asks nothing of a zone that only reads
+        if !self.zone_acts(&environment) {
+            return;
+        }
         let names = Names { environment: zone.to_string(), agent: row.name.clone(), ..Names::default() };
         self.send(Command::Act(Act { environment, action: Action::Send { agent, content: hold_message(place) }, names }));
     }
 
-    /// Open the walls of every wanderer alive that tells them, or close them: a message to each, not an action of the
-    /// channel, sent where the network only reads too. The box shows what was asked until a reading says it.
+    /// True when the console may act in a zone, whatever waits there.
+    fn zone_acts(&self, environment: &str) -> bool {
+        self.dashboard.cards(self.lang()).iter().any(|card| card.id == environment && card.role == Role::Act)
+    }
+
+    /// Open the walls of every wanderer alive that tells them, or close them: a message to each, in the zones where the
+    /// console may act. The box shows what was asked until a reading says it.
     fn ask_walls(&mut self, open: bool) {
         let Some(reading) = self.dashboard.reading() else {
             return;
@@ -278,7 +287,7 @@ impl WanderersApp {
             .walls
             .keys()
             .filter_map(|(environment, agent)| {
-                let (zone, row) = row_in(reading, environment, agent).filter(|(_, row)| row.state == AgentState::Alive)?;
+                let (zone, row) = row_in(reading, environment, agent).filter(|(_, row)| row.state == AgentState::Alive && self.zone_acts(environment))?;
                 let names = Names { environment: zone.to_string(), agent: row.name.clone(), ..Names::default() };
                 Some(Act { environment: environment.clone(), action: Action::Send { agent: agent.clone(), content: walls_message(open) }, names })
             })
@@ -778,7 +787,7 @@ impl WanderersApp {
     }
 
     /// The box that opens the walls of the wanderers: ticked when they all say open, half ticked when some do, grey when
-    /// none tells its walls. What it does is its description, under the pointer and for the screen readers: a line under
+    /// none tells its walls or no zone lets the console act. What it does is its description, under the pointer and for the screen readers: a line under
     /// it would push the panel past the window once an agent is chosen; how many are open, or why it is grey, is a line.
     fn walls_part(&mut self, ui: &mut Ui, colors: &Colors) {
         let lang = self.lang();
@@ -788,10 +797,11 @@ impl WanderersApp {
             Some((false, _)) => 0,
             None => opened,
         };
+        let refused = self.dashboard.cards(lang).into_iter().map(|card| card.controls(false, lang).act.err()).reduce(Option::and).flatten();
         let mut ticked = of > 0 && shown == of;
         let mixed = shown > 0 && shown < of;
         let does = lang.pick("Murs levés : un errant qui touche un bord intérieur passe dans la zone voisine.", "Walls open: a wanderer that touches an inner side goes on into the next zone.");
-        let response = check_box(ui, egui::Checkbox::new(&mut ticked, lang.pick("Lever les murs", "Open the walls")).indeterminate(mixed), of > 0).on_hover_text(does);
+        let response = check_box(ui, egui::Checkbox::new(&mut ticked, lang.pick("Lever les murs", "Open the walls")).indeterminate(mixed), of > 0 && refused.is_none()).on_hover_text(does);
         ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(does));
         // Ticked from half ticked or not: open; unticked: closed
         if response.clicked() {
@@ -799,6 +809,8 @@ impl WanderersApp {
         }
         let said = if of == 0 {
             lang.pick("Aucun agent ne dit ses murs (l'observable walls de l'exemple Wanderers).", "No agent tells its walls (the observable walls of the example Wanderers).").to_string()
+        } else if let Some(why) = refused {
+            why
         } else if mixed {
             let wanderers = counted(shown, lang, ("errant", "errants"), ("wanderer", "wanderers"));
             lang.pick(&format!("Levés pour {wanderers} sur {of}."), &format!("Open for {wanderers} out of {of}.")).to_string()

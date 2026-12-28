@@ -31,8 +31,9 @@
 namespace cam {
 
 	/**
-	 * A route of an adapter: what arrives on a pattern of its bus (an MQTT topic filter, an HTTP path) goes to the agent
-	 * of a name, or to the administration service of the environment by the name "cam-admin" (docs/ADAPTERS.md).
+	 * A route of an adapter: what arrives on a pattern of its bus (an MQTT topic filter, an HTTP path) becomes a request
+	 * to the environment (Environment::answer), or to its administration service by the name "cam-admin"
+	 * (docs/ADAPTERS.md).
 	 **/
 	struct AdapterRoute {
 		/**
@@ -41,20 +42,26 @@ namespace cam {
 		std::string m_pattern;
 
 		/**
-		 * The name of the agent.
+		 * The name of the request, one that the environment answers.
 		 **/
-		std::string m_agent;
+		std::string m_request;
 
 		/**
-		 * True: the agent receives the payload alone, as it came; false: wrapped with where it came from
+		 * True: the request carries the payload alone, as it came; false: wrapped with where it came from
 		 * ({"topic", "payload"} for MQTT, {"path", "payload"} for HTTP).
 		 **/
 		bool m_payload_only = false;
+
+		/**
+		 * The environment asked, by its name or its id: needed when the adapter is attached to a client. Empty: the one
+		 * the adapter is attached to.
+		 **/
+		std::string m_environment{};
 	};
 
 	/**
-	 * What an adapter may do in its environment: send and ask as the outside of the agents does, under its own id and
-	 * name, so that the replies of the agents come back to it. Callable from any thread (the threads of the external bus).
+	 * What an adapter may do: make the requests an environment answers (Environment::answer), and write back to an agent
+	 * that wrote to it, under its own id and name. Callable from any thread (the threads of the external bus).
 	 **/
 	class AdapterContext {
 	public:
@@ -78,7 +85,8 @@ namespace cam {
 		[[nodiscard]] virtual const std::string& name() const = 0;
 
 		/**
-		 * Send a message to an agent (or an adapter) by id, here or in another environment.
+		 * Write back to an agent that wrote to the adapter, by its id, here or in another environment. An environment
+		 * refuses what an adapter of a client sends to an agent that never wrote to it.
 		 * @param p_receiver_id The receiver
 		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
 		 * @return Success, or UnknownDestination when no environment hosts the receiver
@@ -87,44 +95,35 @@ namespace cam {
 		virtual Result<void> send(const AgentId& p_receiver_id, Content p_content) = 0;
 
 		/**
-		 * Send a message to the first agent (or adapter) of a name in each environment, as Agent::send_by_name does: here
-		 * and, once the environment is connected, in the others.
-		 * @param p_receiver_name The name
-		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
-		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name (the environment knows
-		 *         them all; the send of an agent drops such a message instead); or the error of the network
+		 * Make a request without waiting for an answer: an order, a measure to pass on.
+		 * @param p_request The name of the request, one that the environment answers
+		 * @param p_content What comes with it: a text, a JSON value, bytes, a type of the program (Content)
+		 * @param p_environment The environment, by its name or its id; empty: the one the adapter is attached to
+		 * @return Success; UnknownDestination when that environment is unknown, or when the one of the adapter does not
+		 *         answer that request (another one counts it as rejected); or the error of the network
 		 * @snippet usages/adapter.cpp context
 		 **/
-		virtual Result<void> send_by_name(const std::string& p_receiver_name, Content p_content) = 0;
+		virtual Result<void> tell(const std::string& p_request, Content p_content,
+								  const std::string& p_environment = {}) = 0;
 
 		/**
-		 * Ask an agent and get its reply (Environment::ask).
-		 * @param p_receiver_id The agent asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @return The reply, or an error (UnknownDestination, Timeout, Cancelled)
-		 * @snippet usages/adapter.cpp context_id
-		 **/
-		[[nodiscard]] virtual FutureReply ask(const AgentId& p_receiver_id, Content p_content,
-											  std::chrono::milliseconds p_timeout) = 0;
-
-		/**
-		 * Ask the first agent of a name and get its reply (Environment::ask_by_name).
-		 * @param p_receiver_name The name of the agent asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @return The reply, or an error (UnknownDestination, NotConnected, Timeout, Cancelled)
+		 * Make a request and get its answer.
+		 * @param p_request The name of the request, one that the environment answers
+		 * @param p_content What comes with it
+		 * @param p_timeout How long the answer is awaited
+		 * @param p_environment The environment, by its name or its id; empty: the one the adapter is attached to
+		 * @return The answer, or an error (UnknownDestination, Timeout, Cancelled)
 		 * @snippet usages/adapter.cpp context
 		 **/
-		[[nodiscard]] virtual FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
-													  std::chrono::milliseconds p_timeout) = 0;
+		[[nodiscard]] virtual FutureReply ask(const std::string& p_request, Content p_content,
+											  std::chrono::milliseconds p_timeout,
+											  const std::string& p_environment = {}) = 0;
 	};
 
 	/**
 	 * A bridge between an environment and an external bus (MQTT, REST, Modbus, OPC UA...), attached to an environment
 	 * with or without agents, or to a cam::Client (docs/ADAPTERS.md). It has the id and the name of an agent, but neither
-	 * turns nor behavior: the external bus pushes and asks through its context, the agents act on the bus by sending to
-	 * it. It is announced as an agent (reachable through the network), does not count as one, and receives no broadcast.
+	 * turns nor behavior: the external bus makes requests through its context, the agents act on the bus by sending to it. It is announced as an agent (reachable through the network), does not count as one, and receives no broadcast.
 	 * @snippet 11-adapter/Supervisor.hpp supervisor
 	 * @snippet 11-adapter/mqtt.cpp mqtt
 	 **/

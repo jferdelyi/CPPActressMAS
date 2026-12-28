@@ -40,9 +40,10 @@ namespace {
 	/**
 	 * The texts of each operation, in the order they are checked.
 	 **/
-	constexpr std::array<Required, 7> REQUIRED{{
+	constexpr std::array<Required, 8> REQUIRED{{
 		{"agent", "id", "no agent \"id\""},
 		{"remove", "id", "no agent \"id\""},
+		{"send", "id", "no agent \"id\""},
 		{"move", "id", "no agent \"id\""},
 		{"move", "to", "no environment \"to\""},
 		{"create", "name", "no environment \"name\""},
@@ -81,8 +82,8 @@ std::optional<cam::json> cam::Admin::check(const json& p_request) {
 									  " unknown, this environment speaks version " + std::to_string(VERSION));
 	}
 	// clang-format off
-	static const std::array<std::string_view, 12> s_operations{"environment", "agents", "agent",  "types", "pause",  "resume",
-																"step",        "add",    "remove", "move",  "create", "stop"};
+	static const std::array<std::string_view, 13> s_operations{"environment", "agents", "agent",  "types", "pause",  "resume",
+																"step",        "add",    "remove", "move",  "create", "stop", "send"};
 	// clang-format on
 	if (std::find(s_operations.begin(), s_operations.end(), l_operation) == s_operations.end()) {
 		return error(l_operation, l_operation.empty() ? "no \"op\"" : "unknown operation " + l_operation);
@@ -91,6 +92,9 @@ std::optional<cam::json> cam::Admin::check(const json& p_request) {
 		if (l_operation == l_field.m_operation && !is_text(p_request, l_field.m_key)) {
 			return error(l_operation, l_field.m_error);
 		}
+	}
+	if (l_operation == "send" && !p_request.contains("content")) {
+		return error(l_operation, "no \"content\"");
 	}
 	if (l_operation == "agents" && p_request.contains("observables") && !p_request["observables"].is_boolean()) {
 		return error(l_operation, "\"observables\" is true or false");

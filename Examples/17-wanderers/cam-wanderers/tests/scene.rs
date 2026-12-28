@@ -24,7 +24,7 @@ mod fixture;
 
 use cam_console::model::{AgentState, Dashboard, Lang};
 use cam_console::reader::{Act, Action, Names, Survey};
-use cam_protocol::admin::MessageContent;
+use cam_protocol::request::MessageContent;
 use cam_wanderers::scene::{self, Carried, DOT_RADIUS, Dropped, HEADER, Landed, Scene, WanderersReading, WanderersSurvey};
 use eframe::egui::{Rect, pos2, vec2};
 use fixture::{agent_id, moved, wanderer, with_zone, zone_id, zones};
@@ -149,9 +149,10 @@ fn a_drop_in_its_own_zone_changes_no_zone_and_says_why_not_when_the_agent_is_on_
     reading.reading.environments[0].agents.as_mut().unwrap().remove(1);
     assert_eq!(refused(&reading), Dropped::Refused("Aucun agent « wanderer-2 » dans « zone-1 ».".into()));
 
-    // Its place goes in a message, not in an action of the console: over a network that only reads, while an action
-    // of its zone waits for its outcome
-    assert_eq!(scene_of(&zones("read"), Lang::Fr).dropped(&carried(2), &zone_id(1), true, Lang::Fr), Dropped::Stays);
+    // Its place goes in a message: sent while an action of its zone waits for its outcome, refused over a network that
+    // only reads
+    assert_eq!(scene_of(&zones("act"), Lang::Fr).dropped(&carried(2), &zone_id(1), true, Lang::Fr), Dropped::Stays);
+    assert_eq!(scene_of(&zones("read"), Lang::Fr).dropped(&carried(2), &zone_id(1), true, Lang::Fr), Dropped::Refused("Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).".into()));
 }
 
 #[test]

@@ -43,6 +43,8 @@
 #include <CPPActressMAS/util/Identifier.h>
 
 #include "MemoryAdapter.hpp"
+#include "NetworkLike.hpp"
+#include "Recorder.hpp"
 #include "wait_until.hpp"
 
 namespace {
@@ -106,31 +108,14 @@ namespace {
 		double m_celsius = 0;
 	};
 
-	// The loopback of the process, told as a network: what arrives through it comes from the network for the channel.
-	struct NetworkLike final : cam::transport::Transport {
-		explicit NetworkLike(std::shared_ptr<Transport> p_inner) : m_inner(std::move(p_inner)) {}
-		cam::Result<void> open() override { return m_inner->open(); }
-		cam::Result<void> close(const std::chrono::milliseconds p_timeout) override {
-			return m_inner->close(p_timeout);
+	// Records what it receives, a text or a JSON value.
+	struct Hearer final : cam::Agent {
+		Hearer(const std::string& p_name, cam::test::Recorder& p_heard) : Agent(p_name), m_heard(p_heard) {}
+		void action(const cam::MessagePointer& p_message) override {
+			m_heard.record(p_message->kind() == cam::ContentKind::Json ? "json:" + p_message->as_json().dump()
+																	   : "text:" + p_message->as_text());
 		}
-		cam::Result<void> attach(cam::transport::Endpoint& p_endpoint) override { return m_inner->attach(p_endpoint); }
-		cam::Result<void> detach(cam::transport::Endpoint& p_endpoint) override { return m_inner->detach(p_endpoint); }
-		cam::Result<void> publish(const cam::transport::Endpoint& p_sender, const cam::transport::Address& p_address,
-								  const cam::transport::Envelope& p_envelope) override {
-			return m_inner->publish(p_sender, p_address, p_envelope);
-		}
-		[[nodiscard]] cam::transport::Capabilities capabilities() const override {
-			cam::transport::Capabilities l_capabilities = m_inner->capabilities();
-			l_capabilities.m_machine_only = false;
-			return l_capabilities;
-		}
-		[[nodiscard]] const cam::transport::TransportConfig& config() const override { return m_inner->config(); }
-		[[nodiscard]] const std::string& node_id() const override { return m_inner->node_id(); }
-		[[nodiscard]] std::shared_ptr<const cam::transport::EnvelopeCodec> codec() const override {
-			return m_inner->codec();
-		}
-		[[nodiscard]] const char* name() const override { return "network-test"; }
-		std::shared_ptr<Transport> m_inner;
+		cam::test::Recorder& m_heard;
 	};
 
 	// Counts its actions.
@@ -327,7 +312,7 @@ TEST_CASE("an environment names its mode, and refuses to move an agent while it 
 		const auto l_ask = [&l_actor](const cam::json& p_request) {
 			cam::AdapterContext* const l_context = l_actor->context();
 			REQUIRE(l_context);
-			auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const cam::json>(p_request), 5s);
+			auto l_reply = l_context->ask("cam-admin", std::make_shared<const cam::json>(p_request), 5s);
 			REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
 			const auto l_result = l_reply.get();
 			REQUIRE(l_result);
@@ -661,6 +646,27 @@ TEST_CASE("an agent removed through the channel leaves; a second removal finds i
 	CHECK(l_agents["agents"][0]["name"] == "other");
 }
 
+TEST_CASE("a message sent through the channel reaches its agent, a string as a text; the role read cannot send one") {
+	cam::Environment l_observed(config("admin-send"));
+	cam::test::Recorder l_heard;
+	const cam::AgentId l_id = l_observed.add<Hearer>("hearer", l_heard);
+	cam::Environment l_tool(tool("admin-send"));
+	const Started l_observed_started(l_observed);
+	const Started l_tool_started(l_tool);
+	cam::json l_send = request("send");
+	CHECK(ask(l_tool, l_observed.id(), l_send)["error"] == "no agent \"id\"");
+	l_send["id"] = l_id.str();
+	CHECK(ask(l_tool, l_observed.id(), l_send)["error"] == "no \"content\"");
+	l_send["content"] = "hello";
+	CHECK(ask(l_tool, l_observed.id(), l_send) == cam::json{{"cam-admin", 1}, {"op", "send"}, {"id", l_id.str()}});
+	l_send["content"] = {{"n", 1}};
+	CHECK_FALSE(ask(l_tool, l_observed.id(), l_send).contains("error"));
+	CHECK(cam::test::wait_until([&] { return l_heard.count_of("json:{\"n\":1}") == 1; }, 5s));
+	CHECK(l_heard.count_of("text:hello") == 1);
+	l_send["id"] = cam::AgentId::generate().str();
+	CHECK(ask(l_tool, l_observed.id(), l_send)["error"] == "unknown agent");
+}
+
 TEST_CASE("an agent moved through the channel arrives in the other environment, even while its own is paused") {
 	cam::Environment l_observed(config("admin-move"));
 	l_observed.register_agent_type<Keeper>("AdminKeeper");
@@ -744,7 +750,7 @@ TEST_CASE("a request through a network reads, and acts only when the network is 
 		}
 		cam::Environment l_observed(l_config);
 		l_observed.add<Thermometer>("thermometer");
-		REQUIRE(l_observed.connect(std::make_shared<NetworkLike>(l_loopback), {.m_name = "observed"}));
+		REQUIRE(l_observed.connect(std::make_shared<cam::test::NetworkLike>(l_loopback), {.m_name = "observed"}));
 		cam::Environment l_tool(tool(l_namespace));
 		REQUIRE(l_tool.connect(l_loopback, {.m_name = "tool"}));
 		const Started l_observed_started(l_observed);
@@ -770,13 +776,17 @@ TEST_CASE("the machine given the role read cannot act, and given none cannot rea
 		cam::EnvironmentConfig l_config = config(l_namespace);
 		l_config.m_admin_rights.m_machine = l_role;
 		cam::Environment l_observed(l_config);
-		l_observed.add<Thermometer>("thermometer");
+		const cam::AgentId l_thermometer = l_observed.add<Thermometer>("thermometer");
 		cam::Environment l_tool(tool(l_namespace));
 		const Started l_observed_started(l_observed);
 		const Started l_tool_started(l_tool);
 		const std::string& l_id = l_observed.id();
 		const cam::json l_agents = ask(l_tool, l_id, request("agents"));
 		CHECK(l_agents.contains("agents") == l_reads);
+		cam::json l_send = request("send");
+		l_send["id"] = l_thermometer.str();
+		l_send["content"] = "hello";
+		CHECK(ask(l_tool, l_id, l_send)["error"] == "not allowed");
 		CHECK(ask(l_tool, l_id, request("resume")) ==
 			  cam::json{
 				  {"cam-admin", 1}, {"op", "resume"}, {"error", "not allowed"}, {"role", l_reads ? "read" : "none"}});
@@ -794,7 +804,7 @@ TEST_CASE("an adapter reads by default, and acts once attached with the role act
 	const auto l_ask = [](const cam::test::MemoryAdapter& p_adapter, const cam::json& p_request) {
 		cam::AdapterContext* const l_context = p_adapter.context();
 		REQUIRE(l_context);
-		auto l_reply = l_context->ask_by_name("cam-admin", std::make_shared<const cam::json>(p_request), 5s);
+		auto l_reply = l_context->ask("cam-admin", std::make_shared<const cam::json>(p_request), 5s);
 		REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
@@ -803,10 +813,10 @@ TEST_CASE("an adapter reads by default, and acts once attached with the role act
 	CHECK(l_ask(*l_reader, request("environment"))["role"] == "read");
 	CHECK(l_ask(*l_reader, request("pause"))["error"] == "not allowed");
 	CHECK_FALSE(l_observed.is_paused());
-	// Sent by name rather than asked: the answer comes to the adapter, with the same role
+	// Told rather than asked: the answer comes to the adapter, with the same role
 	cam::AdapterContext* const l_reader_context = l_reader->context();
 	REQUIRE(l_reader_context);
-	REQUIRE(l_reader_context->send_by_name("cam-admin", std::make_shared<const cam::json>(request("pause"))));
+	REQUIRE(l_reader_context->tell("cam-admin", std::make_shared<const cam::json>(request("pause"))));
 	cam::json l_sent_answer;
 	CHECK(cam::test::wait_until(
 		[&] {

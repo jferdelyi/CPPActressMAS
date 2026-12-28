@@ -50,6 +50,7 @@ namespace {
 		explicit Site(cam::RestAdapterConfig p_config) :
 				m_web(std::make_shared<cam::RestAdapter>("web", std::move(p_config))) {
 			m_environment.add<Sign>("sign");
+			m_environment.answer_by("sign", "sign");
 			m_attached = m_environment.attach(m_web);
 			m_thread = std::thread([this] { m_environment.start(); });
 		}

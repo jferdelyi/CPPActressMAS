@@ -15,8 +15,8 @@ fire seen on the way becomes a belief, and its turn comes once the first one is 
 - **The terrain** (`FirePatrol.hpp`) is a grid of one row, whose ground is grass, water or fire. The patrol sees its cell and
   the two beside it, and shows what it has in mind.
 - **The weather** is an agent that stands nowhere: it lights a fire when asked, on grass only.
-- **The window** (`main.cpp`) draws the terrain and the mind of the patrol. A click lights a fire: the window asks the
-  weather from outside the system and goes on drawing while it waits for the reply.
+- **The window** (`main.cpp`) draws the terrain and the mind of the patrol. A click lights a fire: the window makes
+  the request `fire`, which the weather answers, and goes on drawing while it waits.
 
 ## Run it
 
@@ -43,7 +43,7 @@ believes, wants and plans. In pause, a fire is lit at the next turn.
 | `Grid::ground(cell)`, `change_ground()` | `CPPActressMAS/Grid.h` | What the patrol sees; the water poured; the fire lit |
 | `Situated::show(mind)` | `CPPActressMAS/Grid.h` | What the window reads of the patrol, with `Grid::picture()` |
 | `Environment::space<Terrain>()` | `CPPActressMAS/Environment.h` | How the weather, which has no cell, reaches the terrain |
-| `Environment::ask_by_name()` | `CPPActressMAS/Environment.h` | The window lights a fire, and gets the answer of the weather |
+| `Environment::answer_by()`, `ask()` | `CPPActressMAS/Environment.h` | The window makes the request `fire`; the weather answers it |
 | `Message::sender()` | `CPPActressMAS/Message.h` | Who the weather answers: here, the world outside |
 
 Its test, `examples.FirePatrol` ([`tests/examples/fire_patrol.cpp`](../tests/examples/fire_patrol.cpp)), runs the patrol

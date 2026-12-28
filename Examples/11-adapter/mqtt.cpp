@@ -161,12 +161,14 @@ int main(int argc, char** argv) {
 	l_site.add<site::Supervisor>("supervisor", "stations", "topic");
 
 	//! [mqtt]
+	l_site.answer_by("power", "supervisor");
+	l_site.answer_by("state", "supervisor");
 	// The same supervisor: only the adapter changes, and the key of its messages ("topic")
 	const auto l_stations = std::make_shared<cam::MqttAdapter>(
 		"stations", cam::MqttAdapterConfig{.m_host = l_host,
 										   .m_port = l_port,
-										   .m_push = {{g_site + "/stations/+/power", "supervisor"}},
-										   .m_ask = {{g_site + "/operator/state", "supervisor"}}});
+										   .m_push = {{g_site + "/stations/+/power", "power"}},
+										   .m_ask = {{g_site + "/operator/state", "state"}}});
 	if (const auto l_attached = l_site.attach(l_stations); !l_attached) {
 		std::cout << "SKIP: no broker answers on " << l_host << ":" << l_port << " (" << l_attached.error().m_message
 				  << ")" << std::endl;

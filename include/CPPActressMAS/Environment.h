@@ -64,6 +64,7 @@
 namespace cam {
 
 	class Agent;
+	class Requests;
 
 	template<typename SeenView, ConceptMap SpaceMap, typename Ground> class Space;
 
@@ -94,6 +95,11 @@ namespace cam {
 		 * with the reason, when it does not.
 		 **/
 		using EnvironmentFactory = std::function<void(const std::string& p_name)>;
+
+		/**
+		 * Answers a request of the outside (answer()): its message holds what came with it.
+		 **/
+		using RequestHandler = std::function<Content(const Message& p_message)>;
 
 	private:
 		/**
@@ -153,9 +159,20 @@ namespace cam {
 		Member m_member;
 
 		/**
-		 * Wire names of the agent types that may arrive here (every type of AgentTypes when absent).
+		 * The requests this environment answers (detail/Requests.h).
+		 **/
+		std::unique_ptr<Requests> m_requests;
+
+		/**
+		 * Wire names of the agent types that may arrive here; when absent, every type of AgentTypes from this machine, and
+		 * m_network_agent_types from the network.
 		 **/
 		std::optional<std::vector<std::string>> m_accepted_agent_types;
+
+		/**
+		 * Wire names of the agent types given to register_agent_type() without a list of accepted types.
+		 **/
+		std::vector<std::string> m_network_agent_types;
 
 		/**
 		 * Moves asked during the turn (any thread), handled at the end of the turn.
@@ -379,38 +396,42 @@ namespace cam {
 		Result<void> broadcast(const AgentId& p_sender_id, Content p_content, const SendOptions& p_options = {}) const;
 
 		/**
-		 * Asks an agent from the outside of the multiagent system and gives its reply. The request leaves with a reply
-		 * address of its own as sender, and the agent answers it as any sender, by send(p_message->sender(), ...):
-		 * the reply comes back whether the agent is in this environment, in another one of the process, of the machine
-		 * or of the network. For the outside of the agents only: an agent that waits for the future during its turn
-		 * holds the simulation. Callable from any thread.
-		 * @param p_receiver_id The agent asked
-		 * @param p_content The content of the request, as for send()
-		 * @param p_timeout How long the reply is awaited, checked at each turn boundary
-		 * @param p_options Send options (encoding of a JSON value on the wire)
-		 * @return The reply; or UnknownDestination at once when no environment hosts the agent, Timeout once the
-		 * deadline has passed, Cancelled when the environment ends first
-		 * @snippet 06-ask/main.cpp ask
+		 * Declares a request that this environment answers itself: the only way in for what is outside the agents (this
+		 * program, a cam::Client, an adapter). The function runs between two turns, in the thread of the simulation, while
+		 * no agent acts: it may read the agents and what they show, and must not wait. An exception it throws ends the
+		 * request with Cancelled and reaches on_delivery_failure(). A request never declared is refused. Callable from any
+		 * thread; declared again, a request changes who answers it.
+		 * @param p_request The name of the request
+		 * @param p_handler What to answer: a text, a JSON value, bytes, a type of the program (Content). Its message holds
+		 * what came with the request
+		 * @throw std::invalid_argument for an empty name, "cam-admin", or no function
+		 * @snippet 06-ask/main.cpp answer
 		 **/
-		[[nodiscard]] FutureReply ask(const AgentId& p_receiver_id, Content p_content,
-									  std::chrono::milliseconds p_timeout, const SendOptions& p_options = {}) const;
+		void answer(const std::string& p_request, RequestHandler p_handler);
 
 		/**
-		 * Asks the first agent of a name (see ask). With the network scope, every connected environment that has one
-		 * receives the request: the first reply wins, the others are dropped.
-		 * @param p_receiver_name The name of the agent asked
-		 * @param p_content The content of the request, as for send()
-		 * @param p_timeout How long the reply is awaited, checked at each turn boundary
-		 * @param p_options Send options (scope, encoding of a JSON value on the wire)
-		 * @return The reply; or UnknownDestination at once when the local scope finds no agent of that name, NotConnected
-		 * when the network scope is asked offline, Timeout once the deadline has passed, Cancelled when the environment
-		 * ends first
-		 * @snippet 06-ask/main.cpp ask
-		 * @snippet 16-fire-patrol/main.cpp click
+		 * Declares a request that an agent answers, for an answer that takes several turns: the first agent of that name
+		 * receives what came with the request, and answers its sender as any other, by send(p_message->sender(), ...).
+		 * Who asks never learns which agent it is before its answer. Same rules as answer().
+		 * @param p_request The name of the request
+		 * @param p_agent_name The name of the agent (or of an adapter) of this environment
+		 * @throw std::invalid_argument for an empty name, or "cam-admin"
+		 * @snippet 06-ask/main.cpp answer
 		 **/
-		[[nodiscard]] FutureReply ask_by_name(const std::string& p_receiver_name, Content p_content,
-											  std::chrono::milliseconds p_timeout,
-											  const SendOptions& p_options = {}) const;
+		void answer_by(const std::string& p_request, const std::string& p_agent_name);
+
+		/**
+		 * Asks this environment, from outside its agents, one of the requests it answers. For the outside only: an agent
+		 * that waits for the future during its turn holds the simulation. Callable from any thread.
+		 * @param p_request The name of the request (answer(), answer_by())
+		 * @param p_content What comes with it, as for send()
+		 * @param p_timeout How long the answer is awaited, checked at each turn boundary
+		 * @return The answer; or UnknownDestination at once when the environment does not answer that request, Timeout
+		 * once the deadline has passed, Cancelled when the environment ends first
+		 * @snippet 06-ask/main.cpp ask
+		 **/
+		[[nodiscard]] FutureReply ask(const std::string& p_request, Content p_content,
+									  std::chrono::milliseconds p_timeout) const;
 
 		/**
 		 * Asks another environment through the administration channel (cam-admin, docs/ADMIN.md), as ask asks an agent:
@@ -776,8 +797,8 @@ namespace cam {
 		[[nodiscard]] Statistics statistics() const;
 
 		/**
-		 * Give the agent type T a stable wire name in the catalogue of the process (AgentTypes) and accept it here
-		 * when this environment has a list of accepted types. T is built as T(const std::string& name), then
+		 * Give the agent type T a stable wire name in the catalogue of the process (AgentTypes) and accept it here, from
+		 * the network too. T is built as T(const std::string& name), then
 		 * load_state() restores it. Without it, add<T>() already names T automatically and CAM_AGENT_TYPE(T) gives a
 		 * stable name to a program that only receives T.
 		 * @param p_type_name The wire name of the type (the same on every environment)
@@ -787,14 +808,14 @@ namespace cam {
 			AgentTypes::add(
 				std::type_index(typeid(T)), p_type_name,
 				[](const std::string& p_name) -> AgentPointer { return make_agent<T>(p_name); }, true);
-			if (m_accepted_agent_types && std::find(m_accepted_agent_types->begin(), m_accepted_agent_types->end(),
-													p_type_name) == m_accepted_agent_types->end()) {
-				m_accepted_agent_types->push_back(p_type_name);
+			auto& l_types = m_accepted_agent_types ? *m_accepted_agent_types : m_network_agent_types;
+			if (std::find(l_types.begin(), l_types.end(), p_type_name) == l_types.end()) {
+				l_types.push_back(p_type_name);
 			}
 		}
 
 		/**
-		 * True if agents of this wire name may arrive here: known by the catalogue and accepted here.
+		 * True if agents of this wire name may arrive here from this machine: known by the catalogue and accepted here.
 		 * @param p_type_name The wire name
 		 * @return True if registered
 		 * @snippet usages/environment_network.cpp accepted
@@ -1058,38 +1079,54 @@ namespace cam {
 								  const AgentId& p_receiver_id, MessageContent p_content);
 
 		/**
-		 * An adapter sends to the first agent of a name: here and, once connected, in the other environments
-		 * (AdapterContext::send_by_name).
+		 * An adapter makes a request without waiting for an answer (AdapterContext::tell).
 		 * @param p_adapter_id Id of the adapter
 		 * @param p_adapter_name Name of the adapter
-		 * @param p_receiver_name Name of the receiver
-		 * @param p_content The content
-		 * @return Success; offline, UnknownDestination when no agent nor adapter has the name; or the error of the send
-		 **/
-		Result<void> adapter_send_by_name(const AgentId& p_adapter_id, const std::string& p_adapter_name,
-										  const std::string& p_receiver_name, MessageContent p_content);
-
-		/**
-		 * An adapter asks an agent (AdapterContext::ask).
-		 * @param p_receiver_id The agent asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @return The reply, or an error
-		 **/
-		FutureReply adapter_ask(const AgentId& p_receiver_id, MessageContent p_content,
-								std::chrono::milliseconds p_timeout);
-
-		/**
-		 * An adapter asks the first agent of a name, or the administration service with the role it was attached with
-		 * (AdapterContext::ask_by_name).
 		 * @param p_role What the requests of the adapter to the administration channel may do
-		 * @param p_receiver_name The name asked
-		 * @param p_content The content of the request
-		 * @param p_timeout How long the reply is awaited
-		 * @return The reply, or an error
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @return Success, or UnknownDestination
 		 **/
-		FutureReply adapter_ask_by_name(AdminRole p_role, const std::string& p_receiver_name, MessageContent p_content,
-										std::chrono::milliseconds p_timeout);
+		Result<void> adapter_tell(const AgentId& p_adapter_id, const std::string& p_adapter_name, AdminRole p_role,
+								  const std::string& p_request, MessageContent p_content);
+
+		/**
+		 * A request made here: by the program, or by an adapter (AdapterContext::ask).
+		 * @param p_role What it may do when it is for the administration service
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @param p_timeout How long the answer is awaited
+		 * @return The answer, or an error
+		 **/
+		FutureReply adapter_ask(AdminRole p_role, const std::string& p_request, MessageContent p_content,
+								std::chrono::milliseconds p_timeout) const;
+
+		/**
+		 * Give a request to who answers it: the agent at once, the function at the turn boundary. Under the shared lock
+		 * of the agents, or at the turn boundary.
+		 * @param p_sender_id The address of the answer, or the adapter that tells it
+		 * @param p_sender_name The name of that adapter; empty otherwise
+		 * @param p_request The name of the request
+		 * @param p_content What comes with it
+		 * @param p_is_answered False when no answer is awaited
+		 * @param p_origin The member that asks, when it came through the transport; empty otherwise
+		 * @return Success, or UnknownDestination
+		 **/
+		Result<void> take_request(const AgentId& p_sender_id, const std::string& p_sender_name,
+								  const std::string& p_request, MessageContent p_content, bool p_is_answered,
+								  const std::string& p_origin) const;
+
+		/**
+		 * Take a request that came through the transport, or refuse it (turn boundary).
+		 * @param p_sender The address of the answer, or the adapter that tells it
+		 * @param p_envelope The message
+		 **/
+		void apply_request(const AgentId& p_sender, const transport::Envelope& p_envelope);
+
+		/**
+		 * At the turn boundary (simulation thread): answer the requests that wait for a function of the program.
+		 **/
+		void serve_requests();
 
 		/**
 		 * True if the environment has an endpoint, the loopback joined without configuration included.
@@ -1266,18 +1303,21 @@ namespace cam {
 		 * same way.
 		 * @param p_content The request: a JSON value, or a text holding one
 		 * @param p_role What it may do
+		 * @param p_asker Where its answer goes, and the sender of the message it asks to send
 		 * @return The answer
 		 **/
-		json admin_answer(const MessageContent& p_content, AdminRole p_role);
+		json admin_answer(const MessageContent& p_content, AdminRole p_role, const AgentId& p_asker);
 
 		/**
 		 * Do an operation of the administration channel that the role of its asker allows (turn boundary).
 		 * @param p_operation The operation
 		 * @param p_request The request, checked
 		 * @param p_role What the asker may do
+		 * @param p_asker Where its answer goes, and the sender of the message it asks to send
 		 * @return The answer
 		 **/
-		json admin_operation(const std::string& p_operation, const json& p_request, AdminRole p_role);
+		json admin_operation(const std::string& p_operation, const json& p_request, AdminRole p_role,
+							 const AgentId& p_asker);
 
 		/**
 		 * Refuse the name of the administration service for an agent.
@@ -1407,8 +1447,9 @@ namespace cam {
 		 * An offer of an agent kept apart here, waiting for the proof of its start, is that proof, wherever it comes
 		 * from; while a stop settles the moves, an offer is refused.
 		 * @param p_envelope The offer
+		 * @param p_is_local True when it comes from this machine
 		 **/
-		void apply_agent_offer(const transport::Envelope& p_envelope);
+		void apply_agent_offer(const transport::Envelope& p_envelope, bool p_is_local);
 
 		/**
 		 * Apply an answer, a confirmation or a proof of a migration (accept, reject, commit, abort, committed).

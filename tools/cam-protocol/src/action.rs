@@ -98,15 +98,11 @@ pub fn done(request: &Value, answer: &Value, aim: &Aim, lang: Lang) -> String {
         }
         "remove" => said(REMOVED, lang, &[aim.agent, environment]),
         "move" => said(MOVING, lang, &[aim.agent, environment, aim.destination]),
+        "send" => said(SENT, lang, &[aim.agent, environment]),
         "create" => said(CREATED, lang, &[aim.destination]),
         "stop" => said(STOPPED, lang, &[environment]),
         other => format!("{other} : {environment}"),
     }
-}
-
-/// A message sent to an agent: nothing is awaited, so nothing more is known.
-pub fn sent(aim: &Aim, lang: Lang) -> String {
-    said(SENT, lang, &[aim.agent, aim.environment])
 }
 
 /// What a phrase names of an action.
@@ -154,9 +150,9 @@ pub fn refusal(answer: &Value, aim: &Aim, lang: Lang) -> String {
         // Moved, the type is that of the agent: it cannot travel; added, it is the type asked
         "unknown agent type" if operation == "move" => said(CANNOT_TRAVEL, lang, &[aim.agent]),
         "unknown agent type" => said(UNKNOWN_TYPE, lang, &[environment, aim.agent_type]),
-        // The two actions that came after the others: an environment that acts may still not know them
+        // The actions that came after the others: an environment that acts may still not know them
         other if other.starts_with("unknown operation") => {
-            let phrase = if matches!(operation, "create" | "stop") { OLDER_THAN_IT } else { UNKNOWN_OPERATION };
+            let phrase = if matches!(operation, "create" | "stop" | "send") { OLDER_THAN_IT } else { UNKNOWN_OPERATION };
             said(phrase, lang, &[environment, operation])
         }
         other => match other.strip_prefix("the environment could not be created: ") {
@@ -225,7 +221,7 @@ mod tests {
         );
         assert_eq!(both(request::remove("x"), json!({"op": "remove"})), ("Retiré : display-1 de « site ».".into(), "Removed: display-1 from \"site\".".into()));
         assert_eq!(both(request::move_agent("x", "y"), json!({"op": "move"})), ("En route : display-1 de « site » vers « labo ».".into(), "On its way: display-1 from \"site\" to \"labo\".".into()));
-        assert_eq!((sent(&AIM, Lang::Fr), sent(&AIM, Lang::En)), ("Envoyé à display-1 dans « site ».".into(), "Sent to display-1 in \"site\".".into()));
+        assert_eq!(both(request::send("x", &crate::request::MessageContent::Text("hi".into())), json!({"op": "send"})), ("Envoyé à display-1 dans « site ».".into(), "Sent to display-1 in \"site\".".into()));
         // Created, the environment named is the destination of the aim
         assert_eq!(both(request::create("labo"), json!({"op": "create", "name": "labo"})), ("Créé : « labo ».".into(), "Created: \"labo\".".into()));
         assert_eq!(both(request::stop(), json!({"op": "stop"})), ("Arrêté : site.".into(), "Stopped: site.".into()));

@@ -50,7 +50,8 @@ namespace cam {
 	 * random order, drawn at random when absent; m_random: its generator; m_network: protocol, host, port
 	 * and namespace, the environment connects at its first start() unless the protocol is None (an invalid namespace
 	 * throws std::invalid_argument); m_endpoint: name and limits of that connection; m_accepted_agent_types: wire names of
-	 * the agent types that may arrive here by migration (every type of the catalogue of the process when absent);
+	 * the agent types that may arrive here by migration (when absent, every type of the catalogue from this machine, none
+	 * from the network but those of Environment::register_agent_type());
 	 * m_run_setup_separately: false to run the setup of an agent in the same turn as its first action.
 	 **/
 	struct EnvironmentConfig {
@@ -93,7 +94,8 @@ namespace cam {
 		EndpointConfig m_endpoint{};
 
 		/**
-		 * Wire names of the agent types that may arrive by migration (every type of the catalogue when absent).
+		 * Wire names of the agent types that may arrive by migration. Absent: every type of the catalogue from this machine;
+		 * from the network, only those given to Environment::register_agent_type().
 		 **/
 		std::optional<std::vector<std::string>> m_accepted_agent_types{};
 

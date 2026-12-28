@@ -10,6 +10,8 @@ objects by value.
 | `MPSCQueue.hpp` | the mailbox of an agent: many threads write, one reads, without a lock |
 | `RecyclingAllocator.hpp` | memory blocks used again, so that a message allocates nothing once warm |
 | `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence |
+| `Certificates.h` | the three files of a certificate, all given or none |
+| `Correspondents.h` | the agents that wrote to an adapter: it may write back to them, and to no other |
 | `AgentHost.h` | what an agent may ask of its environment |
 | `Commons.h` | what the agents of an environment have in common: the turn, the spaces they share, the questions that wait for replies |
 | `Shown.h` | what the agents show, and when the others see it |

@@ -71,6 +71,9 @@ cam_add_doctest(delivery cam_delivery_tests delivery.cpp)
 # A request from outside the agents (Environment::ask): the reply resolves its future; or UnknownDestination at once,
 # Timeout at the deadline, Cancelled when the environment ends; requests from several threads at once.
 cam_add_doctest(ask cam_ask_tests ask.cpp)
+# The door of an environment (answer, answer_by): what is not declared is refused, and so is a client that writes to an
+# agent; the adapter of a client writes back to an agent that wrote to it.
+cam_add_doctest(requests cam_requests_tests requests.cpp)
 
 # An environment with no agent (EnvironmentConfig::m_stop_if_empty): it ends by default; with the option off, it runs no
 # turn and sleeps until an agent, a request or its reply arrives; stop() ends it.

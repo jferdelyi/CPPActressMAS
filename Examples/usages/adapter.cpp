@@ -56,7 +56,7 @@ namespace {
 	};
 
 	//! [adapter]
-	// Joins the agents to a line of text: what is sent to "line" is written on it, what is typed on it goes to an agent
+	// Joins the agents to a line of text: what is sent to "line" is written on it, what is typed on it is a request
 	class LineAdapter final : public cam::Adapter {
 		private:
 			std::string m_name = "line";
@@ -87,30 +87,29 @@ namespace {
 			//! [adapter]
 
 			//! [context]
-			// Typed on the line, from any thread: "tell <agent> <text>" sends, "ask <agent> <text>" waits for the reply
-			void typed(const std::string& p_verb, const std::string& p_agent, const std::string& p_text) {
+			// Typed on the line, from any thread: "tell <request> <text>" passes it on, "ask <request> <text>" waits for the
+			// answer
+			void typed(const std::string& p_verb, const std::string& p_request, const std::string& p_text) {
 				cam::AdapterContext* const l_context = m_context;
 				if (!l_context) {
 					return;
 				}
 				if (p_verb == "tell") {
-					if (const auto l_sent = l_context->send_by_name(p_agent, p_text); !l_sent) {
-						m_line.write("nobody: " + p_agent);
+					if (const auto l_sent = l_context->tell(p_request, p_text); !l_sent) {
+						m_line.write("nobody: " + p_request);
 					}
 				} else {
-					const auto l_reply = l_context->ask_by_name(p_agent, p_text, 5s).get();
+					const auto l_reply = l_context->ask(p_request, p_text, 5s).get();
 					m_line.write(l_reply ? l_reply.value()->as_text() : l_reply.error().m_message);
 				}
 			}
 			//! [context]
 
 			//! [context_id]
-			// The same, to an agent known by its id
-			std::string ask(const cam::AgentId& p_agent, const std::string& p_text) {
+			// Writes back to an agent that wrote to it, known by its id
+			void acknowledge(const cam::AgentId& p_agent) {
 				cam::AdapterContext& l_context = *m_context;
-				(void) l_context.send(p_agent, "a question comes from " + l_context.id().str());
-				const auto l_reply = l_context.ask(p_agent, p_text, 5s).get();
-				return l_reply ? l_reply.value()->as_text() : l_reply.error().m_message;
+				(void) l_context.send(p_agent, "a line written by " + l_context.id().str());
 			}
 			//! [context_id]
 	};
@@ -147,40 +146,39 @@ TEST_CASE("an adapter joins a bus to the agents of an environment") {
 	const auto l_adapter = std::make_shared<LineAdapter>(l_line);
 	cam::Environment l_environment({.m_stop_if_empty = false});
 	const cam::AgentId l_clerk = l_environment.add<Clerk>("clerk");
+	l_environment.answer_by("desk", "clerk");
 	REQUIRE(l_environment.attach(l_adapter));
 	cam::Run l_simulation = l_environment.start_in_background();
 
-	l_adapter->typed("ask", "clerk", "time?");
-	l_adapter->typed("tell", "clerk", "closed today");
+	l_adapter->typed("ask", "desk", "time?");
+	l_adapter->typed("tell", "desk", "closed today");
 	CHECK(wait_until([&] { return l_line.written().size() == 3; }));
 	l_adapter->typed("tell", "nobody", "hello");
-	CHECK(l_adapter->ask(l_clerk, "time?") == "noon");
+	l_adapter->acknowledge(l_clerk);
 	CHECK(wait_until([&] { return l_line.written().size() == 5; }));
 
 	l_environment.stop();
 	l_simulation.wait();
 	REQUIRE(l_environment.detach("line"));
 	CHECK(l_line.written() == std::vector<std::string>{"open as line", "noon", "noted: closed tod", "nobody: nobody",
-													   "noted: a question", "closed"});
+													   "noted: a line wri", "closed"});
 }
 
-TEST_CASE("a program without agents asks those of another, and lends them its bus") {
+TEST_CASE("a program without agents asks another, and lends them its bus") {
 	const cam::NetworkConfig l_network = {.m_namespace = "usages-client"};
-	cam::Environment l_environment({.m_network = l_network, .m_stop_if_empty = false});
-	const cam::AgentId l_clerk = l_environment.add<Clerk>("clerk");
+	cam::Environment l_environment(
+		{.m_network = l_network, .m_endpoint = {.m_name = "office"}, .m_stop_if_empty = false});
+	l_environment.add<Clerk>("clerk");
+	l_environment.answer_by("desk", "clerk");
 	const cam::Run l_simulation = l_environment.start_in_background();
 
 	Line l_line;
 	{
 		cam::Client l_client(l_network);
-		REQUIRE(wait_until([&] { return l_client.ask(l_clerk, "time?", 5s).get().has_value(); }));
 		//! [client]
-		const cam::SendOptions l_everywhere = {.m_scope = cam::Scope::Network};
-		const auto l_by_name = l_client.ask_by_name("clerk", "time?", 5s, l_everywhere).get();
-		CHECK(l_by_name.value()->as_text() == "noon");
-
-		const auto l_by_id = l_client.ask(l_clerk, "time?", 5s).get();  // the id came in a message, say
-		CHECK(l_by_id.value()->as_text() == "noon");
+		REQUIRE(l_client.wait_for_environment("office", 5s));
+		const auto l_answer = l_client.ask("office", "desk", "time?", 5s).get();
+		CHECK(l_answer.value()->as_text() == "noon");
 		//! [client]
 		//! [client_adapter]
 		// A gateway: a bus joined to the agents of the namespace, in a program that hosts none

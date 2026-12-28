@@ -30,7 +30,8 @@ ctest --preset debug-unit
 | `unit.ask_agents` | what an agent waits for: the replies of others, or a number of turns |
 | `unit.background`, `unit.random` | a simulation in the background; its draws |
 | `unit.meeting` | environments that find each other, and a move that did not take place |
-| `unit.ask` | a question to an agent, and its reply, its deadline or its end |
+| `unit.ask` | a request to an environment that an agent answers: its reply, its deadline or its end |
+| `unit.requests` | what an environment answers to the outside, and what it refuses |
 | `unit.client` | a program that joins without running agents |
 | `unit.admin` | the administration channel: what it reads, what it refuses |
 | `unit.adapter` | an adapter, with a bus made of memory |

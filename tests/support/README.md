@@ -9,6 +9,7 @@ The headers here are the target `CPPActressMAS::test_support`.
 | `wait_until.hpp` | waits for a condition, with a deadline |
 | `Peer.hpp`, `PeerProcess.hpp` | a second process: its agents, and how to start and kill it |
 | `MemoryAdapter.hpp` | an adapter whose bus is the test itself |
+| `NetworkLike.hpp` | the loopback of the process, told as a network |
 | `ActressMasRelay.hpp`, `actressmas_relay.cpp` | a server with the rules of the C# one, without .NET |
 | `tcp_probe.hpp`, `environment.hpp` | is a port open; environment variables |
 | `doctest_main.cpp` | the `main` of the doctest programs |

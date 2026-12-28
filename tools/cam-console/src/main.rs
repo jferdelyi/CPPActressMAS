@@ -32,13 +32,14 @@ Utilisation : cam-console [options]
 Options :
   -n, --namespace <espace>     l'espace lu (défaut : celui du dernier lancement, sinon default)
       --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts:// ;
+                               chiffré : ?ca=ca.pem&cert=cert.pem&key=key.pem à la fin ;
                                sans URL, la boucle locale de la machine
       --lang fr|en             la langue de la fenêtre (défaut : celle du dernier lancement, sinon en)
   -h, --help                   cette aide
       --version                la version de cam-console et du protocole
 
-Une action (pause, reprise, un tour, ajout, retrait, déplacement) demande le rôle action : depuis la machine, par
-défaut ; depuis un réseau, grisée tant que l'environnement ne l'ouvre pas. Un message n'est pas une action.
+Une action (pause, reprise, un tour, ajout, retrait, déplacement, message) demande le rôle action : depuis la machine, par
+défaut ; depuis un réseau, grisée tant que l'environnement ne l'ouvre pas.
 Sans URL, sur cette machine (la boucle locale de la machine) ; le dossier de rendez-vous suit CAM_LOCAL_DIR.
 Codes de sortie : 0 fenêtre fermée, 1 échec, 2 commande mal écrite.";
 
@@ -49,13 +50,14 @@ Usage: cam-console [options]
 Options:
   -n, --namespace <namespace>  the namespace read (default: the one of the last launch, otherwise default)
       --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://;
+                               encrypted: ?ca=ca.pem&cert=cert.pem&key=key.pem at the end;
                                without a URL, the loopback of the machine
       --lang fr|en             the language of the window (default: the one of the last launch, otherwise en)
   -h, --help                   this help
       --version                the version of cam-console and of the protocol
 
-An action (pause, resume, one turn, add, remove, move) needs the role act: from the machine, by default; over a
-network, grey until the environment opens it. A message is not an action.
+An action (pause, resume, one turn, add, remove, move, message) needs the role act: from the machine, by default; over a
+network, grey until the environment opens it.
 Without a URL, on this machine (the loopback of the machine); the rendezvous folder follows CAM_LOCAL_DIR.
 Exit codes: 0 window closed, 1 failure, 2 command badly written.";
 

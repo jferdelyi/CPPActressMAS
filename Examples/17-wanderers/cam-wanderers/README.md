@@ -57,8 +57,8 @@ cargo run --release --manifest-path tools/Cargo.toml -p cam-wanderers -- --url z
 ```
 
 Over a network, a tool only reads, unless the environment lets it act ([docs/ADMIN.md](../../../docs/ADMIN.md)). The dots
-walk, the buttons are grey, and a save is made without a pause: an agent on its way may be missing. Holding a wanderer
-and opening the walls still work: they are messages, not actions.
+walk, the buttons are grey, and a save is made without a pause: an agent on its way may be missing. Holding a
+wanderer and opening the walls are actions too: the box is grey, and the pointer stops no one.
 
 ## What it sends to the agents
 

@@ -19,7 +19,6 @@
 
 #include <utility>
 
-#include <CPPActressMAS/detail/Admin.h>
 #include <CPPActressMAS/transport/codec/ContentCodec.h>
 
 namespace {
@@ -28,8 +27,11 @@ namespace {
 	using cam::ErrorCode;
 	using cam::make_error;
 
-	// The name of the sender of a request made from outside the agents: unknown
-	const std::string s_no_name;
+	// What an adapter of a client gets when it names no environment
+	cam::Error no_request() {
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "a client answers no request: name the environment asked");
+	}
 
 	// Without a protocol, the loopback of the machine in that namespace, joined at once like a network
 	cam::NetworkConfig joined(cam::NetworkConfig p_network) {
@@ -76,38 +78,9 @@ std::optional<std::string> cam::Client::wait_for_environment(const std::string& 
 	return m_member.wait_for_environment(p_name, p_timeout);
 }
 
-cam::FutureReply cam::Client::ask(const AgentId& p_receiver_id, Content p_content,
-								  const std::chrono::milliseconds p_timeout, const SendOptions& p_options) const {
-	// Registered before the send: an adapter of the client may answer before this call returns
-	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
-	if (auto l_sent = send(l_address, s_no_name, p_receiver_id, std::move(p_content).take(), p_options); !l_sent) {
-		m_member.fail_ask(l_address, l_sent.error());
-	}
-	return std::move(l_reply);
-}
-
-cam::FutureReply cam::Client::ask_by_name(const std::string& p_receiver_name, Content p_content,
-										  const std::chrono::milliseconds p_timeout,
-										  const SendOptions& p_options) const {
-	auto [l_address, l_reply] = m_member.open_ask(p_timeout);
-	// The administration service is the one of an environment, asked by its id (ask_environment): a client has none
-	if (p_receiver_name == Admin::NAME) {
-		m_member.fail_ask(l_address,
-						  make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
-									 "a client has no administration service: ask an environment by its id"));
-		return std::move(l_reply);
-	}
-	// With the local scope, no adapter of that name means no reply: said at once rather than at the deadline
-	if (p_options.m_scope == Scope::Local && !m_member.has_named_adapter(p_receiver_name)) {
-		m_member.fail_ask(l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
-												"no adapter named " + p_receiver_name));
-		return std::move(l_reply);
-	}
-	if (auto l_sent = send_by_name(l_address, s_no_name, p_receiver_name, std::move(p_content).take(), p_options);
-		!l_sent) {
-		m_member.fail_ask(l_address, l_sent.error());
-	}
-	return std::move(l_reply);
+cam::FutureReply cam::Client::ask(const std::string& p_environment, const std::string& p_request, Content p_content,
+								  const std::chrono::milliseconds p_timeout) const {
+	return m_member.ask_request(p_environment, p_request, std::move(p_content).take(), p_timeout);
 }
 
 cam::FutureReply cam::Client::ask_environment(const std::string& p_environment_id, json p_request,
@@ -151,6 +124,14 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 	const auto l_sender = AgentId::parse(p_envelope.m_sender_agent);
 	if (!l_sender || p_envelope.m_target_kind == TargetKind::Environment) {
 		// A request of the administration channel (a tool of before 1.2, a forged send): a client has none
+		m_member.m_endpoint->count_rejected();
+		return;
+	}
+	if (m_member.take_refusal(p_envelope)) {
+		return;
+	}
+	// Another client reaches neither its adapters nor the requests made here
+	if (m_member.is_client(p_envelope.m_sender_environment)) {
 		m_member.m_endpoint->count_rejected();
 		return;
 	}
@@ -198,23 +179,14 @@ cam::Result<void> cam::Client::send(const AgentId& p_sender_id, const std::strin
 	return m_member.send(p_sender_id, p_sender_name, p_receiver_id, p_content, p_options);
 }
 
-cam::Result<void> cam::Client::send_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
-											const std::string& p_receiver_name, MessageContent&& p_content,
-											const SendOptions& p_options) const {
-	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
-	// The first adapter of that name here; with the network scope, the first agent of that name in each environment too
-	(void) m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, false, true,
-												{});
-	if (p_options.m_scope != Scope::Network) {
-		return {};
-	}
-	return m_member.send_to_network(transport::TargetKind::Name, p_receiver_name, true, p_sender_id, p_sender_name,
-									p_content, p_options);
+cam::Result<void> cam::Client::Host::adapter_tell(const AgentId&, const std::string&, AdminRole, const std::string&,
+												  MessageContent) {
+	return no_request();
 }
 
-cam::SendOptions cam::Client::adapter_options() const {
-	SendOptions l_options;
-	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
-	l_options.m_scope = m_member.is_offline() ? Scope::Local : Scope::Network;
-	return l_options;
+cam::FutureReply cam::Client::Host::adapter_ask(AdminRole, const std::string&, MessageContent,
+												const std::chrono::milliseconds p_timeout) {
+	auto [l_address, l_reply] = m_client.m_member.open_ask(p_timeout);
+	m_client.m_member.fail_ask(l_address, no_request());
+	return std::move(l_reply);
 }

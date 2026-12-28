@@ -74,6 +74,12 @@ namespace {
 		void action(const cam::MessagePointer&) override {}
 	};
 
+	// What the outside may ask
+	void open_requests(cam::Environment& p_site) {
+		p_site.answer_by("supervisor", "supervisor");
+		p_site.answer_by("mute", "mute");
+	}
+
 	// Runs an environment in a thread; stops it and waits for its end when the test case ends, passed or failed.
 	struct Started {
 		explicit Started(cam::Environment& p_environment) :
@@ -111,6 +117,7 @@ namespace {
 TEST_CASE("the bus pushes to an agent, asks it, and reads the value the agent set") {
 	g_recorder.clear();
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
 	REQUIRE(l_site.attach(l_web));
@@ -159,6 +166,7 @@ TEST_CASE("the bus pushes to an agent, asks it, and reads the value the agent se
 
 TEST_CASE("the bus asks the administration service through a route with the payload alone") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
 	REQUIRE(l_site.attach(l_web));
@@ -180,6 +188,7 @@ TEST_CASE("the bus asks the administration service through a route with the payl
 TEST_CASE("with a token, a request without it or with another one gets 401 and reaches no agent") {
 	g_recorder.clear();
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	cam::RestAdapterConfig l_config = web();
 	l_config.m_token = "s3cret-token";
@@ -228,6 +237,7 @@ TEST_CASE("without a token, listening beyond the machine is refused, unless anyo
 	for (const char* l_host: {"0.0.0.0", "", "::", "127.example.org", "192.0.2.1"}) {
 		CAPTURE(l_host);
 		cam::Environment l_site(site());
+		open_requests(l_site);
 		cam::RestAdapterConfig l_config = web();
 		l_config.m_host = l_host;
 		const auto l_attached = l_site.attach(std::make_shared<cam::RestAdapter>("web", l_config));
@@ -237,12 +247,14 @@ TEST_CASE("without a token, listening beyond the machine is refused, unless anyo
 	for (const char* l_host: {"localhost", "127.0.0.1"}) {
 		CAPTURE(l_host);
 		cam::Environment l_site(site());
+		open_requests(l_site);
 		cam::RestAdapterConfig l_config = web();
 		l_config.m_host = l_host;
 		CHECK(l_site.attach(std::make_shared<cam::RestAdapter>("web", l_config)));
 	}
 	for (const bool l_token: {true, false}) {
 		cam::Environment l_site(site());
+		open_requests(l_site);
 		cam::RestAdapterConfig l_config = web();
 		l_config.m_host = "0.0.0.0";
 		l_config.m_token = l_token ? "s3cret-token" : "";
@@ -258,6 +270,7 @@ TEST_CASE("without a token, listening beyond the machine is refused, unless anyo
 
 TEST_CASE("without a token, the page of another site gets 403, a program and a page of the machine are served") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
 	REQUIRE(l_site.attach(l_web));
@@ -300,6 +313,7 @@ TEST_CASE("without a token, the page of another site gets 403, a program and a p
 
 TEST_CASE("a question without a reply, to no agent, or too large, and a path without route, get their status") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	l_site.add<Mute>("mute");
 	cam::RestAdapterConfig l_config = web();
@@ -330,8 +344,9 @@ TEST_CASE("a question without a reply, to no agent, or too large, and a path wit
 	CHECK(l_web->statistics().m_unanswered == 2);
 }
 
-TEST_CASE("offline, a push to a name no agent has is refused with 404 and counted") {
+TEST_CASE("offline, a push to a request nobody answers is refused with 404 and counted") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	cam::RestAdapterConfig l_config = web();
 	l_config.m_push.push_back({"/v1/nobody", "nobody"});
@@ -348,6 +363,7 @@ TEST_CASE("offline, a push to a name no agent has is refused with 404 and counte
 
 TEST_CASE("a method that a path does not take gets 405 and the methods it takes; a path that is nothing gets 404") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Supervisor>("supervisor");
 	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
 	const auto l_id = l_site.attach(l_web);
@@ -385,6 +401,7 @@ TEST_CASE("a method that a path does not take gets 405 and the methods it takes;
 
 TEST_CASE("a request beyond the queue of the server is turned away and counted") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Mute>("mute");
 	cam::RestAdapterConfig l_config = web();
 	l_config.m_threads = 1;
@@ -413,6 +430,7 @@ TEST_CASE("a request beyond the queue of the server is turned away and counted")
 
 TEST_CASE("an adapter already open is refused by another environment, and goes on serving the first") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	cam::Environment l_other(site());
 	const auto l_web = std::make_shared<cam::RestAdapter>("web", web());
 	REQUIRE(l_site.attach(l_web));
@@ -427,6 +445,7 @@ TEST_CASE("an adapter already open is refused by another environment, and goes o
 
 TEST_CASE("a port taken by another server is refused, and a detached adapter no longer listens") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	const auto l_first = std::make_shared<cam::RestAdapter>("first", web());
 	REQUIRE(l_site.attach(l_first));
 	const std::uint16_t l_port = l_first->port();
@@ -447,6 +466,7 @@ TEST_CASE("a port taken by another server is refused, and a detached adapter no 
 
 TEST_CASE("a question in progress when the adapter is detached ends at once") {
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	l_site.add<Mute>("mute");
 	cam::RestAdapterConfig l_config = web();
 	l_config.m_ask_timeout = 10s;
@@ -472,9 +492,11 @@ TEST_CASE("a question in progress when the adapter is detached ends at once") {
 TEST_CASE("a question to an environment that stays idle ends at its deadline all the same") {
 	// No agent: the environment stays idle, and still ends the request at its deadline
 	cam::Environment l_site(site());
+	open_requests(l_site);
 	REQUIRE(l_site.attach(std::make_shared<cam::test::MemoryAdapter>("silent")));
 	cam::RestAdapterConfig l_config = web();
 	l_config.m_ask = {{"/v1/silent", "silent"}};
+	l_site.answer_by("silent", "silent");
 	const auto l_web = std::make_shared<cam::RestAdapter>("web", l_config);
 	REQUIRE(l_site.attach(l_web));
 	const Started l_started(l_site);

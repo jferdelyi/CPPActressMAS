@@ -15,9 +15,18 @@ Three gestures cross an adapter:
 
 | Gesture | Through | Example |
 |---|---|---|
-| the bus pushes | `AdapterContext::send`, `send_by_name` | a station publishes its power, the supervisor receives it |
-| the bus asks | `AdapterContext::ask`, `ask_by_name` | an operator asks the state of the site, the supervisor answers |
+| the bus gives an order | `AdapterContext::tell(request, content)` | a station publishes its power |
+| the bus asks | `AdapterContext::ask(request, content, timeout)` | an operator asks the state of the site |
 | an agent acts on the bus | the agent sends to the adapter | the supervisor lowers the setpoint of a station |
+
+**A bus never reaches an agent.** It makes requests, by their names, and the environment answers those it declared:
+
+``` cpp
+l_environment.answer("state", [&](const cam::Message&) { return l_environment.agents_count(); });  // answered here
+l_environment.answer_by("power", "supervisor");                                                    // or by an agent
+```
+
+Any other request is refused ([06-ask](../Examples/06-ask/README.md)).
 
 ## The interface
 
@@ -34,52 +43,41 @@ public:
 ```
 
 `Environment::attach(adapter)` gives it the id and the name of an agent and opens it; `Environment::detach(name)` closes
-it. `cam::Client::attach` and `detach` do the same for a gateway: the presence of the client lists its adapters, so that
-the agents of the namespace reach and answer them, though no list of environments shows the client itself
-([`PROTOCOL.md`](PROTOCOL.md), A client). A client has no agent nor administration service: an adapter it carries asks
-the agents and the environments of the namespace, not those of its client.
+it. [`usages/adapter.cpp`](../Examples/usages/adapter.cpp) is a whole one, in a few lines.
 
-- **Reached as an agent.** A message sent to the adapter by id, by name or by fragment of name reaches it, from this
-  environment or from another one: the adapter is announced like an agent (presence, directory events). By name, the
-  agents of that name come first; the adapter has its turn without one, or with `m_to_all`.
-- **Not an agent.** It has no turns and no behavior, receives no broadcast, and does not count as an agent: an
-  environment with adapters only stays idle (`EnvironmentConfig::m_stop_if_empty = false`) and still serves them.
-- **Received at the turn boundary.** `receive` is called at the turn boundary (or when an idle environment wakes), on
-  the thread of the environment, in the order the messages were sent. It must not block: a bus that writes slowly queues
-  the write. It is never called while the adapter closes.
-- **Sending and asking.** The context sends and asks as the outside of the agents does, under the id and the name of
-  the adapter: the reply of an agent to what the adapter sent comes back to it. `send_by_name` and `ask_by_name` reach
-  the first agent of the name in each environment, here and, once the environment is connected, in the others.
-  Offline, the environment knows every agent: `send_by_name` to a name no agent nor adapter has fails with
-  `UnknownDestination`, so that the adapter counts it (an agent's own send drops such a message, as in ActressMAS);
-  online, another environment may have the name, and the message goes there. The context can be used from any thread
-  (the threads of the bus).
-- **Bounds at the edge.** The boxes of the environment (of its agents, its adapters, its administration service)
-  have no bound, as in ActressMAS: the agents fill them, and the requests of a bus reach them through the queues of
-  its adapter, which are bounded (`m_max_queued` of the REST adapter, `m_max_questions` of the MQTT one).
-- **A reserved name.** `cam-admin` is the name of the administration service of the environment: `attach` refuses an
-  adapter of that name (`AlreadyExists`), as `add` refuses an agent of that name.
+- **The agents reach it as an agent**: by its id, its name or a fragment of it, from this environment or another. By name,
+  an agent of that name comes first.
+- **It is not an agent**: no turn, no broadcast, not counted. An environment with adapters only stays alive with
+  `m_stop_if_empty = false`.
+- **`receive` must not block.** It is called between two turns, in the order of the messages; a slow bus queues its
+  writes.
+- **The context may be used from any thread.** `AdapterContext::send(id, content)` replies to an agent that wrote to the
+  adapter.
+- **`cam-admin` is a reserved name**: no adapter takes it.
+
+**Carried by a client.** `cam::Client::attach` makes a gateway, a program with adapters and no agent. A client answers no
+request: the route names the environment it asks (`m_environment`). There, the adapter may write by id to the agents that
+wrote to it, and to no other.
 
 ## Routes
 
-The adapters of this library map a pattern of their bus to the name of an agent with a `cam::AdapterRoute`:
+The adapters of this library turn a pattern of their bus into a request with a `cam::AdapterRoute`:
 
 ``` cpp
 struct AdapterRoute {
 	std::string m_pattern;        // an MQTT topic filter, an HTTP path
-	std::string m_agent;          // the name of the agent
+	std::string m_request;        // the request it makes
 	bool m_payload_only = false;  // true: the payload alone, as it came
+	std::string m_environment;    // the environment asked; empty: the one that holds the adapter
 };
 ```
 
-By default the agent receives the payload wrapped with where it came from (`{"topic": ..., "payload": ...}` for MQTT,
-`{"path": ..., "payload": ...}` for HTTP). With `m_payload_only`, it receives the payload alone: a JSON value, or a text.
+By default the request comes with the payload and where it was sent (`{"topic": ..., "payload": ...}` for MQTT,
+`{"path": ..., "payload": ...}` for HTTP). With `m_payload_only`, it is the payload alone: a JSON value, or a text.
 
-**The administration service through any adapter.** A route to the name `cam-admin` with the payload alone reaches the
-administration service of the environment ([`ADMIN.md`](ADMIN.md)), which reads the request as its own protocol: the
-adapter knows nothing of administration. Through an adapter, the service reads only: an adapter attached with
-`Environment::attach(adapter, cam::AdminRole::Act)` may also act (pause, a turn, add, remove, move), so that its bus must
-let in only those who may.
+**The administration channel through a bus.** A route to the request `cam-admin`, with the payload alone, reaches the
+administration service of the environment ([`ADMIN.md`](ADMIN.md)). It reads only, unless the adapter is attached with
+`Environment::attach(adapter, cam::AdminRole::Act)`: then let in only those who may act.
 
 ``` cpp
 .m_ask = {{"site/admin", "cam-admin", true}}      // MQTT: a tool publishes {"cam-admin": 1, "op": "agents"}
@@ -95,8 +93,8 @@ let in only those who may.
 ``` cpp
 auto l_stations = std::make_shared<cam::MqttAdapter>("stations", cam::MqttAdapterConfig{
 	.m_host = "127.0.0.1", .m_port = 1883,
-	.m_push = {{"site/stations/+/power", "supervisor"}},   // the bus pushes to the agent "supervisor"
-	.m_ask = {{"site/operator/state", "supervisor"}}});   // the bus asks it (MQTT 5)
+	.m_push = {{"site/stations/+/power", "power"}},   // an order: the request "power"
+	.m_ask = {{"site/operator/state", "state"}}});   // a question: the request "state" (MQTT 5)
 l_environment.attach(l_stations);
 // in an agent: act on the bus
 send_by_name("stations", cam::json{{"topic", "site/stations/07/setpoint"}, {"payload", 32}});
@@ -104,8 +102,8 @@ send_by_name("stations", cam::json{{"topic", "site/stations/07/setpoint"}, {"pay
 
 | Gesture | Contract |
 |---|---|
-| push | a message on a topic of a filter of `m_push` (MQTT wildcards `+` and `#`) is sent to the agent of the name as `{"topic": "...", "payload": ...}`, or its payload alone |
-| ask | a message on a topic of a filter of `m_ask` is asked to the agent of the name, with the same content; its reply is published on the response topic of the question (MQTT 5), with its correlation data; a question without a response topic is counted and left; a topic of both lists is asked |
+| push | a message on a topic of a filter of `m_push` (MQTT wildcards `+` and `#`) makes the request of its route with `{"topic": "...", "payload": ...}`, or its payload alone |
+| ask | a message on a topic of a filter of `m_ask` makes the request of its route, with the same content; the answer is published on the response topic of the question (MQTT 5), with its correlation data; a question without a response topic is counted and left; a topic of both lists is asked |
 | act | a message of an agent to the adapter, `{"topic": "...", "payload": ..., "retain": false}` (a JSON value or a JSON text), is published |
 
 **TLS.** `m_tls` encrypts the connection and checks the certificate of the broker, as `Protocol::Mqtts` does for the
@@ -123,10 +121,10 @@ A certificate given without `m_tls` is refused, and `attach` says why a certific
 A payload of the bus is read as JSON when it is JSON (`42`, `{"q": "state"}`), as a text otherwise (`hello`). A
 payload published is the string itself for a string, compact JSON for any other value. The quality of service is 1.
 
-`statistics()` counts what the adapter did: pushed, asked, answered, unanswered (no agent of the name, no reply in
+`statistics()` counts what the adapter did: pushed, asked, answered, unanswered (nobody answers that request, no reply in
 `m_ask_timeout`, the environment ended), without response topic, published, refused (a message of an agent that is not
-an order, a publication the broker refused, a message of the bus no agent could take, offline a name nobody has, a
-question beyond the bound). The questions wait for their turn: one at a time awaits its reply, at most
+an order, a publication the broker refused, an order nobody takes, a question
+beyond the bound). The questions wait for their turn: one at a time awaits its reply, at most
 `m_max_questions` (1024, 0 for no bound) wait behind it, and one more is not asked and gets no answer.
 
 The example `11-adapter` plays a site of charging stations behind an MQTT adapter: `AdapterMqtt [host port]` ([Examples/11-adapter/README.md](../Examples/11-adapter/README.md)).
@@ -135,15 +133,15 @@ The example `11-adapter` plays a site of charging stations behind an MQTT adapte
 
 `cam::RestAdapter` ([`adapter/rest/RestAdapter.h`](../transports/adapter/rest/RestAdapter.h)), built with the option
 `CAM_ADAPTER_REST` (cpp-httplib 0.71.0, one header, fetched by CMake), the library `CPPActressMAS_rest_adapter`, serves
-HTTP/1.1. It listens on `127.0.0.1` by
+HTTP/1.1, or HTTPS with a certificate. It listens on `127.0.0.1` by
 default: the machine only.
 
 ``` cpp
 auto l_web = std::make_shared<cam::RestAdapter>("web", cam::RestAdapterConfig{
 	.m_port = 8080,                                          // 0: a free port, read by port()
 	.m_token = l_token,                                      // asked of each request
-	.m_push = {{"/v1/stations/:id/power", "supervisor"}},    // the bus pushes to the agent "supervisor"
-	.m_ask = {{"/v1/site/state", "supervisor"},              // the bus asks it
+	.m_push = {{"/v1/stations/:id/power", "power"}},         // an order: the request "power"
+	.m_ask = {{"/v1/site/state", "state"},                   // a question: the request "state"
 			  {"/v1/cam-admin", "cam-admin", true}}});       // and the administration service
 l_environment.attach(l_web);
 // in an agent: set the value of a path, read by a GET
@@ -152,8 +150,8 @@ send_by_name("web", cam::json{{"path", "/v1/stations/07/setpoint"}, {"payload", 
 
 | Gesture | Contract |
 |---|---|
-| push | a POST on a path of `m_push` is sent to the agent of the name as `{"path": "...", "payload": ...}`, or its payload alone; answered 202 |
-| ask | a GET or a POST on a path of `m_ask` is asked to the agent of the name, with the same content; its reply is the body of the answer (200), `application/json` for a JSON value, `text/plain` for a text |
+| push | a POST on a path of `m_push` makes the request of its route with `{"path": "...", "payload": ...}`, or its payload alone; answered 202 |
+| ask | a GET or a POST on a path of `m_ask` makes the request of its route, with the same content; the answer is the body of the answer (200), `application/json` for a JSON value, `text/plain` for a text |
 | act | a message of an agent to the adapter, `{"path": "/...", "payload": ...}` (a JSON value or a JSON text), is the value of that path: a GET of the path reads the last one (200), 404 before any |
 
 A path is exact, or takes `:name` segments (`/v1/stations/:id/power`); the content carries the path received. A body is
@@ -164,17 +162,20 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
 |---|---|
 | 401 | the token is missing or wrong |
 | 403 | without a token, a request from the page of another site, or for another name than the machine |
-| 404 | a path without route nor value; a push or a question to a name no agent has, when the environment knows every agent (offline) |
+| 404 | a path without route nor value; an order or a question that its environment does not answer |
 | 405 | a method that the path does not take, on a route or a path holding a value: `Allow` gives the ones it takes (`GET, POST` on a question; `POST` on a push, with `GET` once it holds a value; `GET` on a value) |
 | 413 | a body larger than `m_max_body` (1 MiB) |
 | 502 | a push or a question the network refused (its error in the body) |
 | 503 | the environment ended, or the adapter closes while the question waits |
-| 504 | no reply within `m_ask_timeout` (an online environment cannot tell at once that a name is unknown: it waits too) |
+| 504 | no reply within `m_ask_timeout` |
 
 - **Who may ask.** With `m_token`, each request carries it (`Authorization: Bearer <token>`), on any path. Without one,
   the adapter serves the programs of the machine and refuses the pages of other sites, that a browser of the machine
   shows (their `Origin`, `Sec-Fetch-Site` and `Host` tell them). Listening on another address than the machine's then
   fails `attach` (`InvalidConfiguration`). `m_allow_anonymous` lifts both: anyone is served.
+- **HTTPS.** `m_certificate_file` and `m_key_file` (PEM) encrypt the connections, TLS 1.2 at least. `m_client_ca_file` also
+  asks each client for a certificate that this authority signed: it may then listen beyond the machine without a token.
+  It needs OpenSSL, option `CAM_ADAPTER_REST_TLS`, on by default but under Windows, where it was not tried.
 - **Threads.** The server has its own thread and `m_threads` workers (4); a question holds one until its reply or its
   deadline. At most `m_max_queued` requests (1024, 0 for no bound) wait for a worker: one more is turned away, its
   connection closed without an answer (cpp-httplib does so), and counted refused. `receive` only keeps the value and
@@ -184,12 +185,12 @@ read as JSON when it is JSON, as a text otherwise; the parameters of a GET are a
   paths of CPPActressMAS protect their own sockets and do not depend on it.
 
 `statistics()` counts pushed, asked, answered, unanswered, values set, values read, and refused (a message of an agent
-that is not an order, a request no agent could take, one answered 401 or 403, one beyond `m_max_queued`). The example `Adapter`
+that is not an order, a request nobody takes, one answered 401 or 403, one beyond `m_max_queued`). The example `Adapter`
 (`Examples/11-adapter`) plays a site of charging stations, an operator and a tool over HTTP.
 
 ## Rights
 
-An adapter checks who asks with the means of its bus: a token for REST, the users and the certificates of the broker for
+An adapter checks who asks with the means of its bus: a token or a certificate for REST, the users and the certificates of the broker for
 MQTT. All those it lets in have the same rights: the administration service reads through an adapter, unless the adapter
 is attached with the role `act` ([`ADMIN.md`](ADMIN.md), Who can read and act). [SECURITY.md](../SECURITY.md) gives the
 safe settings. A message from an adapter already carries the id of the

@@ -219,7 +219,7 @@ namespace cam::test::peer {
 	 * @param p_client The client, in the namespace of the peer
 	 **/
 	inline void say_bye(const cam::Client& p_client) {
-		(void) p_client.ask_by_name("listener-a", std::string("bye"), 1s, {.m_scope = cam::Scope::Network});
+		(void) p_client.ask("peer-a", "bye", std::string("bye"), 1s);
 	}
 
 	/**
@@ -264,6 +264,8 @@ namespace cam::test::peer {
 		const cam::AgentId l_echo = l_a.add<Echo>("echo", p_stop);
 		l_a.add<Listener>("listener-a", p_recorder, p_stop);
 		l_b.add<Listener>("listener-b", p_recorder, p_stop);
+		l_a.answer_by("ping", "echo");  // what the outside may ask
+		l_a.answer_by("bye", "listener-a");
 		std::cout << "ready " << l_a.id() << " " << l_b.id() << std::endl;
 		std::cout << "agent echo " << l_echo.str() << std::endl;
 		std::thread l_thread_a(&cam::Environment::start, &l_a);

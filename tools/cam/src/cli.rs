@@ -18,8 +18,8 @@
 //! The command line of `cam`: a noun then a verb, as `ros2 node list`; the options may come anywhere.
 
 use crate::text::Lang;
-use cam_protocol::admin::MessageContent;
 use cam_protocol::network::Network;
+use cam_protocol::request::MessageContent;
 use serde_json::Value;
 use std::time::Duration;
 

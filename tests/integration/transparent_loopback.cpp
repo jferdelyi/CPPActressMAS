@@ -30,10 +30,12 @@
 #include <string>
 #include <thread>
 
+#include <CPPActressMAS/Client.h>
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 #include "Recorder.hpp"
+#include "wait_until.hpp"
 
 namespace {
 
@@ -405,22 +407,23 @@ TEST_SUITE("transparent_loopback") {
 	}
 
 	TEST_CASE(
-		"a request from outside reaches the agent of another environment of the process, and its reply comes back") {
+		"a request from outside reaches the agent that answers it in an environment of the process, and its reply comes back") {
 		g_recorder.clear();
-		TestEnvironment l_a("A");
 		TestEnvironment l_b("B");
-		l_a.add<Receiver>("r");
 		const cam::AgentId l_answerer = l_b.add<Answerer>("answerer");
-		l_a.start();
+		l_b.answer_by("repeat", "answerer");
 		l_b.start();
-		l_a.start();
-		auto l_reply = l_a.ask(l_answerer, std::string("hello"), 5s);
-		// The request leaves with A's turn, the answer with B's: the answerer replies to an address of A that no
-		// directory knows, reached through the environment the request came from
-		for (int l_turn = 0; l_turn < 6 && l_reply.wait_for(0s) != std::future_status::ready; ++l_turn) {
-			l_a.start();
-			l_b.start();
-		}
+		const cam::Client l_client;
+		REQUIRE(cam::test::wait_until([&l_client] { return !l_client.environments().empty(); }, 5s));
+		auto l_reply = l_client.ask(l_b.id(), "repeat", std::string("hello"), 5s);
+		// The answer leaves with B's turn: the answerer replies to an address that no directory knows, reached through
+		// the client the request came from
+		(void) cam::test::wait_until(
+			[&] {
+				l_b.start();
+				return l_reply.wait_for(5ms) == std::future_status::ready;
+			},
+			5s);
 		REQUIRE(l_reply.wait_for(0s) == std::future_status::ready);
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
@@ -437,12 +440,12 @@ TEST_SUITE("transparent_loopback") {
 		TestEnvironment l_a("A", Mode::Sequential, l_network);
 		TestEnvironment l_b("B", Mode::Sequential, l_network);
 		l_a.add<Receiver>("r");
-		const cam::AgentId l_answerer = l_b.add<Answerer>("answerer");
+		l_b.add<Receiver>("r");
 		l_a.start();
 		l_b.start();
 		l_a.start();
 		// The request ends at A's next boundary (deadline already passed), before B answers it
-		auto l_reply = l_a.ask(l_answerer, std::string("late"), 0ms);
+		auto l_reply = l_a.ask_environment(l_b.id(), cam::json{{"cam-admin", 1}, {"op", "agents"}}, 0ms);
 		l_a.start();
 		const auto l_result = l_reply.get();
 		REQUIRE_FALSE(l_result);
@@ -450,7 +453,6 @@ TEST_SUITE("transparent_loopback") {
 		const std::uint64_t l_unknown = l_a.statistics().m_unknown_destination;
 		l_b.start();  // the answer goes back to A
 		l_a.start();
-		CHECK(g_recorder.contains("answerer:answer:ok"));
 		CHECK(l_a.statistics().m_unknown_destination == l_unknown + 1);
 		// No message ever came from this address: no route to it
 		const auto l_nowhere = l_b.send("ext", cam::AgentId::generate(), raw(s_hello));

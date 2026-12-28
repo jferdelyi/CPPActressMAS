@@ -27,8 +27,8 @@ mod fixture;
 
 use cam_console::model::{AgentRow, EnvironmentReading, Lang, Reading};
 use cam_console::reader::{self, Act, Command, Names, Outcome};
-use cam_protocol::admin::MessageContent;
 use cam_protocol::error::{Error, ErrorKind};
+use cam_protocol::request::MessageContent;
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect};
 use egui::accesskit::{Action, Live, Role, Toggled};
 use egui_kittest::Harness;
@@ -701,12 +701,10 @@ fn an_agent_is_moved_where_its_type_is_accepted_and_the_selection_follows_it() {
 #[test]
 fn a_client_that_only_reads_sees_the_actions_grey_and_why() {
     let harness = harness_of(settings(Lang::Fr, ThemeChoice::Light), egui::vec2(1440.0, 900.0), site_where(|answer| answer["role"] = json!("read")));
-    for button in ["Pause", "Un tour", "Ajouter un agent…", "Ajouter un environnement…", "Arrêter l'environnement…", "Déplacer", "Retirer…"] {
+    for button in ["Pause", "Un tour", "Ajouter un agent…", "Ajouter un environnement…", "Arrêter l'environnement…", "Déplacer", "Retirer…", "Envoyer"] {
         assert!(disabled(&harness, button), "{button}");
     }
     assert!(says(&harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md)."));
-    // A message is not an action of the channel
-    assert!(!disabled(&harness, "Envoyer"));
 }
 
 #[test]
@@ -719,7 +717,7 @@ fn a_message_is_sent_as_a_text_or_as_json_read_first() {
     click(&mut harness, "Envoyer");
     let sent = Act { environment: "e1".into(), action: reader::Action::Send { agent: AGENT_IDS[6].into(), content: MessageContent::Text("bonjour".into()) }, names: station_07() };
     assert_eq!(acts(&harness), std::slice::from_ref(&sent));
-    harness.state_mut().take_outcome(Outcome { act: sent, result: Ok(serde_json::Value::Null) });
+    harness.state_mut().take_outcome(Outcome { act: sent, result: Ok(json!({"cam-admin": 1, "op": "send"})) });
     harness.run_steps(3);
     assert!(says(&harness, "Envoyé à borne-07 dans « bornes-recharge »."));
     harness.get_by_role_and_label(Role::CheckBox, "JSON").click();

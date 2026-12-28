@@ -211,8 +211,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M26"
 file = "include/CPPActressMAS/Environment.h"
-old = '''p_type_name) == m_accepted_agent_types->end()) {'''
-new = '''p_type_name) != m_accepted_agent_types->end()) {'''
+old = '''p_type_name) == l_types.end()) {'''
+new = '''p_type_name) != l_types.end()) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_types_tests && ctest --preset core -R '^unit[.]agent_types$' --timeout 120 --output-on-failure'''
 
 # send() to several agents gives the error of its last failing receiver, not of its first
@@ -1244,6 +1244,58 @@ old = '''config.insert_json5("transport/link/tls/enable_mtls", "true")?;'''
 new = '''config.insert_json5("transport/link/tls/enable_mtls", "false")?;'''
 test = '''cargo test --locked --manifest-path tools/Cargo.toml -p cam-protocol --test zenoh with_certificates'''
 
+# A client writes straight to an agent
+[[mutation]]
+id = "M156"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''	if (!is_client(p_envelope.m_sender_environment)) {
+		return false;'''
+new = '''	if (true) {
+		return false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# Any adapter of a client writes to an agent that never wrote to it
+[[mutation]]
+id = "M157"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''return !l_agent || !m_correspondents.wrote_to(*l_agent, p_envelope.m_sender_agent, p_envelope.m_sender_name);'''
+new = '''return !l_agent;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# An agent is asked by its name, without being declared
+[[mutation]]
+id = "M158"
+file = "src/CPPActressMAS/EnvironmentRequests.cpp"
+old = '''	if (!l_answerer) {
+		return make_error('''
+new = '''	if (!l_answerer && !deliver_by_name(p_sender_id, p_sender_name, p_request, std::move(p_content), false, true, p_origin)) {
+		return make_error('''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# Who asked waits until the deadline when the function that answers failed
+[[mutation]]
+id = "M159"
+file = "src/CPPActressMAS/EnvironmentRequests.cpp"
+old = '''l_refuse(ErrorCode::Cancelled);'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# A request told gets an answer
+[[mutation]]
+id = "M160"
+file = "src/CPPActressMAS/EnvironmentRequests.cpp"
+old = '''const bool l_is_answered = !p_envelope.m_first_only;'''
+new = '''const bool l_is_answered = true;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# An agent asked to answer takes the name of the administration service
+[[mutation]]
+id = "M161"
+file = "src/CPPActressMAS/EnvironmentRequests.cpp"
+old = '''p_agent_name.empty() || p_agent_name == Admin::NAME'''
+new = '''p_agent_name.empty()'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
 # A content too large for one message is lost without a word
 [[mutation]]
 id = "M162"
@@ -1253,3 +1305,19 @@ old = '''HEADER_BYTES >
 new = '''HEADER_BYTES >
 			static_cast<std::size_t>(-1)) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
+
+# Any agent type arrives from the network
+[[mutation]]
+id = "M163"
+file = "src/CPPActressMAS/EnvironmentMigration.cpp"
+old = '''(!l_listed && p_is_local)'''
+new = '''!l_listed'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_agent_types_tests && ctest --preset core -R '^unit[.]agent_types$' --timeout 120 --output-on-failure'''
+
+# A client that only reads sends a message to an agent through the administration channel
+[[mutation]]
+id = "M164"
+file = "src/CPPActressMAS/detail/Admin.cpp"
+old = '''p_operation == "agent" || p_operation == "types";'''
+new = '''p_operation == "agent" || p_operation == "types" || p_operation == "send";'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''

@@ -23,7 +23,7 @@ client.leave();
 
 | File | What it holds |
 |---|---|
-| `src/admin.rs` | `AdminClient`: joins, lists the environments, asks, sends a message |
+| `src/admin.rs` | `AdminClient`: joins, lists the environments, asks |
 | `src/request.rs` | the requests, one function each |
 | `src/action.rs` | what an action did, or why it was refused, in words |
 | `src/doctor.rs` | the checks of `cam doctor` |

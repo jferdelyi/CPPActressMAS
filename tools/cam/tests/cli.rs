@@ -476,8 +476,8 @@ fn an_action_badly_aimed_exits_with_1_and_says_why() {
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
 }
 
-/// Over a network, which reads by default (docs/ADMIN.md): an action refused, a message (not an action) delivered.
-fn an_action_is_refused_and_a_message_delivered_over(folder: &Path, url: &str) {
+/// Over a network, which reads by default (docs/ADMIN.md): an action and a message refused.
+fn an_action_and_a_message_are_refused_over(folder: &Path, url: &str) {
     let (text, code) = cam(folder, &format!("--lang fr --url {url} env pause site"));
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("« site » refuse pause : ce client n'a que le rôle lecture."), "{text}");
@@ -485,25 +485,24 @@ fn an_action_is_refused_and_a_message_delivered_over(folder: &Path, url: &str) {
     assert_eq!(code, 0, "{text}");
     assert_eq!((field(&text, "En pause"), field(&text, "Rôle")), (Some("non"), Some("lecture")), "{text}");
     let (text, code) = cam(folder, &format!("--lang fr --url {url} msg send site display-1 bonjour"));
-    assert_eq!((text.trim(), code), ("Envoyé à display-1 dans « site ».", 0));
-    let answer = json_until(folder, &["--url", url, "agent", "info", "site", "display-1"], |answer| answer["observables"]["last"] == "bonjour");
-    assert_eq!(answer["observables"]["last"], "bonjour", "{answer}");
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("« site » refuse send : ce client n'a que le rôle lecture."), "{text}");
 }
 
 #[test]
 #[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
-fn an_action_is_refused_and_a_message_delivered_over_zenoh() {
+fn an_action_and_a_message_are_refused_over_zenoh() {
     // The host listens on 127.0.0.1:17509
     let folder = private_dir();
     let host = Host::start_with(&folder, "cli-zenoh-act", &["zenoh", "17509", "labo"]);
-    an_action_is_refused_and_a_message_delivered_over(&folder, "zenoh://127.0.0.1:17509/cli-zenoh-act");
+    an_action_and_a_message_are_refused_over(&folder, "zenoh://127.0.0.1:17509/cli-zenoh-act");
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
 }
 
 #[test]
 #[ignore = "needs the C++ admin host built with MQTT and a broker: CAM_ADMIN_HOST, CAM_MQTT_HOST, CAM_MQTT_PORT (rust.cam.mqtt)"]
-fn an_action_is_refused_and_a_message_delivered_over_mqtt() {
+fn an_action_and_a_message_are_refused_over_mqtt() {
     let (Ok(broker), Ok(port)) = (std::env::var("CAM_MQTT_HOST"), std::env::var("CAM_MQTT_PORT")) else {
         println!("SKIP: CAM_MQTT_HOST and CAM_MQTT_PORT are not set; the MQTT tests need a broker");
         return;
@@ -511,7 +510,7 @@ fn an_action_is_refused_and_a_message_delivered_over_mqtt() {
     let namespace = format!("cli-mqtt-act-{}", std::process::id());
     let folder = private_dir();
     let host = Host::start_with(&folder, &namespace, &["mqtt", &broker, &port, "labo"]);
-    an_action_is_refused_and_a_message_delivered_over(&folder, &format!("mqtt://{broker}:{port}/{namespace}"));
+    an_action_and_a_message_are_refused_over(&folder, &format!("mqtt://{broker}:{port}/{namespace}"));
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0"), "{output}");
 }

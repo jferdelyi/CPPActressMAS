@@ -496,22 +496,19 @@ fn a_wanderer_dropped_at_a_point_of_its_own_zone_jumps_there_and_walks_on_from_t
 }
 
 #[test]
-#[ignore = "needs the example Wanderers: CAM_WANDERERS_HOST, set by ctest (rust.cam.zenoh)"]
-fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_sent_its_place_still_over_zenoh() {
-    // The program listens on 127.0.0.1:17494; a network reads by default, and the place of a wanderer is a message, not
-    // an action of the channel
+#[ignore = "needs the example Wanderers built with Zenoh: CAM_WANDERERS_HOST, set by ctest (rust.cam.zenoh)"]
+fn from_a_network_that_only_reads_a_wanderer_dropped_in_its_own_zone_is_refused_and_why_over_zenoh() {
+    // The program listens on 127.0.0.1:17494; a network reads by default (docs/ADMIN.md)
     let folder = folder("cam-wanderers-zenoh-stay");
     let host = Host::start(&folder, &["wanderers-zenoh-stay", "zenoh", "17494"]);
-    let url = "zenoh://127.0.0.1:17494/wanderers-zenoh-stay";
-    let watcher = Reader::spawn_with(ReaderConfig { period: PERIOD, timeout: Duration::from_secs(2), ..ReaderConfig::of_text(url) }, WanderersSurvey::default());
-    let mut harness = window(url, None);
+    let mut harness = window("zenoh://127.0.0.1:17494/wanderers-zenoh-stay", None);
     assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17494") && names(harness, "wanderer-2, zone-1") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
-    click(&mut harness, "zone-1, 3 agents");
+    freeze_apart(&mut harness, "wanderer-2, zone-1");
+    let (from, to) = (centre(&harness, "wanderer-2, zone-1"), point_in(&harness, "zone-1, 3 agents", (0.15, 0.85)));
+    drag(&mut harness, from, to);
     assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
-    drop_in_its_own_zone(&mut harness, &watcher);
 
     drop(harness);
-    drop(watcher);
     let output = host.stop();
     for zone in ["zone-1: 3 wanderers", "zone-4: 3 wanderers"] {
         assert!(output.contains(&format!("{zone}, rejected 0 lost 0")), "{output}");
@@ -587,7 +584,7 @@ fn a_wanderer_told_once_to_hold_stands_at_the_place_half_a_second_then_walks_on(
     // dated when it was made, then elsewhere
     while watcher.next(Duration::ZERO).is_some() {}
     let place = (0.25, 0.75);
-    client.send(&zone_1, &id, &hold_message(place)).unwrap();
+    client.ask(&zone_1, &request::send(&id, &hold_message(place)), Duration::from_secs(2)).unwrap();
     let mut seen = Vec::new();
     let went_on = |seen: &[(u64, (f64, f64))]| {
         let first = seen.iter().position(|(_, at)| *at == place);
@@ -969,7 +966,7 @@ fn a_zone_added_from_the_window_opens_onto_its_neighbours_stopped_it_leaves_the_
             break reading.reading.environments.iter().find(|environment| environment.info.name == "zone-5").unwrap().info.id.clone();
         }
     };
-    client.send(&zone_5, &id, &walls_message(false)).unwrap();
+    client.ask(&zone_5, &request::send(&id, &walls_message(false)), Duration::from_secs(2)).unwrap();
 
     // Stopped once confirmed: it leaves the map. Its panel moves until it lists the faller and both its buttons act (a
     // reason drawn between them goes once the zone tells its types): frozen then, around the click
@@ -1129,19 +1126,14 @@ fn a_load_puts_back_the_wanderers_of_the_file_and_leaves_paused_the_zones_it_did
 
 #[test]
 #[ignore = "needs the example Wanderers: CAM_WANDERERS_HOST, set by ctest (rust.cam.zenoh)"]
-fn from_a_network_that_only_reads_the_box_lifts_the_walls_still_over_zenoh() {
-    // The program listens on 127.0.0.1:17495; the walls are messages, not actions of the channel
+fn from_a_network_that_only_reads_the_box_of_the_walls_is_grey_over_zenoh() {
+    // The program listens on 127.0.0.1:17495; opening the walls is an action, as every message to an agent
     let folder = folder("cam-wanderers-zenoh-lift");
     let host = Host::start(&folder, &["wanderers-zenoh-lift", "zenoh", "17495"]);
-    let url = "zenoh://127.0.0.1:17495/wanderers-zenoh-lift";
-    let watcher = Reader::spawn_with(ReaderConfig { period: PERIOD, timeout: Duration::from_secs(2), ..ReaderConfig::of_text(url) }, WanderersSurvey::default());
-    let mut harness = window(url, None);
+    let mut harness = window("zenoh://127.0.0.1:17495/wanderers-zenoh-lift", None);
     assert!(draw_until(&mut harness, |harness| says(harness, "Zenoh · tcp/127.0.0.1:17495") && says(harness, "wanderer-12, zone-4")), "{:?}", elements(&harness));
-    click(&mut harness, "zone-1, 3 agents");
-    assert!(draw_until(&mut harness, |harness| says(harness, "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).")), "{:?}", elements(&harness));
-    lift_the_walls(&mut harness, &watcher);
+    assert!(draw_until(&mut harness, |harness| harness.get_by_role_and_label(Role::CheckBox, "Lever les murs").accesskit_node().is_disabled()), "{:?}", elements(&harness));
 
     drop(harness);
-    drop(watcher);
     none_refused_none_lost_silently(&host.stop());
 }

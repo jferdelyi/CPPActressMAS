@@ -40,7 +40,8 @@ the messages. Coming from the C#: [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md).
 | run 100 turns | `cam::Environment environment({.m_turns = 100})`, `environment.add<Ping>("ping")`, `environment.start()` | [01](Examples/01-hello/README.md) |
 | share a value with the agents | `environment.share(Board{})` | [20](Examples/20-market/README.md) |
 | get the same run each time | `{.m_mode = cam::Mode::Sequential, .m_seed = 1}` | [05](Examples/05-observables/README.md) |
-| ask an agent from outside | `environment.ask_by_name("clerk", "ready?", std::chrono::seconds{5}).get()` | [06](Examples/06-ask/README.md) |
+| answer the outside | `environment.answer("temperature", function)`, `environment.answer_by("order", "valve")` | [06](Examples/06-ask/README.md) |
+| ask from outside | `client.ask("building", "temperature", {}, std::chrono::seconds{5}).get()` | [06](Examples/06-ask/README.md) |
 | go on while it runs | `const cam::Run run = environment.start_in_background()` | [13](Examples/13-game-of-life/README.md) |
 | hold it, play one turn, go on | `pause()`, `step()`, `resume()` | [13](Examples/13-game-of-life/README.md) |
 
@@ -66,7 +67,7 @@ Each name links to its header, where every parameter is described. The same text
 | [`Message`](#message) | what an agent receives |
 | [`Grid`, `Plane`, `Space`, `Situated`](#spaces) | where agents stand, for those that need a place |
 | [`Run`](#environment), [`Random`](#random), [`print`](#agent) | a simulation in the background; its draws; a line printed whole |
-| [`Client`](#client) | talks to agents without running any |
+| [`Client`](#client) | asks the environments without running any agent |
 | [`Adapter`](#adapter) | joins an environment to an external bus |
 | [The settings](#the-settings) | `EnvironmentConfig`, `NetworkConfig`, `SendOptions`... |
 | [The network](#the-network) | errors, counters, and what a new transport needs |
@@ -165,13 +166,17 @@ moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a view 
 
 | Function | What it does |
 |---|---|
-| `ask(id, content, timeout)`, `ask_by_name(name, content, timeout)` | asks an agent; a `FutureReply`, the `std::future` of its reply ([06-ask](Examples/06-ask/README.md)) |
+| `answer(request, function)` | declares a request the outside may make; the function answers it, between two turns ([06-ask](Examples/06-ask/README.md)) |
+| `answer_by(request, agent_name)` | the same, answered by an agent, in its own time; nobody outside sees which one |
+| `ask(request, content, timeout)` | makes a request; a `FutureReply`, the `std::future` of its answer |
 | `ask_environment(id, request, timeout)` | asks another environment what it is, or to act ([docs/ADMIN.md](docs/ADMIN.md)) |
-| `send(sender, id, content)`, `send_by_name(sender, name, content)`, `send_by_fragment_name(...)`, `broadcast(sender, content)` | send as an agent does, in the name of `sender` |
+| `send(sender, id, content)`, `send_by_name(sender, name, content)`, `send_by_fragment_name(...)`, `broadcast(sender, content)` | send as an agent does, in the name of `sender`; for the program that holds the environment only |
 | `attach(adapter, role)`, `detach(name)` | joins an [adapter](#adapter), removes it |
 
-- **An `ask` fails** with `UnknownDestination` (nobody of that id or name), `Timeout`, or `Cancelled` (the environment ended
-  first). A reply that comes too late is dropped, and counted. Never wait for its future inside an agent: that holds the
+- **The outside never reaches an agent.** Another program, or a bus behind an adapter, makes the requests declared here and
+  nothing else: a message it sends straight to an agent is refused, and counted (`m_rejected`).
+- **An `ask` fails** with `UnknownDestination` (nobody answers that request), `Timeout`, or `Cancelled` (the environment
+  ended first, or the function threw: only `on_delivery_failure` is told why). A reply that comes too late is dropped, and counted. Never wait for its future inside an agent: that holds the
   simulation.
 - **With no agent left**, `start()` returns. With `m_stop_if_empty = false`, it sleeps until something arrives.
 - **An exception of an agent** leaves `start()`: at once in the sequential modes; in `Parallel`, at the end of the turn,
@@ -189,7 +194,7 @@ environment. `wait()` waits without stopping, and gives the exception that ended
 | `environments()` | the other environments it knows |
 | `wait_for_environment(name, delay)` | waits for one of them; its id, or nothing after the delay |
 | `statistics()` | what it sent, received, lost |
-| `register_agent_type<T>(name)`, `is_agent_type_registered(name)` | the types of agent that may arrive |
+| `register_agent_type<T>(name)`, `is_agent_type_registered(name)` | the types of agent that may arrive; from a network, only those registered here |
 | `set_transport_factory(factory)`, `set_environment_factory(factory)` | opens a transport of yours; creates an environment when a tool asks |
 | `on_environment_joined(...)`, `on_environment_left(...)`, `on_transport_event(...)`, `on_delivery_failure(...)` | to override: what happens on the network |
 
@@ -298,7 +303,8 @@ It is written in JSON as a string (`to_json`, `from_json`).
 | Function | What it does |
 |---|---|
 | `environments()`, `wait_for_environment(name, delay)` | the environments of the namespace; waits for one of them |
-| `ask(...)`, `ask_by_name(...)`, `ask_environment(...)` | as those of the [environment](#environment) |
+| `ask(environment, request, content, timeout)` | makes a request that this environment answers; its name or its id ([06-ask](Examples/06-ask/README.md)) |
+| `ask_environment(id, request, timeout)` | administers it, as far as it allows ([docs/ADMIN.md](docs/ADMIN.md)) |
 | `attach(adapter)`, `detach(name)` | carries an adapter: a gateway |
 | `id()` | its id |
 
@@ -309,11 +315,11 @@ It is written in JSON as a string (`to_json`, `from_json`).
 
 | Class | What it is |
 |---|---|
-| [`RestAdapter`](transports/adapter/rest/RestAdapter.h) | HTTP paths, with a token (`m_token`); its settings `RestAdapterConfig`; `port()`, `statistics()` |
+| [`RestAdapter`](transports/adapter/rest/RestAdapter.h) | HTTP paths, with a token (`m_token`), over TLS with a certificate; its settings `RestAdapterConfig`; `port()`, `statistics()` |
 | [`MqttAdapter`](transports/adapter/mqtt/MqttAdapter.h) | MQTT topics, over TLS with `m_tls`; its settings `MqttAdapterConfig`; `statistics()` |
-| `AdapterRoute` | from a path or a topic (`m_pattern`) to an agent (`m_agent`) |
+| `AdapterRoute` | from a path or a topic (`m_pattern`) to a request (`m_request`); of the environment `m_environment` when a client carries the adapter |
 | `Adapter` | to write your own: `name()`, `open(context)`, `close()`, `receive(message)` |
-| `AdapterContext` | what `open` receives: `id()`, `name()`, `send`, `send_by_name`, `ask`, `ask_by_name` |
+| `AdapterContext` | what `open` receives: `ask(request, ...)`, `tell(request, content)` for an order without an answer, `send(id, content)` to reply to an agent, `id()`, `name()` |
 
 ## The settings
 
@@ -334,7 +340,7 @@ cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam:
 | `m_network`, `m_endpoint` | none | the network; the name and the limits of the environment on it |
 | `m_stop_if_empty` | true | false: goes on with no agent, and waits |
 | `m_run_setup_separately` | true | false: `setup()` and the first action in the same turn |
-| `m_accepted_agent_types` | all | the types of agent that may arrive |
+| `m_accepted_agent_types` | from the machine: all; from a network: those registered | the types of agent that may arrive |
 | `m_admin`, `m_admin_rights` | on; the machine acts, the network reads | the administration channel ([`AdminRights`](include/CPPActressMAS/AdminRights.h)) |
 
 **[`NetworkConfig`](include/CPPActressMAS/NetworkConfig.h)**

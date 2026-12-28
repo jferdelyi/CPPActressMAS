@@ -33,7 +33,7 @@
 namespace cam {
 
 	/**
-	 * Configuration of a REST adapter (docs/ADAPTERS.md): where it listens, and which HTTP paths go to which agent. A
+	 * Configuration of a REST adapter (docs/ADAPTERS.md): where it listens, and which HTTP paths make which request. A
 	 * path is exact, or takes :name segments (/v1/stations/:id/power).
 	 **/
 	struct RestAdapterConfig {
@@ -77,20 +77,20 @@ namespace cam {
 		bool m_allow_anonymous = false;
 
 		/**
-		 * The bus pushes: a POST on the path of the route goes to the agent of the name, as {"path": ..., "payload": ...},
+		 * The bus pushes: a POST on the path of the route makes the request of the route, as {"path": ..., "payload": ...},
 		 * or its payload alone; answered 202.
 		 **/
 		std::vector<AdapterRoute> m_push{};
 
 		/**
-		 * The bus asks: a GET or a POST on the path of the route is asked to the agent of the name, as
-		 * {"path": ..., "payload": ...} or its payload alone; the reply of the agent is the body of the answer. A route
+		 * The bus asks: a GET or a POST on the path of the route makes the request of the route, as
+		 * {"path": ..., "payload": ...} or its payload alone; the reply is the body of the answer. A route
 		 * to "cam-admin" with the payload alone asks the administration service (docs/ADMIN.md).
 		 **/
 		std::vector<AdapterRoute> m_ask{};
 
 		/**
-		 * How long the reply of an agent is awaited.
+		 * How long a reply is awaited.
 		 **/
 		std::chrono::milliseconds m_ask_timeout{2000};
 
@@ -116,12 +116,12 @@ namespace cam {
 	 **/
 	struct RestAdapterStatistics {
 		/**
-		 * Requests of the bus given to an agent.
+		 * Orders of the bus the environment took.
 		 **/
 		std::uint64_t m_pushed = 0;
 
 		/**
-		 * Questions of the bus asked to an agent.
+		 * Questions of the bus asked.
 		 **/
 		std::uint64_t m_asked = 0;
 
@@ -131,7 +131,7 @@ namespace cam {
 		std::uint64_t m_answered = 0;
 
 		/**
-		 * Questions left without a reply: no agent of the name, no reply in time, the environment ended.
+		 * Questions left without a reply: a request nobody answers, no reply in time, the environment ended.
 		 **/
 		std::uint64_t m_unanswered = 0;
 
@@ -147,7 +147,7 @@ namespace cam {
 
 		/**
 		 * What could not go through: a message of an agent that is not {"path": "/...", "payload": ...}, a request of the
-		 * bus no agent could take, without the token or from the page of another site, a request beyond m_max_queued.
+		 * bus nobody answers, without the token or from the page of another site, a request beyond m_max_queued.
 		 **/
 		std::uint64_t m_refused = 0;
 	};

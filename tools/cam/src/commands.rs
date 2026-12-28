@@ -22,8 +22,9 @@ use crate::cli::{Command, Options};
 use crate::output::{agent_state, cell, fields, label, mode, pretty, role, table, yes_no};
 use crate::text::{Lang, Msg};
 use cam_protocol::action::{self, Aim};
-use cam_protocol::admin::{AdminClient, ClientConfig, EnvironmentInfo, MessageContent};
+use cam_protocol::admin::{AdminClient, ClientConfig, EnvironmentInfo};
 use cam_protocol::request;
+use cam_protocol::request::MessageContent;
 use cam_protocol::{Error, ErrorKind};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -42,7 +43,7 @@ pub fn join(options: &Options) -> Result<AdminClient, String> {
     Ok(client)
 }
 
-/// Run a command that reads or acts through the administration channel, or sends a message.
+/// Run a command that reads or acts through the administration channel.
 pub fn run(options: &Options) -> Outcome {
     let mut client = join(options)?;
     let outcome = match &options.command {
@@ -318,7 +319,9 @@ fn agent_move(client: &mut AdminClient, options: &Options, query: &str, agent: &
 fn msg_send(client: &mut AdminClient, options: &Options, query: &str, agent: &str, content: &MessageContent) -> Outcome {
     let environment = find(client, options, query)?;
     let id = find_agent(client, options, &environment, agent)?;
-    client.send(&environment.id, &id, content).map_err(|error| describe(&error, options))?;
+    let aim = Aim { agent, ..aim_at(&environment) };
+    let asked = request::send(&id, content);
+    let answer = ask(client, options, &environment, &asked, &aim)?;
     if options.json {
         let encoding = match content {
             MessageContent::Text(_) => "text",
@@ -326,7 +329,7 @@ fn msg_send(client: &mut AdminClient, options: &Options, query: &str, agent: &st
         };
         return Ok(json!({"sent": true, "environment": environment.id, "agent": id, "encoding": encoding}).to_string());
     }
-    Ok(action::sent(&Aim { agent, ..aim_at(&environment) }, options.lang))
+    Ok(action::done(&asked, &answer, &aim, options.lang))
 }
 
 #[cfg(test)]

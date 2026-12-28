@@ -19,9 +19,10 @@
 //! each part shows. Pure functions, tested without a window: the rates come from two readings, never from a guess.
 
 use cam_protocol::action::{self, Aim};
-use cam_protocol::admin::{EnvironmentInfo, MessageContent};
+use cam_protocol::admin::EnvironmentInfo;
 use cam_protocol::error::{Error, ErrorKind};
 use cam_protocol::request;
+use cam_protocol::request::MessageContent;
 use serde_json::Value;
 use std::collections::VecDeque;
 
@@ -64,7 +65,7 @@ pub enum Action {
     },
     /// The simulation ends at the turn boundary; the program decides what comes next.
     Stop,
-    /// A message to an agent, outside the channel: not an action of the channel, any role may send it.
+    /// A message to an agent.
     Send {
         /// Its id.
         agent: String,
@@ -74,9 +75,9 @@ pub enum Action {
 }
 
 impl Action {
-    /// The request of the channel; none for a message, which is not one.
-    pub fn request(&self) -> Option<Value> {
-        Some(match self {
+    /// The request of the channel.
+    pub fn request(&self) -> Value {
+        match self {
             Self::Pause => request::pause(),
             Self::Resume => request::resume(),
             Self::Step => request::step(1),
@@ -85,8 +86,8 @@ impl Action {
             Self::Move { agent, to } => request::move_agent(agent, to),
             Self::Create { name } => request::create(name),
             Self::Stop => request::stop(),
-            Self::Send { .. } => return None,
-        })
+            Self::Send { agent, content } => request::send(agent, content),
+        }
     }
 }
 
@@ -310,10 +311,8 @@ impl Role {
 pub struct Controls {
     /// Paused: the bar offers Resume rather than Pause.
     pub paused: bool,
-    /// The actions of the channel (pause, resume, a turn, add, move, remove), or why they cannot be made.
+    /// The actions of the channel (pause, resume, a turn, add, move, remove, a message), or why they cannot be made.
     pub act: Result<(), String>,
-    /// A message to an agent, or why not: not an action of the channel, any role sends one.
-    pub send: Result<(), String>,
 }
 
 /// A card of an environment, on the dashboard.
@@ -351,8 +350,7 @@ impl EnvironmentCard {
     /// What can be done in this environment, or why not; `busy` while an action asked of it has no outcome yet.
     pub fn controls(&self, busy: bool, lang: Lang) -> Controls {
         if busy {
-            let busy = Err(lang.pick("Action en cours…", "Action in progress…").to_string());
-            return Controls { paused: self.paused, act: busy.clone(), send: busy };
+            return Controls { paused: self.paused, act: Err(lang.pick("Action en cours…", "Action in progress…").to_string()) };
         }
         let name = self.name.as_str();
         let act = if self.silent {
@@ -367,7 +365,7 @@ impl EnvironmentCard {
                 Role::Unknown => Err(lang.pick("Actions non prises en charge par cet environnement.", "Actions not supported by this environment.").to_string()),
             }
         };
-        Controls { paused: self.paused, act, send: Ok(()) }
+        Controls { paused: self.paused, act }
     }
 }
 
@@ -828,9 +826,9 @@ mod tests {
     fn the_controls_say_what_can_be_done_or_why_not() {
         let with = |answer: Option<Value>, busy: bool, lang: Lang| card_of(answer).controls(busy, lang);
         let acting = json!({"cam-admin": 1, "op": "environment", "paused": true, "role": "act"});
-        assert_eq!(with(Some(acting.clone()), false, Lang::Fr), Controls { paused: true, act: Ok(()), send: Ok(()) });
+        assert_eq!(with(Some(acting.clone()), false, Lang::Fr), Controls { paused: true, act: Ok(()) });
         let busy = Err("Action en cours…".to_string());
-        assert_eq!(with(Some(acting), true, Lang::Fr), Controls { paused: true, act: busy.clone(), send: busy });
+        assert_eq!(with(Some(acting), true, Lang::Fr), Controls { paused: true, act: busy });
         let reason = |answer: Option<Value>, lang: Lang| with(answer, false, lang).act.unwrap_err();
         assert_eq!(reason(Some(json!({"cam-admin": 1, "op": "environment", "role": "read"})), Lang::Fr), "Lecture seule : ce réseau n'ouvre pas les actions (docs/ADMIN.md).");
         assert_eq!(reason(Some(json!({"cam-admin": 1, "op": "environment", "role": "read"})), Lang::En), "Read only: this network does not open the actions (docs/ADMIN.md).");
@@ -838,8 +836,6 @@ mod tests {
         assert_eq!(reason(Some(json!({"cam-admin": 1, "error": "administration off"})), Lang::Fr), "L'administration est coupée dans « bornes ».");
         assert_eq!(reason(Some(json!({"cam-admin": 1, "op": "environment", "error": "not allowed", "role": "none"})), Lang::Fr), "Aucun droit dans « bornes » depuis ce réseau (docs/ADMIN.md).");
         assert_eq!(reason(None, Lang::En), "\"bornes\" does not answer: no action can be made.");
-        // A message is not an action of the channel: a reader sends one
-        assert_eq!(with(Some(json!({"cam-admin": 1, "op": "environment", "role": "read"})), false, Lang::Fr).send, Ok(()));
     }
 
     #[test]

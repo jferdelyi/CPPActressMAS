@@ -37,10 +37,10 @@ Sent to display-1 in "labo".
 | `cam agent add <env> <type> <name> [--state <json>]` | adds an agent |
 | `cam agent remove <env> <agent>` | removes one |
 | `cam agent move <env> <agent> <destination>` | moves one to another environment |
-| `cam msg send <env> <agent> <content> [--as-json]` | sends a message, without waiting for an answer |
+| `cam msg send <env> <agent> <content> [--as-json]` | gives a message to an agent, without waiting for its reply |
 
 On the same machine, you may act. Over a network you only read, until the environment opens it
-([docs/ADMIN.md](../../docs/ADMIN.md)). A message is not an action: anyone of the namespace may send one.
+([docs/ADMIN.md](../../docs/ADMIN.md)). Sending a message is an action too.
 
 ## Options
 

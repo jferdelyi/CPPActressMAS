@@ -1423,23 +1423,20 @@ TEST_SUITE("mqtt") {
 		TestEnvironment l_parent("parent");
 		const cam::NetworkConfig l_network = mqtt("cam-test-peer-ask");
 		REQUIRE(connect_beside(l_parent, l_network));
+		const cam::Client l_client(l_network);
 		cam::test::PeerProcess l_peer(peer_command(l_network.m_namespace));
 		REQUIRE(l_peer.started());
 		REQUIRE(l_peer.wait_for_prefix("ready ", 20s));
-		const auto l_echo_text = l_peer.wait_for_prefix("agent echo ", 5s);
-		REQUIRE(l_echo_text);
-		const auto l_echo = cam::AgentId::parse(*l_echo_text);
-		REQUIRE(l_echo);
 		l_parent.add<Keeper>("keeper");
-		// Asked from this thread while the parent runs, as a service does; asked again while its directory does not
-		// know the echo yet. The echo answers an address no directory knows, through the network the request came by
+		// Asked from this thread while the parent runs, as a service does; asked again while the client does
+		// not know the peer yet. The echo answers an address no directory knows, through the network the request came by
 		cam::FutureReply l_reply;
 		std::optional<std::string> l_answer;
 		const bool l_done = run_until(
 			{&l_parent},
 			[&] {
 				if (!l_reply.valid()) {
-					l_reply = l_parent.ask(*l_echo, std::string("ping"), 10s);
+					l_reply = l_client.ask("peer-a", "ping", std::string("ping"), 10s);
 				}
 				if (l_reply.wait_for(0s) != std::future_status::ready) {
 					return false;

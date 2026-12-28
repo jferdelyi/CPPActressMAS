@@ -39,6 +39,7 @@
 
 #include <CPPActressMAS/Environment.h>
 
+#include "MemoryAdapter.hpp"
 #include "Recorder.hpp"
 #include "wait_until.hpp"
 
@@ -210,27 +211,16 @@ TEST_CASE("an idle environment sends a request from outside and receives its rep
 	CountingEnvironment l_server(true, loopback("idle-ask"));
 	const cam::AgentId l_answerer = l_server.add<Answerer>("answerer", l_leave);
 	CountingEnvironment l_tool(false, loopback("idle-ask"));  // no agent: an operator's tool
+	const auto l_desk = std::make_shared<cam::test::MemoryAdapter>("desk");
+	const auto l_desk_id = l_tool.attach(l_desk);
+	REQUIRE(l_desk_id);
 	const Started l_server_started(l_server);
 	const Started l_tool_started(l_tool);
-	// Asked again while the directory of the tool does not know the answerer yet
-	std::optional<cam::Result<cam::MessagePointer>> l_result;
+	// Sent again while the directory of the tool does not know the answerer yet
 	CHECK(cam::test::wait_until(
-		[&] {
-			auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 5s);
-			if (l_reply.wait_for(5s) != std::future_status::ready) {
-				return false;
-			}
-			auto l_got = l_reply.get();
-			if (!l_got && l_got.error().m_code == cam::ErrorCode::UnknownDestination) {
-				return false;
-			}
-			l_result = std::move(l_got);
-			return true;
-		},
-		10s));
-	REQUIRE(l_result);
-	REQUIRE(l_result->has_value());
-	CHECK(l_result->value()->as_text() == "re:load?");
+		[&] { return static_cast<bool>(l_tool.send(l_desk_id.value(), l_answerer, std::string("load?"))); }, 10s));
+	REQUIRE(cam::test::wait_until([&l_desk] { return !l_desk->received().empty(); }, 5s));
+	CHECK(l_desk->received().front().m_text == "re:load?");
 	CHECK(l_tool.m_turns.load() == 0);  // served without a turn
 }
 
@@ -243,25 +233,14 @@ TEST_CASE("an idle environment that joins after an agent was announced learns it
 	// that announce, and the fresh presence that answers the tool waits behind the announce it never received
 	REQUIRE(cam::test::wait_until([&l_server] { return l_server.m_turns.load() > 2; }, 5s));
 	CountingEnvironment l_tool(false, loopback("idle-late"));
+	const auto l_desk = std::make_shared<cam::test::MemoryAdapter>("desk");
+	const auto l_desk_id = l_tool.attach(l_desk);
+	REQUIRE(l_desk_id);
 	const Started l_tool_started(l_tool);
-	std::optional<cam::Result<cam::MessagePointer>> l_result;
 	CHECK(cam::test::wait_until(
-		[&] {
-			auto l_reply = l_tool.ask(l_answerer, std::string("load?"), 2s);
-			if (l_reply.wait_for(2s) != std::future_status::ready) {
-				return false;
-			}
-			auto l_got = l_reply.get();
-			if (!l_got && l_got.error().m_code == cam::ErrorCode::UnknownDestination) {
-				return false;
-			}
-			l_result = std::move(l_got);
-			return true;
-		},
-		5s));
-	REQUIRE(l_result);
-	REQUIRE(l_result->has_value());
-	CHECK(l_result->value()->as_text() == "re:load?");
+		[&] { return static_cast<bool>(l_tool.send(l_desk_id.value(), l_answerer, std::string("load?"))); }, 5s));
+	REQUIRE(cam::test::wait_until([&l_desk] { return !l_desk->received().empty(); }, 5s));
+	CHECK(l_desk->received().front().m_text == "re:load?");
 	CHECK(l_tool.m_turns.load() == 0);
 }
 

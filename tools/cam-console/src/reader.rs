@@ -82,11 +82,10 @@ impl Outcome {
     /// What happened, in the words of `cam` (`cam_protocol::action`), in the language asked.
     pub fn said(&self, namespace: &str, lang: Lang) -> String {
         let aim = self.act.names.aim();
-        match (&self.result, self.act.action.request()) {
-            (Err(error), _) => said(error, namespace, lang),
-            (Ok(answer), _) if answer.get("error").is_some() => action::refusal(answer, &aim, lang),
-            (Ok(_), None) => action::sent(&aim, lang),
-            (Ok(answer), Some(request)) => action::done(&request, answer, &aim, lang),
+        match &self.result {
+            Err(error) => said(error, namespace, lang),
+            Ok(answer) if answer.get("error").is_some() => action::refusal(answer, &aim, lang),
+            Ok(answer) => action::done(&self.act.action.request(), answer, &aim, lang),
         }
     }
 }
@@ -247,12 +246,9 @@ impl<S: Survey> Drop for Reader<S> {
     }
 }
 
-/// The answer of an environment to an action, or a message sent to one of its agents.
+/// The answer of an environment to an action.
 fn perform(client: &mut AdminClient, act: &Act, timeout: Duration) -> Result<Value, Error> {
-    match (&act.action, act.action.request()) {
-        (Action::Send { agent, content }, _) => client.send(&act.environment, agent, content).map(|()| Value::Null),
-        (_, request) => client.ask(&act.environment, &request.unwrap_or_default(), timeout),
-    }
+    client.ask(&act.environment, &act.action.request(), timeout)
 }
 
 /// The agent types an environment accepts, when it answered `types`: none from an environment older than the actions.
@@ -357,7 +353,7 @@ fn run<S: Survey>(mut config: ReaderConfig, mut survey: S, commands: &Receiver<C
 mod tests {
     use super::*;
     use crate::temporary_folder::TemporaryFolder;
-    use cam_protocol::admin::MessageContent;
+    use cam_protocol::request::MessageContent;
 
     #[test]
     fn a_namespace_that_cannot_be_joined_gives_a_reading_that_says_why() {
@@ -500,14 +496,14 @@ mod tests {
     }
 
     #[test]
-    fn each_action_asks_its_request_and_a_message_is_not_one() {
-        assert_eq!(Action::Step.request(), Some(request::step(1)));
-        assert_eq!(Action::Move { agent: "A1".into(), to: "E2".into() }.request(), Some(request::move_agent("A1", "E2")));
-        assert_eq!(Action::Create { name: "zone-5".into() }.request(), Some(request::create("zone-5")));
-        assert_eq!(Action::Stop.request(), Some(request::stop()));
+    fn each_action_asks_its_request_a_message_as_the_others() {
+        assert_eq!(Action::Step.request(), request::step(1));
+        assert_eq!(Action::Move { agent: "A1".into(), to: "E2".into() }.request(), request::move_agent("A1", "E2"));
+        assert_eq!(Action::Create { name: "zone-5".into() }.request(), request::create("zone-5"));
+        assert_eq!(Action::Stop.request(), request::stop());
         let state = serde_json::json!({"last": "hi"});
-        assert_eq!(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: Some(state.clone()) }.request(), Some(request::add("Display", "display-2", Some(&state))));
-        assert_eq!(Action::Send { agent: "A1".into(), content: MessageContent::Text("hi".into()) }.request(), None);
+        assert_eq!(Action::Add { agent_type: "Display".into(), name: "display-2".into(), saved_state: Some(state.clone()) }.request(), request::add("Display", "display-2", Some(&state)));
+        assert_eq!(Action::Send { agent: "A1".into(), content: MessageContent::Text("hi".into()) }.request(), request::send("A1", &MessageContent::Text("hi".into())));
     }
 
     #[test]
@@ -517,7 +513,7 @@ mod tests {
         let refused = Outcome { act: act(Action::Pause), result: Ok(serde_json::json!({"cam-admin": 1, "op": "pause", "error": "not allowed", "role": "read"})) };
         assert!(!refused.succeeded());
         assert!(refused.said("site", Lang::En).starts_with("\"site\" refuses pause: this client only has the role read."), "{}", refused.said("site", Lang::En));
-        let sent = Outcome { act: act(Action::Send { agent: "A1".into(), content: MessageContent::Text("hi".into()) }), result: Ok(Value::Null) };
+        let sent = Outcome { act: act(Action::Send { agent: "A1".into(), content: MessageContent::Text("hi".into()) }), result: Ok(serde_json::json!({"cam-admin": 1, "op": "send", "id": "A1"})) };
         assert_eq!((sent.said("site", Lang::Fr), sent.succeeded()), ("Envoyé à display-1 dans « site ».".to_string(), true));
         let late = Outcome { act: act(Action::Step), result: Err(Error::new(cam_protocol::ErrorKind::Timeout, "no answer from e1")) };
         assert_eq!((late.said("site", Lang::Fr), late.succeeded()), ("Pas de réponse à temps (no answer from e1)".to_string(), false));

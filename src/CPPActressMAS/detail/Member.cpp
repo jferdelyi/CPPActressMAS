@@ -461,13 +461,8 @@ bool cam::Member::knows_environment(const std::string& p_environment_id) const {
 
 bool cam::Member::is_client(const std::string& p_member_id) const {
 	for (const transport::Endpoint* l_endpoint: {m_loopback_endpoint.get(), m_endpoint.get()}) {
-		if (!l_endpoint) {
-			continue;
-		}
-		for (const auto& l_info: l_endpoint->environments()) {
-			if (l_info.m_id == p_member_id && l_info.m_online) {
-				return l_info.m_kind == PresenceKind::Client;
-			}
+		if (const auto l_kind = l_endpoint ? l_endpoint->kind_of(p_member_id) : std::nullopt; l_kind) {
+			return *l_kind == PresenceKind::Client;
 		}
 	}
 	return false;
@@ -683,6 +678,9 @@ cam::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::strin
 	// An agent of another environment of the process is reached through the loopback, the others through the network
 	if (m_loopback_endpoint) {
 		if (const auto l_local_host = m_loopback_endpoint->locate_agent(p_receiver_id.str()); l_local_host) {
+			if (is_client(*l_local_host)) {
+				m_correspondents.note(p_sender_id, detail::Correspondents::By::Id, p_receiver_id.str());
+			}
 			return enqueue_content(*m_loopback_endpoint,
 								   m_loopback_endpoint->address(transport::AddressKind::EnvIn, *l_local_host),
 								   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(),
@@ -702,6 +700,9 @@ cam::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::strin
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
 						  "no environment hosts agent " + p_receiver_id.str());
 	}
+	if (is_client(*l_host)) {
+		m_correspondents.note(p_sender_id, detail::Correspondents::By::Id, p_receiver_id.str());
+	}
 	return enqueue_content(*m_endpoint, m_endpoint->address(transport::AddressKind::EnvIn, *l_host),
 						   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name,
 						   p_content, p_options);
@@ -713,6 +714,12 @@ cam::Result<void> cam::Member::send_to_network(const transport::TargetKind p_tar
 											   const MessageContent& p_content, const SendOptions& p_options) const {
 	if (is_offline()) {
 		return make_error(ErrorCategory::State, ErrorCode::NotConnected, "network scope asked while offline");
+	}
+	// An adapter of a client may be among the receivers: it may then write back
+	if (p_target_kind == transport::TargetKind::Name) {
+		m_correspondents.note(p_sender_id, detail::Correspondents::By::Name, p_receiver_name);
+	} else if (p_target_kind == transport::TargetKind::Fragment) {
+		m_correspondents.note(p_sender_id, detail::Correspondents::By::Fragment, p_receiver_name);
 	}
 	// The environments of the process through the loopback, the others through the network
 	if (m_loopback_endpoint) {
@@ -752,6 +759,88 @@ cam::FutureReply cam::Member::ask_environment(const std::string& p_environment_i
 		fail_ask(l_address, l_sent.error());
 	}
 	return std::move(l_reply);
+}
+
+cam::FutureReply cam::Member::ask_request(const std::string& p_environment, const std::string& p_request,
+										  const MessageContent& p_content,
+										  const std::chrono::milliseconds p_timeout) const {
+	auto [l_address, l_reply] = open_ask(p_timeout);
+	if (auto l_sent = send_request(l_address, s_no_name, p_environment, p_request, p_content, true); !l_sent) {
+		fail_ask(l_address, l_sent.error());
+	}
+	return std::move(l_reply);
+}
+
+cam::Result<void> cam::Member::send_request(const AgentId& p_sender_id, const std::string& p_sender_name,
+											const std::string& p_environment, const std::string& p_request,
+											const MessageContent& p_content, const bool p_is_answered) const {
+	// The administration service has its own way, with its rights
+	if (p_request.empty() || p_request == Admin::NAME) {
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "not a request of an environment: \"" + p_request + "\"");
+	}
+	// By its id first, which is unique; then by its name
+	const std::string l_named =
+		p_environment.empty() ? std::string() : find_environment(p_environment).value_or(std::string());
+	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
+	const std::string& l_target = knows_environment(p_environment) ? p_environment : l_named;
+	// A client answers no request: asked as an unknown environment
+	if (!m_endpoint || l_target.empty() || is_client(l_target)) {
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "unknown environment " + p_environment);
+	}
+	transport::Endpoint& l_endpoint = endpoint_for(l_target);
+	return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_target),
+						   transport::TargetKind::Environment, l_target, p_request, !p_is_answered, p_sender_id.str(),
+						   p_sender_name, p_content, {});
+}
+
+void cam::Member::refuse_request(const AgentId& p_address, const std::string& p_member_id,
+								 const ErrorCode p_code) const {
+	if (!knows_environment(p_member_id)) {
+		return;
+	}
+	transport::Endpoint& l_endpoint = endpoint_for(p_member_id);
+	const MessageContent l_code{std::string(to_string(p_code))};
+	(void) enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_member_id),
+						   transport::TargetKind::Id, p_address.str(), REFUSED, false, ENVIRONMENT_SENDER, s_no_name,
+						   l_code, {});
+}
+
+bool cam::Member::take_refusal(const transport::Envelope& p_envelope) const {
+	if (p_envelope.m_target_kind != transport::TargetKind::Id || p_envelope.m_target_name != REFUSED) {
+		return false;
+	}
+	const auto l_address = AgentId::parse(p_envelope.m_target_id);
+	const auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
+	if (!l_address || !l_content) {
+		return true;
+	}
+	const auto* const l_text = std::get_if<std::string>(&l_content.value());
+	const auto l_is = [&](const ErrorCode p_code) { return l_text && *l_text == to_string(p_code); };
+	if (l_is(ErrorCode::UnknownDestination)) {
+		fail_ask(*l_address, make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+										"the environment does not answer this request"));
+	} else if (l_is(ErrorCode::TooLarge)) {
+		fail_ask(*l_address,
+				 make_error(ErrorCategory::Transport, ErrorCode::TooLarge, "the answer is too large for one message"));
+	} else {
+		fail_ask(*l_address, make_error(ErrorCategory::State, ErrorCode::Cancelled,
+										"the environment could not answer this request"));
+	}
+	return true;
+}
+
+bool cam::Member::is_uninvited(const transport::Envelope& p_envelope) const {
+	// The member that published it: another environment vouches for what it forwards
+	if (!is_client(p_envelope.m_sender_environment)) {
+		return false;
+	}
+	if (p_envelope.m_target_kind != transport::TargetKind::Id) {
+		return true;
+	}
+	const auto l_agent = AgentId::parse(p_envelope.m_target_id);
+	return !l_agent || !m_correspondents.wrote_to(*l_agent, p_envelope.m_sender_agent, p_envelope.m_sender_name);
 }
 
 std::pair<cam::AgentId, cam::FutureReply> cam::Member::open_ask(const std::chrono::milliseconds p_timeout) const {
@@ -938,18 +1027,21 @@ cam::Result<void> cam::Member::AdapterSlot::send(const AgentId& p_receiver_id, C
 	return m_member.m_host.adapter_send(m_id, m_name, p_receiver_id, std::move(p_content).take());
 }
 
-cam::Result<void> cam::Member::AdapterSlot::send_by_name(const std::string& p_receiver_name, Content p_content) {
-	return m_member.m_host.adapter_send_by_name(m_id, m_name, p_receiver_name, std::move(p_content).take());
+cam::Result<void> cam::Member::AdapterSlot::tell(const std::string& p_request, Content p_content,
+												 const std::string& p_environment) {
+	if (p_environment.empty() || p_environment == m_member.m_id) {
+		return m_member.m_host.adapter_tell(m_id, m_name, m_admin_role, p_request, std::move(p_content).take());
+	}
+	return m_member.send_request(m_id, m_name, p_environment, p_request, std::move(p_content).take(), false);
 }
 
-cam::FutureReply cam::Member::AdapterSlot::ask(const AgentId& p_receiver_id, Content p_content,
-											   const std::chrono::milliseconds p_timeout) {
-	return m_member.m_host.adapter_ask(p_receiver_id, std::move(p_content).take(), p_timeout);
-}
-
-cam::FutureReply cam::Member::AdapterSlot::ask_by_name(const std::string& p_receiver_name, Content p_content,
-													   const std::chrono::milliseconds p_timeout) {
-	return m_member.m_host.adapter_ask_by_name(m_admin_role, p_receiver_name, std::move(p_content).take(), p_timeout);
+cam::FutureReply cam::Member::AdapterSlot::ask(const std::string& p_request, Content p_content,
+											   const std::chrono::milliseconds p_timeout,
+											   const std::string& p_environment) {
+	if (p_environment.empty() || p_environment == m_member.m_id) {
+		return m_member.m_host.adapter_ask(m_admin_role, p_request, std::move(p_content).take(), p_timeout);
+	}
+	return m_member.ask_request(p_environment, p_request, std::move(p_content).take(), p_timeout);
 }
 
 cam::Result<cam::AgentId> cam::Member::attach(std::shared_ptr<Adapter> p_adapter, const AdminRole p_role) {

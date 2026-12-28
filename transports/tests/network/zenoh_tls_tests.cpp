@@ -251,7 +251,11 @@ TEST_SUITE("zenoh with certificates") {
 			  &cam::NetworkConfig::m_key_file}) {
 			cam::NetworkConfig l_network = l_whole;
 			l_network.*l_file = "";
-			CHECK(l_refused(l_network) == cam::ErrorCode::InvalidConfiguration);
+			Program l_program("incomplete");
+			const auto l_joined = l_program.join(l_network);
+			REQUIRE_FALSE(l_joined);
+			CHECK(l_joined.error().m_code == cam::ErrorCode::InvalidConfiguration);
+			CHECK(l_joined.error().m_message.find("is missing") != std::string::npos);
 			l_network.*l_file = file("absent.crt");
 			CHECK(l_refused(l_network) == cam::ErrorCode::InvalidConfiguration);
 		}

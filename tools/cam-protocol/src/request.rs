@@ -24,6 +24,16 @@ use serde_json::{Value, json};
 /// The version of the administration channel these requests speak.
 pub const VERSION: u32 = 1;
 
+/// The content of a message to an agent, as MessageContent of the C++: a text (`Message::as_text()` reads it) or JSON
+/// (`Message::as_json()`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageContent {
+    /// A text, encoded in UTF-8.
+    Text(String),
+    /// A JSON value.
+    Json(Value),
+}
+
 fn operation(name: &str) -> Value {
     json!({"cam-admin": VERSION, "op": name})
 }
@@ -101,6 +111,17 @@ pub fn move_agent(id: &str, to: &str) -> Value {
     request
 }
 
+/// `send`: a message to an agent, by its id, a text or JSON; the answer says that it was given, not what the agent does.
+pub fn send(id: &str, content: &MessageContent) -> Value {
+    let mut request = operation("send");
+    request["id"] = id.into();
+    request["content"] = match content {
+        MessageContent::Text(text) => text.as_str().into(),
+        MessageContent::Json(value) => value.clone(),
+    };
+    request
+}
+
 /// `create`: an environment of the program, named; the environment asked passes it to the factory of its program.
 pub fn create(name: &str) -> Value {
     let mut request = operation("create");
@@ -135,6 +156,7 @@ mod tests {
         let state = json!({"celsius": 19.0});
         assert_eq!(add("Sensor", "sensor-4", Some(&state)), written(r#"{"cam-admin": 1, "op": "add", "type": "Sensor", "name": "sensor-4", "saved_state": {"celsius": 19.0}}"#));
         assert_eq!(remove("MmNKy9XnjAp6KcS"), written(r#"{"cam-admin": 1, "op": "remove", "id": "MmNKy9XnjAp6KcS"}"#));
+        assert_eq!(send("MmNKy9XnjAp6KcS", &MessageContent::Text("hello".into())), written(r#"{"cam-admin": 1, "op": "send", "id": "MmNKy9XnjAp6KcS", "content": "hello"}"#));
         assert_eq!(move_agent("MmNKy9XnjAp6KcS", "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"), written(r#"{"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}"#));
         assert_eq!(create("zone-5"), written(r#"{"cam-admin": 1, "op": "create", "name": "zone-5"}"#));
         assert_eq!(stop(), written(r#"{"cam-admin": 1, "op": "stop"}"#));

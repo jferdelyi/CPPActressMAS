@@ -21,7 +21,7 @@ Every function on one page: [API.md](../../API.md).
 | `Print.h` | prints whole lines from several threads |
 | `AgentTypes.h` | the types of agents that may arrive from another program |
 | `Message.h` | a message, and its content: a text, a JSON value or bytes |
-| `Client.h` | talks to agents without running any |
+| `Client.h` | asks the environments without running any agent |
 | `Adapter.h` | joins an environment to an external bus |
 | `AdminRights.h` | who may read a running system, and who may act on it |
 | `AggregateException.h` | the exceptions of the agents of a parallel turn, thrown together |

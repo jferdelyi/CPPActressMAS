@@ -85,7 +85,7 @@ It prints:
 | You want to | See |
 |---|---|
 | write agents that send, receive and look at each other | [examples 01 to 05](Examples/README.md) |
-| ask an agent from outside, save its state | [06-ask](Examples/06-ask/README.md), [07-save-restore](Examples/07-save-restore/README.md) |
+| answer the outside, save the state of an agent | [06-ask](Examples/06-ask/README.md), [07-save-restore](Examples/07-save-restore/README.md) |
 | move an agent to another program, with its state | [08-migration](Examples/08-migration/README.md) |
 | link programs, on one machine or over Zenoh or MQTT | [09-network](Examples/09-network/README.md), [docs/NETWORK.md](docs/NETWORK.md) |
 | look at a running system, pause it, act on it | [10-admin](Examples/10-admin/README.md), [the tools](tools/README.md) |

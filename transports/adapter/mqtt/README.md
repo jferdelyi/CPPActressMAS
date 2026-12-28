@@ -1,6 +1,6 @@
 # The MQTT adapter
 
-Lets agents read and write the topics of an MQTT bus: sensors, stations, machines that know nothing of agents. Option
+Joins an environment to an MQTT bus: sensors, stations, machines that know nothing of agents. Option
 `CAM_ADAPTER_MQTT` (on with the MQTT transport), library `CPPActressMAS_mqtt_adapter`.
 
 ``` cpp
@@ -8,7 +8,8 @@ Lets agents read and write the topics of an MQTT bus: sensors, stations, machine
 
 auto l_stations = std::make_shared<cam::MqttAdapter>("stations", cam::MqttAdapterConfig{
 	.m_host = "127.0.0.1",
-	.m_push = {{"site/stations/+/power", "supervisor"}}});   // each message goes to the agent "supervisor"
+	.m_push = {{"site/stations/+/power", "power"}}});   // each message is the request "power"
+l_environment.answer_by("power", "supervisor");         // the agent that takes it
 l_environment.attach(l_stations);
 ```
 

@@ -139,13 +139,13 @@ Commandes :
   doctor                       vérifier le dossier, les sockets, les liens, les versions, l'administration
 
 <env> et <destination> : un nom, un id ou le début d'un id ; <agent> : un nom ou un id.
-Une action (pause, reprise, tours, création, arrêt, ajout, retrait, déplacement) demande le rôle action :
+Une action (pause, reprise, tours, création, arrêt, ajout, retrait, déplacement, message) demande le rôle action :
 depuis la machine, par défaut ; depuis un réseau, refusée tant que l'environnement ne l'ouvre pas.
-Un message n'est pas une action.
 
 Options :
   -n, --namespace <espace>     l'espace (défaut : default, ou celui de l'URL)
-      --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts://
+      --url <url>              le réseau : zenoh://hôte:port/espace, mqtt://hôte:port/espace ou mqtts:// ;
+                               chiffré : ?ca=ca.pem&cert=cert.pem&key=key.pem à la fin
                                (défaut : CAM_URL, sinon la boucle locale de la machine)
   -v, --verbose                plus de colonnes et de détails
       --json                   la réponse brute, en une ligne, pour un script
@@ -187,12 +187,13 @@ Commands:
   doctor                       check the folder, the sockets, the links, the versions, the administration
 
 <env> and <destination>: a name, an id or the start of an id; <agent>: a name or an id.
-An action (pause, resume, turns, create, stop, add, remove, move) needs the role act: from the machine, by default;
-over a network, refused until the environment opens it. A message is not an action.
+An action (pause, resume, turns, create, stop, add, remove, move, message) needs the role act: from the machine, by
+default; over a network, refused until the environment opens it.
 
 Options:
   -n, --namespace <namespace>  the namespace (default: default, or the one of the URL)
-      --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://
+      --url <url>              the network: zenoh://host:port/namespace, mqtt://host:port/namespace or mqtts://;
+                               encrypted: ?ca=ca.pem&cert=cert.pem&key=key.pem at the end
                                (default: CAM_URL, otherwise the loopback of the machine)
   -v, --verbose                more columns and details
       --json                   the raw answer, on one line, for a script

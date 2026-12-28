@@ -162,7 +162,8 @@ namespace fire {
 	};
 	//! [weather]
 
-	// The terrain with its water and its first fires, the patrol at the left end, and the weather
+	// The terrain with its water and its first fires, the patrol at the left end, and the weather, which answers
+	// the request "fire" of the world outside
 	inline Terrain& populate(cam::Environment& p_environment, const int p_size, const std::set<int>& p_fires = {}) {
 		Terrain& l_terrain = p_environment.create_space<Terrain>(p_size, 1);
 		l_terrain.change_ground({0, 0}, [](Ground& p_ground) { p_ground = Ground::Water; });
@@ -171,6 +172,7 @@ namespace fire {
 		}
 		l_terrain.add<Patrol>({0, 0});
 		p_environment.add<Weather>();
+		p_environment.answer_by("fire", "weather");
 		return l_terrain;
 	}
 
