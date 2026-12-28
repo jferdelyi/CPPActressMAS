@@ -26,7 +26,11 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <typeindex>
+#include <typeinfo>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <CPPActressMAS/Look.h>
@@ -36,6 +40,7 @@
 #include <CPPActressMAS/detail/KeptApart.h>
 #include <CPPActressMAS/detail/MPSCQueue.hpp>
 #include <CPPActressMAS/detail/SharedValue.h>
+#include <CPPActressMAS/detail/Watch.h>
 #include <CPPActressMAS/transport/Types.h>
 
 /**
@@ -99,12 +104,12 @@ namespace cam {
 		detail::Commons* m_commons = nullptr;
 
 		/**
-		 * What the agent waits for: its questions and its delays (Agent.cpp).
+		 * What the agent waits for: its questions, its delays, and what it watches (Agent.cpp).
 		 **/
 		struct Waits;
 
 		/**
-		 * The same, null until its first ask() or after().
+		 * The same, null until its first ask(), after() or watch().
 		 **/
 		std::unique_ptr<Waits> m_waits;
 
@@ -481,7 +486,7 @@ namespace cam {
 		 * what those that ran before it show, whoever began to in this turn last. An agent that stopped is no longer seen.
 		 * @return The agents, to go through in a loop of this turn
 		 * @throw std::logic_error before the agent is in an environment
-		 * @snippet 05-observables/main.cpp see
+		 * @snippet usages/agent.cpp look
 		 **/
 		template<typename View> [[nodiscard]] Look<View> look() const { return Look<View>(commons(), &id()); }
 
@@ -499,6 +504,45 @@ namespace cam {
 			const auto* const l_shown = l_agent ? l_agent->template find_shown<View>() : nullptr;
 			return l_shown && l_shown->is_visible(l_commons) ? &l_shown->seen(l_commons) : nullptr;
 		}
+
+		/**
+		 * Be told when the agents that show a type of view change it, instead of a look at all of them at each turn. The
+		 * function is called in the turns of this agent, before its messages and its action: first for each view shown
+		 * already, then once for each agent that showed one again, even the same, with its last view; once more, without a
+		 * view, when an agent stops or leaves. In Parallel mode, what changes in a turn is told in the next one; in the
+		 * Sequential modes, at the next turn of this agent. It is not told of itself.
+		 * A view is a state, not an event: of two views shown between two turns of this agent, it hears of the last one only.
+		 * What must not be lost is a message. The order of the calls is the same from a run to the next, but not promised.
+		 * An agent that moves to another environment leaves this behind: watch from setup(), which runs again there.
+		 * @param p_then What to do of a change (Change<View>), which it reads during the call
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet 05-observables/main.cpp see
+		 **/
+		template<typename View, std::invocable<const Change<View>&> Then> void watch(Then p_then) {
+			add_watch(std::make_unique<detail::WatchAll<View, Then>>(*this, commons(), std::move(p_then)));
+		}
+
+		/**
+		 * The same for one agent, there already or not yet.
+		 * @param p_id Its id
+		 * @param p_then What to do of a change (Change<View>), which it reads during the call
+		 * @throw std::logic_error before the agent is in an environment
+		 * @snippet usages/agent.cpp watch
+		 **/
+		template<typename View, std::invocable<const Change<View>&> Then> void watch(const AgentId& p_id, Then p_then) {
+			const auto l_find = [this](const AgentId& p_other) -> const detail::Shown<View>* {
+				const Agent* const l_agent = m_host->find_agent(p_other);
+				return l_agent ? l_agent->template find_shown<View>() : nullptr;
+			};
+			add_watch(std::make_unique<detail::WatchOne<View, std::remove_const_t<decltype(l_find)>, Then>>(
+				*this, commons(), p_id, l_find, std::move(p_then)));
+		}
+
+		/**
+		 * Be told no more of a type of view, by any of the watch() before: at once, even during a call of one of them.
+		 * @snippet usages/agent.cpp watch
+		 **/
+		template<typename View> void unwatch() { end_watches(typeid(View)); }
 
 		/**
 		 * Read a value that the environment shares with its agents (Environment::share), by its type. In Parallel mode every
@@ -719,6 +763,23 @@ namespace cam {
 		 * @throw std::logic_error before the agent is in an environment
 		 **/
 		Waits& waits(int p_turns);
+
+		/**
+		 * Watch from the next action on.
+		 * @param p_watch What is watched
+		 **/
+		void add_watch(std::unique_ptr<detail::Watch> p_watch);
+
+		/**
+		 * Watch a type of view no more.
+		 * @param p_type The type
+		 **/
+		void end_watches(std::type_index p_type);
+
+		/**
+		 * Tell the agent what changed of what it watches.
+		 **/
+		void tell_watches();
 
 		/**
 		 * Receive a message already built (environment only).

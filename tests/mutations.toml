@@ -807,7 +807,7 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M99"
 file = "include/CPPActressMAS/detail/Shown.h"
-old = '''std::ranges::stable_sort(m_all, {}, l_order);'''
+old = '''std::ranges::stable_sort(m_all, {}, s_order);'''
 new = '''static_cast<void>(0);'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_parallel_order_tests && ctest --preset core -R '^unit[.]parallel_order$' --timeout 60 --output-on-failure'''
 
@@ -1474,3 +1474,95 @@ file = "src/CPPActressMAS/detail/Member.cpp"
 old = '''if ((m_endpoint && m_endpoint->has_outgoing()) || (m_loopback_endpoint && m_loopback_endpoint->has_outgoing())) {'''
 new = '''if (false) {'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_client_tests && ctest --preset core -R '^unit[.]client$' --timeout 120 --output-on-failure'''
+
+# A simulation that ends turns the journal as a new turn does
+[[mutation]]
+id = "M184"
+file = "include/CPPActressMAS/detail/Journal.h"
+old = '''if (std::exchange(m_begun, p_begun) != p_begun) {'''
+new = '''m_begun = p_begun;
+			{'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# An agent that stops while it only began to show keeps its place in the journal
+[[mutation]]
+id = "M185"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''			m_journal.forget(p_shown.m_rank);
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# The path for many changes is taken when few of them are in the stamps
+[[mutation]]
+id = "M186"
+file = "include/CPPActressMAS/detail/Watch.h"
+old = '''} else if (m_table.is_dense()) {'''
+new = '''} else if (l_now.is_parallel_turn()) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# The views of a turn that changed most of them are not told
+[[mutation]]
+id = "M187"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''						m_is_dense = true;
+						return;
+'''
+new = '''						return;
+'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# An agent that watches no more hears the rest of the changes
+[[mutation]]
+id = "M188"
+file = "include/CPPActressMAS/detail/Watch.h"
+old = '''			m_is_over = true;
+			m_limit = 0;
+'''
+new = '''			m_is_over = true;
+'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# An agent that stops while it hears goes on hearing
+[[mutation]]
+id = "M189"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''if (Waits::s_telling && &Waits::s_telling->m_watcher == this) [[unlikely]] {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# What was not told because of an exception is forgotten
+[[mutation]]
+id = "M190"
+file = "include/CPPActressMAS/detail/Watch.h"
+old = '''return std::exchange(m_turn, 0) + 1 != m_commons.begun();'''
+new = '''return std::exchange(m_turn, m_commons.begun()) + 1 != m_commons.begun();'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# Who left while an agent was on its way is forgotten
+[[mutation]]
+id = "M191"
+file = "src/CPPActressMAS/Agent.cpp"
+old = '''				l_watch->wait();  // the move may fail
+'''
+new = '''				(void) l_watch;
+'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# An agent of a space that stops is told gone a turn late
+[[mutation]]
+id = "M192"
+file = "include/CPPActressMAS/Space.h"
+old = '''				detail::Shown<View>::leave_at_once();
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# The views that appear in a Parallel turn are told in the order of its threads
+[[mutation]]
+id = "M193"
+file = "include/CPPActressMAS/detail/Shown.h"
+old = '''				std::ranges::stable_sort(m_new, {}, s_order);  // the threads of a Parallel turn show in any order
+'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''

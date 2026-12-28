@@ -34,7 +34,7 @@ namespace cam {
 	/**
 	 * What an agent sees of another one (Agent::look). It refers to the view itself, which nothing changes until the end
 	 * of a Parallel turn: copy what is kept longer.
-	 * @snippet 05-observables/main.cpp see
+	 * @snippet usages/agent.cpp look
 	 **/
 	template<typename View> struct Seen {
 		/**
@@ -54,8 +54,29 @@ namespace cam {
 	};
 
 	/**
-	 * The agents that show a type of view, to go through in a loop, without a copy.
+	 * What an agent hears of another one that it watches (Agent::watch). To read during the call: copy what is kept longer.
 	 * @snippet 05-observables/main.cpp see
+	 **/
+	template<typename View> struct Change {
+		/**
+		 * What the other agent shows now; null if it left or stopped.
+		 **/
+		const View* m_view;
+
+		/**
+		 * Its id.
+		 **/
+		const AgentId& m_id;
+
+		/**
+		 * Its name.
+		 **/
+		const std::string& m_name;
+	};
+
+	/**
+	 * The agents that show a type of view, to go through in a loop, without a copy.
+	 * @snippet usages/agent.cpp look
 	 **/
 	template<typename View> class Look {
 	private:
@@ -199,21 +220,21 @@ namespace cam {
 		/**
 		 * The first agent.
 		 * @return Where the loop begins
-		 * @snippet 05-observables/main.cpp see
+		 * @snippet usages/agent.cpp look
 		 **/
 		[[nodiscard]] Iterator begin() const { return Iterator(*this); }
 
 		/**
 		 * After the last agent.
 		 * @return Where the loop ends
-		 * @snippet 05-observables/main.cpp see
+		 * @snippet usages/agent.cpp look
 		 **/
 		[[nodiscard]] std::default_sentinel_t end() const { return {}; }
 
 		/**
 		 * True if no agent is seen.
 		 * @return True if there is none
-		 * @snippet 05-observables/main.cpp see
+		 * @snippet usages/agent.cpp look
 		 **/
 		[[nodiscard]] bool empty() const { return begin() == end(); }
 	};

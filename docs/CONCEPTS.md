@@ -7,7 +7,7 @@ What you know already is in [FROM_CSHARP.md](FROM_CSHARP.md). You need none of t
 
 | To | Read |
 |---|---|
-| see and share | [Showing and looking](#showing-and-looking) · [Shared values](#shared-values) · [Spaces](#spaces) · [Order in parallel](#order-in-parallel) |
+| see and share | [Showing and looking](#showing-and-looking) · [Watching](#watching) · [Shared values](#shared-values) · [Spaces](#spaces) · [Order in parallel](#order-in-parallel) |
 | talk | [Asking an agent](#asking-an-agent) · [Later](#later) · [Conversations](#conversations) · [What was not delivered](#what-was-not-delivered) |
 | run | [In the background, on hold](#in-the-background-on-hold) · [A state kept](#a-state-kept) |
 | go outside | [Requests to the environment](#requests-to-the-environment) · [Public and private](#public-and-private) · [Environments that meet](#environments-that-meet) · [Agents that move](#agents-that-move) · [Clients](#clients) · [Adapters](#adapters) · [Administration](#administration) |
@@ -38,6 +38,58 @@ struct Lamp : cam::Agent {
 
 **Who sees it.** The agents of the same environment. If the type has a `to_json()`, the administration channel shows it
 too: [close it there](#administration), or give it no `to_json()`.
+
+Example: [19-rumour](../Examples/19-rumour/README.md).
+
+## Watching
+
+**The problem.** Most of the time nothing changed, and an agent that looks at all the others at each turn reads the same
+things again, and must remember what it has seen.
+
+**In C#**, `See` is called before each turn with all that the filter lets through, changed or not. Nothing says what changed.
+
+**Here**, an agent says once what it follows, and is called for the changes only:
+
+``` cpp
+struct Light {
+	bool m_on = false;
+};
+struct Ship : cam::Agent {
+	void setup() override {
+		watch<Light>([this](const cam::Change<Light>& light) {
+			if (light.m_view) {
+				cam::print(light.m_name, light.m_view->m_on ? " is on" : " is off");
+			} else {
+				cam::print(light.m_name, " is gone");  // stopped, removed, or in another environment
+				unwatch<Light>();
+			}
+		});
+	}
+};
+```
+
+**When it is called.** At the start of a turn of the agent that watches, before its messages and its action.
+
+| | It hears |
+|---|---|
+| the first time | of all that is shown already |
+| then, in `Parallel` | in the next turn, as a look would see it |
+| then, one agent after the other | at its next turn, in the same turn or in the next one |
+| two `show` before its turn | of the last one only: a view is a state, not an event |
+| a `show` of the same value | of it too: the types are not compared |
+| what it shows itself | nothing |
+
+`watch<Light>(id, then)` follows one agent, even one that is not there yet.
+
+**When to prefer `look`.** To count, compare or draw all the others at each turn, whether they changed or not, as the
+cells of the [game of life](../Examples/13-game-of-life/README.md). For the agents around in a space, too: `watch` knows no
+distance. When few views change, `watch` spares most of the work; when all of them do, both cost about the same.
+
+**Who can watch.** Only an agent, and only what `look` would show it, in its own environment. A client, an adapter or
+another environment cannot. The function runs in the turn of the agent that watches, never in the thread of another one,
+and nothing is kept of the changes while nobody watches.
+
+**An agent that moves** leaves its watches behind. Its `setup()`, which runs again there, begins new ones.
 
 Example: [05-observables](../Examples/05-observables/README.md).
 

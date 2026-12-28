@@ -15,8 +15,8 @@
  *                                                                        *
  **************************************************************************/
 
-// Seeing the others without a message. The lighthouse shows its light, on, off, on, for three turns; the ships look for
-// whoever shows a light, and say what they see. Once the lighthouse has stopped, a ship sees nothing more and stops too.
+// Seeing the others without a message. The lighthouse shows its light, on, off, on, for three turns; the ships watch
+// whoever shows a light, and say what they see. Once the lighthouse has stopped, they are told so and stop too.
 
 #include <string>
 
@@ -46,23 +46,19 @@ namespace {
 
 	//! [see]
 	class Ship final : public cam::Agent {
-		private:
-			bool m_has_seen = false;
-
 		public:
 			explicit Ship(const std::string& p_name) : Agent(p_name) {}
 
-			void default_action() override {
-				// The agents that show a light, whoever they are; the other ships show nothing
-				const cam::Look<Light> l_lights = look<Light>();
-				for (const auto& l_seen: l_lights) {
-					cam::print(name(), " sees the light ", l_seen.m_view.m_is_on ? "on" : "off");
-					m_has_seen = true;
-				}
-				if (m_has_seen && l_lights.empty()) {
-					cam::print(name(), ": the light is gone");
-					stop();
-				}
+			void setup() override {
+				// Called when an agent shows a light, whoever it is, and when it is gone; nothing to do in between
+				watch<Light>([this](const cam::Change<Light>& p_light) {
+					if (p_light.m_view) {
+						cam::print(name(), " sees the light ", p_light.m_view->m_is_on ? "on" : "off");
+					} else {
+						cam::print(name(), ": the light is gone");
+						stop();
+					}
+				});
 			}
 	};
 	//! [see]
@@ -71,8 +67,8 @@ namespace {
 
 int main() {
 	//! [mode]
-	// One agent after the other, in the order they were added: each ship looks once the lighthouse has shown its light. In
-	// parallel, all of them would see the light of the turn before.
+	// One agent after the other, in the order they were added: each ship hears of the light in the turn that shows it. In
+	// parallel, all of them would hear of it in the next turn.
 	cam::Environment l_environment({.m_mode = cam::Mode::Sequential});
 	//! [mode]
 	l_environment.add<Lighthouse>("lighthouse");

@@ -15,6 +15,7 @@ objects by value.
 | `AgentHost.h` | what an agent may ask of its environment |
 | `Commons.h` | what the agents of an environment have in common: the turn, the spaces they share, the questions that wait for replies |
 | `Shown.h` | what the agents show, and when the others see it |
+| `Journal.h`, `Watch.h` | what changed in it, kept while an agent watches, and how that agent is told |
 | `Walk.h`, `Window.h` | how a look goes through the boxes of a space, and those of a plane across its edges |
 | `KeptApart.h` | the mark of a function kept out of its callers |
 | `SharedValue.h` | a value that the agents share, and when a change of it is read |

@@ -24,7 +24,7 @@
 #include <CPPActressMAS/detail/RecyclingAllocator.hpp>
 #include <CPPActressMAS/util/Identifier.h>
 
-// The questions and the delays of an agent; its own turns read and write them, nobody else
+// The questions, the delays and the watches of an agent; its own turns read and write them, nobody else
 struct cam::Agent::Waits final : detail::Asker {
 	explicit Waits(Agent& p_agent) : m_agent(p_agent) {}
 	void hear(MessagePointer&& p_reply) override {
@@ -48,7 +48,13 @@ struct cam::Agent::Waits final : detail::Asker {
 	Agent& m_agent;
 	std::vector<Question> m_questions;
 	std::vector<Delay> m_delays;
+	std::vector<std::unique_ptr<detail::Watch>> m_watches;
+
+	// What this thread tells an agent now, null otherwise: the agent may stop, or watch no more, while it hears
+	static thread_local detail::Watch* s_telling;
 };
+
+thread_local cam::detail::Watch* cam::Agent::Waits::s_telling = nullptr;
 
 cam::Agent::Agent(std::string p_name) :
 		m_environment(nullptr),
@@ -71,6 +77,9 @@ cam::Agent::~Agent() {
 std::uint8_t cam::Agent::mark_dead() {
 	// The state first, then the views; an agent that begins to show does the opposite (show): one of the two sees the other
 	const std::uint8_t l_old = m_state.fetch_or(DEAD);
+	if (Waits::s_telling && &Waits::s_telling->m_watcher == this) [[unlikely]] {
+		Waits::s_telling->end();
+	}
 	const bool l_is_alone = m_commons && m_commons->is_acting_alone();
 	bool l_has_left = l_is_alone;
 	for (auto* l_shown = m_shown.load(); l_shown; l_shown = l_shown->m_next) {
@@ -181,7 +190,40 @@ void cam::Agent::internal_action_messages() {
 	}
 }
 
+void cam::Agent::add_watch(std::unique_ptr<detail::Watch> p_watch) {
+	waits(1).m_watches.push_back(std::move(p_watch));
+}
+
+void cam::Agent::end_watches(const std::type_index p_type) {
+	if (m_waits) {
+		for (const auto& l_watch: m_waits->m_watches) {
+			if (l_watch->m_type == p_type) {
+				l_watch->end();  // destroyed at the next turn: it may be the one that calls this
+			}
+		}
+	}
+}
+
+void cam::Agent::tell_watches() {
+	std::erase_if(m_waits->m_watches, [](const auto& p_watch) { return p_watch->is_over(); });
+	// Given back at the end, exceptions included: the function may run another environment
+	struct Telling {
+		detail::Watch* const m_before = Waits::s_telling;
+		~Telling() { Waits::s_telling = m_before; }
+	} const l_telling;
+	const std::size_t l_size = m_waits->m_watches.size();  // those that begin meanwhile wait for the next turn
+	for (std::size_t i = 0; i < l_size && !is_dead(); i++) {
+		Waits::s_telling = m_waits->m_watches[i].get();
+		if (!Waits::s_telling->is_over()) {
+			Waits::s_telling->tell();
+		}
+	}
+}
+
 void cam::Agent::internal_action_waiting() {
+	if (!m_waits->m_watches.empty()) {
+		tell_watches();
+	}
 	bool l_is_idle = true;
 	for (MessagePointer l_message; m_messages.dequeue(l_message);) {
 		if (l_message->receiver() == id()) {
@@ -353,6 +395,11 @@ cam::Result<void> cam::Agent::move(const std::string& p_environment_id) {
 	const auto l_result = host()->request_move(*this, p_environment_id);
 	if (l_result) {
 		m_in_transit = true;
+		if (m_waits) {
+			for (const auto& l_watch: m_waits->m_watches) {
+				l_watch->wait();  // the move may fail
+			}
+		}
 	}
 	return l_result;
 }

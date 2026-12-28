@@ -193,6 +193,7 @@ namespace cam {
 			 * @return False if it stays there
 			 **/
 			bool leave_at_once() override {
+				detail::Shown<View>::leave_at_once();
 				if (m_is_there && m_space->is_sharing()) {
 					return false;
 				}

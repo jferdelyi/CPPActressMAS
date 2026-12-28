@@ -170,6 +170,66 @@ namespace {
 	};
 	//! [relations]
 
+	//! [look]
+	// What a stall sells
+	struct Price {
+			int m_euros;
+	};
+	class Stall final : public cam::Agent {
+		public:
+			explicit Stall(const std::string& p_name) : Agent(p_name) {}
+
+			void default_action() override {
+				if (turn() == 4) {
+					stop();
+					return;
+				}
+				show(Price{10 - turn()});
+			}
+	};
+
+	// Compares all the prices at each turn, changed or not
+	class Buyer final : public cam::Agent {
+		public:
+			explicit Buyer(const std::string& p_name) : Agent(p_name) {}
+
+			void default_action() override {
+				const cam::Look<Price> l_prices = look<Price>();
+				if (l_prices.empty()) {
+					g_notes.push_back("no stall");
+					return;
+				}
+				int l_total = 0;
+				for (const auto& l_seen: l_prices) {  // l_seen.m_id and l_seen.m_name say whose price it is
+					l_total += l_seen.m_view.m_euros;
+				}
+				g_notes.push_back("all of it for " + std::to_string(l_total));
+			}
+	};
+	//! [look]
+
+	//! [watch]
+	// Follows the price of one stall, until it is low enough
+	class Follower final : public cam::Agent {
+		private:
+			cam::AgentId m_stall;
+
+		public:
+			Follower(const std::string& p_name, const cam::AgentId& p_stall) : Agent(p_name), m_stall(p_stall) {}
+
+			void setup() override {
+				watch<Price>(m_stall, [this](const cam::Change<Price>& p_price) {
+					if (!p_price.m_view) {
+						g_notes.push_back(p_price.m_name + " is closed");
+					} else if (p_price.m_view->m_euros <= 8) {
+						g_notes.push_back("bought from " + p_price.m_name);
+						unwatch<Price>();  // told no more, not even that the stall closes
+					}
+				});
+			}
+	};
+	//! [watch]
+
 	class Lamp final : public cam::Agent {
 		public:
 			explicit Lamp(const std::string& p_name) : Agent(p_name) {}
@@ -219,6 +279,18 @@ TEST_CASE("agents tied by relations") {
 	l_environment.share(Friends{{{"ada", {l_bob}}, {"bob", {}}, {"eve", {l_ada, cam::AgentId::generate()}}}});
 	l_environment.start();
 	CHECK(g_notes == std::vector<std::string>{"ada sees tired", "eve sees glad", "eve sees nobody"});
+}
+
+TEST_CASE("an agent looks at all the others that show something, or follows one of them") {
+	g_notes.clear();
+	cam::Environment l_environment({.m_turns = 5, .m_mode = cam::Mode::Sequential});
+	const cam::AgentId l_stall = l_environment.add<Stall>("stall-1");
+	l_environment.add<Stall>("stall-2");
+	l_environment.add<Follower>("follower", l_stall);
+	l_environment.add<Buyer>("buyer");
+	l_environment.start();
+	CHECK(g_notes == std::vector<std::string>{"all of it for 18", "bought from stall-1", "all of it for 16",
+											  "all of it for 14", "no stall"});
 }
 
 TEST_CASE("a program that keeps its agent reads its state") {

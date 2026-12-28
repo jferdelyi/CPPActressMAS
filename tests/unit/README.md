@@ -24,6 +24,7 @@ ctest --preset debug-unit
 | Test | What it checks |
 |---|---|
 | `unit.look` | what the agents show: when it is seen, by an id, from outside, and once an agent leaves |
+| `unit.watch` | what an agent is told of the others: when, of whom, until when, and at random against what it sees |
 | `unit.grid`, `unit.grid_parallel` | the agents of a grid: one per cell, seen where they are, the cells they leave; the same with many threads |
 | `unit.space`, `unit.space_parallel` | every space, a grid, a plane or hexagons: the same tests against a list of all the agents; the same order with any number of threads |
 | `unit.share` | a value the agents share: when a change of it is read, and that none is lost |

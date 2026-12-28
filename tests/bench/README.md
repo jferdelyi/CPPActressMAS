@@ -19,7 +19,7 @@ build/bench/tests/bench/bench_Skynet
 | `bench_WsgGrid`, `bench_FlockersGrid` | the same two models, written with the grid of the framework |
 | `bench_Plane` | birds in a plane, each one looking at those around it |
 | `bench_Churn` | agents added and removed at every turn |
-| `bench_Turns` | one kind of work per run: light or uneven agents, perception, random agents, births, broadcast, lists, structures, shared value, stops, search by name |
+| `bench_Turns` | one kind of work per run: light or uneven agents, perception, random agents, births, broadcast, lists, structures, shared value, stops, search by name, looking at the others or watching them |
 | `bench_Transport` | round trips between two environments, through each transport, in one process or two |
 | `bench_Envelope` | one envelope written and read by each codec |
 

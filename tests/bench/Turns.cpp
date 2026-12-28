@@ -27,6 +27,8 @@
 //   shared      agents that read a value of the environment
 //   stop        agents that stop one after the other
 //   filter      agents that look for the others by a part of their name
+//   look:P:W    agents that show a new value one turn out of P, and W more for a hundred of them, that look at all of them
+//   watch:P:W   the same, those W agents being told of the changes instead
 // The stopwatch covers start(). Options: --agents N (1 000 by default), --turns T (20 by default, the setup turn
 // included), --sequential, --random. Prints what the agents counted, which the smoke tests check.
 
@@ -91,6 +93,53 @@ namespace {
 				m_count += std::abs(l_seen.m_view.m_x - m_x) <= 1 && std::abs(l_seen.m_view.m_y - m_y) <= 1 ? 1 : 0;
 			}
 			show(Place{m_x, m_y, ++m_turn});
+		}
+	};
+
+	// What some show and others follow
+	struct Level {
+		int m_turn;
+	};
+
+	// Shows a new level one turn out of some.
+	class Shower final : public Counter {
+	private:
+		int m_rank;
+		int m_period;
+
+	public:
+		Shower(const std::string& p_name, const int p_rank, const int p_period) :
+				Counter(p_name),
+				m_rank(p_rank),
+				m_period(p_period) {}
+		void setup() override { show(Level{-1}); }
+		void default_action() override {
+			if ((turn() + m_rank) % m_period == 0) {
+				show(Level{turn()});
+			}
+		}
+	};
+
+	// Counts the levels of the turn before, among all those it looks at or among those it is told of.
+	class Watcher final : public Counter {
+	private:
+		bool m_is_told;
+
+	public:
+		Watcher(const std::string& p_name, const bool p_is_told) : Counter(p_name), m_is_told(p_is_told) {}
+		void setup() override {
+			if (m_is_told) {
+				watch<Level>([this](const cam::Change<Level>& p_level) {
+					m_count += p_level.m_view->m_turn == turn() - 1 ? 1 : 0;
+				});
+			}
+		}
+		void default_action() override {
+			if (!m_is_told) {
+				for (const auto& l_seen: look<Level>()) {
+					m_count += l_seen.m_view.m_turn == turn() - 1 ? 1 : 0;
+				}
+			}
 		}
 	};
 
@@ -261,7 +310,13 @@ namespace {
 		}
 		for (int i = 0; i < l_agents; i++) {
 			const std::string l_name = "a" + std::to_string(i);
-			if (p_work == "light") {
+			if (p_work.starts_with("look:") || p_work.starts_with("watch:")) {
+				const std::size_t l_period = p_work.find(':') + 1;
+				if (i % 100 < std::stoi(p_work.substr(p_work.find(':', l_period) + 1))) {
+					p_environment.add<Watcher>("w" + l_name, p_work.starts_with("watch:"));
+				}
+				p_environment.add<Shower>(l_name, i, std::stoi(p_work.substr(l_period)));
+			} else if (p_work == "light") {
 				p_environment.add<Adder>(l_name, 8);
 			} else if (p_work == "uneven") {
 				p_environment.add<Adder>(l_name, i < l_agents / 100 ? 100000 : 100);
@@ -310,8 +365,9 @@ int main(int argc, char** argv) {
 	{
 		cam::Environment l_environment({.m_turns = l_options.m_turns, .m_mode = l_mode, .m_seed = 1});
 		if (!add_agents(l_environment, l_work, l_options)) {
-			std::cerr << "usage: " << argv[0]
-					  << " light|uneven|perception|random|births|broadcast|many|item|shared|stop|filter [options]\n";
+			std::cerr
+				<< "usage: " << argv[0]
+				<< " light|uneven|perception|random|births|broadcast|many|item|shared|stop|filter|look:P:W|watch:P:W [options]\n";
 			return 2;
 		}
 		const bench::Stopwatch l_stopwatch;

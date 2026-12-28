@@ -100,6 +100,9 @@ cam_add_doctest(share cam_share_tests share.cpp)
 # What the agents show and see: when a view is seen, by whom, from a loop, by an id and from outside, and who leaves.
 cam_add_doctest(look cam_look_tests look.cpp)
 
+# What an agent is told of the others (Agent::watch): when, of whom, until when, and at random against what it sees.
+cam_add_doctest(watch cam_watch_tests watch.cpp)
+
 # The agents of a grid (Grid.h): who stands where, the cells taken and left, the ground, the pictures; then what is of a
 # Parallel turn alone.
 cam_add_doctest(grid cam_grid_tests grid.cpp)

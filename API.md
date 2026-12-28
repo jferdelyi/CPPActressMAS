@@ -21,7 +21,8 @@ The last column opens the code of an example.
 | ask, and go on with the answers | `ask(ids, "price?", 5, [this](const Replies& replies) { ... })` | [12](Examples/12-contract-net/main.cpp) |
 | do something later | `after(3, [this] { ... })` | [19](Examples/19-rumour/main.cpp) |
 | let the others see something | `show(Light{true})` | [05](Examples/05-observables/main.cpp) |
-| see the others | `for (const auto& seen: look<Light>())`, `look<Light>(id)` for one of them | [05](Examples/05-observables/main.cpp), [19](Examples/19-rumour/main.cpp) |
+| see the others | `for (const auto& seen: look<Light>())`, `look<Light>(id)` for one of them | [19](Examples/19-rumour/main.cpp) |
+| be told when they change | `watch<Light>([this](const cam::Change<Light>& light) { ... })`, once, in `setup()` | [05](Examples/05-observables/main.cpp) |
 | read, change what belongs to all | `shared<Board>().m_price`, `change<Board>([](Board& board) { board.m_price++; })` | [20](Examples/20-market/main.cpp) |
 | draw at random | `random().below(6)`, `random().chance(0.3)` | [14](Examples/14-predator-prey/PredatorPrey.hpp) |
 | leave | `stop()` | [01](Examples/01-hello/main.cpp) |
@@ -103,6 +104,8 @@ Each name links to its header, where every parameter is described. The same text
 | `move(environment_id)`, `can_move(environment_id)` | moves to another environment; says whether it may |
 | `show(view)` | shows something to the others: any type of the program |
 | `look<View>()`, `look<View>(id)` | the agents that show this type; what one of them shows |
+| `watch<View>(then)`, `watch<View>(id, then)` | `then` hears of each change of what they show, or of what one of them shows |
+| `unwatch<View>()` | hears of it no more |
 | `shared<T>()`, `change<T>(function)` | reads, changes a value that the environment shares |
 | `ask(ids, content, turns, then)` | asks one agent or several; `then` receives the replies, once all came or after that many turns |
 | `after(turns, then)`, `turn()` | does something later; the number of the turn |
@@ -137,6 +140,11 @@ others showed before it; in the sequential modes, a view is seen at once
 last one is seen in `Parallel`. For what must not be missed, send a message. A view does not travel with an agent that
 moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a view is also read from outside, as the
 `observables` of [docs/ADMIN.md](docs/ADMIN.md).
+
+**Watch**: `then` receives a `Change` ([`Look.h`](include/CPPActressMAS/Look.h)): `m_view`, null once the agent stopped or
+left, `m_id` and `m_name`. It is called at the start of a turn of the agent that watches: first for what is shown already,
+then for each view shown again. In `Parallel`, that is the turn after the change. `watch` belongs in `setup()`: an agent
+that moves leaves it behind. When to prefer `look`: [docs/CONCEPTS.md](docs/CONCEPTS.md#watching).
 
 ## Environment
 

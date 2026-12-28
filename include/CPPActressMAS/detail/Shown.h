@@ -23,15 +23,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <memory>
 #include <mutex>
 #include <type_traits>
 #include <typeindex>
 #include <typeinfo>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include <CPPActressMAS/detail/Commons.h>
+#include <CPPActressMAS/detail/Journal.h>
 
 namespace cam {
 	class Agent;
@@ -82,7 +85,12 @@ namespace cam::detail {
 		bool m_is_listed = false;
 
 		/**
-		 * Its rank among those that show the same type of view. In 4 bytes, beside the two above: the smaller the agents,
+		 * True once those that watch it know that it left.
+		 **/
+		bool m_is_told_gone = false;
+
+		/**
+		 * Its rank among those that show the same type of view. In 4 bytes, beside the three above: the smaller the agents,
 		 * the more of them in the cache.
 		 **/
 		std::uint32_t m_rank = NOWHERE;
@@ -188,6 +196,14 @@ namespace cam::detail {
 	template<typename View> class Table;
 
 	/**
+	 * The agents that watch a type of view, counted by their watches (WatchOf).
+	 **/
+	struct Watchers {
+		std::atomic<int> m_count{0};
+		std::atomic<int> m_waiting{0};  // those that do not run for now, and will want to know who left
+	};
+
+	/**
 	 * A view that an agent shows. In a Parallel turn the agent writes one of the two slots while the others read the
 	 * other: they see what it showed before the turn.
 	 **/
@@ -201,10 +217,20 @@ namespace cam::detail {
 		Table<View>* m_table = nullptr;
 
 		/**
-		 * The number of turns begun when a Parallel turn last changed the slot, then the slot of the last view (1 bit). At
-		 * the end with the views: whoever looks at many agents reads them together, from the memory of each one.
+		 * The number of turns begun when a Parallel turn last changed the slot, then whether the turn before did too (1 bit)
+		 * and the slot of the last view (1 bit). At the end with the views: whoever looks at many agents reads them together,
+		 * from the memory of each one.
 		 **/
 		std::atomic<std::uint64_t> m_stamp{0};
+
+		/**
+		 * Tell those that watch, outside a Parallel turn: the changes of such a turn are read in the stamps, at its end.
+		 **/
+		void note_change() {
+			if (m_table && m_table->is_watched()) [[unlikely]] {
+				m_table->note(*this);
+			}
+		}
 
 		/**
 		 * The last view shown and the one before.
@@ -230,17 +256,22 @@ namespace cam::detail {
 		void show(View p_view, const Commons* const p_commons) {
 			if (p_commons && !p_commons->had_parallel_turn()) {
 				m_views[0] = std::move(p_view);
+				note_change();
 				return;
 			}
 			const std::uint64_t l_stamp = m_stamp.load(std::memory_order_relaxed);
 			std::uint64_t l_slot = l_stamp & 1;
-			if (p_commons && p_commons->is_parallel_turn() && (l_stamp >> 1) != p_commons->begun()) {
+			if (p_commons && p_commons->is_parallel_turn() && (l_stamp >> 2) != p_commons->begun()) {
+				const bool l_is_again = l_stamp >> 2 != 0 && (l_stamp >> 2) + 1 == p_commons->begun();
 				l_slot ^= 1;
 				m_views[l_slot] = std::move(p_view);
-				m_stamp.store(p_commons->begun() << 1 | l_slot, std::memory_order_release);
+				m_stamp.store(p_commons->begun() << 2 | (l_is_again ? 2U : 0U) | l_slot, std::memory_order_release);
 				return;
 			}
 			m_views[l_slot] = std::move(p_view);
+			if (p_commons && !p_commons->is_parallel_turn()) {
+				note_change();
+			}
 		}
 
 		/**
@@ -254,9 +285,40 @@ namespace cam::detail {
 				return m_views[p_commons.had_parallel_turn() ? m_stamp.load(std::memory_order_relaxed) & 1U : 0U];
 			}
 			const std::uint64_t l_stamp = m_stamp.load(std::memory_order_acquire);
-			const bool l_is_new = (l_stamp >> 1) == p_commons.begun();
+			const bool l_is_new = (l_stamp >> 2) == p_commons.begun();
 			return m_views[(l_stamp & 1U) ^ (l_is_new ? 1U : 0U)];
 		}
+
+		/**
+		 * What the others see when no Parallel turn ever began.
+		 * @return The view
+		 **/
+		[[nodiscard]] const View& only() const { return m_views[0]; }
+
+		/**
+		 * What the others see outside a Parallel turn.
+		 * @return The last view
+		 **/
+		[[nodiscard]] const View& last() const { return m_views[m_stamp.load(std::memory_order_relaxed) & 1U]; }
+
+		/**
+		 * What the others see in a Parallel turn, if the Parallel turn before it changed that.
+		 * @param p_begun How many turns began
+		 * @return The view, null if it did not change
+		 **/
+		[[nodiscard]] const View* seen_if_changed(const std::uint64_t p_begun) const {
+			const std::uint64_t l_stamp = m_stamp.load(std::memory_order_acquire);
+			if (l_stamp >> 2 == p_begun) {
+				return (l_stamp & 2U) != 0 ? &m_views[(l_stamp & 1U) ^ 1U] : nullptr;
+			}
+			return (l_stamp >> 2) + 1 == p_begun && l_stamp >> 2 != 0 ? &m_views[l_stamp & 1U] : nullptr;
+		}
+
+		/**
+		 * The Parallel turn that last changed it.
+		 * @return How many turns began then, 0 for none
+		 **/
+		[[nodiscard]] std::uint64_t turn_of_change() const { return m_stamp.load(std::memory_order_relaxed) >> 2; }
 
 		/**
 		 * True if the others may see it now.
@@ -275,8 +337,15 @@ namespace cam::detail {
 					l_slot = 0;
 				}
 				m_stamp.store(l_slot, std::memory_order_relaxed);
-				p_commons.obtain<Table<View>>().first.add(*this);
+				p_commons.obtain<Table<View>>(p_commons).first.add(*this);
 			}
+		}
+
+		bool leave_at_once() override {
+			if (m_table && m_table->is_watched()) [[unlikely]] {
+				m_table->tell_gone(*this);
+			}
+			return true;
 		}
 
 		void withdraw() override {
@@ -334,6 +403,36 @@ namespace cam::detail {
 		std::mutex m_mutex;
 
 		/**
+		 * What the agents have in common.
+		 **/
+		const Commons& m_commons;
+
+		/**
+		 * Those that watch. They hold it too: an agent may outlive its environment.
+		 **/
+		const std::shared_ptr<Watchers> m_watchers = std::make_shared<Watchers>();
+
+		/**
+		 * What changed, for those that watch.
+		 **/
+		Journal<Shown<View>> m_journal;
+
+		/**
+		 * The last Parallel turn whose changes are in the journal.
+		 **/
+		std::uint64_t m_collected = 0;
+
+		/**
+		 * True if it changed too many views for the journal: whoever watches goes through them all, which is faster.
+		 **/
+		bool m_is_dense = false;
+
+		/**
+		 * What it changed, kept for its memory.
+		 **/
+		std::vector<const Shown<View>*> m_changed;
+
+		/**
 		 * Move those that came into the list that the others read.
 		 **/
 		void settle() {
@@ -341,21 +440,85 @@ namespace cam::detail {
 				return;
 			}
 			const std::lock_guard l_lock(m_mutex);
+			const bool l_is_watched = is_watched();
+			if (l_is_watched) {
+				std::ranges::stable_sort(m_new, {}, s_order);  // the threads of a Parallel turn show in any order
+			}
 			for (Shown<View>* const l_shown: m_new) {
 				l_shown->m_rank = static_cast<std::uint32_t>(m_all.size());
 				l_shown->m_is_listed = true;
 				m_all.push_back(l_shown);
+				if (l_is_watched && !l_shown->m_is_told_gone) {
+					m_journal.note(*l_shown, l_shown->m_rank);
+				}
 			}
 			m_new.clear();
 			m_has_changed = true;
 			m_has_new.store(false, std::memory_order_relaxed);
 		}
 
+		/**
+		 * The order of the agents.
+		 **/
+		static constexpr auto s_order = [](const Shown<View>* p_shown) { return p_shown->m_owner.order(); };
+
 	public:
 		/**
-		 * Default constructor.
+		 * Nobody yet.
+		 * @param p_commons What the agents have in common
 		 **/
-		Table() = default;
+		explicit Table(const Commons& p_commons) : m_commons(p_commons) {}
+
+		/**
+		 * True while an agent watches: only then the journal is kept.
+		 * @return False without any
+		 **/
+		[[nodiscard]] bool is_watched() const { return m_watchers->m_count.load(std::memory_order_relaxed) != 0; }
+
+		/**
+		 * Those that watch.
+		 * @return Their count
+		 **/
+		[[nodiscard]] const std::shared_ptr<Watchers>& watchers() const { return m_watchers; }
+
+		/**
+		 * What changed, for those that watch.
+		 * @return The journal
+		 **/
+		[[nodiscard]] const Journal<Shown<View>>& journal() const { return m_journal; }
+
+		/**
+		 * True if the last Parallel turn changed too many views for the journal.
+		 * @return True to go through them all (Shown::seen_if_changed)
+		 **/
+		[[nodiscard]] bool is_dense() const { return m_is_dense; }
+
+		/**
+		 * The number of the last change of a view in the journal.
+		 * @param p_shown The view
+		 * @return The number, 0 without any
+		 **/
+		[[nodiscard]] std::uint64_t noted(const Shown<View>& p_shown) const { return m_journal.noted(p_shown.m_rank); }
+
+		/**
+		 * A view changed, outside a Parallel turn. One that nobody could see yet is noted once it is listed.
+		 * @param p_shown The view
+		 **/
+		void note(const Shown<View>& p_shown) {
+			if (p_shown.m_is_listed) {
+				m_journal.note(p_shown, p_shown.m_rank);
+			}
+		}
+
+		/**
+		 * An agent leaves: tell those that watch, once, and only if they could see it.
+		 * @param p_shown What it shows
+		 **/
+		void tell_gone(Shown<View>& p_shown) {
+			if (!std::exchange(p_shown.m_is_told_gone, true) && p_shown.m_is_listed) {
+				m_journal.note_gone(p_shown.m_owner.id(), p_shown.m_owner.name());
+			}
+		}
 
 		/**
 		 * The agents that outlive their environment show themselves nowhere.
@@ -379,6 +542,7 @@ namespace cam::detail {
 		void add(Shown<View>& p_shown) {
 			const std::lock_guard l_lock(m_mutex);
 			p_shown.m_table = this;
+			p_shown.m_is_told_gone = false;
 			m_new.push_back(&p_shown);
 			m_has_new.store(true, std::memory_order_release);
 		}
@@ -389,6 +553,10 @@ namespace cam::detail {
 		 **/
 		void drop(Shown<View>& p_shown) {
 			const std::lock_guard l_lock(m_mutex);
+			if (is_watched()) {
+				tell_gone(p_shown);
+			}
+			m_journal.forget(p_shown.m_rank);
 			if (p_shown.m_rank == Shown<View>::NOWHERE) {
 				std::erase(m_new, &p_shown);
 			} else {
@@ -401,8 +569,13 @@ namespace cam::detail {
 			p_shown.m_table = nullptr;
 		}
 
-		void begin_turn(bool) override {
+		void begin_turn(const bool p_is_parallel) override {
+			m_is_dense = false;
+			m_journal.begin_turn(m_commons.begun(), m_watchers->m_waiting.load(std::memory_order_relaxed) != 0);
 			settle();
+			if (is_watched()) {
+				collect(p_is_parallel);
+			}
 			const std::lock_guard l_lock(m_mutex);
 			if (m_holes > m_all.size() / 2) {
 				fill_holes();
@@ -431,6 +604,31 @@ namespace cam::detail {
 
 	private:
 		/**
+		 * Put in the journal what the last Parallel turn changed, in the order of the agents.
+		 * @param p_is_parallel True if the turn that begins is one too: the stamps then say it as well, faster if most changed
+		 **/
+		void collect(const bool p_is_parallel) {
+			const std::uint64_t l_last = m_commons.begun() - 1;
+			if (l_last == 0 || !m_commons.had_parallel_turn() || std::exchange(m_collected, l_last) == l_last) {
+				return;
+			}
+			m_changed.clear();
+			const std::size_t l_most = p_is_parallel ? m_all.size() / 2 : m_all.size();
+			for (const Shown<View>* const l_shown: m_all) {
+				if (l_shown && l_shown->turn_of_change() == l_last) {
+					if (m_changed.size() == l_most) {
+						m_is_dense = true;
+						return;
+					}
+					m_changed.push_back(l_shown);
+				}
+			}
+			for (const Shown<View>* const l_shown: m_changed) {
+				m_journal.note(*l_shown, l_shown->m_rank);
+			}
+		}
+
+		/**
 		 * Forget those that left, m_mutex held.
 		 **/
 		void fill_holes() {
@@ -448,6 +646,7 @@ namespace cam::detail {
 			for (std::size_t i = 0; i < m_all.size(); i++) {
 				m_all[i]->m_rank = static_cast<std::uint32_t>(i);
 			}
+			m_journal.number_again([](const Shown<View>& p_shown) { return p_shown.m_rank; });
 		}
 
 		/**
@@ -460,9 +659,8 @@ namespace cam::detail {
 			}
 			fill_holes();
 			// The threads of a Parallel turn show in any order: that of the agents makes each run the same
-			const auto l_order = [](const Shown<View>* p_shown) { return p_shown->m_owner.order(); };
-			if (!std::ranges::is_sorted(m_all, {}, l_order)) {
-				std::ranges::stable_sort(m_all, {}, l_order);
+			if (!std::ranges::is_sorted(m_all, {}, s_order)) {
+				std::ranges::stable_sort(m_all, {}, s_order);
 				rank_all();
 			}
 			// Those added in the turn that ends have no rank yet: they are put in order again once they do

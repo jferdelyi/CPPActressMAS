@@ -21,7 +21,7 @@ What you wrote with ActressMAS v3.1, and what to write here. The model is the sa
 | `SendToMany(names, content)` | `send(ids, content)` |
 | `Broadcast(content, includeSender)` | `broadcast(content, {.m_include_sender = true})` |
 | `Observables["x"] = "3"` | `show(Position{3})` |
-| `See(observableAgents)` | `for (const auto& l_seen: look<Position>())`, where you need it |
+| `See(observableAgents)` | `for (const auto& l_seen: look<Position>())`, where you need it; to be told of the changes only, `watch<Position>(function)` once, in `setup()` |
 | `PerceptionFilter(observed)` | an `if` in that loop; for a distance, `look(distance)` in [a space](SPACES.md) |
 | `Environment.Memory["x"]` | `shared<World>()` to read, `change<World>(function)` to write |
 | `Stop()` | `stop()` |

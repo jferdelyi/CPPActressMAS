@@ -115,6 +115,12 @@ if (CAM_BUILD_TESTS)
 		list(APPEND l_turns_smokes perf.smoke.Turns.${l_work})
 		set_tests_properties(perf.smoke.Turns.${l_work} PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^${l_count} counted\n" TIMEOUT 300)
 	endforeach()
+	# In parallel, whoever looks and whoever is told count the same levels
+	foreach (l_work IN ITEMS look watch)
+		add_test(NAME perf.smoke.Turns.${l_work} COMMAND ${CAM_RUN_CHECKED} $<TARGET_FILE:bench_Turns> ${l_work}:10:50 --agents 100)
+		list(APPEND l_turns_smokes perf.smoke.Turns.${l_work})
+		set_tests_properties(perf.smoke.Turns.${l_work} PROPERTIES LABELS perf PASS_REGULAR_EXPRESSION "^9000 counted\n" TIMEOUT 300)
+	endforeach()
 	cam_fail_on_sanitizer_report(${l_turns_smokes} perf.smoke.Skynet perf.smoke.Skynet.N1000 perf.smoke.Skynet.N50000 perf.smoke.SkynetNumeric perf.smoke.PingPong
 		perf.smoke.PingPongPairs perf.smoke.PingPongPairs.Sequential perf.smoke.Wsg perf.smoke.Flockers perf.smoke.WsgGrid perf.smoke.FlockersGrid perf.smoke.Churn perf.smoke.Plane ${l_transport_smokes}
 		perf.smoke.Envelope)
