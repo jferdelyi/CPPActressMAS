@@ -177,55 +177,59 @@ fn unknown_option(key: &str) -> Error {
     invalid(format!("unknown transport option: {key}"))
 }
 
+/// The network and the namespace of a URL before its query.
+fn network_of(url: &str, parts: &UrlParts) -> Result<(Network, Option<String>)> {
+    let named = |text: &str| (!text.is_empty()).then(|| text.to_string());
+    match parts.scheme {
+        "loopback" => Ok((Network::default(), named(parts.authority))),
+        "zenoh" => Ok((Network::Zenoh(zenoh_of(url, parts)?), named(parts.path))),
+        "mqtt" | "mqtts" => Ok((Network::Mqtt(mqtt_of(url, parts)?), named(parts.path))),
+        other => Err(Error::new(ErrorKind::NotSupported, format!("unknown transport scheme: {other}"))),
+    }
+}
+
+/// An option of the query of a URL that its network reads: the loopback has none.
+fn set_option(network: &mut Network, key: &str, value: &str) -> Result<()> {
+    match network {
+        Network::Zenoh(options) => set_zenoh(options, key, value),
+        Network::Mqtt(settings) => set_mqtt(settings, key, value),
+        Network::Machine { .. } => Err(unknown_option(key)),
+    }
+}
+
+/// Once every option is read: with certificates, the address of a zenoh URL is the encrypted one, and an mqtt URL in clear
+/// is refused.
+fn use_certificates(network: &mut Network, parts: &UrlParts) -> Result<()> {
+    match network {
+        Network::Zenoh(options) if options.certificates.is_some() && !parts.authority.is_empty() => {
+            if let Some(address) = options.connect[0].strip_prefix("tcp/") {
+                options.connect[0] = format!("tls/{address}");
+            }
+            Ok(())
+        }
+        Network::Mqtt(settings) if !settings.tls && !(settings.ca_file.is_empty() && settings.certificate_file.is_empty() && settings.key_file.is_empty()) => Err(invalid("mqtt:// is in clear and uses no certificate: mqtts://".into())),
+        _ => Ok(()),
+    }
+}
+
 impl Network {
     /// The network and the namespace a URL names, refused as `Environment::connect` refuses it: a scheme it does not
     /// know, an option of another transport, an invalid namespace. Of the codecs, the tools read protobuf only.
     pub fn parse(url: &str) -> Result<NetworkUrl> {
         let parts = split_url(url)?;
-        let mut namespace = None;
-        let mut network = match parts.scheme {
-            "loopback" => {
-                if !parts.authority.is_empty() {
-                    namespace = Some(parts.authority.to_string());
-                }
-                Self::default()
-            }
-            "zenoh" => Self::Zenoh(zenoh_of(url, &parts)?),
-            "mqtt" | "mqtts" => Self::Mqtt(mqtt_of(url, &parts)?),
-            other => return Err(Error::new(ErrorKind::NotSupported, format!("unknown transport scheme: {other}"))),
-        };
-        if parts.scheme != "loopback" && !parts.path.is_empty() {
-            namespace = Some(parts.path.to_string());
-        }
+        let (mut network, mut namespace) = network_of(url, &parts)?;
         for (key, value) in parse_query(parts.query) {
-            match (&mut network, key) {
-                (_, "ns" | "namespace") => namespace = Some(value.to_string()),
-                (_, "codec") => check_codec(value)?,
-                (Self::Zenoh(options), _) => set_zenoh(options, key, value)?,
-                (Self::Mqtt(settings), _) => set_mqtt(settings, key, value)?,
-                _ => return Err(unknown_option(key)),
+            match key {
+                "ns" | "namespace" => namespace = Some(value.to_string()),
+                "codec" => check_codec(value)?,
+                _ => set_option(&mut network, key, value)?,
             }
         }
-        // With certificates, the address of the URL is the encrypted one
-        if let Self::Zenoh(options) = &mut network
-            && options.certificates.is_some()
-            && !parts.authority.is_empty()
-            && let Some(address) = options.connect[0].strip_prefix("tcp/")
-        {
-            options.connect[0] = format!("tls/{address}");
+        use_certificates(&mut network, &parts)?;
+        match namespace {
+            Some(namespace) if !is_valid_namespace(&namespace) => Err(Error::new(ErrorKind::InvalidConfiguration, format!("invalid namespace {namespace}"))),
+            namespace => Ok(NetworkUrl { network, namespace }),
         }
-        if let Self::Mqtt(settings) = &network
-            && !settings.tls
-            && !(settings.ca_file.is_empty() && settings.certificate_file.is_empty() && settings.key_file.is_empty())
-        {
-            return Err(invalid("mqtt:// is in clear and uses no certificate: mqtts://".into()));
-        }
-        if let Some(namespace) = &namespace
-            && !is_valid_namespace(namespace)
-        {
-            return Err(Error::new(ErrorKind::InvalidConfiguration, format!("invalid namespace {namespace}")));
-        }
-        Ok(NetworkUrl { network, namespace })
     }
 
     /// The network in a few words, for a header or a report: `Zenoh · tcp/10.0.0.2:7447`, `MQTT · 10.0.0.4:1883`;
@@ -365,6 +369,26 @@ mod tests {
         // What the C++ accepts and the tools do not: MQTT 3.1.1, a broker not checked
         assert_eq!(Network::parse("mqtt://h/site?mqtt=3.1.1").err().map(|error| error.kind), Some(ErrorKind::NotSupported));
         assert_eq!(Network::parse("mqtts://h/site?verify=0").err().map(|error| error.kind), Some(ErrorKind::NotSupported));
+    }
+
+    #[test]
+    fn of_several_faults_the_first_one_read_is_told() {
+        for (url, reason) in [
+            // The scheme before the options, the address before them too
+            ("carrier-pigeon://x?colour=red", "unknown transport scheme: carrier-pigeon"),
+            ("mqtt://?colour=red", "mqtt URL without host: mqtt://?colour=red"),
+            // The options in their order, before what they make together
+            ("zenoh://h/a+b?mode=router&colour=red", "unknown zenoh mode: router"),
+            ("mqtt://h/a+b?ca=/etc/ca.pem&colour=red", "unknown transport option: colour"),
+            ("loopback://a+b?codec=morse", "unknown envelope codec: morse"),
+            // The certificates before the namespace
+            ("mqtt://h/a+b?ca=/etc/ca.pem", "mqtt:// is in clear and uses no certificate: mqtts://"),
+            ("mqtt://h/a+b", "invalid namespace a+b"),
+        ] {
+            assert_eq!(Network::parse(url).err().map(|error| error.message).as_deref(), Some(reason), "{url}");
+        }
+        // The last namespace written is the one kept: the path, then the options
+        assert_eq!(Network::parse("zenoh://h/first?ns=second&namespace=third").unwrap().namespace.as_deref(), Some("third"));
     }
 
     #[test]

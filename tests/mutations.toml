@@ -1584,3 +1584,11 @@ old = '''if (std::chrono::steady_clock::now() >= l_deadline) {
 new = '''if (std::chrono::steady_clock::now() >= l_deadline) {
 				return true;'''
 test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_open_tests && ctest --preset debug -R '^network[.]zenoh_open$' --timeout 120 --output-on-failure'''
+
+# An mqtt URL in clear drops its certificates without a word
+[[mutation]]
+id = "M196"
+file = "tools/cam-protocol/src/network.rs"
+old = '''use_certificates(&mut network, &parts)?;'''
+new = '''let _ = use_certificates(&mut network, &parts);'''
+test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
