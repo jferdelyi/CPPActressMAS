@@ -763,7 +763,8 @@ namespace cam {
 		Result<void> disconnect();
 
 		/**
-		 * True if connected to a transport (not the loopback joined without configuration).
+		 * True if connected to a transport (not the loopback joined without configuration) whose connection is up. False
+		 * when it is lost: MQTT comes back by itself; with the server of ActressMAS, disconnect() then connect().
 		 * @return True if connected
 		 * @snippet usages/environment_network.cpp network
 		 **/
@@ -1109,12 +1110,12 @@ namespace cam {
 		 * @param p_request The name of the request
 		 * @param p_content What comes with it
 		 * @param p_is_answered False when no answer is awaited
-		 * @param p_origin The member that asks, when it came through the transport; empty otherwise
+		 * @param p_origin The member that asks, when it came through the transport, and the conversation
 		 * @return Success, or UnknownDestination
 		 **/
 		Result<void> take_request(const AgentId& p_sender_id, const std::string& p_sender_name,
 								  const std::string& p_request, MessageContent p_content, bool p_is_answered,
-								  const std::string& p_origin) const;
+								  Message::Origin p_origin) const;
 
 		/**
 		 * Take a request that came through the transport, or refuse it (turn boundary).
@@ -1240,11 +1241,11 @@ namespace cam {
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_receiver_id Id of the receiver
 		 * @param p_content The content, moved into the message
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @return True if the agent exists here
 		 **/
 		bool deliver_local(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_receiver_id,
-						   MessageContent p_content, const std::string& p_sender_environment = {}) const;
+						   MessageContent p_content, Message::Origin p_origin = {}) const;
 
 		/**
 		 * Deliver a message to the local agents matching a name or a fragment.
@@ -1254,13 +1255,13 @@ namespace cam {
 		 * @param p_content The content, copied for every receiver but the last, which takes it
 		 * @param p_is_fragment If true, every agent whose name contains p_receiver_name
 		 * @param p_first_only If true, the first matching agent only
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @param p_skip Agents that already got it, if given: passed over
 		 * @return True if at least one agent received it
 		 **/
 		bool deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 							 const std::string& p_receiver_name, MessageContent p_content, bool p_is_fragment,
-							 bool p_first_only, const std::string& p_sender_environment = {},
+							 bool p_first_only, Message::Origin p_origin = {},
 							 const std::unordered_set<AgentId>* p_skip = nullptr) const;
 
 		/**
@@ -1269,11 +1270,11 @@ namespace cam {
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_content The content, copied for every receiver but the last, which takes it
 		 * @param p_include_sender If true, the sender receives it too
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @param p_skip Agents that already got it, if given: passed over
 		 **/
 		void deliver_broadcast(const AgentId& p_sender_id, const std::string& p_sender_name, MessageContent p_content,
-							   bool p_include_sender, const std::string& p_sender_environment = {},
+							   bool p_include_sender, Message::Origin p_origin = {},
 							   const std::unordered_set<AgentId>* p_skip = nullptr) const;
 
 		/**
@@ -1332,12 +1333,12 @@ namespace cam {
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_receiver_id Id of the receiver
 		 * @param p_content The content, moved into the message (a reference: one move less per message)
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @return The message
 		 **/
 		static MessagePointer make_message(const AgentId& p_sender_id, const std::string& p_sender_name,
 										   const AgentId& p_receiver_id, MessageContent&& p_content,
-										   const std::string& p_sender_environment);
+										   Message::Origin p_origin);
 
 		//###############################################################
 		//	Migration (offer, accept or reject, commit or abort, then the proof of the start since 1.3)

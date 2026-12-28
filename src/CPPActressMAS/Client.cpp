@@ -143,6 +143,7 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 		m_member.m_endpoint->count_rejected();
 		return;
 	}
+	const Message::Origin l_from(l_origin, p_envelope.m_conversation_id);
 	switch (p_envelope.m_target_kind) {
 		case TargetKind::Id: {
 			const auto l_target = AgentId::parse(p_envelope.m_target_id);
@@ -151,9 +152,9 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 				break;
 			}
 			// The reply to a request made here, or a message to an adapter
-			if (m_member.reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(), l_origin) ||
+			if (m_member.reply_to_ask(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(), l_from) ||
 				m_member.deliver_to_adapter(*l_sender, p_envelope.m_sender_name, *l_target, l_content.value(),
-											l_origin)) {
+											l_from)) {
 				break;
 			}
 			m_member.m_endpoint->count_unknown_destination();
@@ -163,7 +164,7 @@ void cam::Client::apply_envelope(transport::Envelope&& p_envelope, transport::En
 		case TargetKind::Fragment:
 			(void) m_member.deliver_to_adapters_by_name(
 				*l_sender, p_envelope.m_sender_name, p_envelope.m_target_name, l_content.value(),
-				p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin);
+				p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_from);
 			break;
 		case TargetKind::Broadcast:
 		default:

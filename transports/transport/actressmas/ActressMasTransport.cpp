@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <limits>
 #include <random>
 
 #include <CPPActressMAS/util/Base64.h>
@@ -213,22 +214,43 @@ namespace cam::transport {
 		return m_connection.send_all(l_bytes);
 	}
 
+	bool ActressMasTransport::skip(std::size_t p_bytes) {
+		std::array<std::uint8_t, 16384> l_buffer{};
+		while (p_bytes > 0) {
+			const std::size_t l_part = std::min(p_bytes, l_buffer.size());
+			if (!m_connection.receive(std::span<std::uint8_t>(l_buffer.data(), l_part))) {
+				return false;
+			}
+			p_bytes -= l_part;
+		}
+		return true;
+	}
+
 	void ActressMasTransport::read_frames() {
+		// The limit is that of a content; its frame, in UTF-16 of a base64 of a base64, is about 3.6 times longer
+		const std::size_t l_max_bytes = m_config.m_max_envelope_bytes * 4 + 65536;
 		std::vector<std::uint8_t> l_frame(ActressMasCodec::HEADER_SIZE);
 		while (m_connection.receive(std::span<std::uint8_t>(l_frame.data(), ActressMasCodec::HEADER_SIZE))) {
-			const auto l_size = ActressMasCodec::read_frame_size(l_frame, m_config.m_max_envelope_bytes);
+			const auto l_size = ActressMasCodec::read_frame_size(l_frame, std::numeric_limits<std::size_t>::max());
 			if (!l_size) {
 				// Without a valid header the next frame cannot be found: the connection is given up
 				++m_malformed;
 				break;
+			}
+			if (l_size.value() > l_max_bytes) {
+				// Its length is known: read without being kept, the next frame follows
+				++m_malformed;
+				if (!skip(l_size.value() - ActressMasCodec::HEADER_SIZE)) {
+					break;
+				}
+				continue;
 			}
 			l_frame.resize(l_size.value());
 			if (!m_connection.receive(std::span<std::uint8_t>(l_frame.data() + ActressMasCodec::HEADER_SIZE,
 															  l_size.value() - ActressMasCodec::HEADER_SIZE))) {
 				break;
 			}
-			if (const auto l_message = ActressMasCodec::decode_frame(l_frame, m_config.m_max_envelope_bytes);
-				l_message) {
+			if (const auto l_message = ActressMasCodec::decode_frame(l_frame, l_max_bytes); l_message) {
 				handle(l_message.value());
 			} else {
 				// Its length is known: the next frame is still readable
@@ -596,6 +618,7 @@ namespace cam::transport {
 		l_capabilities.m_ordered_per_sender = false;
 		l_capabilities.m_at_least_once = false;
 		l_capabilities.m_thread_safe_publish = true;
+		l_capabilities.m_full_environments = false;
 		return l_capabilities;
 	}
 

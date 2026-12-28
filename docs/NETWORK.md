@@ -87,6 +87,7 @@ Both programs must know its type:
 | that adds such agents | nothing: `add<T>()` names the type |
 | that only receives them | `CAM_AGENT_TYPE(T)`, after the class, outside any namespace |
 | that accepts only some types | their list, in `EnvironmentConfig::m_accepted_agent_types` |
+| that receives agents from a network | `register_agent_type<T>()` on its environment: nothing enters from there otherwise |
 
 ## With a system in C#
 
@@ -98,8 +99,28 @@ ActressMAS v3.1 as a container of that name. Agents in C++ and in C# then talk t
 - A text travels as it is, a JSON value as its text, bytes in base64 after `base64:`.
 - One environment per container. The list of the others comes from the server, every 3 seconds; `connect()` waits for
   the first one.
-- **What this protocol does not have**: moves, broadcasts and fragments of names (refused, and counted), a proof of
-  arrival, an order between two messages, a new connection after a loss.
+- `is_connected()` turns false when the server is lost. The protocol has no way back: `disconnect()`, then `connect()`.
+
+**What works between C++ and C#**, tried with the original server and its three examples with containers, under Mono:
+
+| Between C++ and C# | |
+|---|---|
+| See the other containers come and go | yes |
+| Send a text to `name@container`, answer its sender | yes, both ways |
+| Send JSON or bytes | as text |
+| Ask with `Agent::ask`, once the agent in C# has written here | yes: the agent in C# has nothing to do but answer |
+| Keep a `conversationId` | yes: `SendOptions::m_conversation_id`, `Message::conversation_id()` |
+| A long text | yes, up to `m_max_envelope_bytes` in C++ (1 MiB); beyond, dropped and counted in the transport |
+| Send an agent of C++ to a container in C# | no: `can_move` says so, `move` refuses, the agent stays |
+| Receive an agent of C# | **no, and it is lost**: the C# lets it go without waiting for an answer |
+| Broadcast, shared values, what the agents show | no, nor between two containers in C# |
+| A proof of arrival, an order between two messages | no, as in C# |
+| Encryption, several machines | no: the server in C# has neither, and listens on 127.0.0.1 |
+
+A mobile agent in C# goes wherever `CanMove` says yes, and it says yes for a container in C++: keep the name of that
+container out of its list.
+
+**Between environments in C++**, use the loopback, Zenoh or MQTT instead: they have all of it.
 
 ## On the wire
 

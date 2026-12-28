@@ -190,7 +190,7 @@ namespace cam::test {
 			std::vector<std::uint8_t> l_frame(ActressMasCodec::HEADER_SIZE);
 			while (
 				read_exact(p_client->m_socket, std::span<std::uint8_t>(l_frame.data(), ActressMasCodec::HEADER_SIZE))) {
-				const auto l_size = ActressMasCodec::read_frame_size(l_frame, 1u << 20);
+				const auto l_size = ActressMasCodec::read_frame_size(l_frame, 1u << 24);
 				if (!l_size) {
 					break;
 				}
@@ -200,7 +200,7 @@ namespace cam::test {
 														l_size.value() - ActressMasCodec::HEADER_SIZE))) {
 					break;
 				}
-				if (const auto l_message = ActressMasCodec::decode_frame(l_frame, 1u << 20); l_message) {
+				if (const auto l_message = ActressMasCodec::decode_frame(l_frame, 1u << 24); l_message) {
 					process(*p_client, l_message.value());
 				}
 				l_frame.resize(ActressMasCodec::HEADER_SIZE);

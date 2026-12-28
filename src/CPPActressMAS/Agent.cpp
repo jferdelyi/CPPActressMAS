@@ -358,15 +358,7 @@ cam::Result<void> cam::Agent::move(const std::string& p_environment_id) {
 }
 
 bool cam::Agent::can_move(const std::string& p_environment_id) const {
-	const AgentHost* const l_environment = host();
-	if (!l_environment->has_endpoint() || p_environment_id == l_environment->id()) {
-		return false;
-	}
-	const auto l_environments = l_environment->environments();
-	return std::any_of(l_environments.begin(), l_environments.end(),
-					   [&p_environment_id](const EnvironmentInfo& p_info) {
-						   return p_info.m_online && p_info.m_id == p_environment_id;
-					   });
+	return host()->takes_agents(p_environment_id);
 }
 
 cam::AgentHost* cam::Agent::checked_host() const {

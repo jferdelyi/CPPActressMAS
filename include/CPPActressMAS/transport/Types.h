@@ -154,6 +154,12 @@ namespace cam::transport {
 		 * user on this machine, which the administration channel trusts more than a network (AdminRights).
 		 **/
 		bool m_machine_only = false;
+
+		/**
+		 * The members it reaches are environments of this library: they answer requests and take agents. False for the
+		 * containers of ActressMAS in C#, which only exchange messages.
+		 **/
+		bool m_full_environments = true;
 	};
 
 	/**

@@ -99,7 +99,7 @@ cam::Result<void> cam::Environment::adapter_tell(const AgentId& p_adapter_id, co
 
 cam::Result<void> cam::Environment::take_request(const AgentId& p_sender_id, const std::string& p_sender_name,
 												 const std::string& p_request, MessageContent p_content,
-												 const bool p_is_answered, const std::string& p_origin) const {
+												 const bool p_is_answered, const Message::Origin p_origin) const {
 	const auto l_answerer = m_requests->find(p_request);
 	if (!l_answerer) {
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
@@ -125,8 +125,9 @@ void cam::Environment::apply_request(const AgentId& p_sender, const transport::E
 	const bool l_is_answered = !p_envelope.m_first_only;
 	const std::string& l_origin = p_envelope.effective_sender_environment();
 	auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
-	if (l_content && take_request(p_sender, p_envelope.m_sender_name, p_envelope.m_target_name,
-								  std::move(l_content.value()), l_is_answered, l_origin)) {
+	if (l_content &&
+		take_request(p_sender, p_envelope.m_sender_name, p_envelope.m_target_name, std::move(l_content.value()),
+					 l_is_answered, {l_origin, p_envelope.m_conversation_id})) {
 		return;
 	}
 	m_member.m_endpoint->count_rejected();

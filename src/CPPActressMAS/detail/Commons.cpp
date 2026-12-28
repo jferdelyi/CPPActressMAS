@@ -82,6 +82,14 @@ void cam::detail::Commons::close(const AgentId& p_address) {
 	m_open.store(m_questions.size(), std::memory_order_release);
 }
 
+bool cam::detail::Commons::is_question(const AgentId& p_address) const {
+	if (!is_asked()) {
+		return false;
+	}
+	const std::shared_lock l_lock(m_questions_mutex);
+	return m_questions.contains(p_address);
+}
+
 bool cam::detail::Commons::answer(const AgentId& p_address, const std::function<MessagePointer()>& p_reply) {
 	// The agent cannot be destroyed meanwhile: it closes its questions first
 	const std::shared_lock l_lock(m_questions_mutex);

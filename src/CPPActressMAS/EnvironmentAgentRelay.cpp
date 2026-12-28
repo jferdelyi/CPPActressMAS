@@ -43,6 +43,18 @@ cam::Result<void> cam::EnvironmentAgentRelay::request_move(const Agent& p_agent,
 	return m_environment.request_move(p_agent, p_environment_id);
 }
 
+bool cam::EnvironmentAgentRelay::takes_agents(const std::string& p_environment_id) const {
+	if (!m_environment.has_endpoint() || p_environment_id == m_environment.id()) {
+		return false;
+	}
+	const auto l_environments = m_environment.environments();
+	return std::any_of(l_environments.begin(), l_environments.end(),
+					   [&p_environment_id](const EnvironmentInfo& p_info) {
+						   return p_info.m_online && p_info.m_id == p_environment_id;
+					   }) &&
+		   m_environment.m_member.is_full_environment(p_environment_id);
+}
+
 bool cam::EnvironmentAgentRelay::has_endpoint() const {
 	return m_environment.has_endpoint();
 }

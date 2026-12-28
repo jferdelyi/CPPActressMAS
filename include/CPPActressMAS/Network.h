@@ -62,6 +62,13 @@ namespace cam {
 		 * broadcast only: the sender receives its own message too, as includeSender of the C#; local, never on the wire.
 		 **/
 		bool m_include_sender = false;
+
+		/**
+		 * The conversation the message belongs to, of your choice, as conversationId of the C#: the receiver reads it
+		 * with Message::conversation_id(), and puts it in its reply to say what it answers. Empty: none.
+		 * @snippet usages/message.cpp conversation
+		 **/
+		std::string m_conversation_id{};
 	};
 
 	/**

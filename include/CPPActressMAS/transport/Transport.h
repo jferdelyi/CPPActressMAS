@@ -125,6 +125,13 @@ namespace cam::transport {
 		 * @snippet usages/transport.cpp describe
 		 **/
 		[[nodiscard]] virtual const char* name() const = 0;
+
+		/**
+		 * True while its connection is up, for a transport that has one to lose; Environment::is_connected() reads it.
+		 * @return True unless the connection is lost
+		 * @snippet usages/transport.cpp describe
+		 **/
+		[[nodiscard]] virtual bool is_connected() const { return true; }
 	};
 
 	/**

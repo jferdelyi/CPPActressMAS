@@ -122,6 +122,34 @@ TEST_CASE("a command in words") {
 	CHECK_THROWS_AS((void) cam::Message("ada", "bob", std::string("stop")).parse_one(), std::out_of_range);
 }
 
+TEST_CASE("two conversations with the same agent") {
+	//! [conversation]
+	// Replies in the conversation of the question
+	struct Clerk final : cam::Agent {
+			using Agent::Agent;
+			void action(const cam::MessagePointer& p_message) override {
+				(void) send(p_message->sender(), "noted", {.m_conversation_id = p_message->conversation_id()});
+				stop();
+			}
+	};
+	struct Customer final : cam::Agent {
+			using Agent::Agent;
+			std::string m_answered;
+			void setup() override { (void) send_by_name("clerk", "two lamps", {.m_conversation_id = "order 12"}); }
+			void action(const cam::MessagePointer& p_message) override {
+				m_answered = p_message->conversation_id();
+				stop();
+			}
+	};
+	//! [conversation]
+	cam::Environment l_environment({.m_turns = 10, .m_mode = cam::Mode::Sequential});
+	l_environment.add<Clerk>("clerk");
+	const auto l_customer = std::make_shared<Customer>("customer");
+	l_environment.add(l_customer);
+	l_environment.start();
+	CHECK(l_customer->m_answered == "order 12");
+}
+
 TEST_CASE("where a message goes and where it comes from") {
 	//! [address]
 	const cam::Message l_message("ada", "bob", std::string("hello"));

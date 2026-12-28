@@ -84,6 +84,12 @@ namespace {
 		}
 	}
 
+	// Why a container of ActressMAS in C# answers no request
+	cam::Error only_messages() {
+		return cam::make_error(cam::ErrorCategory::Routing, cam::ErrorCode::NotSupported,
+							   "a container of ActressMAS only exchanges messages between agents");
+	}
+
 	// What a sender publishes through the loopback and the network alike: its presence, its directory, and its messages
 	// of network scope (by name, by fragment, broadcast). A message by id and the steps of a migration take one path.
 	bool sent_on_both_paths(const cam::transport::Envelope& p_envelope) {
@@ -141,7 +147,8 @@ cam::Result<void> cam::Member::set_network(NetworkConfig p_network) {
 		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
 						  "invalid namespace " + p_network.m_namespace);
 	}
-	if (is_connected()) {
+	// Joined, even if the connection is lost
+	if (m_endpoint && !m_implicit_loopback) {
 		return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "environment connected: disconnect first");
 	}
 	// On the loopback joined without configuration (no connect), a new namespace takes the environment there at once
@@ -362,7 +369,8 @@ cam::Result<void> cam::Member::detach_endpoint() {
 bool cam::Member::is_connected() const {
 	// Under the shared lock: start() may connect on another thread, changing the endpoint under the exclusive one
 	const std::shared_lock<std::shared_mutex> l_lock(m_guard);
-	return m_endpoint != nullptr && !m_implicit_loopback;
+	return m_endpoint != nullptr && !m_implicit_loopback && m_endpoint->transport() &&
+		   m_endpoint->transport()->is_connected();
 }
 
 std::vector<cam::EnvironmentInfo> cam::Member::environments() const {
@@ -452,6 +460,11 @@ cam::transport::Endpoint& cam::Member::endpoint_for(const std::string& p_environ
 		return *m_loopback_endpoint;
 	}
 	return *m_endpoint;
+}
+
+bool cam::Member::is_full_environment(const std::string& p_environment_id) const {
+	const std::shared_ptr<transport::Transport>& l_transport = endpoint_for(p_environment_id).transport();
+	return !l_transport || l_transport->capabilities().m_full_environments;
 }
 
 bool cam::Member::knows_environment(const std::string& p_environment_id) const {
@@ -664,11 +677,11 @@ cam::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::strin
 									const AgentId& p_receiver_id, MessageContent& p_content,
 									const SendOptions& p_options) const {
 	// An adapter of this member takes it at the turn boundary
-	if (deliver_to_adapter(p_sender_id, p_sender_name, p_receiver_id, p_content)) {
+	if (deliver_to_adapter(p_sender_id, p_sender_name, p_receiver_id, p_content, origin_of(p_options))) {
 		return {};
 	}
 	// A reply to a request from outside the agents made here (ask)
-	if (reply_to_ask(p_sender_id, p_sender_name, p_receiver_id, p_content, {})) {
+	if (reply_to_ask(p_sender_id, p_sender_name, p_receiver_id, p_content, origin_of(p_options))) {
 		return {};
 	}
 	if (!m_endpoint) {
@@ -703,9 +716,12 @@ cam::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::strin
 	if (is_client(*l_host)) {
 		m_correspondents.note(p_sender_id, detail::Correspondents::By::Id, p_receiver_id.str());
 	}
+	// An agent in C# replies to the name it reads: the address of a question is written there, in place of the name of the
+	// agent that asks, for the reply to find it
+	const bool l_by_address = !is_full_environment(*l_host) && m_host.is_question(p_sender_id);
 	return enqueue_content(*m_endpoint, m_endpoint->address(transport::AddressKind::EnvIn, *l_host),
-						   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(), p_sender_name,
-						   p_content, p_options);
+						   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(),
+						   l_by_address ? s_no_name : p_sender_name, p_content, p_options);
 }
 
 cam::Result<void> cam::Member::send_to_network(const transport::TargetKind p_target_kind,
@@ -750,6 +766,10 @@ cam::FutureReply cam::Member::ask_environment(const std::string& p_environment_i
 									   "unknown environment " + p_environment_id));
 		return std::move(l_reply);
 	}
+	if (!is_full_environment(p_environment_id)) {
+		fail_ask(l_address, only_messages());
+		return std::move(l_reply);
+	}
 	transport::Endpoint& l_endpoint = endpoint_for(p_environment_id);
 	const MessageContent l_request(std::make_shared<const json>(std::move(p_request)));
 	if (auto l_sent = enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_environment_id),
@@ -788,6 +808,9 @@ cam::Result<void> cam::Member::send_request(const AgentId& p_sender_id, const st
 	if (!m_endpoint || l_target.empty() || is_client(l_target)) {
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
 						  "unknown environment " + p_environment);
+	}
+	if (!is_full_environment(l_target)) {
+		return only_messages();
 	}
 	transport::Endpoint& l_endpoint = endpoint_for(l_target);
 	return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_target),
@@ -857,7 +880,7 @@ std::pair<cam::AgentId, cam::FutureReply> cam::Member::open_ask(const std::chron
 }
 
 bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_address,
-							   MessageContent& p_content, const std::string& p_sender_environment) const {
+							   MessageContent& p_content, Message::Origin p_origin) const {
 	if (m_ask_count.load() == 0) {
 		return false;
 	}
@@ -873,8 +896,7 @@ bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_
 		m_ask_count.fetch_sub(1);
 	}
 	// Resolved outside the lock: the caller may wake up and ask again at once
-	l_promise.set_value(
-		make_message(p_sender_id, p_sender_name, p_address, std::move(p_content), p_sender_environment));
+	l_promise.set_value(make_message(p_sender_id, p_sender_name, p_address, std::move(p_content), p_origin));
 	return true;
 }
 
@@ -975,6 +997,7 @@ cam::Result<void> cam::Member::enqueue_message(transport::Endpoint& p_endpoint, 
 	l_envelope.m_target_id = p_target_id;
 	l_envelope.m_target_name = p_target_name;
 	l_envelope.m_first_only = p_first_only;
+	l_envelope.m_conversation_id = p_options.m_conversation_id;
 	l_envelope.m_scope = p_options.m_scope;
 	l_envelope.m_priority = p_priority;
 	l_envelope.m_content_encoding = p_content_encoding;
@@ -1108,7 +1131,7 @@ cam::Result<void> cam::Member::detach(const std::string& p_name) {
 
 bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name,
 									 const AgentId& p_receiver_id, MessageContent& p_content,
-									 const std::string& p_sender_environment) const {
+									 Message::Origin p_origin) const {
 	if (m_adapter_count.load() == 0) {
 		return false;
 	}
@@ -1128,7 +1151,7 @@ bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::stri
 	{
 		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
 		l_slot->m_inbox.push_back(
-			make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+			make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_origin));
 	}
 	wake();  // a member at rest (an environment with no agent, a client) serves its adapters when it wakes
 	return true;
@@ -1137,7 +1160,7 @@ bool cam::Member::deliver_to_adapter(const AgentId& p_sender_id, const std::stri
 bool cam::Member::deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 											  const std::string& p_receiver_name, const MessageContent& p_content,
 											  const bool p_is_fragment, const bool p_first_only,
-											  const std::string& p_sender_environment) const {
+											  Message::Origin p_origin) const {
 	if (m_adapter_count.load() == 0) {
 		return false;
 	}
@@ -1157,7 +1180,7 @@ bool cam::Member::deliver_to_adapters_by_name(const AgentId& p_sender_id, const 
 	for (const auto& l_slot: l_receivers) {
 		const std::lock_guard<std::mutex> l_lock(l_slot->m_inbox_mutex);
 		l_slot->m_inbox.push_back(
-			make_message(p_sender_id, p_sender_name, l_slot->m_id, MessageContent(p_content), p_sender_environment));
+			make_message(p_sender_id, p_sender_name, l_slot->m_id, MessageContent(p_content), p_origin));
 	}
 	if (l_receivers.empty()) {
 		return false;

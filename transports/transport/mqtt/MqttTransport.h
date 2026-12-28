@@ -328,7 +328,7 @@ namespace cam::transport {
 		 * True while the connection to the broker is up.
 		 * @return True if connected
 		 **/
-		[[nodiscard]] bool is_connected() const;
+		[[nodiscard]] bool is_connected() const override;
 
 		/**
 		 * Payloads dropped because larger than the configured maximum.

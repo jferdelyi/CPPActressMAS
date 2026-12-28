@@ -103,11 +103,14 @@ cam::Message::Message(AgentId p_sender, AgentId p_receiver, MessageContent p_con
 		m_content(std::move(p_content)) {}
 
 cam::Message::Message(Key, const AgentId& p_sender, const std::string& p_sender_name, const AgentId& p_receiver,
-					  MessageContent&& p_content, const std::string& p_sender_environment) :
+					  MessageContent&& p_content, const Origin p_origin) :
 		m_sender(p_sender),
 		m_sender_name(p_sender_name),
-		m_sender_environment(p_sender_environment.empty() ? nullptr
-														  : std::make_unique<const std::string>(p_sender_environment)),
+		m_provenance(!p_origin.m_environment && !p_origin.m_conversation_id
+						 ? nullptr
+						 : std::make_unique<const Provenance>(
+							   Provenance{p_origin.m_environment ? *p_origin.m_environment : std::string(),
+										  p_origin.m_conversation_id ? *p_origin.m_conversation_id : std::string()})),
 		m_receiver(p_receiver),
 		m_content(std::move(p_content)) {}
 
@@ -132,7 +135,11 @@ void cam::MessagePointer::destroy(const Message* p_message) noexcept {
 cam::Message::Message() : m_sender(), m_receiver(), m_content() {}
 
 const std::string& cam::Message::sender_environment() const {
-	return m_sender_environment ? *m_sender_environment : s_no_text;
+	return m_provenance ? m_provenance->m_environment : s_no_text;
+}
+
+const std::string& cam::Message::conversation_id() const {
+	return m_provenance ? m_provenance->m_conversation_id : s_no_text;
 }
 
 cam::ContentKind cam::Message::kind() const {

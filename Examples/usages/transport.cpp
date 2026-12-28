@@ -103,6 +103,7 @@ namespace {
 			[[nodiscard]] Capabilities capabilities() const override {
 				return {.m_pubsub = true, .m_ordered_per_sender = true, .m_thread_safe_publish = true};
 			}
+			[[nodiscard]] bool is_connected() const override { return m_open; }
 			//! [describe]
 
 			//! [open]

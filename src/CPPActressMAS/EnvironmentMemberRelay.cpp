@@ -51,6 +51,10 @@ cam::FutureReply cam::EnvironmentMemberRelay::adapter_ask(const AdminRole p_role
 	return m_environment.adapter_ask(p_role, p_request, std::move(p_content), p_timeout);
 }
 
+bool cam::EnvironmentMemberRelay::is_question(const AgentId& p_address) const {
+	return m_environment.m_commons.is_question(p_address);
+}
+
 void cam::EnvironmentMemberRelay::on_transport_event(TransportEvent p_event) {
 	m_environment.on_transport_event(p_event);
 }

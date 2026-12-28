@@ -134,7 +134,7 @@ namespace cam::transport {
 		}
 		// The receiver refuses it without a word: who sends learns it here, before it takes a number in its stream
 		if (p_envelope.m_content.size() + p_envelope.m_sender_name.size() + p_envelope.m_target_name.size() +
-				HEADER_BYTES >
+				p_envelope.m_conversation_id.size() + HEADER_BYTES >
 			m_transport->config().m_max_envelope_bytes) {
 			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
 							  "a content of " + std::to_string(p_envelope.m_content.size()) +

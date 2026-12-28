@@ -28,7 +28,7 @@ What you wrote with ActressMAS v3.1, and what to write here. The model is the sa
 | `Move(container)`, `CanMove(container)` | `move(environment_id)`, `can_move(environment_id)`; `find_environment(name)` gives the id |
 | `SaveState()`, `LoadState(state)` | `save_state()`, `load_state(state)`, in JSON |
 | `Name`, `Environment` | `name()`, `environment()` |
-| `conversationId` | a field of your JSON content; to wait for the answers to a question, `ask(ids, content, turns, then)` |
+| `Send(name, content, conversationId)`, `message.ConversationId` | `send(id, content, {.m_conversation_id = "order 12"})`, `message->conversation_id()`; to wait for the answers to a question, `ask(ids, content, turns, then)` |
 
 ## Environment
 

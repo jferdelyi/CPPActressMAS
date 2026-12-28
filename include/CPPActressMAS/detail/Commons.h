@@ -145,7 +145,7 @@ namespace cam::detail {
 		/**
 		 * Guards m_questions: opened and closed by the agents of the turn, read by whoever sends.
 		 **/
-		std::shared_mutex m_questions_mutex;
+		mutable std::shared_mutex m_questions_mutex;
 
 		/**
 		 * Who waits at each reply address.
@@ -405,6 +405,13 @@ namespace cam::detail {
 		 * @return True if one waits
 		 **/
 		[[nodiscard]] bool is_asked() const { return m_open.load(std::memory_order_acquire) != 0; }
+
+		/**
+		 * True if an agent waits for replies at that address.
+		 * @param p_address The reply address
+		 * @return True if one waits there
+		 **/
+		[[nodiscard]] bool is_question(const AgentId& p_address) const;
 
 		/**
 		 * Deliver a reply.

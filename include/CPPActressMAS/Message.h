@@ -198,6 +198,21 @@ namespace cam {
 
 	protected:
 		/**
+		 * An Origin, kept.
+		 **/
+		struct Provenance {
+			/**
+			 * The environment of the sender, empty for a local message.
+			 **/
+			std::string m_environment;
+
+			/**
+			 * The conversation, empty for none.
+			 **/
+			std::string m_conversation_id;
+		};
+
+		/**
 		 * Number of MessagePointer sharing the message, atomic: a message is often dropped by another thread than the
 		 * one that built it.
 		 **/
@@ -215,10 +230,10 @@ namespace cam {
 		std::string m_sender_name;
 
 		/**
-		 * Environment the sender belongs to when the message came through the transport; null for a local message
-		 * (allocated for a remote one only: a local message stays small).
+		 * Where the message comes from and the exchange it belongs to; null for a local message of no conversation
+		 * (allocated when needed only: most messages stay small).
 		 **/
-		std::unique_ptr<const std::string> m_sender_environment;
+		std::unique_ptr<const Provenance> m_provenance;
 
 		/**
 		 * Receiver.
@@ -231,6 +246,36 @@ namespace cam {
 		MessageContent m_content;
 
 	public:
+		/**
+		 * What accompanies a message to its receiver, pointed at: two registers for each message, and nothing copied for
+		 * one that has neither.
+		 **/
+		struct Origin {
+			/**
+			 * A local message of no conversation.
+			 **/
+			Origin() = default;
+
+			/**
+			 * A message from an environment. Both live as long as this does.
+			 * @param p_environment The environment of the sender when the message came through the transport, else empty
+			 * @param p_conversation_id The conversation, empty for none
+			 **/
+			Origin(const std::string& p_environment, const std::string& p_conversation_id) :
+					m_environment(p_environment.empty() ? nullptr : &p_environment),
+					m_conversation_id(p_conversation_id.empty() ? nullptr : &p_conversation_id) {}
+
+			/**
+			 * The environment of the sender, null for a local message.
+			 **/
+			const std::string* m_environment = nullptr;
+
+			/**
+			 * The conversation (SendOptions::m_conversation_id), null for none.
+			 **/
+			const std::string* m_conversation_id = nullptr;
+		};
+
 		/**
 		 * Key of the constructor kept for the member of the space of the environment (detail/Member.h): only it can
 		 * make one.
@@ -251,10 +296,10 @@ namespace cam {
 		 * @param p_sender_name Name of the sender, copied; empty when unknown.
 		 * @param p_receiver Receiver.
 		 * @param p_content Content.
-		 * @param p_sender_environment Environment of the sender when the message came through the transport, else empty.
+		 * @param p_origin Environment of the sender when the message came through the transport, and its conversation.
 		 **/
 		Message(Key p_key, const AgentId& p_sender, const std::string& p_sender_name, const AgentId& p_receiver,
-				MessageContent&& p_content, const std::string& p_sender_environment);
+				MessageContent&& p_content, Origin p_origin);
 
 		/**
 		 * Message carrying a JSON value.
@@ -339,6 +384,13 @@ namespace cam {
 		 * @snippet usages/message.cpp address
 		 **/
 		[[nodiscard]] const std::string& sender_environment() const;
+
+		/**
+		 * The conversation the sender put the message in (SendOptions::m_conversation_id), as ConversationId of the C#.
+		 * @return The conversation, empty when there is none
+		 * @snippet usages/message.cpp conversation
+		 **/
+		[[nodiscard]] const std::string& conversation_id() const;
 
 		/**
 		 * Kind of content carried.

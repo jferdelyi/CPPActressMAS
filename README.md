@@ -116,6 +116,8 @@ tools/target/release/cam env list
   built, never run. The MQTT and Zenoh transports are not tested under Windows.
 - **Speed.** ×2.2 to ×9.6 faster than the C# on eight benchmarks, measured in December 2026 on the same machine:
   [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- **With ActressMAS in C#.** Agents in C++ and in C# exchange messages through its unchanged server; they do not move from
+  one to the other: [the table](docs/NETWORK.md#with-a-system-in-c).
 - **Security.** Made for a network you trust. Read [SECURITY.md](SECURITY.md) before opening it further.
 
 ## The repository

@@ -317,6 +317,163 @@ TEST_SUITE("actressmas") {
 		REQUIRE(l_env_3.disconnect());
 	}
 
+	TEST_CASE("an agent asks an agent of another container, which replies to the sender it reads") {
+		g_recorder.clear();
+		cam::test::ActressMasRelay l_relay;
+		REQUIRE(l_relay.start());
+		TestEnvironment l_env_1("C1");
+		TestEnvironment l_env_2("C2");
+		REQUIRE(connect(l_env_1, l_relay, "Container1"));
+		REQUIRE(connect(l_env_2, l_relay, "Container2"));
+		// Asks whoever writes to it
+		struct Asker final : cam::Agent {
+			using Agent::Agent;
+			void action(const cam::MessagePointer& p_message) override {
+				g_recorder.record("asker:action:" + p_message->to_string());
+				if (p_message->to_string() == "hello") {
+					ask(p_message->sender(), "question", 200, [](const Replies& p_replies) {
+						g_recorder.record("asker:replies:" + std::to_string(p_replies.size()) +
+										  (p_replies.empty() ? "" : ":" + p_replies.front()->to_string()));
+					});
+				}
+			}
+		};
+		// Replies as an agent of the C# does: by name, to the sender it reads
+		struct Answerer final : cam::Agent {
+			using Agent::Agent;
+			bool m_greeted = false;
+			void action(const cam::MessagePointer& p_message) override {
+				g_recorder.record("answerer:read:" + p_message->sender_name());
+				(void) send_by_name(p_message->sender_name(), "answer", {.m_scope = cam::Scope::Network});
+			}
+			void default_action() override {
+				if (!m_greeted && !environment()->environments().empty()) {
+					m_greeted = true;
+					(void) send_by_name("asker@Container1", "hello", {.m_scope = cam::Scope::Network});
+				}
+			}
+		};
+		l_env_1.add<Asker>("asker");
+		l_env_1.add<Keeper>("keeper-1");
+		l_env_2.add<Answerer>("answerer");
+		l_env_2.add<Keeper>("keeper-2");
+		std::thread l_ender([&] {
+			(void) cam::test::wait_until([] { return recorded_prefix("asker:replies:"); }, 8s);
+			l_env_1.stop();
+			l_env_2.stop();
+		});
+		(void) run_until({&l_env_1, &l_env_2}, [] { return recorded_prefix("asker:replies:"); }, 8s);
+		l_ender.join();
+		CHECK(g_recorder.contains("asker:replies:1:answer"));
+		CHECK_FALSE(g_recorder.contains("asker:action:answer"));
+		// The address of the question, not the name of the agent that asks
+		CHECK(recorded_prefix("answerer:read:"));
+		CHECK_FALSE(g_recorder.contains("answerer:read:asker@Container1"));
+		REQUIRE(l_env_1.disconnect());
+		REQUIRE(l_env_2.disconnect());
+	}
+
+	TEST_CASE("a conversation crosses both ways, and so does a text of 400 000 characters") {
+		g_recorder.clear();
+		cam::test::ActressMasRelay l_relay;
+		REQUIRE(l_relay.start());
+		TestEnvironment l_env_1("C1");
+		TestEnvironment l_env_2("C2");
+		REQUIRE(connect(l_env_1, l_relay, "Container1"));
+		REQUIRE(connect(l_env_2, l_relay, "Container2"));
+		struct Caller final : cam::Agent {
+			using Agent::Agent;
+			bool m_called = false;
+			void action(const cam::MessagePointer& p_message) override {
+				g_recorder.record("caller:" + p_message->conversation_id() + ":" +
+								  std::to_string(p_message->as_text().size()));
+			}
+			void default_action() override {
+				if (!m_called && !environment()->environments().empty()) {
+					m_called = true;
+					(void) send_by_name("clerk@Container2", std::string(400000, 'x'),
+										{.m_scope = cam::Scope::Network, .m_conversation_id = "order 12"});
+				}
+			}
+		};
+		struct Clerk final : cam::Agent {
+			using Agent::Agent;
+			void action(const cam::MessagePointer& p_message) override {
+				g_recorder.record("clerk:" + p_message->conversation_id());
+				(void) send(p_message->sender(), p_message->as_text(),
+							{.m_conversation_id = p_message->conversation_id()});
+			}
+		};
+		l_env_1.add<Caller>("caller");
+		l_env_1.add<Keeper>("keeper-1");
+		l_env_2.add<Clerk>("clerk");
+		l_env_2.add<Keeper>("keeper-2");
+		std::thread l_ender([&] {
+			(void) cam::test::wait_until([] { return recorded_prefix("caller:"); }, 8s);
+			l_env_1.stop();
+			l_env_2.stop();
+		});
+		(void) run_until({&l_env_1, &l_env_2}, [] { return recorded_prefix("caller:"); }, 8s);
+		l_ender.join();
+		CHECK(g_recorder.contains("clerk:order 12"));
+		CHECK(g_recorder.contains("caller:order 12:400000"));
+		CHECK(l_env_1.is_connected());
+		CHECK(l_env_2.is_connected());
+		REQUIRE(l_env_1.disconnect());
+		REQUIRE(l_env_2.disconnect());
+	}
+
+	TEST_CASE("a container takes no agent and answers no request: said at once") {
+		g_recorder.clear();
+		cam::test::ActressMasRelay l_relay;
+		REQUIRE(l_relay.start());
+		TestEnvironment l_env_1("C1");
+		REQUIRE(connect(l_env_1, l_relay, "Container1"));
+		const auto l_other = open_transport(l_relay, "Container2");
+		REQUIRE(l_other);
+		// Tries to leave for the other container
+		struct Traveler final : cam::Agent {
+			using Agent::Agent;
+			void default_action() override {
+				const auto l_target = find_environment("Container2");
+				if (!l_target) {
+					return;
+				}
+				const auto l_move = move(*l_target);
+				g_recorder.record(std::string("traveler:") + (can_move(*l_target) ? "may" : "may not") + ":" +
+								  (l_move ? "leaves" : to_string(l_move.error().m_code)));
+				stop();
+			}
+		};
+		l_env_1.add<Traveler>("traveler");
+		l_env_1.add<Keeper>("keeper-1");
+		(void) run_until({&l_env_1}, [] { return recorded_prefix("traveler:"); }, 8s);
+		CHECK(g_recorder.contains("traveler:may not:not supported"));
+
+		const auto l_id = l_env_1.wait_for_environment("Container2", 1s);
+		REQUIRE(l_id);
+		auto l_answer = l_env_1.ask_environment(*l_id, {{"cam-admin", 1}, {"op", "agents"}}, 60s);
+		REQUIRE(l_answer.wait_for(0s) == std::future_status::ready);
+		const auto l_refusal = l_answer.get();
+		REQUIRE_FALSE(l_refusal);
+		CHECK(l_refusal.error().m_code == cam::ErrorCode::NotSupported);
+		REQUIRE(l_env_1.disconnect());
+		REQUIRE(l_other->close(1s));
+	}
+
+	TEST_CASE("an environment says that its connection is lost") {
+		cam::test::ActressMasRelay l_relay;
+		REQUIRE(l_relay.start());
+		TestEnvironment l_env_1("C1");
+		REQUIRE(connect(l_env_1, l_relay, "Container1"));
+		CHECK(l_env_1.is_connected());
+		l_relay.stop();
+		CHECK(cam::test::wait_until([&] { return !l_env_1.is_connected(); }, 5s));
+		CHECK_FALSE(l_env_1.set_network({}));  // still joined: it leaves first
+		REQUIRE(l_env_1.disconnect());
+		CHECK(l_env_1.set_network({}));
+	}
+
 	TEST_CASE("a name the server already holds is refused when connecting") {
 		cam::test::ActressMasRelay l_relay;
 		REQUIRE(l_relay.start());
@@ -452,11 +609,23 @@ TEST_SUITE("actressmas") {
 		CHECK(cam::test::wait_until([&] { return l_transport->refused_moves() == 1; }, 5s));
 		CHECK(l_transport->is_connected());
 
+		// Too large to be kept: read, counted, and what follows is understood
+		auto l_large = unreadable_frame();
+		l_large.resize(std::size_t{5} << 20, 0x41);
+		for (std::size_t i = 0; i < 4; i++) {
+			l_large[2 + i] = static_cast<std::uint8_t>(l_large.size() >> (24 - 8 * i));
+		}
+		REQUIRE(l_relay.send_raw("Solo", l_large));
+		REQUIRE(l_relay.send_raw("Solo", l_move));
+		CHECK(cam::test::wait_until([&] { return l_transport->refused_moves() == 2; }, 5s));
+		CHECK(l_transport->malformed() == 2);
+		CHECK(l_transport->is_connected());
+
 		auto l_broken = unreadable_frame();
 		l_broken[1] = 0xFE;  // not the marker 01 FF
 		REQUIRE(l_relay.send_raw("Solo", l_broken));
 		CHECK(cam::test::wait_until([&] { return !l_transport->is_connected(); }, 5s));
-		CHECK(l_transport->malformed() == 2);
+		CHECK(l_transport->malformed() == 3);
 		REQUIRE(l_transport->close(1s));
 	}
 

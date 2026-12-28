@@ -215,6 +215,9 @@ namespace {
 			if (p_message->kind() == cam::ContentKind::Text) {
 				g_recorder.record(name() + ":text:" + p_message->as_text());
 			}
+			if (!p_message->conversation_id().empty()) {
+				g_recorder.record(name() + ":conversation:" + p_message->conversation_id());
+			}
 		}
 		void default_action() override {
 			if (!m_moved) {
@@ -246,9 +249,10 @@ namespace {
 				m_kind(p_kind) {}
 		void default_action() override {
 			const std::string l_text = m_prefix + std::to_string(++m_count);
-			const auto l_result = m_kind == FeedKind::Bytes  ? send(m_target_id, raw(l_text))
-								  : m_kind == FeedKind::Text ? send(m_target_id, l_text)
-															 : send(m_target_id, cam::Text(l_text));
+			const auto l_result = m_kind == FeedKind::Bytes ? send(m_target_id, raw(l_text))
+								  : m_kind == FeedKind::Text
+									  ? send(m_target_id, l_text, {.m_conversation_id = "of " + l_text})
+									  : send(m_target_id, cam::Text(l_text));
 			g_recorder.record(name() + ":" + l_text + ":" + code(l_result));
 		}
 
@@ -807,6 +811,9 @@ TEST_SUITE("migration") {
 		CHECK(g_recorder.contains("r:text:t1"));
 		CHECK(g_recorder.contains("r:text:s1"));
 		CHECK(g_recorder.contains("r:text:t2"));
+		// Their conversation too: in the offer, then forwarded
+		CHECK(g_recorder.contains("r:conversation:of t1"));
+		CHECK(g_recorder.contains("r:conversation:of t2"));
 		CHECK(l_a.statistics().m_forwarded == 2);
 		REQUIRE(l_a.disconnect());
 		REQUIRE(l_b.disconnect());

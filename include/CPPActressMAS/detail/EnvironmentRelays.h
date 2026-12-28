@@ -60,6 +60,7 @@ namespace cam {
 								  const std::string& p_request, MessageContent p_content) override;
 		FutureReply adapter_ask(AdminRole p_role, const std::string& p_request, MessageContent p_content,
 								std::chrono::milliseconds p_timeout) override;
+		bool is_question(const AgentId& p_address) const override;
 		void on_transport_event(TransportEvent p_event) override;
 		void on_environment_joined(const EnvironmentInfo& p_environment) override;
 		void on_environment_left(const EnvironmentInfo& p_environment) override;
@@ -95,6 +96,7 @@ namespace cam {
 		Result<void> broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
 									   MessageContent&& p_content, const SendOptions& p_options) const override;
 		Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id) override;
+		bool takes_agents(const std::string& p_environment_id) const override;
 		[[nodiscard]] bool has_endpoint() const override;
 		[[nodiscard]] const std::string& id() const override;
 		[[nodiscard]] std::vector<EnvironmentInfo> environments() const override;

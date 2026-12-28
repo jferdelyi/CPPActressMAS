@@ -191,6 +191,11 @@ namespace cam {
 			FutureReply adapter_ask(AdminRole, const std::string&, MessageContent, std::chrono::milliseconds) override;
 
 			/**
+			 * A client has no agent.
+			 **/
+			bool is_question(const AgentId&) const override { return false; }
+
+			/**
 			 * A client has no handler.
 			 **/
 			void on_transport_event(TransportEvent) override {}

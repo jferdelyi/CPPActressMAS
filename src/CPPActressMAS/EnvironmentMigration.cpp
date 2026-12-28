@@ -55,6 +55,10 @@ cam::Result<void> cam::Environment::request_move(const Agent& p_agent, const std
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
 						  "unknown environment " + p_environment_id);
 	}
+	if (!m_member.is_full_environment(p_environment_id)) {
+		return make_error(ErrorCategory::Routing, ErrorCode::NotSupported,
+						  "a container of ActressMAS takes no agent of this library");
+	}
 	if (!AgentTypes::name_of(std::type_index(typeid(p_agent)))) {
 		return make_error(
 			ErrorCategory::Validation, ErrorCode::UnknownAgentType,
@@ -112,6 +116,7 @@ void cam::Environment::process_move_requests() {
 			l_queued.m_stream_target = l_request.m_target;
 			l_queued.m_sender_agent = l_message->sender().str();
 			l_queued.m_sender_name = l_message->sender_name();
+			l_queued.m_conversation_id = l_message->conversation_id();
 			l_queued.m_target_kind = transport::TargetKind::Id;
 			l_queued.m_target_id = l_agent->id().str();
 			l_queued.m_content_encoding = l_encoding.value();
@@ -303,10 +308,10 @@ void cam::Environment::forward_messages(const AgentId& p_agent_id, const std::st
 		if (l_message->receiver() != p_agent_id) {
 			continue;  // the reply to a question that ended with the move
 		}
-		if (m_member.enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_host),
-									 transport::TargetKind::Id, p_agent_id.str(), {}, false, l_message->sender().str(),
-									 l_message->sender_name(), l_message->content(), {},
-									 l_message->sender_environment())) {
+		if (m_member.enqueue_content(
+				l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, p_host), transport::TargetKind::Id,
+				p_agent_id.str(), {}, false, l_message->sender().str(), l_message->sender_name(), l_message->content(),
+				{.m_conversation_id = l_message->conversation_id()}, l_message->sender_environment())) {
 			m_member.m_endpoint->count_forwarded();
 		}
 	}
@@ -428,9 +433,9 @@ struct cam::Environment::Moves {
 				p_environment.m_member.m_endpoint->count_rejected();
 				continue;
 			}
-			p_agent.receive(p_environment.make_message(*l_sender, l_queued.m_sender_name, p_agent_id,
-													   std::move(l_content.value()),
-													   l_queued.effective_sender_environment()));
+			p_agent.receive(
+				p_environment.make_message(*l_sender, l_queued.m_sender_name, p_agent_id, std::move(l_content.value()),
+										   {l_queued.effective_sender_environment(), l_queued.m_conversation_id}));
 		}
 	}
 

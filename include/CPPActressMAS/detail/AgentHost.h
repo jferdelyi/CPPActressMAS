@@ -101,6 +101,13 @@ namespace cam {
 		virtual Result<void> request_move(const Agent& p_agent, const std::string& p_environment_id) = 0;
 
 		/**
+		 * True if an agent may move to an environment: another one, online, of this library.
+		 * @param p_environment_id The environment
+		 * @return True if it may
+		 **/
+		[[nodiscard]] virtual bool takes_agents(const std::string& p_environment_id) const = 0;
+
+		/**
 		 * True if the environment has an endpoint in a space.
 		 * @return True if it has one
 		 **/

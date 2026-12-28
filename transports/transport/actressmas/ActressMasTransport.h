@@ -180,6 +180,13 @@ namespace cam::transport {
 		Result<void> send_frame(const ContainerMessage& p_message);
 
 		/**
+		 * Read the end of a frame too large to be kept.
+		 * @param p_bytes What is left of it
+		 * @return False when the connection closed meanwhile
+		 **/
+		bool skip(std::size_t p_bytes);
+
+		/**
 		 * Body of the reader: read the frames until the connection closes, then tell the endpoint if it was unexpected.
 		 **/
 		void read_frames();
@@ -335,7 +342,7 @@ namespace cam::transport {
 		 * True while the connection to the server is up.
 		 * @return True if connected
 		 **/
-		[[nodiscard]] bool is_connected() const;
+		[[nodiscard]] bool is_connected() const override;
 
 		/**
 		 * Frames that could not be read.

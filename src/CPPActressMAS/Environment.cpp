@@ -210,7 +210,8 @@ cam::Result<void> cam::Environment::send_content(const AgentId& p_sender_id, con
 	// A local receiver takes the content without a copy; the transport needs it otherwise
 	if (Agent* const l_agent = m_agent_collection.find(p_receiver_id)) {
 		if (!l_agent->is_dead()) {
-			l_agent->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), {}));
+			l_agent->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content),
+										  Member::origin_of(p_options)));
 		}
 		return {};
 	}
@@ -225,20 +226,23 @@ CAM_KEPT_APART cam::Result<void> cam::Environment::send_elsewhere(const AgentId&
 	// An agent added and not inserted yet takes its messages at once, as with the immediate Add of the C#
 	if (const AgentPointer l_pending = m_agent_collection.get_pending(p_receiver_id)) {
 		if (!l_pending->is_dead()) {
-			l_pending->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), {}));
+			l_pending->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content),
+											Member::origin_of(p_options)));
 		}
 		return {};
 	}
 	// An agent that left and waits for the proof of its start: its messages wait with it, then follow it or stay here
 	if (Agent* const l_frozen = m_agent_collection.get_frozen(p_receiver_id)) {
 		if (!l_frozen->is_dead()) {
-			l_frozen->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), {}));
+			l_frozen->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content),
+										   Member::origin_of(p_options)));
 		}
 		return {};
 	}
 	// The reply address of a question an agent of this environment asked
 	if (m_commons.is_asked() && m_commons.answer(p_receiver_id, [&] {
-			return make_message(p_sender_id, p_sender_name, p_receiver_id, MessageContent(p_content), {});
+			return make_message(p_sender_id, p_sender_name, p_receiver_id, MessageContent(p_content),
+								Member::origin_of(p_options));
 		})) {
 		return {};
 	}
@@ -248,13 +252,13 @@ CAM_KEPT_APART cam::Result<void> cam::Environment::send_elsewhere(const AgentId&
 
 cam::MessagePointer cam::Environment::make_message(const AgentId& p_sender_id, const std::string& p_sender_name,
 												   const AgentId& p_receiver_id, MessageContent&& p_content,
-												   const std::string& p_sender_environment) {
-	return Member::make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment);
+												   Message::Origin p_origin) {
+	return Member::make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_origin);
 }
 
 bool cam::Environment::deliver_local(const AgentId& p_sender_id, const std::string& p_sender_name,
 									 const AgentId& p_receiver_id, MessageContent p_content,
-									 const std::string& p_sender_environment) const {
+									 Message::Origin p_origin) const {
 	Agent* l_agent = m_agent_collection.find(p_receiver_id);
 	const AgentPointer l_pending = l_agent ? nullptr : m_agent_collection.get_pending(p_receiver_id);
 	if (l_pending) {
@@ -268,16 +272,14 @@ bool cam::Environment::deliver_local(const AgentId& p_sender_id, const std::stri
 		return false;
 	}
 	if (!l_agent->is_dead()) {
-		l_agent->receive(
-			make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_sender_environment));
+		l_agent->receive(make_message(p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_origin));
 	}
 	return true;
 }
 
 void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::string& p_sender_name,
 										 MessageContent p_content, const bool p_include_sender,
-										 const std::string& p_sender_environment,
-										 const std::unordered_set<AgentId>* p_skip) const {
+										 Message::Origin p_origin, const std::unordered_set<AgentId>* p_skip) const {
 	share_text(p_content);
 	// Each receiver is served once the next one is known: the last one takes the content without a copy; the agents added
 	// and not inserted yet come last, as in the order of addition of the C#
@@ -288,8 +290,8 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 		if ((p_include_sender || p_id != p_sender_id) && !p_agent->is_dead() && (!p_skip || !p_skip->contains(p_id))) {
 			if (l_last_agent) {
 				(*l_last_agent)
-					->receive(make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content),
-										   p_sender_environment));
+					->receive(
+						make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_origin));
 			}
 			l_last_id = &p_id;
 			l_last_agent = &p_agent;
@@ -302,21 +304,19 @@ void cam::Environment::deliver_broadcast(const AgentId& p_sender_id, const std::
 		l_visit(l_agent->id(), l_agent);
 	}
 	if (l_last_agent) {
-		(*l_last_agent)
-			->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
+		(*l_last_agent)->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_origin));
 	}
 }
 
 bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 									   const std::string& p_receiver_name, MessageContent p_content,
-									   const bool p_is_fragment, const bool p_first_only,
-									   const std::string& p_sender_environment,
+									   const bool p_is_fragment, const bool p_first_only, Message::Origin p_origin,
 									   const std::unordered_set<AgentId>* p_skip) const {
 	// The administration service by its exact name, reserved: from this environment only (an agent or an adapter), the
 	// network asks it by the id of the environment; an envelope that names this environment as its origin is not one of
 	// its own, which never come back through the transport
 	if (!p_is_fragment && p_receiver_name == Admin::NAME) {
-		if (!p_sender_environment.empty()) {
+		if (p_origin.m_environment) {
 			return false;
 		}
 		deliver_to_admin(p_sender_id, std::move(p_content), admin_role_of(p_sender_id));
@@ -329,17 +329,16 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		if (!l_first) {
 			// No agent of that name: the first adapter of that name
 			return m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content,
-														p_is_fragment, true, p_sender_environment);
+														p_is_fragment, true, p_origin);
 		}
-		l_first->receive(
-			make_message(p_sender_id, p_sender_name, l_first->id(), std::move(p_content), p_sender_environment));
+		l_first->receive(make_message(p_sender_id, p_sender_name, l_first->id(), std::move(p_content), p_origin));
 		return true;
 	}
 	// The adapters of that name take a copy; then every matching agent: each receiver is served once the next one is known,
 	// the last one takes the content without a copy; the agents added and not inserted yet come last, as in the order of
 	// addition of the C#
 	const bool l_adapters = m_member.deliver_to_adapters_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content,
-																 p_is_fragment, false, p_sender_environment);
+																 p_is_fragment, false, p_origin);
 	const AgentId* l_last_id = nullptr;
 	Agent* l_last_agent = nullptr;
 	const auto l_visit = [&](const AgentId& p_id, Agent* p_agent) {
@@ -349,7 +348,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 		if (l_last_agent) {
 			share_text(p_content);
 			l_last_agent->receive(
-				make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_sender_environment));
+				make_message(p_sender_id, p_sender_name, *l_last_id, MessageContent(p_content), p_origin));
 		}
 		l_last_id = &p_id;
 		l_last_agent = p_agent;
@@ -379,8 +378,7 @@ bool cam::Environment::deliver_by_name(const AgentId& p_sender_id, const std::st
 	if (!l_last_agent) {
 		return l_adapters;
 	}
-	l_last_agent->receive(
-		make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_sender_environment));
+	l_last_agent->receive(make_message(p_sender_id, p_sender_name, *l_last_id, std::move(p_content), p_origin));
 	return true;
 }
 
@@ -403,10 +401,12 @@ cam::Result<void> cam::Environment::send_content_by_name(const AgentId& p_sender
 														 const bool p_is_fragment, const bool p_first_only,
 														 const SendOptions& p_options) const {
 	if (p_options.m_scope != Scope::Network) {
-		deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, std::move(p_content), p_is_fragment, p_first_only);
+		deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, std::move(p_content), p_is_fragment, p_first_only,
+						Member::origin_of(p_options));
 		return {};
 	}
-	deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, p_first_only);
+	deliver_by_name(p_sender_id, p_sender_name, p_receiver_name, p_content, p_is_fragment, p_first_only,
+					Member::origin_of(p_options));
 	return m_member.send_to_network(p_is_fragment ? transport::TargetKind::Fragment : transport::TargetKind::Name,
 									p_receiver_name, p_first_only, p_sender_id, p_sender_name, p_content, p_options);
 }
@@ -420,10 +420,11 @@ cam::Result<void> cam::Environment::broadcast(const AgentId& p_sender_id, Conten
 cam::Result<void> cam::Environment::broadcast_content(const AgentId& p_sender_id, const std::string& p_sender_name,
 													  MessageContent&& p_content, const SendOptions& p_options) const {
 	if (p_options.m_scope != Scope::Network) {
-		deliver_broadcast(p_sender_id, p_sender_name, std::move(p_content), p_options.m_include_sender);
+		deliver_broadcast(p_sender_id, p_sender_name, std::move(p_content), p_options.m_include_sender,
+						  Member::origin_of(p_options));
 		return {};
 	}
-	deliver_broadcast(p_sender_id, p_sender_name, p_content, p_options.m_include_sender);
+	deliver_broadcast(p_sender_id, p_sender_name, p_content, p_options.m_include_sender, Member::origin_of(p_options));
 	return m_member.send_to_network(transport::TargetKind::Broadcast, {}, false, p_sender_id, p_sender_name, p_content,
 									p_options);
 }
@@ -1162,22 +1163,32 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 		return;
 	}
 	const std::string& l_sender_name = p_envelope.m_sender_name;
+	const Message::Origin l_from(l_origin, p_envelope.m_conversation_id);
 	// A message of network scope: an agent arrived here that got it at its origin does not get it again
 	const bool l_network_scope = p_envelope.m_stream_kind == transport::StreamKind::All;
 	const auto l_skip = l_network_scope ? already_delivered(p_envelope) : std::unordered_set<AgentId>{};
 	const std::unordered_set<AgentId>* const l_skipped = l_skip.empty() ? nullptr : &l_skip;
 	switch (p_envelope.m_target_kind) {
 		case TargetKind::Id:
-			deliver_local(*l_sender, l_sender_name, *l_target, std::move(l_content.value()), l_origin);
+			deliver_local(*l_sender, l_sender_name, *l_target, std::move(l_content.value()), l_from);
 			break;
 		case TargetKind::Name:
+			// An agent in C# replies to the name it read, which is an address when a question was asked (Member::send)
+			if (const auto l_address = m_commons.is_asked() ? AgentId::parse(p_envelope.m_target_name) : std::nullopt;
+				l_address && m_commons.answer(*l_address, [&] {
+					return make_message(*l_sender, l_sender_name, *l_address, MessageContent(l_content.value()),
+										l_from);
+				})) {
+				break;
+			}
+			[[fallthrough]];
 		case TargetKind::Fragment:
 			deliver_by_name(*l_sender, l_sender_name, p_envelope.m_target_name, std::move(l_content.value()),
-							p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_origin,
+							p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_from,
 							l_skipped);
 			break;
 		case TargetKind::Broadcast:
-			deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_origin, l_skipped);
+			deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_from, l_skipped);
 			break;
 		case TargetKind::Environment:
 		default: m_member.m_endpoint->count_rejected(); break;
@@ -1189,7 +1200,7 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 
 void cam::Environment::apply_to_absent(const AgentId& p_sender, const AgentId& p_target,
 									   transport::Envelope&& p_envelope) {
-	const std::string& l_origin = p_envelope.effective_sender_environment();
+	const Message::Origin l_origin(p_envelope.effective_sender_environment(), p_envelope.m_conversation_id);
 	// The reply to a question of an agent, or to a request from outside made here
 	if (m_commons.is_asked() || m_member.m_ask_count.load() != 0) {
 		if (auto l_reply = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding); l_reply) {
@@ -1221,8 +1232,9 @@ void cam::Environment::apply_to_absent(const AgentId& p_sender, const AgentId& p
 		if (m_member.enqueue_message(
 				l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_moved->second.m_host),
 				transport::TargetKind::Id, p_envelope.m_target_id, {}, false, p_envelope.m_sender_agent,
-				p_envelope.m_sender_name, std::move(p_envelope.m_content), p_envelope.m_content_encoding, SendOptions{},
-				l_origin, p_envelope.m_priority)) {
+				p_envelope.m_sender_name, std::move(p_envelope.m_content), p_envelope.m_content_encoding,
+				SendOptions{.m_conversation_id = p_envelope.m_conversation_id},
+				p_envelope.effective_sender_environment(), p_envelope.m_priority)) {
 			m_member.m_endpoint->count_forwarded();
 		}
 	} else {

@@ -115,6 +115,13 @@ namespace cam {
 										std::chrono::milliseconds p_timeout) = 0;
 
 		/**
+		 * True if an agent of the host awaits the reply to a question at that address (Agent::ask).
+		 * @param p_address The address
+		 * @return True if one does
+		 **/
+		[[nodiscard]] virtual bool is_question(const AgentId& p_address) const = 0;
+
+		/**
 		 * Handler called when the connection of the transport changes (connected, lost, recovered).
 		 * @param p_event The event
 		 **/
@@ -436,15 +443,28 @@ namespace cam {
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_receiver_id Id of the receiver
 		 * @param p_content The content, moved into the message (a reference: one move less per message)
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @return The message
 		 **/
 		static MessagePointer make_message(const AgentId& p_sender_id, const std::string& p_sender_name,
 										   const AgentId& p_receiver_id, MessageContent&& p_content,
-										   const std::string& p_sender_environment) {
+										   Message::Origin p_origin) {
 			// The message carries its counter, and its block is recycled by the thread that drops the last pointer
-			return MessagePointer(new Message(Message::Key(), p_sender_id, p_sender_name, p_receiver_id,
-											  std::move(p_content), p_sender_environment));
+			return MessagePointer(
+				new Message(Message::Key(), p_sender_id, p_sender_name, p_receiver_id, std::move(p_content), p_origin));
+		}
+
+		/**
+		 * What accompanies a message sent to somebody of this member.
+		 * @param p_options Options of the send, alive as long as the result
+		 * @return Its conversation, if it has one
+		 **/
+		static Message::Origin origin_of(const SendOptions& p_options) {
+			Message::Origin l_origin;
+			if (!p_options.m_conversation_id.empty()) [[unlikely]] {
+				l_origin.m_conversation_id = &p_options.m_conversation_id;
+			}
+			return l_origin;
 		}
 
 		//###############################################################
@@ -479,7 +499,7 @@ namespace cam {
 		Result<void> disconnect();
 
 		/**
-		 * True if connected to a transport (not the loopback joined without configuration).
+		 * True if connected to a transport (not the loopback joined without configuration) whose connection is up.
 		 * @return True if connected
 		 **/
 		[[nodiscard]] bool is_connected() const;
@@ -607,6 +627,14 @@ namespace cam {
 		 * @return The endpoint
 		 **/
 		[[nodiscard]] transport::Endpoint& endpoint_for(const std::string& p_environment_id) const;
+
+		/**
+		 * True if that environment, known here, is one of this library: it answers requests and takes agents. A container
+		 * of ActressMAS in C# only exchanges messages.
+		 * @param p_environment_id The environment
+		 * @return True if it is
+		 **/
+		[[nodiscard]] bool is_full_environment(const std::string& p_environment_id) const;
 
 		/**
 		 * True if an endpoint of this member knows that environment, or that client: the route to it.
@@ -800,11 +828,11 @@ namespace cam {
 		 * @param p_sender_name Its name; empty when unknown
 		 * @param p_address The reply address
 		 * @param p_content The content, moved only when a request waits there
-		 * @param p_sender_environment Environment of the agent that replies, when the reply came through the transport
+		 * @param p_origin Environment of the agent that replies, when the reply came through the transport
 		 * @return True if a request waited there (otherwise a late reply, or an address that is not one)
 		 **/
 		bool reply_to_ask(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_address,
-						  MessageContent& p_content, const std::string& p_sender_environment) const;
+						  MessageContent& p_content, Message::Origin p_origin) const;
 
 		/**
 		 * End the request waiting at an address with an error, if one waits there.
@@ -910,12 +938,12 @@ namespace cam {
 		 * @param p_sender_name Name of the sender; empty when unknown
 		 * @param p_receiver_id Id of the adapter
 		 * @param p_content The content, moved into the message
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @return True if an adapter has that id
 		 **/
 		bool deliver_to_adapter(const AgentId& p_sender_id, const std::string& p_sender_name,
 								const AgentId& p_receiver_id, MessageContent& p_content,
-								const std::string& p_sender_environment = {}) const;
+								Message::Origin p_origin = {}) const;
 
 		/**
 		 * Queue a message for the adapters of a name, or whose name holds a fragment (any thread).
@@ -925,13 +953,12 @@ namespace cam {
 		 * @param p_content The content, copied for each adapter
 		 * @param p_is_fragment If true, every adapter whose name contains p_receiver_name
 		 * @param p_first_only If true, the first adapter attached that matches only
-		 * @param p_sender_environment Origin environment of a message received through the transport
+		 * @param p_origin Where a message received through the transport comes from, and the conversation of the message
 		 * @return True if at least one adapter received it
 		 **/
 		bool deliver_to_adapters_by_name(const AgentId& p_sender_id, const std::string& p_sender_name,
 										 const std::string& p_receiver_name, const MessageContent& p_content,
-										 bool p_is_fragment, bool p_first_only,
-										 const std::string& p_sender_environment = {}) const;
+										 bool p_is_fragment, bool p_first_only, Message::Origin p_origin = {}) const;
 
 		/**
 		 * True if an adapter of this member has that name.

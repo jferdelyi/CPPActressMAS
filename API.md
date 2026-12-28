@@ -288,6 +288,7 @@ same run for the same seed. In `Parallel`, each thread draws its own series.
 | `content()`, `to_json()` | the content as it was given; as JSON whatever its kind |
 | `sender()`, `sender_name()`, `receiver()` | who wrote it, to whom |
 | `sender_environment()` | the environment it came from, empty when it is local |
+| `conversation_id()` | the conversation its sender put it in (`SendOptions::m_conversation_id`), empty for none |
 | `parse()`, `parse_rest()`, `parse_one()` | a text cut into an action and its parameters |
 | `to_string()`, `format()` | to print it |
 

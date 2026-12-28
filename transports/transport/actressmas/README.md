@@ -2,7 +2,7 @@
 
 Joins the server of ActressMAS v3.1, in C#, as one of its containers: agents in C++ and in C# talk to each other. The
 server is not changed. Option `CAM_TRANSPORT_ACTRESSMAS`, library `CPPActressMAS_actressmas`,
-`cam::transport::actressmas::enable()`. How to use it, and what the C# protocol does not have:
+`cam::transport::actressmas::enable()`. How to use it, and what works between the two:
 [docs/NETWORK.md](../../../docs/NETWORK.md#with-a-system-in-c).
 
 | File | What it holds |
