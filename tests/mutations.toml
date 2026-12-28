@@ -1566,3 +1566,21 @@ old = '''				std::ranges::stable_sort(m_new, {}, s_order);  // the threads of a 
 '''
 new = ''''''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
+
+# An endpoint in clear beside the certificates, or encrypted without them, opens a session
+[[mutation]]
+id = "M194"
+file = "transports/transport/zenoh/ZenohTransport.cpp"
+old = '''return endpoints_error(p_options, l_encrypted);'''
+new = '''return {};'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_open_tests && ctest --preset debug -R '^network[.]zenoh_open$' --timeout 120 --output-on-failure'''
+
+# A peer that nobody answers is taken as reached
+[[mutation]]
+id = "M195"
+file = "transports/transport/zenoh/ZenohTransport.cpp"
+old = '''if (std::chrono::steady_clock::now() >= l_deadline) {
+				return false;'''
+new = '''if (std::chrono::steady_clock::now() >= l_deadline) {
+				return true;'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_open_tests && ctest --preset debug -R '^network[.]zenoh_open$' --timeout 120 --output-on-failure'''

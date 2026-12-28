@@ -12,6 +12,7 @@ ctest --preset debug -LE network      # everything else
 |---|---|---|
 | `network.zenoh` | `zenoh_tests.cpp` | a build with Zenoh; no router, no multicast |
 | `network.zenoh.closures` | `zenoh_tests.cpp` | the same, under ThreadSanitizer |
+| `network.zenoh_open` | `zenoh_open_tests.cpp` | a build with Zenoh; the transport alone, without the facade |
 | `network.zenoh_tls` | `zenoh_tls_tests.cpp` | the same, and `openssl` for its certificates |
 | `network.mqtt` | `network_tests.cpp` | a build with MQTT, and a broker |
 | `network.mqtt_adapter` | `mqtt_adapter_tests.cpp` | the same |

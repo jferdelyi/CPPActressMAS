@@ -204,6 +204,18 @@ namespace cam::transport {
 		void request_presence(const std::string& p_environment_id);
 
 		/**
+		 * Declare on the new session what every node listens to (the shared keys, the liveliness of the others), then its
+		 * own token.
+		 **/
+		void declare();
+
+		/**
+		 * Wait for the first link of the new session, at most the timeout of the configuration.
+		 * @return False if nobody was reached
+		 **/
+		bool reach_a_peer();
+
+		/**
 		 * Wait, at most 2 s, for the callbacks still running.
 		 **/
 		void wait_callbacks();

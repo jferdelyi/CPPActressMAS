@@ -107,6 +107,46 @@ namespace cam::transport {
 			return {};
 		}
 
+		// How the endpoints of a configuration begin: encrypted with certificates, in clear without
+		std::string scheme_of(const TransportConfig& p_config) {
+			return detail::has_certificates(p_config) ? "tls" : "tcp";
+		}
+
+		// The first endpoint that is not of the scheme of the configuration, or nothing: nothing in clear beside what is
+		// encrypted, and nothing that looks encrypted without the files.
+		std::string endpoints_error(const ZenohOptions& p_options, const bool p_encrypted) {
+			for (const auto* l_endpoints: {&p_options.m_connect, &p_options.m_listen}) {
+				for (const std::string& l_endpoint: *l_endpoints) {
+					if (p_encrypted != l_endpoint.starts_with("tls/")) {
+						return (p_encrypted ? "with certificates, a zenoh endpoint is tls/host:port: "
+											: "a tls/ endpoint needs certificates: ") +
+							   l_endpoint;
+					}
+				}
+			}
+			return {};
+		}
+
+		// Why a session cannot open with this configuration, or nothing.
+		std::string configuration_error(const TransportConfig& p_config, const ZenohOptions& p_options) {
+			if (!is_valid_namespace(p_config.m_namespace)) {
+				return "invalid namespace";
+			}
+			if (p_options.m_mode != "peer" && p_options.m_mode != "client") {
+				return "zenoh mode must be peer or client";
+			}
+			if (p_options.m_connect.empty() && p_options.m_listen.empty() && !p_options.m_multicast_scouting) {
+				return "zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast";
+			}
+			const bool l_encrypted = detail::has_certificates(p_config);
+			if (l_encrypted) {
+				if (std::string l_error = certificates_error(p_config); !l_error.empty()) {
+					return l_error;
+				}
+			}
+			return endpoints_error(p_options, l_encrypted);
+		}
+
 		// Where the others may link to a peer that names no place to listen. Two peers that meet at a third one link to
 		// each other directly, so each needs one: on the machine when all it reaches is there, everywhere otherwise.
 		std::string default_listen(const ZenohOptions& p_options, const std::string& p_scheme) {
@@ -131,6 +171,23 @@ namespace cam::transport {
 				p_config.insert_json5(l_tls + l_end + "_certificate", json(p_files.m_certificate_file).dump());
 				p_config.insert_json5(l_tls + l_end + "_private_key", json(p_files.m_key_file).dump());
 			}
+		}
+
+		// What Zenoh is given to open a session
+		::zenoh::Config session_config(const TransportConfig& p_config, const ZenohOptions& p_options) {
+			::zenoh::Config l_config = ::zenoh::Config::create_default();
+			l_config.insert_json5("mode", "\"" + p_options.m_mode + "\"");
+			l_config.insert_json5("scouting/multicast/enabled", p_options.m_multicast_scouting ? "true" : "false");
+			if (!p_options.m_connect.empty()) {
+				l_config.insert_json5("connect/endpoints", json_array(p_options.m_connect));
+			}
+			if (!p_options.m_listen.empty()) {
+				l_config.insert_json5("listen/endpoints", json_array(p_options.m_listen));
+			}
+			if (detail::has_certificates(p_config)) {
+				set_certificates(l_config, p_config);
+			}
+			return l_config;
 		}
 
 		// The bytes of a Zenoh payload
@@ -399,112 +456,82 @@ namespace cam::transport {
 
 	// ---------------------------------------------------------------- Transport
 
-	Result<void> ZenohTransport::open() {
-		if (m_open.load()) {
-			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "zenoh transport already open");
-		}
-		if (!is_valid_namespace(m_config.m_namespace)) {
-			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, "invalid namespace");
-		}
-		if (m_options.m_mode != "peer" && m_options.m_mode != "client") {
-			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-							  "zenoh mode must be peer or client");
-		}
-		if (m_options.m_connect.empty() && m_options.m_listen.empty() && !m_options.m_multicast_scouting) {
-			return make_error(
-				ErrorCategory::State, ErrorCode::InvalidConfiguration,
-				"zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast");
-		}
-		const bool l_encrypted = detail::has_certificates(m_config);
-		if (l_encrypted) {
-			if (const std::string l_error = certificates_error(m_config); !l_error.empty()) {
-				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, l_error);
-			}
-		}
-		// Nothing in clear beside what is encrypted, and nothing that looks encrypted without the files
-		const std::string l_scheme = l_encrypted ? "tls" : "tcp";
-		for (const auto* l_endpoints: {&m_options.m_connect, &m_options.m_listen}) {
-			for (const std::string& l_endpoint: *l_endpoints) {
-				if (l_encrypted != l_endpoint.starts_with("tls/")) {
-					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
-									  l_encrypted
-										  ? "with certificates, a zenoh endpoint is tls/host:port: " + l_endpoint
-										  : "a tls/ endpoint needs certificates: " + l_endpoint);
-				}
-			}
-		}
-		if (m_options.m_listen.empty() && m_options.m_mode == "peer") {
-			m_options.m_listen.push_back(default_listen(m_options, l_scheme));
-		}
-		try {
-			::zenoh::Config l_config = ::zenoh::Config::create_default();
-			l_config.insert_json5("mode", "\"" + m_options.m_mode + "\"");
-			l_config.insert_json5("scouting/multicast/enabled", m_options.m_multicast_scouting ? "true" : "false");
-			if (!m_options.m_connect.empty()) {
-				l_config.insert_json5("connect/endpoints", json_array(m_options.m_connect));
-			}
-			if (!m_options.m_listen.empty()) {
-				l_config.insert_json5("listen/endpoints", json_array(m_options.m_listen));
-			}
-			if (l_encrypted) {
-				set_certificates(l_config, m_config);
-			}
-			release_to_callbacks(&m_callbacks);
-			m_node = std::make_unique<Node>(std::move(l_config));
-
-			// Shared keys of the namespace: the explicit network scope and the presence of every environment.
-			for (const std::string& l_key:
-				 {key_of(AddressKind::AllIn), "cam/v1/" + m_config.m_namespace + "/env/*/presence"}) {
-				m_node->m_shared.push_back(m_node->m_session.declare_subscriber(
-					::zenoh::KeyExpr(l_key),
-					[this](const ::zenoh::Sample& p_sample) {
-						CallbackGuard l_guard(m_callbacks);
-						try {
-							on_sample(std::string(p_sample.get_keyexpr().as_string_view()),
-									  to_vector(p_sample.get_payload()));
-						} catch (...) {
-							// ignored: no exception crosses the C code that calls this
-						}
-					},
-					acquire_from_callbacks(&m_callbacks), remote_only()));
-			}
-			// Liveliness of the other nodes and environments, history included for the newcomer we are.
-			m_node->m_liveliness.emplace(m_node->m_session.liveliness_declare_subscriber(
-				::zenoh::KeyExpr(live_prefix() + "**"),
+	void ZenohTransport::declare() {
+		// Shared keys of the namespace: the explicit network scope and the presence of every environment.
+		for (const std::string& l_key:
+			 {key_of(AddressKind::AllIn), "cam/v1/" + m_config.m_namespace + "/env/*/presence"}) {
+			m_node->m_shared.push_back(m_node->m_session.declare_subscriber(
+				::zenoh::KeyExpr(l_key),
 				[this](const ::zenoh::Sample& p_sample) {
 					CallbackGuard l_guard(m_callbacks);
 					try {
-						on_liveliness(std::string(p_sample.get_keyexpr().as_string_view()),
-									  p_sample.get_kind() == Z_SAMPLE_KIND_PUT);
+						on_sample(std::string(p_sample.get_keyexpr().as_string_view()),
+								  to_vector(p_sample.get_payload()));
 					} catch (...) {
 						// ignored: no exception crosses the C code that calls this
 					}
 				},
-				acquire_from_callbacks(&m_callbacks), with_history()));
-			m_node->m_node_token.emplace(
-				m_node->m_session.liveliness_declare_token(::zenoh::KeyExpr(live_prefix() + m_node_id)));
-			release_to_callbacks(&m_callbacks);
+				acquire_from_callbacks(&m_callbacks), remote_only()));
+		}
+		// Liveliness of the other nodes and environments, history included for the newcomer we are.
+		m_node->m_liveliness.emplace(m_node->m_session.liveliness_declare_subscriber(
+			::zenoh::KeyExpr(live_prefix() + "**"),
+			[this](const ::zenoh::Sample& p_sample) {
+				CallbackGuard l_guard(m_callbacks);
+				try {
+					on_liveliness(std::string(p_sample.get_keyexpr().as_string_view()),
+								  p_sample.get_kind() == Z_SAMPLE_KIND_PUT);
+				} catch (...) {
+					// ignored: no exception crosses the C code that calls this
+				}
+			},
+			acquire_from_callbacks(&m_callbacks), with_history()));
+		m_node->m_node_token.emplace(
+			m_node->m_session.liveliness_declare_token(::zenoh::KeyExpr(live_prefix() + m_node_id)));
+		release_to_callbacks(&m_callbacks);
+	}
 
+	bool ZenohTransport::reach_a_peer() {
+		const auto l_deadline = std::chrono::steady_clock::now() + m_config.m_connect_timeout;
+		while (m_node->m_session.get_peers_z_id().empty() && m_node->m_session.get_routers_z_id().empty()) {
+			if (std::chrono::steady_clock::now() >= l_deadline) {
+				return false;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+		// Let the declarations (subscribers, tokens) cross the new link before the first publication.
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		return true;
+	}
+
+	Result<void> ZenohTransport::open() {
+		if (m_open.load()) {
+			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "zenoh transport already open");
+		}
+		if (const std::string l_error = configuration_error(m_config, m_options); !l_error.empty()) {
+			return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, l_error);
+		}
+		if (m_options.m_listen.empty() && m_options.m_mode == "peer") {
+			m_options.m_listen.push_back(default_listen(m_options, scheme_of(m_config)));
+		}
+		try {
+			::zenoh::Config l_config = session_config(m_config, m_options);
+			release_to_callbacks(&m_callbacks);
+			m_node = std::make_unique<Node>(std::move(l_config));
+			declare();
 			// With explicit peers to reach, wait for the first link (bounded): a publication made before
 			// the peers know our subscriptions would be lost, and an unreachable peer is an error, as a
 			// broker would be.
-			if (!m_options.m_connect.empty()) {
-				const auto l_deadline = std::chrono::steady_clock::now() + m_config.m_connect_timeout;
-				while (m_node->m_session.get_peers_z_id().empty() && m_node->m_session.get_routers_z_id().empty()) {
-					if (std::chrono::steady_clock::now() >= l_deadline) {
-						m_node->m_session.close();
-						wait_callbacks();
-						m_node.reset();
-						m_worker.stop();  // drops the requests of the failed session
-						return make_error(
-							ErrorCategory::Transport, ErrorCode::Timeout,
-							"no zenoh peer reached at " + json_array(m_options.m_connect) +
-								(l_encrypted ? ", or it refused the certificate, or its own is refused" : ""));
-					}
-					std::this_thread::sleep_for(std::chrono::milliseconds(20));
-				}
-				// Let the declarations (subscribers, tokens) cross the new link before the first publication.
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			if (!m_options.m_connect.empty() && !reach_a_peer()) {
+				m_node->m_session.close();
+				wait_callbacks();
+				m_node.reset();
+				m_worker.stop();  // drops the requests of the failed session
+				return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+								  "no zenoh peer reached at " + json_array(m_options.m_connect) +
+									  (detail::has_certificates(m_config)
+										   ? ", or it refused the certificate, or its own is refused"
+										   : ""));
 			}
 		} catch (const ::zenoh::ZException& p_exception) {
 			m_node.reset();
