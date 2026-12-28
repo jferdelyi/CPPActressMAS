@@ -1466,3 +1466,11 @@ file = "src/CPPActressMAS/detail/Member.cpp"
 old = '''return !l_agent || (!m_host.is_public(*l_agent) &&'''
 new = '''return !l_agent || ('''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# A client sleeps on what its last flush left
+[[mutation]]
+id = "M183"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''if ((m_endpoint && m_endpoint->has_outgoing()) || (m_loopback_endpoint && m_loopback_endpoint->has_outgoing())) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_client_tests && ctest --preset core -R '^unit[.]client$' --timeout 120 --output-on-failure'''

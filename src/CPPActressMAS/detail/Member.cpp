@@ -1323,6 +1323,10 @@ void cam::Member::wait(const std::optional<std::chrono::steady_clock::time_point
 }
 
 std::optional<std::chrono::steady_clock::time_point> cam::Member::next_deadline() const {
+	// What the last flush left leaves at once: nothing else may come to wake who waits
+	if ((m_endpoint && m_endpoint->has_outgoing()) || (m_loopback_endpoint && m_loopback_endpoint->has_outgoing())) {
+		return std::chrono::steady_clock::now();
+	}
 	std::optional<std::chrono::steady_clock::time_point> l_next;
 	const auto l_keep = [&l_next](const std::chrono::steady_clock::time_point p_deadline) {
 		if (!l_next || p_deadline < *l_next) {

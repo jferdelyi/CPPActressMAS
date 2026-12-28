@@ -23,6 +23,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <memory>
@@ -253,6 +254,30 @@ TEST_CASE(
 	std::this_thread::sleep_for(500ms);
 	CHECK_FALSE(g_recorder.contains("joined:" + l_client_id));
 	CHECK_FALSE(g_recorder.contains("left:" + l_client_id));
+}
+
+TEST_CASE("a client sends all it has, a flush after the other, though nobody answers it meanwhile") {
+	// Takes the requests and never answers: an answer would wake the client
+	struct Mute final : cam::Agent {
+		using Agent::Agent;
+		void action(const cam::MessagePointer&) override { m_taken++; }
+		std::atomic<int> m_taken{0};
+	};
+	constexpr int l_count = 200;
+	Observed l_observed({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-flushes"}, "observed");
+	const auto l_mute = std::make_shared<Mute>("mute");
+	l_observed.add(l_mute);
+	l_observed.answer_by("listen", "mute");
+	const Started l_started(l_observed);
+	const cam::Client l_client({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-flushes"},
+							   {.m_name = "probe", .m_flush_max_messages = 1});
+	REQUIRE(knows(l_client, l_observed.id()));
+	std::vector<cam::FutureReply> l_replies;
+	for (int i = 0; i < l_count; i++) {
+		l_replies.push_back(l_client.ask("observed", "listen", "hello", 60s));
+	}
+	CHECK(cam::test::wait_until([&] { return l_mute->m_taken == l_count; }, 10s));
+	CHECK(l_mute->m_taken == l_count);
 }
 
 TEST_CASE("a client without a protocol joins the loopback of the machine in its namespace") {

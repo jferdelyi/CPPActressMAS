@@ -516,6 +516,13 @@ namespace cam::transport {
 		 **/
 		[[nodiscard]] bool has_gap() const;
 
+		/**
+		 * Whether something waits to leave: flush_outbox() stops at EndpointConfig::m_flush_max_messages or
+		 * m_flush_max_time (simulation thread).
+		 * @return True while another flush has something to send
+		 **/
+		[[nodiscard]] bool has_outgoing() const;
+
 		// ---------------------------------------------------------------- directory and presence (simulation thread)
 
 		/**
