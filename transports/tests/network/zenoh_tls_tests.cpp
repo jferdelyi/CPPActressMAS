@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -130,13 +131,20 @@ namespace {
 		return l_held;
 	}
 
-	// The addresses this process listens on that are not of the machine alone
+	// The addresses this process listens on that are not of the machine alone: its TCP sockets that have a port and no
+	// peer (macOS does not answer SO_ACCEPTCONN)
 	int open_to_the_network() {
 		int l_count = 0;
 		for (int l_socket = 0; l_socket < 1024; l_socket++) {
-			int l_listens = 0;
-			socklen_t l_size = sizeof(l_listens);
-			if (::getsockopt(l_socket, SOL_SOCKET, SO_ACCEPTCONN, &l_listens, &l_size) != 0 || l_listens == 0) {
+			int l_type = 0;
+			socklen_t l_size = sizeof(l_type);
+			if (::getsockopt(l_socket, SOL_SOCKET, SO_TYPE, &l_type, &l_size) != 0 || l_type != SOCK_STREAM) {
+				continue;
+			}
+			sockaddr_storage l_peer{};
+			socklen_t l_peer_length = sizeof(l_peer);
+			if (::getpeername(l_socket, reinterpret_cast<sockaddr*>(&l_peer), &l_peer_length) == 0 ||
+				errno != ENOTCONN) {
 				continue;
 			}
 			sockaddr_storage l_address{};
@@ -162,6 +170,21 @@ namespace {
 }  // namespace
 
 TEST_SUITE("zenoh with certificates") {
+
+	TEST_CASE("a port open to the network is seen") {
+		const int l_open = ::socket(AF_INET, SOCK_STREAM, 0);
+		REQUIRE(l_open >= 0);
+		sockaddr_in l_address{};
+		l_address.sin_family = AF_INET;
+		l_address.sin_addr.s_addr = htonl(INADDR_ANY);
+		const bool l_listens = ::bind(l_open, reinterpret_cast<const sockaddr*>(&l_address), sizeof(l_address)) == 0 &&
+							   ::listen(l_open, 1) == 0;
+		const int l_seen = open_to_the_network();
+		::close(l_open);
+		REQUIRE(l_listens);
+		CHECK(l_seen == 1);
+		CHECK(open_to_the_network() == 0);
+	}
 
 	TEST_CASE("three programs of a machine hear each other, and listen on this machine only") {
 		for (const auto& [l_port, l_certificate]: {std::pair<std::uint16_t, std::string>{17540, ""},
