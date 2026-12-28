@@ -6,6 +6,12 @@
 # The include root of these headers, public on each library
 set(CAM_TRANSPORTS_INCLUDE_DIR ${CMAKE_CURRENT_LIST_DIR})
 
+# OpenSSL, for the MQTT transport and the HTTPS of the REST adapter: on macOS, the openssl formula of Homebrew when
+# nothing else is given
+if (APPLE AND NOT OPENSSL_ROOT_DIR AND NOT DEFINED ENV{OPENSSL_ROOT_DIR} AND IS_DIRECTORY /opt/homebrew/opt/openssl)
+	set(OPENSSL_ROOT_DIR /opt/homebrew/opt/openssl)
+endif()
+
 if (CAM_TRANSPORT_MQTT)
 	add_subdirectory(transport/mqtt)
 endif()

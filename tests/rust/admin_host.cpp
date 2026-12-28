@@ -16,14 +16,14 @@
  **************************************************************************/
 
 // The C++ side of the tests of the Rust tools (tools/): an environment "site" of three sensors in the namespace given,
-// on the loopback of the machine, on Zenoh (the peer that listens on 127.0.0.1:<port>) or on MQTT (the broker given),
-// that runs until its standard input closes. It prints "ready <id>" once it runs, then, at the end, how many other
+// on the loopback of the machine, on Zenoh (the peer that listens on 127.0.0.1:<port>, encrypted with
+// the certificates of a folder of tests/tools/certificates.sh) or on MQTT (the broker given), that runs until its standard input closes. It prints "ready <id>" once it runs, then, at the end, how many other
 // environments it lists and the counters of its endpoint, so that a test sees whether the Rust client sent anything
 // wrong or was taken for an environment. With "client" last, a client "desk" alone in its process takes the place of
 // the environment: it prints "ready <id>", then how many environments it lists. With "labo" last, for the actions of the
 // tools: the agent type "Display" is registered, "site" gets a display "display-1", a second environment "labo" runs
 // in the same process, on the same network, and "site" creates the environments it is asked for ("labo" creates none).
-//   cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]
+//   cam_admin_host <namespace> [zenoh <port> | zenoh-tls <port> <folder> | mqtt <host> <port>] [client | labo]
 
 #include <cstddef>
 #include <cstdint>
@@ -121,16 +121,25 @@ int main(int argc, char** argv) {
 	const bool l_with_labo = l_last == "labo";
 	const int l_count = l_client || l_with_labo ? argc - 1 : argc;
 	const bool l_zenoh = l_count == 4 && std::string(argv[2]) == "zenoh";
+	const bool l_zenoh_tls = l_count == 5 && std::string(argv[2]) == "zenoh-tls";
 	const bool l_mqtt = l_count == 5 && std::string(argv[2]) == "mqtt";
-	if (l_count != 2 && !l_zenoh && !l_mqtt) {
-		std::cerr << "usage: cam_admin_host <namespace> [zenoh <port> | mqtt <host> <port>] [client | labo]"
-				  << std::endl;
+	if (l_count != 2 && !l_zenoh && !l_zenoh_tls && !l_mqtt) {
+		std::cerr
+			<< "usage: cam_admin_host <namespace> [zenoh <port> | zenoh-tls <port> <folder> | mqtt <host> <port>] "
+			   "[client | labo]"
+			<< std::endl;
 		return 2;
 	}
 	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = argv[1]};
-	if (l_zenoh) {
+	if (l_zenoh || l_zenoh_tls) {
 		l_network.m_protocol = cam::Protocol::Zenoh;
 		l_network.m_port = static_cast<std::uint16_t>(std::stoi(argv[3]));
+		if (l_zenoh_tls) {
+			const std::string l_folder = argv[4];
+			l_network.m_ca_file = l_folder + "/ca.crt";
+			l_network.m_certificate_file = l_folder + "/member.crt";
+			l_network.m_key_file = l_folder + "/member.key";
+		}
 	} else if (l_mqtt) {
 		l_network.m_protocol = cam::Protocol::Mqtt;
 		l_network.m_host = argv[3];

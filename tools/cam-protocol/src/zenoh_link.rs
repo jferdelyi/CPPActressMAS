@@ -21,7 +21,7 @@
 //! As in the C++, only what another process sends is heard, and nothing is sent back to this one.
 
 use crate::error::{Error, ErrorKind, Result};
-use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, ZenohMode, ZenohOptions, tell, wait_for_end};
+use crate::link::{AddressKind, BusEvent, Frame, Joining, Link, ZenohCertificates, ZenohMode, ZenohOptions, tell, wait_for_end};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -50,6 +50,79 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn zenoh_error(what: &str, error: &zenoh::Error) -> Error {
     Error::new(ErrorKind::Io, format!("{what}: {error}"))
+}
+
+/// A value of the configuration of Zenoh: a text or a list of texts, in JSON.
+fn json(value: impl Into<serde_json::Value>) -> String {
+    value.into().to_string()
+}
+
+/// Refuse what would leave a part of the session unchecked or in clear, as the C++ does: a file missing, a point in clear
+/// beside the certificates, an encrypted point without them.
+fn check_certificates(options: &ZenohOptions) -> Result<()> {
+    let refused = |reason: String| Err(Error::new(ErrorKind::InvalidConfiguration, reason));
+    if let Some(files) = &options.certificates {
+        for (what, file) in [("the authority (ca=)", &files.ca_file), ("the certificate (cert=)", &files.certificate_file), ("the key (key=)", &files.key_file)] {
+            if file.is_empty() {
+                return refused(format!("zenoh with certificates needs three files: {what} is missing"));
+            }
+            if let Err(error) = std::fs::File::open(file) {
+                return refused(format!("cannot read {file}: {error}"));
+            }
+        }
+    }
+    for point in options.connect.iter().chain(&options.listen) {
+        match (options.certificates.is_some(), point.starts_with("tls/")) {
+            (true, false) => return refused(format!("with certificates, a zenoh endpoint is tls/host:port: {point}")),
+            (false, true) => return refused(format!("a tls/ endpoint needs certificates: {point}")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// True for an endpoint that only this machine reaches: `tcp/127.0.0.1:7447`, `tls/localhost:7447`, `tcp/[::1]:7447`.
+fn is_of_the_machine(endpoint: &str) -> bool {
+    let address = endpoint.split_once('/').map_or(endpoint, |(_, address)| address);
+    let host = address.rsplit_once(':').map_or(address, |(host, _)| host);
+    // 127.example.org is a name, which anyone may own: digits and dots only
+    host == "localhost" || host == "[::1]" || (host.starts_with("127.") && host.chars().all(|letter| letter.is_ascii_digit() || letter == '.'))
+}
+
+/// Where the others may link to a peer that names no place to listen: on the machine when all it reaches is there,
+/// everywhere otherwise, and never in clear with certificates.
+fn default_listen(options: &ZenohOptions) -> String {
+    let scheme = if options.certificates.is_some() { "tls" } else { "tcp" };
+    if options.multicast_scouting || options.connect.is_empty() || !options.connect.iter().all(|point| is_of_the_machine(point)) {
+        return format!("{scheme}/[::]:0");
+    }
+    format!("{scheme}/{}:0", if options.connect[0].contains("/[::1]") { "[::1]" } else { "127.0.0.1" })
+}
+
+/// The configuration of a session.
+fn configuration(options: &ZenohOptions) -> std::result::Result<zenoh::Config, zenoh::Error> {
+    let mut config = zenoh::Config::default();
+    config.insert_json5("mode", if options.mode == ZenohMode::Client { "\"client\"" } else { "\"peer\"" })?;
+    config.insert_json5("scouting/multicast/enabled", if options.multicast_scouting { "true" } else { "false" })?;
+    if !options.connect.is_empty() {
+        config.insert_json5("connect/endpoints", &json(options.connect.clone()))?;
+    }
+    if !options.listen.is_empty() {
+        config.insert_json5("listen/endpoints", &json(options.listen.clone()))?;
+    } else if options.mode == ZenohMode::Peer {
+        config.insert_json5("listen/endpoints", &json(vec![default_listen(options)]))?;
+    }
+    if let Some(ZenohCertificates { ca_file, certificate_file, key_file }) = &options.certificates {
+        // Both ends of every link show theirs; the authority is what is trusted, not the name in a certificate
+        config.insert_json5("transport/link/tls/root_ca_certificate", &json(ca_file.as_str()))?;
+        config.insert_json5("transport/link/tls/enable_mtls", "true")?;
+        config.insert_json5("transport/link/tls/verify_name_on_connect", "false")?;
+        for end in ["listen", "connect"] {
+            config.insert_json5(&format!("transport/link/tls/{end}_certificate"), &json(certificate_file.as_str()))?;
+            config.insert_json5(&format!("transport/link/tls/{end}_private_key"), &json(key_file.as_str()))?;
+        }
+    }
+    Ok(config)
 }
 
 /// A namespace joined through Zenoh.
@@ -82,18 +155,8 @@ impl ZenohLink {
         if options.connect.is_empty() && options.listen.is_empty() && !options.multicast_scouting {
             return Err(Error::new(ErrorKind::InvalidConfiguration, "zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast"));
         }
-        let mut config = zenoh::Config::default();
-        let endpoints = |points: &[String]| format!("[{}]", points.iter().map(|point| format!("\"{point}\"")).collect::<Vec<_>>().join(","));
-        let mode = match options.mode {
-            ZenohMode::Peer => "\"peer\"",
-            ZenohMode::Client => "\"client\"",
-        };
-        let configured = config
-            .insert_json5("mode", mode)
-            .and_then(|()| config.insert_json5("scouting/multicast/enabled", if options.multicast_scouting { "true" } else { "false" }))
-            .and_then(|()| if options.connect.is_empty() { Ok(()) } else { config.insert_json5("connect/endpoints", &endpoints(&options.connect)) })
-            .and_then(|()| if options.listen.is_empty() { Ok(()) } else { config.insert_json5("listen/endpoints", &endpoints(&options.listen)) });
-        configured.map_err(|error| zenoh_error("zenoh configuration refused", &error))?;
+        check_certificates(options)?;
+        let config = configuration(options).map_err(|error| zenoh_error("zenoh configuration refused", &error))?;
         let session = zenoh::open(config).wait().map_err(|error| zenoh_error("zenoh session failed", &error))?;
         let (events, receiver) = channel();
         let mut link = Self { session, namespace: joining.namespace.clone(), known: Arc::new(Mutex::new(Known::default())), subscribers: Vec::new(), queryable: None, tokens: Vec::new(), asks: None, asker: None, closed: false };
@@ -103,7 +166,8 @@ impl ZenohLink {
             while !link.reached() {
                 if Instant::now() >= deadline {
                     link.close();
-                    return Err(Error::new(ErrorKind::Unreachable, format!("no zenoh peer reached at {}", options.connect.join(", "))));
+                    let certificates = if options.certificates.is_some() { ", or it refused the certificate, or its own is refused" } else { "" };
+                    return Err(Error::new(ErrorKind::Unreachable, format!("no zenoh peer reached at {}{certificates}", options.connect.join(", "))));
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }

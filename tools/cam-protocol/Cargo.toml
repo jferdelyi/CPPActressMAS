@@ -13,8 +13,8 @@ publish.workspace = true
 # The JSON content of the administration requests and answers.
 serde_json.workspace = true
 # Zenoh, the version of the zenoh-c the C++ links (zenoh-c is built on this crate): a namespace reached through a Zenoh
-# network. TCP only, as the C++ endpoints (tcp/host:port).
-zenoh = { version = "=1.7.1", default-features = false, features = ["transport_tcp"] }
+# network. TCP and TLS, as the C++ endpoints (tcp/host:port, tls/host:port).
+zenoh = { version = "=1.7.1", default-features = false, features = ["transport_tcp", "transport_tls"] }
 # MQTT 5, a namespace reached through a broker as the C++ reaches it; TLS by rustls, its provider chosen below.
 rumqttc = { version = "=0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
 # TLS of mqtts://: rustls with the ring provider (no C toolchain beyond the compiler), the certificates of the system.

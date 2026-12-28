@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <CPPActressMAS/Environment.h>
+#include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/loopback/LoopbackTransport.h>
 
 namespace {
@@ -151,6 +152,37 @@ TEST_SUITE("network_config") {
 		CHECK(l_result.error().m_code == cam::ErrorCode::TransportFailure);
 		CHECK(l_result.error().m_message.find("listening on 127.0.0.1:17470") != std::string::npos);
 		CHECK(l_refusing.m_urls.size() == 2);
+	}
+
+	TEST_CASE("certificates encrypt Zenoh, and a protocol that would leave them unused is refused") {
+		const auto l_connect = [](const Protocol p_protocol, std::string cam::NetworkConfig::* p_file,
+								  Recording& p_recording) {
+			cam::NetworkConfig l_network{.m_protocol = p_protocol, .m_container = "Container1"};
+			l_network.*p_file = "a.pem";
+			cam::Environment l_env({.m_network = l_network});
+			l_env.set_transport_factory(p_recording.factory());
+			const auto l_connected = l_env.connect();
+			return l_connected ? cam::ErrorCode::None : l_connected.error().m_code;
+		};
+		// One file is enough: the transport then refuses what is missing
+		for (const auto l_file: {&cam::NetworkConfig::m_ca_file, &cam::NetworkConfig::m_certificate_file,
+								 &cam::NetworkConfig::m_key_file}) {
+			Recording l_zenoh;
+			CHECK(l_connect(Protocol::Zenoh, l_file, l_zenoh) == cam::ErrorCode::None);
+			CHECK(l_zenoh.m_urls == std::vector<std::string>{"zenoh://?listen=tls/127.0.0.1:7447"});
+			for (const Protocol l_protocol: {Protocol::Loopback, Protocol::Mqtt, Protocol::ActressMas}) {
+				CAPTURE(static_cast<int>(l_protocol));
+				Recording l_other;
+				CHECK(l_connect(l_protocol, l_file, l_other) == cam::ErrorCode::InvalidConfiguration);
+				CHECK(l_other.m_urls.empty());
+			}
+		}
+		// The address of a URL follows its files
+		const auto l_url = cam::transport::parse_url("zenoh://10.0.0.2/site?ca=ca.pem&cert=me.pem&key=me.key");
+		REQUIRE(l_url);
+		CHECK(l_url.value().m_config.m_endpoint == "tls/10.0.0.2:7447");
+		CHECK(l_url.value().m_config.m_key_file == "me.key");
+		CHECK_FALSE(cam::transport::parse_url("mqtt://broker/site?ca=ca.pem"));
 	}
 
 	TEST_CASE("nothing to connect to, or an ActressMAS network without its container, is refused") {

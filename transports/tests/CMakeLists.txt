@@ -7,6 +7,19 @@
 # Every program of the tests is built with the warnings of the project (CAM_WARNING_OPTIONS, root CMakeLists.txt)
 add_compile_options(${CAM_WARNING_OPTIONS})
 
+# The certificates of the encrypted links, made once per run of ctest before the tests that need them (their fixture is
+# "certificates"); without bash or openssl, those tests are skipped.
+find_program(CAM_BASH bash)
+find_program(CAM_OPENSSL openssl)
+set(CAM_TEST_CERTIFICATES "")
+if (CAM_BASH AND CAM_OPENSSL AND NOT WIN32)
+	set(CAM_TEST_CERTIFICATES "${CMAKE_CURRENT_BINARY_DIR}/certificates")
+	add_test(NAME network.certificates
+		COMMAND ${CAM_BASH} ${PROJECT_SOURCE_DIR}/tests/tools/certificates.sh ${CAM_TEST_CERTIFICATES})
+	set_tests_properties(network.certificates PROPERTIES LABELS "network;integration" TIMEOUT 60
+		FIXTURES_SETUP certificates)
+endif()
+
 add_subdirectory(unit)
 add_subdirectory(integration)
 add_subdirectory(network)

@@ -72,6 +72,14 @@ include(CMakeDependentOption)
 cmake_dependent_option(CAM_ADAPTER_MQTT "Build the MQTT adapter (needs CAM_TRANSPORT_MQTT)" ON "CAM_TRANSPORT_MQTT" OFF)
 # the REST one serves HTTP with cpp-httplib, fetched by the project
 option(CAM_ADAPTER_REST "Build the REST adapter (cpp-httplib fetched by the project)" OFF)
+# HTTPS when OpenSSL 3 or 4 is found, HTTP only otherwise; not tried on Windows, so off there unless asked
+if (WIN32)
+	set(l_rest_tls OFF)
+else()
+	set(l_rest_tls ON)
+endif()
+cmake_dependent_option(CAM_ADAPTER_REST_TLS "Serve HTTPS with the REST adapter when OpenSSL is found" ${l_rest_tls}
+	"CAM_ADAPTER_REST" OFF)
 # Never linked to the core nor to an example: a program takes it by linking CPPActressMAS_mimalloc (allocator/)
 option(CAM_MIMALLOC "Offer mimalloc to the programs that link CPPActressMAS_mimalloc (macOS, Linux)" OFF)
 

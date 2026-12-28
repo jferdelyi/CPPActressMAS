@@ -65,11 +65,7 @@ set(WITH_SRV OFF CACHE BOOL "" FORCE)
 set(WITH_SOCKS OFF CACHE BOOL "" FORCE)
 set(WITH_UNIX_SOCKETS OFF CACHE BOOL "" FORCE)
 set(WITH_DLT OFF CACHE BOOL "" FORCE)
-# libmosquitto 2.1 builds against OpenSSL 3 or 4, not older. On macOS, the openssl formula of Homebrew when nothing
-# else is given.
-if (APPLE AND NOT OPENSSL_ROOT_DIR AND NOT DEFINED ENV{OPENSSL_ROOT_DIR} AND IS_DIRECTORY /opt/homebrew/opt/openssl)
-	set(OPENSSL_ROOT_DIR /opt/homebrew/opt/openssl)
-endif()
+# libmosquitto 2.1 builds against OpenSSL 3 or 4, not older
 find_package(OpenSSL 3.0 REQUIRED)
 add_subdirectory(${libmosquitto_SOURCE_DIR} ${libmosquitto_BINARY_DIR} EXCLUDE_FROM_ALL)
 # The warnings of the dependencies are theirs: counted apart, never errors, even when CMAKE_COMPILE_WARNING_AS_ERROR

@@ -18,6 +18,7 @@
 #include "ZenohTransport.h"
 
 #include <chrono>
+#include <fstream>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -25,6 +26,7 @@
 
 #include <zenoh.hxx>
 
+#include <CPPActressMAS/detail/Certificates.h>
 #include <CPPActressMAS/util/Clock.h>
 #include <CPPActressMAS/util/Identifier.h>
 #include <CPPActressMAS/transport/Facade.h>
@@ -73,14 +75,62 @@ namespace cam::transport {
 
 		// JSON5 array of strings for the endpoints of the configuration.
 		std::string json_array(const std::vector<std::string>& p_values) {
-			std::string l_result = "[";
-			for (std::size_t i = 0; i < p_values.size(); i++) {
-				if (i > 0) {
-					l_result += ',';
-				}
-				l_result += "\"" + p_values[i] + "\"";
+			return json(p_values).dump();
+		}
+
+		// True for an endpoint that only this machine reaches: tcp/127.0.0.1:7447, tls/localhost:7447, tcp/[::1]:7447
+		bool is_of_the_machine(const std::string& p_endpoint) {
+			const std::string l_address = p_endpoint.substr(p_endpoint.find('/') + 1);
+			const std::string l_host = l_address.substr(0, l_address.rfind(':'));
+			// 127.example.org is a name, which anyone may own: digits and dots only
+			return l_host == "localhost" || l_host == "[::1]" ||
+				   (l_host.starts_with("127.") && l_host.find_first_not_of("0123456789.") == std::string::npos);
+		}
+
+		// Why the certificates of a configuration cannot be used, or nothing. Each program shows its own and asks for
+		// the one of the others: a part of them would leave a program that nobody checked.
+		std::string certificates_error(const TransportConfig& p_config) {
+			if (!p_config.m_verify_peer) {
+				return "zenoh always checks the certificates: m_verify_peer cannot be false";
 			}
-			return l_result + "]";
+			for (const auto& [l_what, l_file]:
+				 {std::pair{"the authority (m_ca_file, ca=)", &p_config.m_ca_file},
+				  std::pair{"the certificate (m_certificate_file, cert=)", &p_config.m_certificate_file},
+				  std::pair{"the key (m_key_file, key=)", &p_config.m_key_file}}) {
+				if (l_file->empty()) {
+					return std::string("zenoh with certificates needs three files: ") + l_what + " is missing";
+				}
+				if (!std::ifstream(*l_file)) {
+					return "cannot read " + *l_file;
+				}
+			}
+			return {};
+		}
+
+		// Where the others may link to a peer that names no place to listen. Two peers that meet at a third one link to
+		// each other directly, so each needs one: on the machine when all it reaches is there, everywhere otherwise.
+		std::string default_listen(const ZenohOptions& p_options, const std::string& p_scheme) {
+			const bool l_machine =
+				!p_options.m_multicast_scouting && !p_options.m_connect.empty() &&
+				std::all_of(p_options.m_connect.begin(), p_options.m_connect.end(), is_of_the_machine);
+			if (!l_machine) {
+				return p_scheme + "/[::]:0";
+			}
+			return p_scheme +
+				   (p_options.m_connect.front().find("/[::1]") != std::string::npos ? "/[::1]:0" : "/127.0.0.1:0");
+		}
+
+		// The certificates of a session: both ends of every link show theirs, signed by the authority. The authority is
+		// what is trusted, not the name in a certificate: a peer is reached at an address that no name says.
+		void set_certificates(::zenoh::Config& p_config, const TransportConfig& p_files) {
+			const std::string l_tls = "transport/link/tls/";
+			p_config.insert_json5(l_tls + "root_ca_certificate", json(p_files.m_ca_file).dump());
+			p_config.insert_json5(l_tls + "enable_mtls", "true");
+			p_config.insert_json5(l_tls + "verify_name_on_connect", "false");
+			for (const std::string l_end: {"listen", "connect"}) {
+				p_config.insert_json5(l_tls + l_end + "_certificate", json(p_files.m_certificate_file).dump());
+				p_config.insert_json5(l_tls + l_end + "_private_key", json(p_files.m_key_file).dump());
+			}
 		}
 
 		// The bytes of a Zenoh payload
@@ -365,6 +415,27 @@ namespace cam::transport {
 				ErrorCategory::State, ErrorCode::InvalidConfiguration,
 				"zenoh needs an endpoint: zenoh://host:port, ?listen=tcp/host:port or ?scouting=multicast");
 		}
+		const bool l_encrypted = detail::has_certificates(m_config);
+		if (l_encrypted) {
+			if (const std::string l_error = certificates_error(m_config); !l_error.empty()) {
+				return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration, l_error);
+			}
+		}
+		// Nothing in clear beside what is encrypted, and nothing that looks encrypted without the files
+		const std::string l_scheme = l_encrypted ? "tls" : "tcp";
+		for (const auto* l_endpoints: {&m_options.m_connect, &m_options.m_listen}) {
+			for (const std::string& l_endpoint: *l_endpoints) {
+				if (l_encrypted != l_endpoint.starts_with("tls/")) {
+					return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+									  l_encrypted
+										  ? "with certificates, a zenoh endpoint is tls/host:port: " + l_endpoint
+										  : "a tls/ endpoint needs certificates: " + l_endpoint);
+				}
+			}
+		}
+		if (m_options.m_listen.empty() && m_options.m_mode == "peer") {
+			m_options.m_listen.push_back(default_listen(m_options, l_scheme));
+		}
 		try {
 			::zenoh::Config l_config = ::zenoh::Config::create_default();
 			l_config.insert_json5("mode", "\"" + m_options.m_mode + "\"");
@@ -374,6 +445,9 @@ namespace cam::transport {
 			}
 			if (!m_options.m_listen.empty()) {
 				l_config.insert_json5("listen/endpoints", json_array(m_options.m_listen));
+			}
+			if (l_encrypted) {
+				set_certificates(l_config, m_config);
 			}
 			release_to_callbacks(&m_callbacks);
 			m_node = std::make_unique<Node>(std::move(l_config));
@@ -422,8 +496,10 @@ namespace cam::transport {
 						wait_callbacks();
 						m_node.reset();
 						m_worker.stop();  // drops the requests of the failed session
-						return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
-										  "no zenoh peer reached at " + json_array(m_options.m_connect));
+						return make_error(
+							ErrorCategory::Transport, ErrorCode::Timeout,
+							"no zenoh peer reached at " + json_array(m_options.m_connect) +
+								(l_encrypted ? ", or it refused the certificate, or its own is refused" : ""));
 					}
 					std::this_thread::sleep_for(std::chrono::milliseconds(20));
 				}

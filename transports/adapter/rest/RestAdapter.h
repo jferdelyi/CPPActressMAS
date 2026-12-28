@@ -38,7 +38,8 @@ namespace cam {
 	 **/
 	struct RestAdapterConfig {
 		/**
-		 * Address it listens on: the machine only by default. Any other one needs m_token, or m_allow_anonymous.
+		 * Address it listens on: the machine only by default. Any other one needs m_client_ca_file, m_token or
+		 * m_allow_anonymous.
 		 **/
 		std::string m_host = "127.0.0.1";
 
@@ -46,6 +47,23 @@ namespace cam {
 		 * Port it listens on; 0: a free port, read by RestAdapter::port().
 		 **/
 		std::uint16_t m_port = 8080;
+
+		/**
+		 * Certificate it shows (PEM): it then serves HTTPS, and nothing in clear. Empty: HTTP, which anyone on the way
+		 * reads, token included.
+		 **/
+		std::string m_certificate_file{};
+
+		/**
+		 * Private key of m_certificate_file (PEM).
+		 **/
+		std::string m_key_file{};
+
+		/**
+		 * HTTPS: the authority that signs its clients (PEM). One without a certificate of this authority is refused before
+		 * it asks anything. Empty: none is asked.
+		 **/
+		std::string m_client_ca_file{};
 
 		/**
 		 * Token that each request carries (Authorization: Bearer <token>), answered 401 otherwise. Empty: none is asked,
@@ -163,7 +181,8 @@ namespace cam {
 		/**
 		 * Listen on m_host:m_port, a port no other server holds.
 		 * @param p_context What the adapter may do in its environment
-		 * @return Success, InvalidConfiguration when it would listen beyond the machine without a token, or
+		 * @return Success, InvalidConfiguration when it would listen beyond the machine without checking who asks, or
+		 * when its certificates cannot be used, NotSupported when it was built without HTTPS and one is given, or
 		 * TransportFailure when the address cannot be listened on
 		 **/
 		Result<void> open(AdapterContext& p_context) override;

@@ -15,6 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
+#include <CPPActressMAS/detail/Certificates.h>
 #include <CPPActressMAS/detail/Member.h>
 
 #include <algorithm>
@@ -177,6 +178,12 @@ cam::Result<void> cam::Member::connect_network() {
 
 cam::Result<std::shared_ptr<cam::transport::Transport>> cam::Member::open_network() const {
 	const std::string l_meeting_point = m_network.m_host + ":" + port_of(m_network);
+	// Certificates given to a protocol that does not use them: refused, rather than left in clear
+	if (transport::detail::has_certificates(transport_config()) && m_network.m_protocol != Protocol::Zenoh &&
+		m_network.m_protocol != Protocol::Mqtts) {
+		return make_error(ErrorCategory::State, ErrorCode::InvalidConfiguration,
+						  "only Protocol::Zenoh and Protocol::Mqtts take certificates");
+	}
 	switch (m_network.m_protocol) {
 		case Protocol::Loopback: return open_transport("loopback://");
 		case Protocol::Zenoh: return open_zenoh(l_meeting_point);
@@ -202,7 +209,8 @@ cam::Result<std::shared_ptr<cam::transport::Transport>>
 cam::Member::open_zenoh(const std::string& p_meeting_point) const {
 	// Listen on the meeting point when this environment can (the first one of the machine), connect there when the port
 	// is taken; a transport of the process already there is shared at the first attempt
-	auto l_transport = open_transport("zenoh://?listen=tcp/" + p_meeting_point);
+	const std::string l_scheme = transport::detail::has_certificates(transport_config()) ? "tls/" : "tcp/";
+	auto l_transport = open_transport("zenoh://?listen=" + l_scheme + p_meeting_point);
 	if (l_transport || l_transport.error().m_category != ErrorCategory::Transport) {
 		return l_transport;
 	}

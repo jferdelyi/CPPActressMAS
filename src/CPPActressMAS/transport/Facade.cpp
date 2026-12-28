@@ -15,6 +15,7 @@
  *                                                                        *
  **************************************************************************/
 
+#include <CPPActressMAS/detail/Certificates.h>
 #include <CPPActressMAS/transport/Facade.h>
 
 #include <algorithm>
@@ -235,19 +236,30 @@ namespace cam::transport {
 			return invalid_url("unknown transport option: " + p_key);
 		}
 
+		// The files of the certificates, named in the query of an mqtt or a zenoh URL; false for another option
+		bool set_certificate_option(TransportConfig& p_config, const std::string& p_key, const std::string& p_value) {
+			if (p_key == "ca") {
+				p_config.m_ca_file = p_value;
+			} else if (p_key == "cert") {
+				p_config.m_certificate_file = p_value;
+			} else if (p_key == "key") {
+				p_config.m_key_file = p_value;
+			} else {
+				return false;
+			}
+			return true;
+		}
+
 		// An option of the query of an mqtt URL
 		Result<void> set_mqtt_option(ParsedUrl& p_url, const std::string& p_key, const std::string& p_value) {
 			TransportConfig& l_config = p_url.m_config;
+			if (set_certificate_option(l_config, p_key, p_value)) {
+				return {};
+			}
 			if (p_key == "user") {
 				l_config.m_username = p_value;
 			} else if (p_key == "password") {
 				l_config.m_password = p_value;
-			} else if (p_key == "ca") {
-				l_config.m_ca_file = p_value;
-			} else if (p_key == "cert") {
-				l_config.m_certificate_file = p_value;
-			} else if (p_key == "key") {
-				l_config.m_key_file = p_value;
 			} else if (p_key == "verify") {
 				l_config.m_verify_peer = p_value != "0" && p_value != "false";
 			} else if (p_key == "mqtt") {
@@ -263,6 +275,9 @@ namespace cam::transport {
 
 		// An option of the query of a zenoh URL, read by its transport
 		Result<void> set_zenoh_option(ParsedUrl& p_url, const std::string& p_key, const std::string& p_value) {
+			if (set_certificate_option(p_url.m_config, p_key, p_value)) {
+				return {};
+			}
 			if (p_key != "mode" && p_key != "listen" && p_key != "connect" && p_key != "scouting") {
 				return unknown_option(p_key);
 			}
@@ -321,6 +336,15 @@ namespace cam::transport {
 			if (const auto l_set = set_option(l_parsed, l_key, l_value); !l_set) {
 				return l_set.error();
 			}
+		}
+		// With certificates, the address of a zenoh URL is the encrypted one
+		if (constexpr std::string_view l_clear = "tcp/"; l_parsed.m_scheme == "zenoh" &&
+														 detail::has_certificates(l_config) &&
+														 l_config.m_endpoint.starts_with(l_clear)) {
+			l_config.m_endpoint.replace(0, l_clear.size(), "tls/");
+		}
+		if (l_parsed.m_scheme == "mqtt" && detail::has_certificates(l_config)) {
+			return invalid_url("mqtt:// is in clear and uses no certificate: mqtts://");
 		}
 		if (!is_valid_namespace(l_config.m_namespace)) {
 			return invalid_url("invalid namespace: " + l_config.m_namespace);
@@ -421,10 +445,11 @@ namespace cam::transport {
 			if (p_shared.m_codec != p_wanted.m_codec) {
 				return "the codec " + p_shared.m_codec;
 			}
-			if (!is_mqtt(p_scheme)) {
+			if (!is_mqtt(p_scheme) && p_scheme != "zenoh") {
 				return {};
 			}
-			if (p_shared.m_username != p_wanted.m_username || p_shared.m_password != p_wanted.m_password) {
+			if (is_mqtt(p_scheme) &&
+				(p_shared.m_username != p_wanted.m_username || p_shared.m_password != p_wanted.m_password)) {
 				return "other credentials";
 			}
 			if (p_shared.m_ca_file != p_wanted.m_ca_file ||

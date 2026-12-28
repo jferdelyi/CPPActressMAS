@@ -28,6 +28,17 @@ add_test(NAME network.zenoh COMMAND cam_zenoh_tests)
 set_tests_properties(network.zenoh PROPERTIES LABELS "network;zenoh" SKIP_RETURN_CODE 77 TIMEOUT 180)
 cam_apply_tsan_suppressions(network.zenoh)
 
+# Zenoh with certificates, those that the test "certificates" makes (transports/tests/CMakeLists.txt); on Windows, the
+# sockets of POSIX are missing.
+if (CAM_TRANSPORT_ZENOH AND NOT WIN32)
+	add_executable(cam_zenoh_tls_tests zenoh_tls_tests.cpp)
+	target_link_libraries(cam_zenoh_tls_tests CPPActressMAS::test_support CPPActressMAS_transports)
+	add_test(NAME network.zenoh_tls COMMAND cam_zenoh_tls_tests)
+	set_tests_properties(network.zenoh_tls PROPERTIES LABELS "network;zenoh" SKIP_RETURN_CODE 77 TIMEOUT 180
+		FIXTURES_REQUIRED certificates ENVIRONMENT "CAM_TEST_CERTIFICATES=${CAM_TEST_CERTIFICATES}")
+	cam_apply_tsan_suppressions(network.zenoh_tls)
+endif()
+
 # Under ThreadSanitizer, the case that closes sessions while callbacks run, without the suppression race:into_context: it
 # covers any report on a closure, the ones about its freeing included, but for a few that made network.zenoh fail now and
 # then. The reports on the allocation are expected here (exitcode=0); one on the freeing fails the test. The lock keeps

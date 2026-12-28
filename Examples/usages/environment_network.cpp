@@ -158,6 +158,20 @@ TEST_CASE("a transport of one's own, chosen by a factory") {
 	REQUIRE(l_environment.disconnect());
 }
 
+TEST_CASE("a network with certificates") {
+	//! [certificates]
+	cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Zenoh, .m_host = "10.0.0.2", .m_namespace = "site"};
+	l_network.m_ca_file = "certificates/ca.crt";   // the authority of your system
+	l_network.m_certificate_file = "certificates/me.crt";  // this program, signed by it
+	l_network.m_key_file = "certificates/me.key";
+	cam::Environment l_environment;
+	REQUIRE(l_environment.set_network(l_network));
+	// connect() then encrypts everything, and fails if a file is missing: it never falls back to clear
+	//! [certificates]
+	CHECK(l_environment.network().m_key_file == "certificates/me.key");
+	CHECK_FALSE(l_environment.connect());
+}
+
 TEST_CASE("the types that may arrive") {
 	//! [accepted]
 	// Only rovers may move here; without the list, every type of the catalogue may

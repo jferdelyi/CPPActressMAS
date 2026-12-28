@@ -174,6 +174,19 @@ pub struct ZenohOptions {
     pub listen: Vec<String>,
     /// Whether it looks for the others by multicast.
     pub multicast_scouting: bool,
+    /// The files of its certificates; none: nothing is encrypted.
+    pub certificates: Option<ZenohCertificates>,
+}
+
+/// The certificates of a Zenoh session, both ends of a link showing theirs: the three files, or the session is refused.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ZenohCertificates {
+    /// The certificate of the authority that signed those of every program.
+    pub ca_file: String,
+    /// The certificate of this program.
+    pub certificate_file: String,
+    /// Its private key.
+    pub key_file: String,
 }
 
 /// How a client reaches an MQTT broker (TransportConfig of the C++, its MQTT part).

@@ -120,23 +120,29 @@ namespace cam {
 		std::string m_password{};
 
 		/**
-		 * MQTTS: certificate of the authority that signed the broker (empty: the system ones, the default ones of
-		 * OpenSSL: SSL_CERT_FILE, SSL_CERT_DIR or its own store). A certificate of the client needs it.
+		 * Certificate of the authority that signed the others.
+		 * MQTTS: it signed the broker (empty: the system ones, the default ones of OpenSSL: SSL_CERT_FILE, SSL_CERT_DIR or
+		 * its own store). A certificate of the client needs it.
+		 * Zenoh: with the three files, all that travels is encrypted, and only a program whose certificate this authority
+		 * signed may join. Use an authority made for your system: whoever holds a certificate of it is trusted. One or two
+		 * files are refused.
+		 * The other protocols refuse the three.
+		 * @snippet usages/environment_network.cpp certificates
 		 **/
 		std::string m_ca_file{};
 
 		/**
-		 * MQTTS: certificate of the client (empty: none); only with m_ca_file.
+		 * MQTTS and Zenoh: certificate of this program (empty: none); only with m_ca_file.
 		 **/
 		std::string m_certificate_file{};
 
 		/**
-		 * MQTTS: private key of the client (empty: none).
+		 * MQTTS and Zenoh: private key of this program (empty: none).
 		 **/
 		std::string m_key_file{};
 
 		/**
-		 * MQTTS: check the certificate of the broker.
+		 * MQTTS: check the certificate of the broker. Zenoh always checks: with certificates, false is refused.
 		 **/
 		bool m_verify_peer = true;
 

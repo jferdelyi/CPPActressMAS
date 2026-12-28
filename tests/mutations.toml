@@ -505,7 +505,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmak
 [[mutation]]
 id = "M60"
 file = "transports/adapter/rest/RestAdapter.cpp"
-old = '''!m_config.m_allow_anonymous && !is_local(m_config.m_host)'''
+old = '''!m_config.m_allow_anonymous &&
+		!is_local(m_config.m_host)'''
 new = '''!m_config.m_allow_anonymous && m_config.m_host.empty()'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmake --build --preset core --target cam_rest_adapter_tests && ctest --preset core -R '^integration[.]rest_adapter$' --timeout 200 --output-on-failure'''
 
@@ -513,7 +514,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmak
 [[mutation]]
 id = "M61"
 file = "transports/adapter/rest/RestAdapter.cpp"
-old = '''!l_config.m_allow_anonymous && is_from_another_site(p_request)'''
+old = '''!l_config.m_allow_anonymous &&
+					   is_from_another_site(p_request, !l_config.m_client_ca_file.empty())'''
 new = '''!l_config.m_allow_anonymous && p_request.path.empty()'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF -DCAM_ADAPTER_REST=ON && cmake --build --preset core --target cam_rest_adapter_tests && ctest --preset core -R '^integration[.]rest_adapter$' --timeout 200 --output-on-failure'''
 
@@ -1177,6 +1179,70 @@ file = "tests/tools/clang-tidy.sh"
 old = '''(--removed-arg=-Wshadow=local)'''
 new = '''(--quiet)'''
 test = '''python3 -I tests/tools/clang_tidy_test.py'''
+
+# Zenoh encrypts, but takes anyone: the certificate of who connects is not asked
+[[mutation]]
+id = "M148"
+file = "transports/transport/zenoh/ZenohTransport.cpp"
+old = '''p_config.insert_json5(l_tls + "enable_mtls", "true");'''
+new = '''p_config.insert_json5(l_tls + "enable_mtls", "false");'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_tls_tests && ctest --preset debug -R '^network[.]zenoh_tls$' --timeout 200 --output-on-failure'''
+
+# A Zenoh peer whose certificates miss a file goes on
+[[mutation]]
+id = "M149"
+file = "transports/transport/zenoh/ZenohTransport.cpp"
+old = '''if (l_file->empty()) {'''
+new = '''if (false) {'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_tls_tests && ctest --preset debug -R '^network[.]zenoh_tls$' --timeout 200 --output-on-failure'''
+
+# A Zenoh peer that meets the others on its machine listens to the whole network
+[[mutation]]
+id = "M150"
+file = "transports/transport/zenoh/ZenohTransport.cpp"
+old = '''if (!l_machine) {'''
+new = '''if (true) {'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_tls_tests && ctest --preset debug -R '^network[.]zenoh_tls$' --timeout 200 --output-on-failure'''
+
+# The certificates of a network are given to Zenoh, whose listening point stays in clear
+[[mutation]]
+id = "M151"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''transport::detail::has_certificates(transport_config()) ? "tls/" : "tcp/"'''
+new = '''false ? "tls/" : "tcp/"'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_network_config_tests && ctest --preset core -R '^unit[.]network_config$' --timeout 120 --output-on-failure'''
+
+# A protocol that uses no certificate connects in clear with those it was given
+[[mutation]]
+id = "M152"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''if (transport::detail::has_certificates(transport_config()) && m_network'''
+new = '''if (false && m_network'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_network_config_tests && ctest --preset core -R '^unit[.]network_config$' --timeout 120 --output-on-failure'''
+
+# The REST adapter forgets the authority of its clients: anyone is served
+[[mutation]]
+id = "M153"
+file = "transports/adapter/rest/RestAdapter.cpp"
+old = '''p_config.m_client_ca_file.empty() ? nullptr : p_config.m_client_ca_file.c_str());'''
+new = '''nullptr);'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_rest_tls_tests && ctest --preset debug -R '^integration[.]rest_tls$' --timeout 200 --output-on-failure'''
+
+# The page of any site asks through the browser of a client that has a certificate
+[[mutation]]
+id = "M154"
+file = "transports/adapter/rest/RestAdapter.cpp"
+old = '''!(p_any_name && l_from == l_name)'''
+new = '''!p_any_name'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_rest_tls_tests && ctest --preset debug -R '^integration[.]rest_tls$' --timeout 200 --output-on-failure'''
+
+# The tools join an encrypted Zenoh and take anyone who connects to them
+[[mutation]]
+id = "M155"
+file = "tools/cam-protocol/src/zenoh_link.rs"
+old = '''config.insert_json5("transport/link/tls/enable_mtls", "true")?;'''
+new = '''config.insert_json5("transport/link/tls/enable_mtls", "false")?;'''
+test = '''cargo test --locked --manifest-path tools/Cargo.toml -p cam-protocol --test zenoh with_certificates'''
 
 # A content too large for one message is lost without a word
 [[mutation]]

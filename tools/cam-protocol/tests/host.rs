@@ -19,6 +19,9 @@
 //! sensors in an environment "site". Run by ctest (rust.cam), which builds the host and names it in CAM_ADMIN_HOST;
 //! ignored by a plain `cargo test`.
 
+#[cfg(unix)]
+#[path = "../../support/certificates.rs"]
+mod certificates;
 #[path = "../../support/temporary_folder.rs"]
 mod temporary_folder;
 
@@ -221,6 +224,29 @@ fn the_client_reads_a_cpp_host_over_zenoh() {
     client.leave();
     let output = host.stop();
     assert!(output.contains("rejected 0 lost 0 duplicates 0 out_of_order 0"), "{output}");
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs the C++ admin host built with Zenoh: CAM_ADMIN_HOST, set by ctest (rust.cam.zenoh)"]
+fn the_client_reads_a_cpp_host_with_certificates_over_zenoh() {
+    let folder = private_dir();
+    let keys = folder.join("certificates");
+    certificates::make(&keys);
+    let host = Host::start_with(&folder, "rs-zenoh-tls-host", &["zenoh-tls", "17516", &keys.display().to_string()]);
+    let join = |query: &str| {
+        let network = Network::parse(&format!("zenoh://127.0.0.1:17516/rs-zenoh-tls-host{query}")).unwrap().network;
+        AdminClient::join(ClientConfig { namespace: "rs-zenoh-tls-host".into(), network, connect_timeout: Duration::from_millis(1500), ..ClientConfig::default() })
+    };
+    assert_eq!(join("").err().map(|error| error.kind), Some(ErrorKind::Unreachable));
+    assert_eq!(join(&format!("?{}", certificates::query(&keys, "stranger"))).err().map(|error| error.kind), Some(ErrorKind::Unreachable));
+
+    let mut client = join(&format!("?{}", certificates::query(&keys, "elsewhere"))).unwrap();
+    discover_one(&mut client);
+    let agents = client.ask(&host.id, &request("agents"), Duration::from_secs(5)).unwrap();
+    assert_eq!(agents["agents"].as_array().map(Vec::len), Some(3), "{agents}");
+    client.leave();
+    host.stop();
 }
 
 /// The broker of the MQTT tests (CAM_MQTT_HOST, CAM_MQTT_PORT), or nothing: the test then says SKIP.

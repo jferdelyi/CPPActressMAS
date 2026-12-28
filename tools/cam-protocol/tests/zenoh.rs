@@ -15,11 +15,18 @@
  *                                                                        *
  **************************************************************************/
 
-//! Two clients of the tools on Zenoh, without any C++: peers on TCP on 127.0.0.1 (ports 17500 to 17504), no
+//! Two clients of the tools on Zenoh, without any C++: peers on 127.0.0.1 (ports 17500 to 17504, 17513 to 17515), no
 //! multicast. One finds the other by its liveliness token and its presence, then sees it leave; a peer that nobody
 //! listens to is refused in time; doctor examines a namespace on Zenoh; an environment that leaves its process, as the
 //! C++ declares them, is gone while its process stays. The C++ side is in tests/host.rs (the tests
 //! named `over_zenoh`).
+
+#[cfg(unix)]
+#[path = "../../support/certificates.rs"]
+mod certificates;
+#[cfg(unix)]
+#[path = "../../support/temporary_folder.rs"]
+mod temporary_folder;
 
 use cam_protocol::ErrorKind;
 use cam_protocol::admin::{AdminClient, ClientConfig};
@@ -29,7 +36,7 @@ use cam_protocol::network::{Network, ZenohMode, ZenohOptions};
 use std::time::{Duration, Instant};
 
 fn zenoh(listen: &[&str], connect: &[&str]) -> Network {
-    Network::Zenoh(ZenohOptions { mode: ZenohMode::Peer, connect: connect.iter().map(|point| point.to_string()).collect(), listen: listen.iter().map(|point| point.to_string()).collect(), multicast_scouting: false })
+    Network::Zenoh(ZenohOptions { mode: ZenohMode::Peer, connect: connect.iter().map(|point| point.to_string()).collect(), listen: listen.iter().map(|point| point.to_string()).collect(), multicast_scouting: false, certificates: None })
 }
 
 fn join(name: &str, network: Network) -> AdminClient {
@@ -145,4 +152,53 @@ fn an_environment_that_leaves_while_its_process_stays_is_gone_on_zenoh() {
     assert_eq!(client.linked_nodes(), [node.to_string()]);
     client.leave();
     session.close().wait().unwrap();
+}
+
+/// Join a namespace by a URL.
+#[cfg(unix)]
+fn join_url(name: &str, url: &str) -> cam_protocol::Result<AdminClient> {
+    let network = Network::parse(url)?.network;
+    AdminClient::join(ClientConfig { namespace: "rs-zenoh-tls".into(), name: name.into(), network, connect_timeout: Duration::from_millis(1500), ..ClientConfig::default() })
+}
+
+#[cfg(unix)]
+fn certificates_of(test: &str) -> temporary_folder::TemporaryFolder {
+    let folder = temporary_folder::TemporaryFolder::new(std::env::temp_dir().join(format!("cam-rs-{test}-{}", std::process::id())));
+    certificates::make(&folder);
+    folder
+}
+
+#[cfg(unix)]
+#[test]
+fn with_certificates_only_a_client_that_the_authority_signed_comes_in() {
+    let folder = certificates_of("tls");
+    let signed = |name: &str| certificates::query(&folder, name);
+    let first = join_url("premier", &format!("zenoh://?listen=tls/127.0.0.1:17513&{}", signed("member"))).unwrap();
+    let mut second = join_url("second", &format!("zenoh://127.0.0.1:17513?{}", signed("elsewhere"))).unwrap();
+    assert!(discover_until(&mut second, |client| client.linked_nodes() == [first.node_id().to_string()]), "{:?}", second.linked_nodes());
+
+    let refused = |url: String| join_url("third", &url).err().map(|error| error.kind);
+    assert_eq!(refused(format!("zenoh://127.0.0.1:17513?{}", signed("stranger"))), Some(ErrorKind::Unreachable));
+    assert_eq!(refused(format!("zenoh://127.0.0.1:17513?{}", signed("expired"))), Some(ErrorKind::Unreachable));
+    assert_eq!(refused("zenoh://127.0.0.1:17513".into()), Some(ErrorKind::Unreachable));
+    second.leave();
+    first.leave();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_setting_that_would_leave_a_part_in_clear_is_refused_before_anything_opens() {
+    let folder = certificates_of("tls-settings");
+    let files = certificates::query(&folder, "member");
+    let missing = |name: &str| files.split('&').filter(|option| !option.starts_with(name)).collect::<Vec<_>>().join("&");
+    for url in [
+        format!("zenoh://127.0.0.1:17514?{}", missing("ca=")),
+        format!("zenoh://127.0.0.1:17514?{}", missing("cert=")),
+        format!("zenoh://127.0.0.1:17514?{}", missing("key=")),
+        format!("zenoh://127.0.0.1:17514?{}", files.replace("member.key", "absent.key")),
+        format!("zenoh://127.0.0.1:17514?listen=tcp/127.0.0.1:17515&{files}"),
+        "zenoh://?listen=tls/127.0.0.1:17515".into(),
+    ] {
+        assert_eq!(join_url("refused", &url).err().map(|error| error.kind), Some(ErrorKind::InvalidConfiguration), "{url}");
+    }
 }

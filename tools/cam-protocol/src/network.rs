@@ -24,7 +24,7 @@ use crate::envelope::is_valid_namespace;
 use crate::error::{Error, ErrorKind, Result};
 use crate::link::{AddressKind, BusEvent};
 // Defined with the link, below every network; their paths here stay
-pub use crate::link::{Joining, Link, MqttSettings, ZenohMode, ZenohOptions};
+pub use crate::link::{Joining, Link, MqttSettings, ZenohCertificates, ZenohMode, ZenohOptions};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
@@ -102,7 +102,7 @@ fn split_url(url: &str) -> Result<UrlParts<'_>> {
 /// The peers and the options of a zenoh URL before its query: its address, on the port of Zenoh by default. No address at
 /// all names no peer; a port alone is a peer without its host.
 fn zenoh_of(url: &str, parts: &UrlParts) -> Result<ZenohOptions> {
-    let mut options = ZenohOptions { mode: ZenohMode::Peer, connect: Vec::new(), listen: Vec::new(), multicast_scouting: false };
+    let mut options = ZenohOptions { mode: ZenohMode::Peer, connect: Vec::new(), listen: Vec::new(), multicast_scouting: false, certificates: None };
     if !parts.authority.is_empty() {
         if parts.host.is_empty() {
             return Err(invalid(format!("zenoh URL without host: {url}")));
@@ -147,6 +147,9 @@ fn set_zenoh(options: &mut ZenohOptions, key: &str, value: &str) -> Result<()> {
         ("scouting", _) => return Err(invalid(format!("unknown zenoh scouting: {value}"))),
         ("listen", _) => options.listen.extend(split_list(value)),
         ("connect", _) => options.connect.extend(split_list(value)),
+        ("ca", _) => options.certificates.get_or_insert_default().ca_file = value.to_string(),
+        ("cert", _) => options.certificates.get_or_insert_default().certificate_file = value.to_string(),
+        ("key", _) => options.certificates.get_or_insert_default().key_file = value.to_string(),
         _ => return Err(unknown_option(key)),
     }
     Ok(())
@@ -202,6 +205,20 @@ impl Network {
                 (Self::Mqtt(settings), _) => set_mqtt(settings, key, value)?,
                 _ => return Err(unknown_option(key)),
             }
+        }
+        // With certificates, the address of the URL is the encrypted one
+        if let Self::Zenoh(options) = &mut network
+            && options.certificates.is_some()
+            && !parts.authority.is_empty()
+            && let Some(address) = options.connect[0].strip_prefix("tcp/")
+        {
+            options.connect[0] = format!("tls/{address}");
+        }
+        if let Self::Mqtt(settings) = &network
+            && !settings.tls
+            && !(settings.ca_file.is_empty() && settings.certificate_file.is_empty() && settings.key_file.is_empty())
+        {
+            return Err(invalid("mqtt:// is in clear and uses no certificate: mqtts://".into()));
         }
         if let Some(namespace) = &namespace
             && !is_valid_namespace(namespace)
@@ -285,6 +302,15 @@ mod tests {
     }
 
     #[test]
+    fn a_zenoh_url_with_certificates_names_an_encrypted_peer_as_in_the_cpp() {
+        let (options, namespace) = zenoh("zenoh://10.0.0.2/site?ca=/etc/ca.crt&cert=/etc/me.crt&key=/etc/me.key");
+        assert_eq!((options.connect, namespace.as_str()), (vec!["tls/10.0.0.2:7447".to_string()], "site"));
+        assert_eq!(options.certificates, Some(ZenohCertificates { ca_file: "/etc/ca.crt".into(), certificate_file: "/etc/me.crt".into(), key_file: "/etc/me.key".into() }));
+        // One file is enough to leave the clear, and a point written in clear stays as written: the session refuses it
+        assert_eq!(zenoh("zenoh://h?ca=/etc/ca.crt&connect=tcp/i:1").0.connect, ["tls/h:7447", "tcp/i:1"]);
+    }
+
+    #[test]
     fn the_empty_values_of_a_list_of_endpoints_are_left_out() {
         let (options, _) = zenoh("zenoh://?listen=,tcp/127.0.0.1:7447,,tcp/0.0.0.0:7450,&connect=,");
         assert_eq!(options.listen, ["tcp/127.0.0.1:7447", "tcp/0.0.0.0:7450"]);
@@ -324,6 +350,7 @@ mod tests {
             "loopback://unit-connect-bad?codec=morse",
             "carrier-pigeon://x",
             "zenoh://h/site?user=me",
+            "mqtt://h/site?ca=/etc/ca.pem",
         ] {
             assert!(Network::parse(url).is_err(), "{url}");
         }

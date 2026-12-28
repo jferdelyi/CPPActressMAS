@@ -210,23 +210,24 @@ namespace cam::transport {
 		bool m_tls = false;
 
 		/**
-		 * File of the certificate authority that signed the certificate of the broker (TLS). Empty: the system ones,
-		 * the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR or its own store).
+		 * File of the certificate authority that signed the certificate of the broker, or with Zenoh those of every program
+		 * (TLS). Empty with MQTT: the system ones, the default ones of OpenSSL (SSL_CERT_FILE, SSL_CERT_DIR or its own
+		 * store).
 		 **/
 		std::string m_ca_file{};
 
 		/**
-		 * File of the certificate of the client (TLS), only with m_ca_file.
+		 * File of the certificate of this program (TLS), only with m_ca_file.
 		 **/
 		std::string m_certificate_file{};
 
 		/**
-		 * File of the private key of the client (TLS).
+		 * File of the private key of this program (TLS).
 		 **/
 		std::string m_key_file{};
 
 		/**
-		 * Verify the certificate of the broker (TLS).
+		 * Verify the certificate of the broker (TLS); Zenoh always verifies.
 		 **/
 		bool m_verify_peer = true;
 
