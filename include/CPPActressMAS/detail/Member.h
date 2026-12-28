@@ -154,6 +154,53 @@ namespace cam {
 	};
 
 	/**
+	 * A host without agents, nor handlers: it answers for them all, so that a host of this kind writes only what it does. A
+	 * question about the agents is added to MemberHost with its answer here.
+	 **/
+	class AgentlessHost : public MemberHost {
+	public:
+		/**
+		 * No agent: the presence lists the adapters only.
+		 **/
+		void list_present_agents(std::vector<std::pair<std::string, std::string>>&) const override {}
+
+		/**
+		 * Nothing ends with the transports but the requests, which the member keeps.
+		 **/
+		void before_detach() override {}
+
+		/**
+		 * No agent.
+		 **/
+		[[nodiscard]] bool is_question(const AgentId&) const override { return false; }
+
+		/**
+		 * No agent.
+		 **/
+		[[nodiscard]] bool is_public(const AgentId&) const override { return false; }
+
+		/**
+		 * No handler.
+		 **/
+		void on_transport_event(TransportEvent) override {}
+
+		/**
+		 * No handler.
+		 **/
+		void on_environment_joined(const EnvironmentInfo&) override {}
+
+		/**
+		 * No handler.
+		 **/
+		void on_environment_left(const EnvironmentInfo&) override {}
+
+		/**
+		 * No handler: a failed publication is counted by the endpoint.
+		 **/
+		void on_delivery_failure(const Error&) override {}
+	};
+
+	/**
 	 * A member of the namespace: it joins the namespace of its network through its endpoints (the loopback of the process
 	 * beside a network), announces its presence, asks, and carries adapters. What only its host knows, it asks it through
 	 * MemberHost. Its host ends it in its own destructor (close_adapters(), cancel_asks(), disconnect()), while the hooks

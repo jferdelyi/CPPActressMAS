@@ -9,7 +9,7 @@ objects by value.
 | `TurnPool.h` | the threads of the `Parallel` mode |
 | `MPSCQueue.hpp` | the mailbox of an agent: many threads write, one reads, without a lock |
 | `RecyclingAllocator.hpp` | memory blocks used again, so that a message allocates nothing once warm |
-| `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence |
+| `Member.h` | what an environment and a client share: their id, connections, requests, adapters and presence; what it asks of its host, and the host without agents |
 | `Certificates.h` | the three files of a certificate, all given or none |
 | `Correspondents.h` | the agents that wrote to an adapter: it may write back to them, and to no other |
 | `AgentHost.h` | what an agent may ask of its environment |

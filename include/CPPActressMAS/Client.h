@@ -146,9 +146,9 @@ namespace cam {
 
 	private:
 		/**
-		 * What its member of the namespace asks of the client, relayed: no agent, no migration, no handler.
+		 * What its member of the namespace asks of the client, relayed.
 		 **/
-		class Host final : public MemberHost {
+		class Host final : public AgentlessHost {
 		public:
 			/**
 			 * Constructor.
@@ -162,16 +162,6 @@ namespace cam {
 			void apply_envelope(transport::Envelope&& p_envelope, transport::Endpoint& p_from) override {
 				m_client.apply_envelope(std::move(p_envelope), p_from);
 			}
-
-			/**
-			 * A client announces no agent: its presence lists its adapters only.
-			 **/
-			void list_present_agents(std::vector<std::pair<std::string, std::string>>&) const override {}
-
-			/**
-			 * Nothing of a client ends with its transports but its requests, which the member keeps.
-			 **/
-			void before_detach() override {}
 
 			/**
 			 * Relayed to Client::send().
@@ -191,36 +181,6 @@ namespace cam {
 			 * A client answers no request: its adapters name the environment they ask.
 			 **/
 			FutureReply adapter_ask(AdminRole, const std::string&, MessageContent, std::chrono::milliseconds) override;
-
-			/**
-			 * A client has no agent.
-			 **/
-			bool is_question(const AgentId&) const override { return false; }
-
-			/**
-			 * A client has no agent.
-			 **/
-			bool is_public(const AgentId&) const override { return false; }
-
-			/**
-			 * A client has no handler.
-			 **/
-			void on_transport_event(TransportEvent) override {}
-
-			/**
-			 * A client has no handler.
-			 **/
-			void on_environment_joined(const EnvironmentInfo&) override {}
-
-			/**
-			 * A client has no handler.
-			 **/
-			void on_environment_left(const EnvironmentInfo&) override {}
-
-			/**
-			 * A client has no handler: a failed publication is counted by its endpoint.
-			 **/
-			void on_delivery_failure(const Error&) override {}
 
 		private:
 			/**

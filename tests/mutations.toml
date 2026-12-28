@@ -1632,3 +1632,11 @@ file = "src/CPPActressMAS/Environment.cpp"
 old = '''l_skip.empty() ? nullptr : &l_skip'''
 new = '''nullptr'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''
+
+# The relay of an environment no longer says which agents are public
+[[mutation]]
+id = "M202"
+file = "src/CPPActressMAS/EnvironmentMemberRelay.cpp"
+old = '''return m_environment.is_public(p_agent_id);'''
+new = '''return false;'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
