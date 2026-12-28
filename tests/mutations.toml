@@ -118,8 +118,8 @@ test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset cor
 [[mutation]]
 id = "M14"
 file = "src/CPPActressMAS/transport/Endpoint.cpp"
-old = '''m_statistics.m_lost += l_first - p_flow.m_next_expected;'''
-new = '''m_statistics.m_lost += l_first - p_flow.m_next_expected - 1;'''
+old = '''m_counters.m_lost += l_first - p_flow.m_next_expected;'''
+new = '''m_counters.m_lost += l_first - p_flow.m_next_expected - 1;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
 
 # Only one of the messages that wait after a gap is released when the gap fills
@@ -1395,3 +1395,11 @@ old = '''			l_queued.m_conversation_id = l_message->conversation_id();
 '''
 new = ''''''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 200 --output-on-failure'''
+
+# A counter is read as a plain number while the simulation writes it: a data race, seen by ThreadSanitizer
+[[mutation]]
+id = "M174"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''l_statistics.m_sent = m_counters.m_sent.load();'''
+new = '''l_statistics.m_sent = reinterpret_cast<const std::uint64_t&>(m_counters.m_sent);'''
+test = '''cmake --preset tsan -DBUILD_EXAMPLES=OFF && cmake --build --preset tsan --target cam_delivery_tests && ctest --preset tsan -R '^unit[.]delivery$' --timeout 200 --output-on-failure'''

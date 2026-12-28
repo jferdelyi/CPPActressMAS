@@ -141,7 +141,7 @@ namespace cam::transport {
 								  " bytes is too large for one message");
 		}
 		if (m_outbox.size() >= m_config.m_outbox_capacity) {
-			++m_outbox_overflow;
+			++m_counters.m_outbox_overflow;
 			return make_error(ErrorCategory::Capacity, ErrorCode::OutboxFull, "outbox full");
 		}
 		p_envelope.m_sender_environment = m_environment_id;
@@ -182,9 +182,9 @@ namespace cam::transport {
 			if (const auto l_result = m_transport->publish(*this, l_outgoing.m_address, l_outgoing.m_envelope);
 				!l_result) {
 				l_errors.push_back(l_result.error());
-				++m_statistics.m_lost;
+				++m_counters.m_lost;
 			} else {
-				++m_statistics.m_sent;
+				++m_counters.m_sent;
 			}
 			++l_count;
 			if (m_config.m_flush_max_messages != 0 && l_count >= m_config.m_flush_max_messages) {
@@ -203,10 +203,10 @@ namespace cam::transport {
 		{
 			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
 			if (m_inbox.size() >= m_config.m_inbox_capacity) {
-				++m_inbox_overflow;
+				++m_counters.m_inbox_overflow;
 				return false;
 			}
-			++m_received;
+			++m_counters.m_received;
 			m_inbox.push_back(Incoming{p_address, {}, std::move(p_envelope)});
 			m_has_incoming = true;
 		}
@@ -220,10 +220,10 @@ namespace cam::transport {
 		{
 			const std::lock_guard<std::mutex> l_lock(m_inbox_mutex);
 			if (m_inbox.size() >= m_config.m_inbox_capacity) {
-				++m_inbox_overflow;
+				++m_counters.m_inbox_overflow;
 				return false;
 			}
-			++m_received;
+			++m_counters.m_received;
 			m_inbox.push_back(Incoming{p_address, std::move(p_bytes), std::nullopt});
 			m_has_incoming = true;
 		}
@@ -278,8 +278,8 @@ namespace cam::transport {
 	void Endpoint::release_gap(FlowState& p_flow, std::vector<Envelope>& p_out) {
 		// Give up on the missing sequences: count them lost, deliver what waited behind them.
 		const std::uint64_t l_first = p_flow.m_pending.begin()->first;
-		m_statistics.m_lost += l_first - p_flow.m_next_expected;
-		m_statistics.m_out_of_order += p_flow.m_pending.size();
+		m_counters.m_lost += l_first - p_flow.m_next_expected;
+		m_counters.m_out_of_order += p_flow.m_pending.size();
 		p_flow.m_next_expected = l_first;
 		deliver_ready(p_flow, p_out);
 	}
@@ -352,7 +352,7 @@ namespace cam::transport {
 		if (l_new) {
 			return true;
 		}
-		++m_statistics.m_duplicates;
+		++m_counters.m_duplicates;
 		// try_emplace moves nothing when the number is taken. A presence of the number of a directory event took it
 		if (!is_state(p_envelope) || is_state(l_it->second)) {
 			return false;
@@ -379,9 +379,9 @@ namespace cam::transport {
 			}
 			// A presence older than what was delivered is an outdated state: it never replaces the newer one
 			if (is_state(p_envelope) || l_flow.m_recent_set.contains(l_sequence)) {
-				++m_statistics.m_duplicates;
+				++m_counters.m_duplicates;
 			} else {
-				++m_statistics.m_out_of_order;
+				++m_counters.m_out_of_order;
 				remember(l_flow, l_sequence);
 				p_out.push_back(std::move(p_envelope));
 			}
@@ -420,9 +420,9 @@ namespace cam::transport {
 		for (auto& l_item: m_reading) {
 			Envelope l_envelope;
 			if (!read_incoming(l_item, l_codec.get(), l_max_bytes, l_envelope)) {
-				++m_statistics.m_rejected;
+				++m_counters.m_rejected;
 			} else if (l_envelope.m_sender_environment == m_environment_id) {
-				++m_statistics.m_echo;
+				++m_counters.m_echo;
 			} else {
 				put_in_order(std::move(l_envelope), l_ready);
 			}
@@ -455,7 +455,7 @@ namespace cam::transport {
 				return kind_rank(p_left.m_kind) < kind_rank(p_right.m_kind);
 			});
 		}
-		m_statistics.m_delivered += l_ready.size();
+		m_counters.m_delivered += l_ready.size();
 		return l_ready;
 	}
 
@@ -585,11 +585,24 @@ namespace cam::transport {
 	}
 
 	Statistics Endpoint::statistics() const {
-		Statistics l_statistics = m_statistics;
-		l_statistics.m_inbox_overflow = m_inbox_overflow.load();
-		l_statistics.m_received = m_received.load();
-		l_statistics.m_outbox_overflow = m_outbox_overflow.load();
-		l_statistics.m_unknown_destination = m_unknown_destination.load();
+		static_assert(sizeof(Statistics) == 16 * sizeof(std::uint64_t), "a counter is not read below");
+		Statistics l_statistics;
+		l_statistics.m_sent = m_counters.m_sent.load();
+		l_statistics.m_received = m_counters.m_received.load();
+		l_statistics.m_delivered = m_counters.m_delivered.load();
+		l_statistics.m_duplicates = m_counters.m_duplicates.load();
+		l_statistics.m_out_of_order = m_counters.m_out_of_order.load();
+		l_statistics.m_lost = m_counters.m_lost.load();
+		l_statistics.m_rejected = m_counters.m_rejected.load();
+		l_statistics.m_echo = m_counters.m_echo.load();
+		l_statistics.m_inbox_overflow = m_counters.m_inbox_overflow.load();
+		l_statistics.m_outbox_overflow = m_counters.m_outbox_overflow.load();
+		l_statistics.m_forwarded = m_counters.m_forwarded.load();
+		l_statistics.m_stale_control = m_counters.m_stale_control.load();
+		l_statistics.m_unknown_destination = m_counters.m_unknown_destination.load();
+		l_statistics.m_migrations_completed = m_counters.m_migrations_completed.load();
+		l_statistics.m_migrations_failed = m_counters.m_migrations_failed.load();
+		l_statistics.m_migrations_unconfirmed = m_counters.m_migrations_unconfirmed.load();
 		return l_statistics;
 	}
 

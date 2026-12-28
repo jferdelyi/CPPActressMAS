@@ -791,7 +791,7 @@ namespace cam {
 
 		/**
 		 * Counters of the transport side of this environment: its transport and, beside a network, the loopback of
-		 * the process, which reaches the environments of this process.
+		 * the process, which reaches the environments of this process. Callable from any thread.
 		 * @return The statistics, zero offline and on the loopback joined without configuration
 		 * @snippet 17-wanderers/Zones.hpp statistics
 		 **/

@@ -17,8 +17,10 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <deque>
 #include <functional>
 #include <map>
@@ -240,29 +242,24 @@ namespace cam::transport {
 		std::uint64_t m_turn = 0;
 
 		/**
-		 * Counters of the simulation thread.
+		 * The counters of Statistics, by the same names: written by the simulation, the agents and the transport, read by
+		 * any thread. Those the transport writes at each arrival stay on a cache line of their own: on that of the
+		 * simulation, each would slow the other.
 		 **/
-		Statistics m_statistics;
+		struct Counters {
+			std::atomic<std::uint64_t> m_sent{0}, m_delivered{0}, m_duplicates{0}, m_out_of_order{0}, m_lost{0},
+				m_rejected{0}, m_echo{0}, m_outbox_overflow{0}, m_forwarded{0}, m_stale_control{0},
+				m_unknown_destination{0}, m_migrations_completed{0}, m_migrations_failed{0},
+				m_migrations_unconfirmed{0};
+			std::array<std::byte, 128> m_before{};
+			std::atomic<std::uint64_t> m_received{0}, m_inbox_overflow{0};
+			std::array<std::byte, 128> m_after{};
+		};
 
 		/**
-		 * Arrivals dropped on a full inbox (transport threads).
+		 * What was sent, received, lost.
 		 **/
-		std::atomic<std::uint64_t> m_inbox_overflow{0};
-
-		/**
-		 * Arrivals accepted (transport threads).
-		 **/
-		std::atomic<std::uint64_t> m_received{0};
-
-		/**
-		 * Sends refused on a full outbox (agent threads).
-		 **/
-		std::atomic<std::uint64_t> m_outbox_overflow{0};
-
-		/**
-		 * Messages for an agent found nowhere (agent threads).
-		 **/
-		std::atomic<std::uint64_t> m_unknown_destination{0};
+		Counters m_counters;
 
 		/**
 		 * Deliver the held envelopes that follow the last one delivered, and note whether a gap remains.
@@ -610,7 +607,7 @@ namespace cam::transport {
 		// ---------------------------------------------------------------- counters
 
 		/**
-		 * Snapshot of the counters.
+		 * Snapshot of the counters, from any thread: each is exact, and they may be of two moments.
 		 * @return The counters
 		 **/
 		[[nodiscard]] Statistics statistics() const;
@@ -618,43 +615,43 @@ namespace cam::transport {
 		/**
 		 * Count an envelope refused by the environment.
 		 **/
-		void count_rejected() { ++m_statistics.m_rejected; }
+		void count_rejected() { ++m_counters.m_rejected; }
 
 		/**
 		 * Count a message for an agent found nowhere (any thread).
 		 **/
-		void count_unknown_destination() { ++m_unknown_destination; }
+		void count_unknown_destination() { ++m_counters.m_unknown_destination; }
 
 		/**
 		 * Count a message forwarded to the new environment of an agent.
 		 **/
-		void count_forwarded() { ++m_statistics.m_forwarded; }
+		void count_forwarded() { ++m_counters.m_forwarded; }
 
 		/**
 		 * Count a migration control about an unknown or finished transfer.
 		 **/
-		void count_stale_control() { ++m_statistics.m_stale_control; }
+		void count_stale_control() { ++m_counters.m_stale_control; }
 
 		/**
 		 * Count a confirmed migration.
 		 **/
-		void count_migration_completed() { ++m_statistics.m_migrations_completed; }
+		void count_migration_completed() { ++m_counters.m_migrations_completed; }
 
 		/**
 		 * Count a refused, timed out or abandoned migration.
 		 **/
-		void count_migration_failed() { ++m_statistics.m_migrations_failed; }
+		void count_migration_failed() { ++m_counters.m_migrations_failed; }
 
 		/**
 		 * Count an agent that left without the proof that its destination started it.
 		 **/
-		void count_migration_unconfirmed() { ++m_statistics.m_migrations_unconfirmed; }
+		void count_migration_unconfirmed() { ++m_counters.m_migrations_unconfirmed; }
 
 		/**
 		 * Count lost envelopes.
 		 * @param p_count Their number
 		 **/
-		void count_lost(const std::uint64_t p_count) { m_statistics.m_lost += p_count; }
+		void count_lost(const std::uint64_t p_count) { m_counters.m_lost += p_count; }
 	};
 
 } // namespace cam::transport

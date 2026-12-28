@@ -67,6 +67,12 @@ namespace {
 		}
 	};
 
+	// Sends a text to the network at each turn.
+	struct Beacon final : cam::Agent {
+		explicit Beacon(const std::string& p_name) : Agent(p_name) {}
+		void default_action() override { broadcast("x", {.m_scope = cam::Scope::Network}); }
+	};
+
 	// At its first action, sends a text to every agent, then to those of one name.
 	struct Announcer final : cam::Agent {
 		Announcer(const std::string& p_name, std::string p_text) : Agent(p_name), m_text(std::move(p_text)) {}
@@ -605,6 +611,31 @@ TEST_SUITE("delivery") {
 		l_runner.join();
 		CHECK(l_reads > 0);
 		CHECK_FALSE(l_env.is_connected());  // the loopback joined without configuration is not a connection
+	}
+
+	TEST_CASE("the statistics are read from any thread while the environment sends") {
+		// Under ThreadSanitizer, a counter written by the simulation as a plain number is a data race
+		const cam::NetworkConfig l_network{.m_protocol = cam::Protocol::Loopback, .m_namespace = "delivery-counters"};
+		cam::Environment l_far({.m_network = l_network, .m_stop_if_empty = false});
+		REQUIRE(l_far.connect());
+		cam::Environment l_env({.m_turns = 500, .m_mode = Mode::Sequential, .m_network = l_network});
+		l_env.add<Beacon>("beacon");
+		REQUIRE(l_env.connect());
+		std::atomic<bool> l_done{false};
+		std::thread l_runner([&l_env, &l_done] {
+			l_env.start();
+			l_done = true;
+		});
+		std::uint64_t l_seen = 0;
+		bool l_grows = true;
+		while (!l_done.load()) {
+			const std::uint64_t l_sent = l_env.statistics().m_sent;
+			l_grows = l_grows && l_sent >= l_seen;
+			l_seen = l_sent;
+		}
+		l_runner.join();
+		CHECK(l_grows);
+		CHECK(l_env.statistics().m_sent >= 500);
 	}
 
 	TEST_CASE("a broadcast JSON value is one read-only value shared by its receivers") {
