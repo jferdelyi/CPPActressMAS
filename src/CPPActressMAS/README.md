@@ -1,8 +1,8 @@
 # The core: sources
 
 Each source is at the path of its header in [`include/CPPActressMAS/`](../../include/CPPActressMAS/README.md), which says what each
-file does. `Environment` has five: `Environment.cpp`; `EnvironmentMigration.cpp`, the moves of its agents;
-`EnvironmentRequests.cpp`, what it answers to the outside; `EnvironmentAgentRelay.cpp` and `EnvironmentMemberRelay.cpp`, its relays.
+file does. `Environment` has six: `Environment.cpp`; `EnvironmentMigration.cpp`, the moves of its agents;
+`EnvironmentRequests.cpp`, what it answers to the outside; `EnvironmentAdmin.cpp`, its administration channel; `EnvironmentAgentRelay.cpp` and `EnvironmentMemberRelay.cpp`, its relays.
 
 A few headers are here too. They are internal: not installed, and seen only by the core and its tests, through the
 target `cam_core_internal`.

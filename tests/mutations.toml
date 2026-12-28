@@ -1592,3 +1592,43 @@ file = "tools/cam-protocol/src/network.rs"
 old = '''use_certificates(&mut network, &parts)?;'''
 new = '''let _ = use_certificates(&mut network, &parts);'''
 test = '''cd tools && cargo test --locked --offline -p cam-protocol --lib'''
+
+# An operation of the administration channel does the one of its neighbour
+[[mutation]]
+id = "M197"
+file = "src/CPPActressMAS/EnvironmentAdmin.cpp"
+old = '''{"resume", &Administration::resume}'''
+new = '''{"resume", &Administration::pause}'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''
+
+# An agent removed is still there for the administration channel
+[[mutation]]
+id = "M198"
+file = "src/CPPActressMAS/EnvironmentAdmin.cpp"
+old = '''if (!l_agent || l_agent->is_dead()) {'''
+new = '''if (!l_agent) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''
+
+# What comes from the network has the rights of the machine
+[[mutation]]
+id = "M199"
+file = "src/CPPActressMAS/EnvironmentRequests.cpp"
+old = '''l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network'''
+new = '''m_admin_rights.m_machine'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_admin_tests && ctest --preset core -R '^unit[.]admin$' --timeout 120 --output-on-failure'''
+
+# A request meant for another environment is answered here
+[[mutation]]
+id = "M200"
+file = "src/CPPActressMAS/EnvironmentRequests.cpp"
+old = '''if (p_envelope.m_target_id != m_member.m_id) {'''
+new = '''if (false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_loopback_tests && ctest --preset core -R '^integration[.]loopback$' --timeout 120 --output-on-failure'''
+
+# An agent that arrived gets again what it got at its origin
+[[mutation]]
+id = "M201"
+file = "src/CPPActressMAS/Environment.cpp"
+old = '''l_skip.empty() ? nullptr : &l_skip'''
+new = '''nullptr'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_tests && ctest --preset core -R '^integration[.]migration$' --timeout 120 --output-on-failure'''

@@ -646,6 +646,34 @@ TEST_CASE("an agent removed through the channel leaves; a second removal finds i
 	CHECK(l_agents["agents"][0]["name"] == "other");
 }
 
+TEST_CASE("an agent removed is there no more for the requests that follow at the same turn boundary") {
+	cam::Environment l_observed(config("admin-remove-twice"));
+	const cam::AgentId l_thermometer = l_observed.add<Thermometer>("thermometer");
+	const auto l_actor = std::make_shared<cam::test::MemoryAdapter>("actor");
+	REQUIRE(l_observed.attach(l_actor, cam::AdminRole::Act));
+	REQUIRE(l_actor->context());
+	// Asked before the start: the first turn boundary answers them all, in their order
+	std::vector<cam::FutureReply> l_replies;
+	for (const std::string l_operation: {"remove", "remove", "send"}) {
+		cam::json l_request = request(l_operation);
+		l_request["id"] = l_thermometer.str();
+		l_request["content"] = "hello";
+		l_replies.push_back(
+			l_actor->context()->ask("cam-admin", std::make_shared<const cam::json>(std::move(l_request)), 10s));
+	}
+	const Started l_observed_started(l_observed);
+	std::vector<cam::json> l_answers;
+	for (auto& l_reply: l_replies) {
+		REQUIRE(l_reply.wait_for(10s) == std::future_status::ready);
+		const auto l_result = l_reply.get();
+		REQUIRE(l_result);
+		l_answers.push_back(l_result.value()->as_json());
+	}
+	CHECK_FALSE(l_answers[0].contains("error"));
+	CHECK(l_answers[1]["error"] == "unknown agent");
+	CHECK(l_answers[2]["error"] == "unknown agent");
+}
+
 TEST_CASE("a message sent through the channel reaches its agent, a string as a text; the role read cannot send one") {
 	cam::Environment l_observed(config("admin-send"));
 	cam::test::Recorder l_heard;

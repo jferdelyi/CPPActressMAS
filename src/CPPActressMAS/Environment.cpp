@@ -435,247 +435,6 @@ cam::FutureReply cam::Environment::ask_environment(const std::string& p_environm
 	return m_member.ask_environment(p_environment_id, std::move(p_request), p_timeout, p_options);
 }
 
-void cam::Environment::answer_admin(const AgentId& p_reply_to, const transport::Envelope& p_request,
-									const AdminRole p_role) {
-	// The request: a JSON value in any JSON encoding, or a JSON text
-	json l_answer;
-	if (auto l_content = transport::decode_content(p_request.m_content, p_request.m_content_encoding); !l_content) {
-		l_answer = Admin::error({}, "unreadable content: " + l_content.error().m_message);
-	} else {
-		l_answer = admin_answer(l_content.value(), p_role, p_reply_to);
-	}
-	// The answer takes the encoding of the request: a text for a text, the same JSON encoding otherwise
-	static const AgentId s_admin(Admin::NAME);
-	SendOptions l_options;
-	MessageContent l_content;
-	if (p_request.m_content_encoding == ContentEncoding::Text) {
-		l_content = l_answer.dump();
-	} else {
-		l_content = std::make_shared<const json>(l_answer);
-		if (p_request.m_content_encoding != ContentEncoding::Raw) {
-			l_options.m_encoding = p_request.m_content_encoding;
-		}
-	}
-	const std::string& l_name = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
-	if (const auto l_sent = send_content(s_admin, l_name, p_reply_to, std::move(l_content), l_options);
-		!l_sent && l_sent.error().m_code == ErrorCode::TooLarge) {
-		// Too large for one envelope (many agents, a large state): said in a short answer
-		const json l_short = Admin::error(l_answer.value("op", std::string()), "too large");
-		MessageContent l_small = p_request.m_content_encoding == ContentEncoding::Text
-									 ? MessageContent(l_short.dump())
-									 : MessageContent(std::make_shared<const json>(l_short));
-		(void) send_content(s_admin, l_name, p_reply_to, std::move(l_small), l_options);
-	}
-}
-
-cam::json cam::Environment::admin_answer(const MessageContent& p_content, const AdminRole p_role,
-										 const AgentId& p_asker) {
-	json l_answer;
-	std::optional<json> l_request;
-	if (const auto* l_value = std::get_if<std::shared_ptr<const json>>(&p_content); l_value && *l_value) {
-		l_request = **l_value;
-	} else if (const auto* l_text = std::get_if<std::string>(&p_content)) {
-		if (json l_parsed = json::parse(*l_text, nullptr, false); !l_parsed.is_discarded()) {
-			l_request = std::move(l_parsed);
-		} else {
-			l_answer = Admin::error({}, "the text of the request is not JSON");
-		}
-	} else {
-		l_answer = Admin::error({}, "a request is a JSON value or a JSON text");
-	}
-	if (l_request) {
-		if (const auto l_invalid = Admin::check(*l_request); l_invalid) {
-			l_answer = *l_invalid;
-		} else if (!m_admin) {
-			l_answer = Admin::error(Admin::operation(*l_request), "administration off");
-		} else if (const std::string l_operation = Admin::operation(*l_request); !Admin::allows(p_role, l_operation)) {
-			l_answer = Admin::refused(l_operation, p_role);
-		} else {
-			l_answer = admin_operation(l_operation, *l_request, p_role, p_asker);
-		}
-	}
-	return l_answer;
-}
-
-namespace {
-
-	const char* mode_name(const cam::Mode p_mode) {
-		switch (p_mode) {
-			case cam::Mode::Parallel: return "parallel";
-			case cam::Mode::Sequential: return "sequential";
-			case cam::Mode::SequentialRandom: return "sequential_random";
-		}
-		return "";
-	}
-
-	// The name of an environment on its network, or the one it will take
-	const std::string& own_name(const cam::transport::Endpoint* p_endpoint, const cam::EndpointConfig& p_config) {
-		return p_endpoint ? p_endpoint->name() : p_config.m_name;
-	}
-
-	// The agents alive, in the order of addition in every mode, those added and not inserted yet last: the
-	// administration channel has no counterpart in the C#, whose dictionary order only all_agents() follows
-	std::vector<cam::AgentPointer> agents_alive(const tsl::ordered_map<cam::AgentId, cam::AgentPointer>& p_agents,
-												const std::vector<cam::AgentPointer>& p_pending) {
-		std::vector<cam::AgentPointer> l_agents;
-		for (const auto& [l_id, l_agent]: p_agents) {
-			if (!l_agent->is_dead()) {
-				l_agents.push_back(l_agent);
-			}
-		}
-		for (const auto& l_agent: p_pending) {
-			if (!l_agent->is_dead()) {
-				l_agents.push_back(l_agent);
-			}
-		}
-		return l_agents;
-	}
-
-	// The answer to "create": an environment of the program, made by its factory; a name already online would make two
-	// of that name
-	cam::json create_answer(const cam::Environment::EnvironmentFactory& p_factory, const std::string& p_own_name,
-							const cam::Environment& p_environment, const cam::json& p_request) {
-		const std::string l_name = p_request["name"].get<std::string>();
-		if (!p_factory) {
-			return cam::Admin::error("create", "this program creates no environment");
-		}
-		if (l_name == p_own_name || std::ranges::any_of(p_environment.environments(), [&l_name](const auto& p_info) {
-				return p_info.m_online && p_info.m_name == l_name;
-			})) {
-			return cam::Admin::error("create", "an environment of this name is online");
-		}
-		try {
-			p_factory(l_name);
-		} catch (const std::exception& p_exception) {
-			return cam::Admin::error("create",
-									 std::string("the environment could not be created: ") + p_exception.what());
-		}
-		return cam::Admin::done("create", p_request);
-	}
-
-	// The answer to "add": an agent of a type of the catalogue accepted here, built from its name as an agent arriving
-	// by migration, then its state
-	cam::json add_answer(cam::Environment& p_environment, const cam::json& p_request) {
-		const std::string l_type = p_request["type"].get<std::string>();
-		if (!p_environment.is_agent_type_registered(l_type)) {
-			return cam::Admin::error("add", "unknown agent type");
-		}
-		cam::AgentPointer l_agent;
-		try {
-			l_agent = cam::AgentTypes::factory_of(l_type)(p_request["name"].get<std::string>());
-		} catch (const std::exception& p_exception) {
-			return cam::Admin::error("add", std::string("the agent could not be built: ") + p_exception.what());
-		}
-		if (p_request.contains("saved_state")) {
-			try {
-				l_agent->load_state(p_request["saved_state"]);
-			} catch (const std::exception& p_exception) {
-				return cam::Admin::error("add", std::string("load_state failed: ") + p_exception.what());
-			}
-		}
-		try {
-			p_environment.add(l_agent);
-		} catch (const std::invalid_argument& p_exception) { return cam::Admin::error("add", p_exception.what()); }
-		return cam::Admin::added(*l_agent);
-	}
-
-	// Why the move of an agent did not start
-	cam::json move_refused(const cam::Error& p_error) {
-		switch (p_error.m_code) {
-			case ErrorCode::NotConnected: return cam::Admin::error("move", "not connected");
-			case ErrorCode::InTransit: return cam::Admin::error("move", "in transit");
-			case ErrorCode::InvalidTarget: return cam::Admin::error("move", "already in this environment");
-			case ErrorCode::UnknownDestination: return cam::Admin::error("move", "unknown destination");
-			case ErrorCode::UnknownAgentType: return cam::Admin::error("move", "unknown agent type");
-			default: return cam::Admin::error("move", p_error.m_message);
-		}
-	}
-
-} // namespace
-
-cam::json cam::Environment::admin_operation(const std::string& p_operation, const json& p_request,
-											const AdminRole p_role, const AgentId& p_asker) {
-	if (p_operation == "environment") {
-		AdminEnvironment l_facts;
-		l_facts.m_id = m_member.m_id;
-		l_facts.m_name = own_name(m_member.m_endpoint.get(), m_member.m_endpoint_config);
-		l_facts.m_namespace = m_member.m_network.m_namespace;
-		l_facts.m_node = m_member.m_endpoint && m_member.m_endpoint->transport()
-							 ? m_member.m_endpoint->transport()->node_id()
-							 : std::string();
-		l_facts.m_mode = mode_name(m_agent_collection.m_environment_mas_mode);
-		l_facts.m_boundaries = m_boundary;
-		l_facts.m_agents = agents_count();
-		l_facts.m_statistics = statistics();
-		l_facts.m_paused = is_paused();
-		l_facts.m_role = p_role;
-		return Admin::environment(l_facts);
-	}
-	if (p_operation == "agents") {
-		return Admin::agents(agents_alive(m_agent_collection.m_agents, m_agent_collection.pending_agents()),
-							 p_request.value("observables", false));
-	}
-	if (p_operation == "agent") {
-		const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
-		const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
-		return l_agent ? Admin::agent(*l_agent) : Admin::error(p_operation, "unknown agent");
-	}
-	if (p_operation == "types") {
-		std::vector<std::string> l_types = AgentTypes::names();
-		std::erase_if(l_types, [this](const std::string& p_type) { return !is_agent_type_registered(p_type); });
-		return Admin::types(l_types);
-	}
-	if (p_operation == "pause") {
-		pause();
-		return Admin::paused(p_operation, is_paused());
-	}
-	if (p_operation == "resume") {
-		resume();
-		return Admin::paused(p_operation, is_paused());
-	}
-	if (p_operation == "step") {
-		const int l_turns = Admin::turns(p_request);
-		step(l_turns);
-		return Admin::paused(p_operation, is_paused(), l_turns);
-	}
-	if (p_operation == "stop") {
-		stop();
-		return Admin::done(p_operation, p_request);
-	}
-	if (p_operation == "create") {
-		return create_answer(m_environment_factory, own_name(m_member.m_endpoint.get(), m_member.m_endpoint_config),
-							 *this, p_request);
-	}
-	if (p_operation == "add") {
-		return add_answer(*this, p_request);
-	}
-	// "remove", "move" and "send": an agent named by "id"; unknown, or already removed, it is not there
-	const auto l_id = AgentId::parse(p_request["id"].get<std::string>());
-	const AgentPointer l_agent = l_id ? get(*l_id) : nullptr;
-	if (!l_agent || l_agent->is_dead()) {
-		return Admin::error(p_operation, "unknown agent");
-	}
-	if (p_operation == "remove") {
-		remove(l_agent->id());
-		return Admin::done(p_operation, p_request);
-	}
-	if (p_operation == "send") {
-		// A string is a text for the agent; its reply, if it makes one, goes to who asked
-		const json& l_content = p_request["content"];
-		l_agent->receive(make_message(p_asker, Admin::NAME, l_agent->id(),
-									  l_content.is_string() ? MessageContent(l_content.get<std::string>())
-															: MessageContent(std::make_shared<const json>(l_content)),
-									  {}));
-		return Admin::done(p_operation, p_request);
-	}
-	// "move": the migration of the agent, started now, even while the simulation holds
-	if (const auto l_started = l_agent->move(p_request["to"].get<std::string>()); !l_started) {
-		return move_refused(l_started.error());
-	}
-	process_move_requests();
-	return Admin::done(p_operation, p_request);
-}
-
 void cam::Environment::start() {
 	// The network of the configuration connects at the first start(), before any turn, in place of the
 	// loopback joined without configuration; a failure is retried at the next one. Without configuration, the loopback
@@ -1123,18 +882,7 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 	// No agent identifier here is longer than AgentId::CAPACITY: such a message is refused and counted
 	const auto l_sender = AgentId::parse(p_envelope.m_sender_agent);
 	if (l_sender && p_envelope.m_target_kind == TargetKind::Environment) {
-		// A request, whose target is the id of an environment, not of an agent: one that has a name is for the program,
-		// one without is for the administration channel, answered here at the turn boundary while no agent runs
-		m_member.learn_reply_route(*l_sender, l_origin, true);
-		if (p_envelope.m_target_id == m_member.m_id && !p_envelope.m_target_name.empty()) {
-			apply_request(*l_sender, p_envelope);
-		} else if (p_envelope.m_target_id == m_member.m_id) {
-			// The machine or the network, by the transport it came through
-			const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
-			answer_admin(*l_sender, p_envelope, l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
-		} else {
-			m_member.m_endpoint->count_rejected();
-		}
+		apply_request(*l_sender, p_envelope, p_from);
 		return;
 	}
 	if (m_member.take_refusal(p_envelope)) {
@@ -1162,33 +910,37 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 		on_delivery_failure(l_content.error());
 		return;
 	}
+	deliver_received(*l_sender, *l_target, p_envelope, std::move(l_content.value()));
+}
+
+void cam::Environment::deliver_received(const AgentId& p_sender, const AgentId& p_target,
+										const transport::Envelope& p_envelope, MessageContent&& p_content) {
+	using transport::TargetKind;
+
 	const std::string& l_sender_name = p_envelope.m_sender_name;
-	const Message::Origin l_from(l_origin, p_envelope.m_conversation_id);
+	const Message::Origin l_from(p_envelope.effective_sender_environment(), p_envelope.m_conversation_id);
 	// A message of network scope: an agent arrived here that got it at its origin does not get it again
 	const bool l_network_scope = p_envelope.m_stream_kind == transport::StreamKind::All;
 	const auto l_skip = l_network_scope ? already_delivered(p_envelope) : std::unordered_set<AgentId>{};
 	const std::unordered_set<AgentId>* const l_skipped = l_skip.empty() ? nullptr : &l_skip;
 	switch (p_envelope.m_target_kind) {
-		case TargetKind::Id:
-			deliver_local(*l_sender, l_sender_name, *l_target, std::move(l_content.value()), l_from);
-			break;
+		case TargetKind::Id: deliver_local(p_sender, l_sender_name, p_target, std::move(p_content), l_from); break;
 		case TargetKind::Name:
 			// An agent in C# replies to the name it read, which is an address when a question was asked (Member::send)
 			if (const auto l_address = m_commons.is_asked() ? AgentId::parse(p_envelope.m_target_name) : std::nullopt;
 				l_address && m_commons.answer(*l_address, [&] {
-					return make_message(*l_sender, l_sender_name, *l_address, MessageContent(l_content.value()),
-										l_from);
+					return make_message(p_sender, l_sender_name, *l_address, MessageContent(p_content), l_from);
 				})) {
 				break;
 			}
 			[[fallthrough]];
 		case TargetKind::Fragment:
-			deliver_by_name(*l_sender, l_sender_name, p_envelope.m_target_name, std::move(l_content.value()),
+			deliver_by_name(p_sender, l_sender_name, p_envelope.m_target_name, std::move(p_content),
 							p_envelope.m_target_kind == TargetKind::Fragment, p_envelope.m_first_only, l_from,
 							l_skipped);
 			break;
 		case TargetKind::Broadcast:
-			deliver_broadcast(*l_sender, l_sender_name, std::move(l_content.value()), false, l_from, l_skipped);
+			deliver_broadcast(p_sender, l_sender_name, std::move(p_content), false, l_from, l_skipped);
 			break;
 		case TargetKind::Environment:
 		default: m_member.m_endpoint->count_rejected(); break;
@@ -1293,37 +1045,6 @@ void cam::Environment::deliver_to_admin(const AgentId& p_sender_id, MessageConte
 		m_admin_pending = true;
 	}
 	wake();  // an idle environment answers when it wakes
-}
-
-void cam::Environment::serve_admin() {
-	if (!m_admin_pending.load()) {
-		return;
-	}
-	std::vector<AdminRequest> l_requests;
-	{
-		const std::lock_guard<std::mutex> l_lock(m_admin_mutex);
-		l_requests.swap(m_admin_inbox);
-		m_admin_pending = false;
-	}
-	// The answers first (they read the agents under their own lock), then sent as the adapters send
-	std::vector<MessageContent> l_answers;
-	l_answers.reserve(l_requests.size());
-	for (const AdminRequest& l_request: l_requests) {
-		auto l_answer =
-			std::make_shared<const json>(admin_answer(l_request.m_content, l_request.m_role, l_request.m_reply_to));
-		// A text for a text, a JSON value otherwise
-		if (std::holds_alternative<std::string>(l_request.m_content)) {
-			l_answers.emplace_back(l_answer->dump());
-		} else {
-			l_answers.emplace_back(std::move(l_answer));
-		}
-	}
-	static const AgentId s_admin(Admin::NAME);
-	const std::string& l_name = m_member.m_endpoint ? m_member.m_endpoint->name() : m_member.m_endpoint_config.m_name;
-	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
-	for (std::size_t l_index = 0; l_index < l_requests.size(); ++l_index) {
-		(void) send_content(s_admin, l_name, l_requests[l_index].m_reply_to, std::move(l_answers[l_index]), {});
-	}
 }
 
 void cam::Environment::refuse_reserved_name(const std::string& p_name) {

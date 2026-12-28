@@ -166,9 +166,21 @@ cam::Result<void> cam::Environment::take_request(const AgentId& p_sender_id, con
 	return {};
 }
 
-void cam::Environment::apply_request(const AgentId& p_sender, const transport::Envelope& p_envelope) {
-	const bool l_is_answered = !p_envelope.m_first_only;
+void cam::Environment::apply_request(const AgentId& p_sender, const transport::Envelope& p_envelope,
+									 const transport::Endpoint& p_from) {
 	const std::string& l_origin = p_envelope.effective_sender_environment();
+	m_member.learn_reply_route(p_sender, l_origin, true);
+	if (p_envelope.m_target_id != m_member.m_id) {
+		m_member.m_endpoint->count_rejected();
+		return;
+	}
+	if (p_envelope.m_target_name.empty()) {
+		// For the administration channel: the machine or the network, by the transport it came through
+		const bool l_machine = p_from.transport() && p_from.transport()->capabilities().m_machine_only;
+		answer_admin(p_sender, p_envelope, l_machine ? m_admin_rights.m_machine : m_admin_rights.m_network);
+		return;
+	}
+	const bool l_is_answered = !p_envelope.m_first_only;
 	auto l_content = transport::decode_content(p_envelope.m_content, p_envelope.m_content_encoding);
 	if (l_content &&
 		take_request(p_sender, p_envelope.m_sender_name, p_envelope.m_target_name, std::move(l_content.value()),

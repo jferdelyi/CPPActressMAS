@@ -1059,6 +1059,16 @@ namespace cam {
 		void apply_message(transport::Envelope&& p_envelope, transport::Endpoint& p_from);
 
 		/**
+		 * Deliver a message received to the agents it is for: one, those of a name, or all.
+		 * @param p_sender The sender
+		 * @param p_target The agent, when it is for one
+		 * @param p_envelope The message
+		 * @param p_content Its content, decoded
+		 **/
+		void deliver_received(const AgentId& p_sender, const AgentId& p_target, const transport::Envelope& p_envelope,
+							  MessageContent&& p_content);
+
+		/**
 		 * Apply a message to an id that is no agent here: a reply awaited, an adapter, or an agent that left.
 		 * @param p_sender The sender
 		 * @param p_target The id
@@ -1135,11 +1145,14 @@ namespace cam {
 								  Message::Origin p_origin) const;
 
 		/**
-		 * Take a request that came through the transport, or refuse it (turn boundary).
+		 * Take a request that came through the transport, or refuse it (turn boundary, while no agent runs). Its target is
+		 * the id of an environment: with a name, it is for the program; without, for the administration channel.
 		 * @param p_sender The address of the answer, or the adapter that tells it
 		 * @param p_envelope The message
+		 * @param p_from The endpoint it came through
 		 **/
-		void apply_request(const AgentId& p_sender, const transport::Envelope& p_envelope);
+		void apply_request(const AgentId& p_sender, const transport::Envelope& p_envelope,
+						   const transport::Endpoint& p_from);
 
 		/**
 		 * At the turn boundary (simulation thread): answer the requests that wait for a function of the program.
@@ -1324,25 +1337,9 @@ namespace cam {
 		void serve_admin();
 
 		/**
-		 * The answer of the administration service to a request (turn boundary): what the network and the name ask the
-		 * same way.
-		 * @param p_content The request: a JSON value, or a text holding one
-		 * @param p_role What it may do
-		 * @param p_asker Where its answer goes, and the sender of the message it asks to send
-		 * @return The answer
+		 * The operations of the administration channel (EnvironmentAdmin.cpp).
 		 **/
-		json admin_answer(const MessageContent& p_content, AdminRole p_role, const AgentId& p_asker);
-
-		/**
-		 * Do an operation of the administration channel that the role of its asker allows (turn boundary).
-		 * @param p_operation The operation
-		 * @param p_request The request, checked
-		 * @param p_role What the asker may do
-		 * @param p_asker Where its answer goes, and the sender of the message it asks to send
-		 * @return The answer
-		 **/
-		json admin_operation(const std::string& p_operation, const json& p_request, AdminRole p_role,
-							 const AgentId& p_asker);
+		class Administration;
 
 		/**
 		 * Refuse the name of the administration service for an agent.
