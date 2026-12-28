@@ -30,7 +30,7 @@ cam_apply_tsan_suppressions(network.zenoh)
 
 # The opening of the Zenoh transport itself, without the facade: what it refuses, and what a failed one leaves.
 if (CAM_TRANSPORT_ZENOH)
-	add_executable(cam_zenoh_open_tests zenoh_open_tests.cpp)
+	add_executable(cam_zenoh_open_tests zenoh_open_tests.cpp zenoh_failed_open_tests.cpp)
 	target_link_libraries(cam_zenoh_open_tests cam_doctest_main CPPActressMAS::test_support CPPActressMAS_transports)
 	add_test(NAME network.zenoh_open COMMAND cam_zenoh_open_tests)
 	set_tests_properties(network.zenoh_open PROPERTIES LABELS "network;zenoh" TIMEOUT 120)

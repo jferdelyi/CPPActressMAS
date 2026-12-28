@@ -216,6 +216,11 @@ namespace cam::transport {
 		bool reach_a_peer();
 
 		/**
+		 * Leave nothing of an opening that failed: its session closed, its callbacks over, its requests dropped.
+		 **/
+		void abandon();
+
+		/**
 		 * Wait, at most 2 s, for the callbacks still running.
 		 **/
 		void wait_callbacks();

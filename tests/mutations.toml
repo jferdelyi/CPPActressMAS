@@ -1640,3 +1640,12 @@ file = "src/CPPActressMAS/EnvironmentMemberRelay.cpp"
 old = '''return m_environment.is_public(p_agent_id);'''
 new = '''return false;'''
 test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# An opening that fails for want of memory leaves its session at work
+[[mutation]]
+id = "M203"
+file = "transports/transport/zenoh/ZenohTransport.cpp"
+old = '''			abandon();
+			throw;'''
+new = '''			throw;'''
+test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_open_tests && ctest --preset debug -R '^network[.]zenoh_open$' --timeout 120 --output-on-failure'''

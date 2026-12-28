@@ -504,6 +504,19 @@ namespace cam::transport {
 		return true;
 	}
 
+	void ZenohTransport::abandon() {
+		try {
+			if (m_node) {
+				m_node->m_session.close();
+			}
+		} catch (const ::zenoh::ZException&) {
+			// ignored: the opening already failed, and tells why
+		}
+		wait_callbacks();
+		m_node.reset();
+		m_worker.stop();  // drops the requests of the failed session
+	}
+
 	Result<void> ZenohTransport::open() {
 		if (m_open.load()) {
 			return make_error(ErrorCategory::State, ErrorCode::AlreadyConnected, "zenoh transport already open");
@@ -514,6 +527,7 @@ namespace cam::transport {
 		if (m_options.m_listen.empty() && m_options.m_mode == "peer") {
 			m_options.m_listen.push_back(default_listen(m_options, scheme_of(m_config)));
 		}
+		bool l_reached = true;
 		try {
 			::zenoh::Config l_config = session_config(m_config, m_options);
 			release_to_callbacks(&m_callbacks);
@@ -522,21 +536,21 @@ namespace cam::transport {
 			// With explicit peers to reach, wait for the first link (bounded): a publication made before
 			// the peers know our subscriptions would be lost, and an unreachable peer is an error, as a
 			// broker would be.
-			if (!m_options.m_connect.empty() && !reach_a_peer()) {
-				m_node->m_session.close();
-				wait_callbacks();
-				m_node.reset();
-				m_worker.stop();  // drops the requests of the failed session
-				return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
-								  "no zenoh peer reached at " + json_array(m_options.m_connect) +
-									  (detail::has_certificates(m_config)
-										   ? ", or it refused the certificate, or its own is refused"
-										   : ""));
-			}
+			l_reached = m_options.m_connect.empty() || reach_a_peer();
 		} catch (const ::zenoh::ZException& p_exception) {
-			m_node.reset();
-			m_worker.stop();
+			abandon();
 			return transport_failure(std::string("zenoh session failed: ") + p_exception.what(), p_exception.e);
+		} catch (...) {
+			abandon();
+			throw;
+		}
+		if (!l_reached) {
+			abandon();
+			return make_error(ErrorCategory::Transport, ErrorCode::Timeout,
+							  "no zenoh peer reached at " + json_array(m_options.m_connect) +
+								  (detail::has_certificates(m_config)
+									   ? ", or it refused the certificate, or its own is refused"
+									   : ""));
 		}
 		// Open before the worker starts: the presence requests posted by the liveliness history above run now, and
 		// must not find the transport closed
