@@ -410,7 +410,7 @@ namespace cam {
 		virtual void action(const MessagePointer& p_message);
 
 		/**
-		 * Compute action if there is no message.
+		 * Called at a turn that brought nothing: no message, no replies for an ask(), no after() that is due.
 		 * @snippet 01-hello/main.cpp agent
 		 * @snippet 13-game-of-life/GameOfLife.hpp cell
 		 **/

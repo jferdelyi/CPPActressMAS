@@ -592,7 +592,7 @@ fn read_presence(bytes: &[u8]) -> Result<Presence> {
     Ok(presence)
 }
 
-/// One more agent of a member of the space.
+/// One more agent of a member of the namespace.
 fn read_agent(agents: &mut Vec<AgentEntry>, bytes: &[u8]) -> Result<()> {
     if agents.len() >= MAX_LIST_ITEMS {
         return Err(Error::invalid("too many agents in presence"));

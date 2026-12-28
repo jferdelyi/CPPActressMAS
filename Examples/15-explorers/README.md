@@ -39,7 +39,7 @@ The count at the bottom goes up to 30 of 30, then the simulation ends.
 | Function | Header | Role here |
 |---|---|---|
 | `Environment::share(value)`, `Agent::shared<T>()` | `CPPActressMAS/Environment.h` | The place of the base, that every agent of the environment may read |
-| `Agent::default_action()` | `CPPActressMAS/Agent.h` | The rules, at each turn |
+| `Agent::default_action()` | `CPPActressMAS/Agent.h` | The rules, at each turn: nobody writes to an explorer |
 | `Situated::move_to(cell)` | `CPPActressMAS/Grid.h` | A step; false on an obstacle |
 | `Grid::ground(cell)`, `change_ground()` | `CPPActressMAS/Grid.h` | The samples of a cell, seen, taken, dropped |
 | `Grid::allow_many(cell)` | `CPPActressMAS/Grid.h` | The base, where several explorers may stand |

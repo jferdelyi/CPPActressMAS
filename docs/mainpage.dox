@@ -24,7 +24,7 @@
  * | add and remove agents | cam::Environment::add, cam::Environment::remove |
  * | run | cam::Environment::start, cam::Environment::continue_simulation, cam::Environment::stop |
  * | drive a run from a window | cam::Environment::pause, cam::Environment::resume, cam::Environment::step |
- * | ask an agent from outside | cam::Environment::ask, cam::Environment::ask_by_name |
+ * | answer the outside | cam::Environment::answer, cam::Environment::answer_by, cam::Environment::ask |
  * | share data between the agents | cam::Environment::share, cam::Agent::shared, cam::Agent::change |
  * | act at each turn or at the end | cam::Environment::turn_finished, cam::Environment::simulation_finished |
  *
@@ -32,7 +32,7 @@
  * | I want to | Functions |
  * |---|---|
  * | connect an environment | cam::NetworkConfig, cam::Environment::connect, cam::Environment::environments |
- * | talk to agents without hosting any | cam::Client |
+ * | ask an environment without hosting agents | cam::Client |
  * | join an external bus (REST, MQTT) | cam::Adapter, cam::AdapterContext, cam::Environment::attach |
  * | write a transport | cam::transport::Transport, cam::transport::register_scheme |
  **/

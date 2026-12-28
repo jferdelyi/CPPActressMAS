@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // A client (cam::Client): a program that talks to agents without hosting any joins a namespace when built, asks agents
-// and environments from its own thread, and leaves when destroyed, its presence offline. It is a member of the space, not
+// and environments from its own thread, and leaves when destroyed, its presence offline. It is a member of the namespace, not
 // an environment: no list of environments shows it, no hook of an environment is called for it, and neither the
 // administration channel nor an agent on the move reaches it.
 

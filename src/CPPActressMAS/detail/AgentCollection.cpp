@@ -29,11 +29,11 @@
 namespace {
 
 	// The agent read ahead during a turn: how many places before its own turn, and how much of it, with the start of what
-	// its class adds to Agent: for an agent of a grid, what it shows and where it stands
+	// its class adds to Agent: for an agent of a space, what it shows and where it stands
 	constexpr std::size_t READ_AHEAD_AGENTS = 4;
 	constexpr std::size_t READ_AHEAD_BYTES = sizeof(cam::Agent) + 256;
 
-	// Then, once the agent itself has come, what is around it on its grid: it will look there
+	// Then, once the agent itself has come, what is around it in its space: it will look there
 	constexpr std::size_t READ_AROUND_AGENTS = 2;
 
 	// A search scans a part of the agents added and not inserted yet up to this length, and indexes a longer one

@@ -92,8 +92,8 @@ It prints:
 | join a REST or MQTT bus | [11-adapter](Examples/11-adapter/README.md), [docs/ADAPTERS.md](docs/ADAPTERS.md) |
 | place agents on a grid, in a plane, or in a space of yours | [13-game-of-life](Examples/13-game-of-life/README.md), [18-flock](Examples/18-flock/README.md), [docs/SPACES.md](docs/SPACES.md) |
 | let agents share a value, or see only those they know | [20-market](Examples/20-market/README.md), [19-rumour](Examples/19-rumour/README.md) |
-| bring a program written with ActressMAS in C# | [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md) |
-| see whole models, most of them in a window | [examples 12 to 20](Examples/README.md) |
+| bring a program written with ActressMAS in C# | [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md), then [what is new](docs/CONCEPTS.md) |
+| see whole models, most of them in a window | [examples 12 to 21](Examples/README.md) |
 
 **[API.md](API.md) is the public API on one page**: what you want to do and what to write, then every class and function.
 [The reference](https://jferdelyi.github.io/CPPActressMAS/) gives each one its parameters and a usage.
@@ -118,7 +118,8 @@ tools/target/release/cam env list
   [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **With ActressMAS in C#.** Agents in C++ and in C# exchange messages through its unchanged server; they do not move from
   one to the other: [the table](docs/NETWORK.md#with-a-system-in-c).
-- **Security.** Made for a network you trust. Read [SECURITY.md](SECURITY.md) before opening it further.
+- **Security.** Nothing leaves the machine by default. Over a network, [certificates](docs/CERTIFICATES.md) encrypt it and
+  choose who joins: [SECURITY.md](SECURITY.md).
 
 ## The repository
 

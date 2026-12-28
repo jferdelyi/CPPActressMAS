@@ -277,21 +277,21 @@ namespace cam {
 		};
 
 		/**
-		 * Key of the constructor kept for the member of the space of the environment (detail/Member.h): only it can
+		 * Key of the constructor kept for the member of the namespace of the environment (detail/Member.h): only it can
 		 * make one.
 		 **/
 		class Key final {
 			friend Member;
 
 			/**
-			 * Only the member of the space builds a key.
+			 * Only the member of the namespace builds a key.
 			 **/
 			Key() = default;
 		};
 
 		/**
 		 * Message built by the environment: identifiers copied once, content moved in.
-		 * @param p_key Key of the member of the space.
+		 * @param p_key Key of the member of the namespace.
 		 * @param p_sender Sender.
 		 * @param p_sender_name Name of the sender, copied; empty when unknown.
 		 * @param p_receiver Receiver.

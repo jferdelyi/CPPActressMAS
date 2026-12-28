@@ -16,7 +16,7 @@
  **************************************************************************/
 
 
-// What the member of the space of an environment asks of it, relayed to it
+// What the member of the namespace of an environment asks of it, relayed to it
 
 #include <CPPActressMAS/Environment.h>
 

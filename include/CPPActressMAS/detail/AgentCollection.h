@@ -554,7 +554,7 @@ namespace cam {
 
 		/**
 		 * Run one turn.
-		 * @param p_reads_around True when agents may stand on a grid: what is around them is read ahead
+		 * @param p_reads_around True when agents may stand in a space: what is around them is read ahead
 		 **/
 		void run_turn(bool p_reads_around = false);
 

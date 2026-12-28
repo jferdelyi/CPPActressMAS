@@ -144,7 +144,7 @@ namespace cam {
 		bool m_is_closing = false;
 
 		/**
-		 * The relay its member of the space calls.
+		 * The relay its member of the namespace calls.
 		 **/
 		EnvironmentMemberRelay m_host;
 
@@ -154,7 +154,7 @@ namespace cam {
 		EnvironmentAgentRelay m_agent_host;
 
 		/**
-		 * Its member of the space (detail/Member.h): its id, its endpoints, its requests, its adapters, its wait.
+		 * Its member of the namespace (detail/Member.h): its id, its endpoints, its requests, its adapters, its wait.
 		 **/
 		Member m_member;
 

@@ -31,7 +31,7 @@ To take one only, link its library and call its own `enable()`. A protocol that 
 | Test | What it checks |
 |---|---|
 | `unit.actressmas_transport`, `unit.transports` | the transports without a connection |
-| `integration.rest_adapter` | the REST adapter, on this machine |
+| `integration.rest_adapter`, `integration.rest_tls` | the REST adapter, on this machine; its HTTPS |
 | [`network.*`](tests/network/README.md) | the transports and the MQTT adapter; skipped without what they need |
 
 ## For who changes this folder

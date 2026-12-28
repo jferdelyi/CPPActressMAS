@@ -122,7 +122,7 @@ namespace cam::detail {
 		virtual void describe(nlohmann::json& p_fields) const = 0;
 
 		/**
-		 * Where an agent stands in the memory of a grid.
+		 * Where an agent stands in the memory of a space.
 		 **/
 		struct Place {
 			const void* m_cell = nullptr;  // null when it stands nowhere
@@ -451,7 +451,7 @@ namespace cam::detail {
 		}
 
 		/**
-		 * Put them in the order of their addition, once per turn and only if somebody looks: a grid does without.
+		 * Put them in the order of their addition, once per turn and only if somebody looks: a space does without.
 		 **/
 		void put_in_order() {
 			const std::lock_guard l_lock(m_mutex);

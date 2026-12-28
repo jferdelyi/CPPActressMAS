@@ -12,4 +12,5 @@ Links environments without a broker: one listens, the others connect to it. Opti
 - **zenoh-c and zenoh-cpp 1.7.1 exactly** must be installed, from their release archives, in a folder that
   `CMAKE_PREFIX_PATH` names. zenoh-c is linked statically under macOS, as a shared library elsewhere.
 - **SIGPIPE is ignored for the whole process**: zenoh-c does so when it loads.
-- **What travels is not encrypted**: [SECURITY.md](../../../SECURITY.md).
+- **With the three certificate files, everything is encrypted** and only the holders of a certificate join
+  ([docs/CERTIFICATES.md](../../../docs/CERTIFICATES.md)). Without them, everything travels in clear.

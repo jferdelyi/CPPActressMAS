@@ -2,57 +2,61 @@
 
 What a program calls, on one page: first [what you may want to do](#i-want-to), then every class and function.
 All of it is in the namespace `cam`; `#include <CPPActressMAS/Environment.h>` brings the environments, the agents and
-the messages. Coming from the C#: [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md).
+the messages. Coming from the C#: [docs/FROM_CSHARP.md](docs/FROM_CSHARP.md);
+what is new, and why: [docs/CONCEPTS.md](docs/CONCEPTS.md).
 
 ## I want to...
+
+The last column opens the code of an example.
 
 **Write an agent**
 
 | I want to | I write | Example |
 |---|---|---|
-| act at each turn | `void default_action() override` | [01](Examples/01-hello/README.md) |
-| answer a message | `void action(const cam::MessagePointer& message) override`, then `send(message->sender(), "pong")` | [02](Examples/02-messages/README.md) |
-| write to one agent, to several | `send(id, "hello")`, `send(ids, "hello")` | [19](Examples/19-rumour/README.md) |
-| write to a name, to everyone | `send_by_name("pong", "ping")`, `broadcast("hello")` | [03](Examples/03-broadcast/README.md) |
-| send a type of mine | `send(id, order)`, with a `to_json()` for `Order` | [04](Examples/04-objects/README.md) |
-| ask, and go on with the answers | `ask(ids, "price?", 5, [this](const Replies& replies) { ... })` | [12](Examples/12-contract-net/README.md) |
-| do something later | `after(3, [this] { ... })` | [19](Examples/19-rumour/README.md) |
-| let the others see something | `show(Light{true})` | [05](Examples/05-observables/README.md) |
-| see the others | `for (const auto& seen: look<Light>())`, `look<Light>(id)` for one of them | [05](Examples/05-observables/README.md), [19](Examples/19-rumour/README.md) |
-| read, change what belongs to all | `shared<Board>().m_price`, `change<Board>([](Board& board) { board.m_price++; })` | [20](Examples/20-market/README.md) |
-| draw at random | `random().below(6)`, `random().chance(0.3)` | [14](Examples/14-predator-prey/README.md) |
-| leave | `stop()` | [01](Examples/01-hello/README.md) |
+| act when nothing came | `void default_action() override`, called at a turn without a message; `action` is called otherwise | [01](Examples/01-hello/main.cpp) |
+| answer a message | `void action(const cam::MessagePointer& message) override`, then `send(message->sender(), "pong")` | [02](Examples/02-messages/main.cpp) |
+| write to one agent, to several | `send(id, "hello")`, `send(ids, "hello")` | [19](Examples/19-rumour/main.cpp) |
+| write to a name, to everyone | `send_by_name("pong", "ping")`, `broadcast("hello")` | [03](Examples/03-broadcast/main.cpp) |
+| send a type of mine | `send(id, order)`, with a `to_json()` for `Order` | [04](Examples/04-objects/main.cpp) |
+| ask, and go on with the answers | `ask(ids, "price?", 5, [this](const Replies& replies) { ... })` | [12](Examples/12-contract-net/main.cpp) |
+| do something later | `after(3, [this] { ... })` | [19](Examples/19-rumour/main.cpp) |
+| let the others see something | `show(Light{true})` | [05](Examples/05-observables/main.cpp) |
+| see the others | `for (const auto& seen: look<Light>())`, `look<Light>(id)` for one of them | [05](Examples/05-observables/main.cpp), [19](Examples/19-rumour/main.cpp) |
+| read, change what belongs to all | `shared<Board>().m_price`, `change<Board>([](Board& board) { board.m_price++; })` | [20](Examples/20-market/main.cpp) |
+| draw at random | `random().below(6)`, `random().chance(0.3)` | [14](Examples/14-predator-prey/PredatorPrey.hpp) |
+| leave | `stop()` | [01](Examples/01-hello/main.cpp) |
 
 **Give it a place**, if it needs one
 
 | I want to | I write | Example |
 |---|---|---|
-| a grid of cells | `environment.create_space<cam::Grid<View>>(40, 30)` | [13](Examples/13-game-of-life/README.md) |
-| a plane, at any point | `environment.create_space<cam::Plane<View>>(120.0, 75.0, 6.0)` | [18](Examples/18-flock/README.md) |
+| a grid of cells | `environment.create_space<cam::Grid<View>>(40, 30)` | [13](Examples/13-game-of-life/GameOfLife.hpp) |
+| a plane, at any point | `environment.create_space<cam::Plane<View>>(120.0, 75.0, 6.0)` | [18](Examples/18-flock/Flock.hpp) |
 | a space of mine | `cam::Space<View, MyMap>` | [docs/SPACES.md](docs/SPACES.md) |
-| look around, move | `look(distance)`, `move_to(place)` | [18](Examples/18-flock/README.md) |
-| draw it in a window | `space.picture()` | [13](Examples/13-game-of-life/README.md) |
+| look around, move | `look(distance)`, `move_to(place)` | [18](Examples/18-flock/Flock.hpp) |
+| draw it in a window | `space.picture()` | [13](Examples/13-game-of-life/main.cpp) |
 
 **Run it**
 
 | I want to | I write | Example |
 |---|---|---|
-| run 100 turns | `cam::Environment environment({.m_turns = 100})`, `environment.add<Ping>("ping")`, `environment.start()` | [01](Examples/01-hello/README.md) |
-| share a value with the agents | `environment.share(Board{})` | [20](Examples/20-market/README.md) |
-| get the same run each time | `{.m_mode = cam::Mode::Sequential, .m_seed = 1}` | [05](Examples/05-observables/README.md) |
-| answer the outside | `environment.answer("temperature", function)`, `environment.answer_by("order", "valve")` | [06](Examples/06-ask/README.md) |
-| ask from outside | `client.ask("building", "temperature", {}, std::chrono::seconds{5}).get()` | [06](Examples/06-ask/README.md) |
-| go on while it runs | `const cam::Run run = environment.start_in_background()` | [13](Examples/13-game-of-life/README.md) |
-| hold it, play one turn, go on | `pause()`, `step()`, `resume()` | [13](Examples/13-game-of-life/README.md) |
+| run 100 turns | `cam::Environment environment({.m_turns = 100})`, `environment.add<Ping>("ping")`, `environment.start()` | [21](Examples/21-dispatch/main.cpp) |
+| share a value with the agents | `environment.share(Board{})` | [20](Examples/20-market/main.cpp) |
+| get the same run each time | `{.m_mode = cam::Mode::Sequential, .m_seed = 1}` | [21](Examples/21-dispatch/main.cpp) |
+| answer the outside | `environment.answer("temperature", function)`, `environment.answer_by("order", "valve")` | [06](Examples/06-ask/main.cpp) |
+| ask from outside | `client.ask("building", "temperature", {}, std::chrono::seconds{5}).get()` | [06](Examples/06-ask/main.cpp) |
+| go on while it runs | `const cam::Run run = environment.start_in_background()` | [13](Examples/13-game-of-life/main.cpp) |
+| hold it, play one turn, go on | `pause()`, `step()`, `resume()` | [window](Examples/window/Window.hpp) |
 
 **Join other programs**
 
 | I want to | I write | Example |
 |---|---|---|
-| talk to another program | `{.m_network = {.m_protocol = cam::Protocol::Zenoh}}` | [09](Examples/09-network/README.md) |
-| move an agent there | `move(*find_environment("north"))`, with `save_state()` and `load_state(state)` | [08](Examples/08-migration/README.md) |
-| read a running system | `cam::Client`, or the [tools](tools/README.md) | [10](Examples/10-admin/README.md) |
-| join a REST or MQTT bus | `environment.attach(adapter)` | [11](Examples/11-adapter/README.md) |
+| talk to another program | `cam::transports::enable_all()` once, then `{.m_network = {.m_protocol = cam::Protocol::Zenoh}}` | [09](Examples/09-network/main.cpp) |
+| move an agent there | `move(*find_environment("north"))`, with `save_state()` and `load_state(state)` | [08](Examples/08-migration/main.cpp) |
+| read a running system | `cam::Client`, or the [tools](tools/README.md) | [10](Examples/10-admin/main.cpp) |
+| encrypt, and choose who joins | `m_ca_file`, `m_certificate_file`, `m_key_file` in `m_network` | [how](docs/CERTIFICATES.md) |
+| join a REST or MQTT bus | `environment.attach(adapter)` | [11](Examples/11-adapter/main.cpp) |
 
 ## The classes
 
@@ -83,7 +87,7 @@ Each name links to its header, where every parameter is described. The same text
 |---|---|
 | `setup()` | once, at the first turn of the agent, and again after a move |
 | `action(message)` | for each message received |
-| `default_action()` | at a turn without any message |
+| `default_action()` | at a turn that brought nothing: no message, no replies for an `ask`, no `after` that is due |
 | `move_failed(error)` | when a move did not take place: the agent goes on here |
 | `save_state()`, `load_state(state)` | when the agent moves, or when you save it |
 
@@ -353,7 +357,7 @@ cam::Environment l_environment({.m_turns = 100, .m_network = {.m_protocol = cam:
 | `m_namespace` | `default` | who meets whom |
 | `m_codec` | `Protobuf` | the encoding on the wire: `Protobuf`, `Compact`, `Json` |
 | `m_username`, `m_password`, `m_mqtt_version` | none, `V5` | MQTT |
-| `m_ca_file`, `m_certificate_file`, `m_key_file`, `m_verify_peer` | the system, none, none, true | MQTT over TLS |
+| `m_ca_file`, `m_certificate_file`, `m_key_file`, `m_verify_peer` | the system, none, none, true | who signed the others, who you are ([how](docs/CERTIFICATES.md)): Zenoh asks for the three, `Mqtts` for what its broker wants |
 | `m_container` | none | the name on an ActressMAS server |
 
 **`AdminRights`**: what a request may do, `AdminRole::None`, `Read` or `Act`, when it comes from this machine
@@ -372,7 +376,8 @@ most programs set.
 | `m_forward_grace_turns` | 10 | how long the messages for an agent that left follow it |
 
 **[`SendOptions`](include/CPPActressMAS/Network.h)**, the last parameter of every send: `m_scope`
-(`Scope::Network` to reach the other environments), `m_to_all`, `m_encoding`, `m_include_sender`.
+(`Scope::Network` to reach the other environments), `m_to_all`, `m_encoding`, `m_include_sender`,
+`m_conversation_id`.
 
 ## The network
 
@@ -391,7 +396,7 @@ The first three names are in `cam`, the others in `cam::transport`, for a progra
 
 | Name | What it is |
 |---|---|
-| `Transport` | to override: `open()`, `close(timeout)`, `attach(endpoint)`, `detach(endpoint)`, `publish(sender, address, envelope)`, `capabilities()`, `config()`, `node_id()`, `codec()`, `name()` |
+| `Transport` | to override: `open()`, `close(timeout)`, `attach(endpoint)`, `detach(endpoint)`, `publish(sender, address, envelope)`, `capabilities()`, `config()`, `node_id()`, `codec()`, `name()`, and `is_connected()` if the link may be lost |
 | [`EndpointRegistry`](include/CPPActressMAS/transport/Transport.h) | the environments attached here: `add`, `remove`, `is_local`, `with`, `for_each`, `deliver_locally` |
 | [`PresenceCache`](include/CPPActressMAS/transport/network/PresenceCache.h) | the last presences, for a newcomer: `remember`, `forget`, `find`, `replay`, and `fold_directory(...)` |
 | [`Worker`](include/CPPActressMAS/transport/network/Worker.h) | a thread and its jobs: `start`, `stop`, `post` |

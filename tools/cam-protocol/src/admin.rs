@@ -16,7 +16,7 @@
  **************************************************************************/
 
 //! A client of the administration channel (docs/ADMIN.md), on the machine bus or Zenoh. It joins a namespace as a client, a
-//! member of the space that is not an environment (protocol 1.2), as cam::Client does in C++: it announces its presence,
+//! member of the namespace that is not an environment (protocol 1.2), as cam::Client does in C++: it announces its presence,
 //! learns the environments from theirs, sends a request to the id of an environment and waits for the answer of
 //! cam-admin, addressed to a reply id of its own.
 
@@ -319,7 +319,7 @@ impl AdminClient {
             self.clients.remove(&presence.environment_id);
             return;
         }
-        // A client is a member of the space, not an environment: no list shows it, no request goes to it
+        // A client is a member of the namespace, not an environment: no list shows it, no request goes to it
         if presence.kind == PresenceKind::Client {
             self.presences.remove(&presence.environment_id);
             self.clients.insert(presence.environment_id.clone(), presence.node_id.clone());

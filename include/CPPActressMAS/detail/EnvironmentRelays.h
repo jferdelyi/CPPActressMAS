@@ -39,7 +39,7 @@ namespace cam {
 	class Environment;
 
 	/**
-	 * What the member of the space of an environment asks of it, relayed: a class derived from the environment cannot
+	 * What the member of the namespace of an environment asks of it, relayed: a class derived from the environment cannot
 	 * override it by accident. Each function is relayed to the function of the environment of the same name; the
 	 * handlers (on_...) are those that a derived class may override (EnvironmentMemberRelay.cpp).
 	 **/

@@ -39,7 +39,7 @@ believes, wants and plans. In pause, a fire is lit at the next turn.
 
 | Function | Header | Role here |
 |---|---|---|
-| `Agent::default_action()` | `CPPActressMAS/Agent.h` | The whole cycle, at each turn |
+| `Agent::default_action()` | `CPPActressMAS/Agent.h` | The whole cycle, at a turn without a message |
 | `Grid::ground(cell)`, `change_ground()` | `CPPActressMAS/Grid.h` | What the patrol sees; the water poured; the fire lit |
 | `Situated::show(mind)` | `CPPActressMAS/Grid.h` | What the window reads of the patrol, with `Grid::picture()` |
 | `Environment::space<Terrain>()` | `CPPActressMAS/Environment.h` | How the weather, which has no cell, reaches the terrain |

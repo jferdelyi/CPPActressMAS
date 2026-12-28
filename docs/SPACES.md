@@ -33,6 +33,19 @@ sky.add<Bird>({12.5, 40.0}, "swift");
 The third number is the size of the boxes where the plane keeps its agents. Any `look` gives the right agents; that of
 this distance is the fastest.
 
+**A ground**, what a place is made of whoever stands there: grass, a wall, water. A grid takes one as its second type. A plane has
+none; if you want one, build the same space with a ground for each box of its map:
+
+``` cpp
+using Field = cam::Grid<View, Ground>;                         // a ground for each cell
+using Moor = cam::Space<View, cam::PlaneMap, Ground>;          // a ground for each box, 5 by 5 here
+auto& field = environment.create_space<Field>(40, 30);
+auto& moor = environment.create_space<Moor>(cam::PlaneMap(100.0, 60.0, 5.0, cam::Edges::Walls));
+field.change_ground({2, 5}, [](Ground& ground) { ground = Ground{}; });
+```
+
+An agent of `Moor` is a `cam::Situated<Moor>`: the plane and the grid are this same `cam::Space`, with a map each.
+
 ## Write yours
 
 You write the geometry, in a class that knows nothing of the agents: a map. CPPActressMAS does the rest: births, moves,

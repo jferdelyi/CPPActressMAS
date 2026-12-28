@@ -1,11 +1,17 @@
 # The wire protocol (version 1.5)
 
-What a program in another language speaks to join a namespace of CPPActressMAS: the envelope, the addresses, the flows
-and their sequences, the presence of a member of the space (an environment or a client), the machine bus that links the processes of one machine, and how
-Zenoh and MQTT carry the same envelopes between machines. The administration channel rides on it
-([`ADMIN.md`](ADMIN.md)). Two implementations: the C++ library
-(`include/CPPActressMAS/transport/`, its sources in `src/CPPActressMAS/transport/`) and the Rust library of the tools
-([`tools/cam-protocol`](../tools/cam-protocol/README.md)), tested against the same vectors and against each other.
+What a program in another language speaks to join a namespace of CPPActressMAS. With the C++ or the Rust library, you need
+none of it.
+
+| To | Read |
+|---|---|
+| ask a system, from any language | [the envelope](#the-envelope), [addresses](#addresses-and-flows), [a client](#a-client), [requests](#requests) |
+| host agents as well | [presence](#presence), [migration](#migration) |
+| choose what carries it | [the machine bus](#the-machine-bus), [Zenoh](#zenoh), [MQTT](#mqtt) |
+| read a system and act on it | [ADMIN.md](ADMIN.md) |
+
+Two implementations, tested against the same vectors and against each other: C++ (`include/CPPActressMAS/transport/`,
+`src/CPPActressMAS/transport/`) and Rust ([`tools/cam-protocol`](../tools/cam-protocol/README.md)).
 
 ## The envelope
 
@@ -23,21 +29,27 @@ A namespace uses one codec (URL option `codec=`). The protobuf codec writes one 
 nested message is always written, unknown fields are skipped, the last occurrence of a field wins. The C++ writes the
 fields in their number order, except `sender_name` (24), written last; a decoder must not depend on the order.
 
-- **Versions**: `version_major` 1 (another one is refused); `version_minor` 1 since the name of the sender agent
-  (`sender_name`), 2 since the kind of a presence (`kind`, below), 3 since the proof that a migrated agent started
-  (`AGENT_COMMITTED`) and the hold of an acceptance (`hold_ms`, both under Migration), 4 since the positions of a
-  confirmation (`delivered`, under Migration), 5 since an agent moves without what it shows (under Migration). A 1.5
-  decoder reads a 1.0 to 1.4 envelope.
+- **Versions**: `version_major` is 1, another one is refused. A 1.5 decoder reads what 1.0 to 1.4 wrote.
+
+  | `version_minor` | What it added |
+  |---|---|
+  | 1 | the name of the sender agent (`sender_name`) |
+  | 2 | the kind of a [presence](#presence) |
+  | 3 | the proof that an agent that moved has started, and how long its destination holds it ([migration](#migration)) |
+  | 4 | the positions of a confirmation (`delivered`, same section) |
+  | 5 | an agent moves without what it shows |
+
 - **Limits**: a string at most 65535 bytes, a list at most 65535 items, an envelope at most 1 MiB by default.
 - **Identifiers**: 1 to 128 printable ASCII characters, none of `/`, `+`, `#`, `*` nor a space. A namespace: 1 to 32
   characters among `a` to `z`, `0` to `9` and `-`.
-- **Validation** after decoding: the sender environment and the stream target are identifiers (no stream target on the
-  all stream); a message has a sender agent and no typed payload, and an id, a name or an environment id according to
-  its target kind; an offer carries a transfer, an accept, reject, commit, abort or committed a control, a presence a
-  presence of a known kind, a directory event an event, each with valid identifiers.
-- **Vectors**: `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each; the protobuf
-  ones were checked against `protoc`. `before_1_5/` keeps the offers as they were written until 1.4, to read only. An implementation decodes each `.bin` to its `.json` and encodes it back to the same
-  bytes.
+- **Validation** after decoding:
+  - the sender environment and the stream target are identifiers; the stream to all has no target;
+  - a message has a sender agent, no typed payload, and what its target kind needs: an id, a name, or an environment id;
+  - an offer has a transfer; an accept, reject, commit, abort or committed has a control;
+  - a presence has a presence of a known kind, a directory event has an event, with valid identifiers.
+- **Vectors**: in `tests/unit/vectors/envelope/<codec>/v1/`, a `.bin` and the `.json` of its fields for each. Decode each
+  `.bin` to its `.json`, and encode it back to the same bytes. The protobuf ones were checked against `protoc`.
+  `before_1_5/` holds the offers as they were written until 1.4: to read only.
 
 ## Addresses and flows
 
@@ -52,28 +64,34 @@ An envelope is published to an address: a kind, the namespace, a target.
 | AllIn | 4 | `cam/v1/<ns>/all/in` | All: broadcast, name or fragment to every environment |
 | NodePresence | 5 | `cam/v1/<ns>/node/<id>/presence` | Presence: the presence of a node |
 
-The sender of an envelope fills its flow: `sender_environment`, `epoch` (random, never 0, drawn once per endpoint: the
-sequences of a restarted environment never mix with the old ones), `stream_kind` from the kind of the address,
-`stream_target` (the target of the address, empty on the all stream), and `sequence`, counted per address from 1.
-A receiver keeps each flow, `(sender_environment, epoch, stream_kind, stream_target)`, in order: it counts duplicates,
-waits for a missing sequence a few turns or until its reorder buffer is full, then counts it lost. The C++ counters are what `cam env info -v` shows.
-On a presence stream, a presence ends the gap before it at once: it holds the whole state of its sender, so what is
-missing before it is outdated, not lost (a newcomer starts the stream at the presence its broker retained, older than
-the events it never saw); a presence older than what was delivered is dropped as a duplicate. A gap between directory
-events alone is waited for and counted as on any stream.
+The sender of an envelope fills its flow:
+
+| Field | Value |
+|---|---|
+| `sender_environment` | its id |
+| `epoch` | drawn at random when it starts, never 0: a restarted environment does not mix with the old one |
+| `stream_kind`, `stream_target` | from the address; no target on the stream to all |
+| `sequence` | counted from 1 for each address |
+
+A receiver keeps each flow in order. It drops the duplicates, waits for a missing sequence a few turns or until its buffer is
+full, then counts it lost (`cam env info -v` shows these counters).
+
+**On a presence stream**, a presence fills the gap before it: it holds the whole state of its sender. One older than what was
+delivered is dropped. A newcomer starts at the presence it is given.
 
 ## Presence
 
-A member of the space, an environment or a client (below), announces itself with a `PRESENCE` envelope to its
-EnvPresence address: its node, its id (`environment_id`), its name, the namespace, online, its agents (id and name, the
-adapters and the agents that wait for its first turn included) and, since 1.2, its kind. It announces itself when it
-connects, again when a new member appears (the newcomer learns it at once) or after a reconnection, and offline when it
-leaves; the agents of an environment that come and go are directory events (`DIRECTORY` envelopes) to the same address.
-A presence online replaces the agents its receiver located in that member: one it no longer lists has left (an agent
-that moved is located by the member it arrived in, on its own stream, and stays there). A process keeps the last
-presence of each member, with the directory events since folded in (its agents, and the sequence of the last event), and
-gives them to a newcomer, which continues each stream from the next event. When a process is gone, its peers make the
-presence of its node offline (`environment_id` = `node_id`): every member it hosted is gone.
+A member of the namespace, an environment or a [client](#a-client), announces itself with a `PRESENCE` envelope to its
+EnvPresence address: its node, its id (`environment_id`), its name, the namespace, online, its kind, and its agents (id and
+name, its adapters included).
+
+- **When**: when it connects, when a new member appears, after a reconnection; and offline when it leaves.
+- **Between two presences**, the agents that come and go are directory events (`DIRECTORY`) to the same address.
+- **A presence replaces** the agents known there: one it no longer lists has left. An agent that moved is known by the member
+  it arrived in.
+- **A process keeps the last presence** of each member, with the events since, and gives it to a newcomer.
+- **When a process is gone**, its peers make the presence of its node offline (`environment_id` = `node_id`): all its members
+  are gone.
 
 | Codec | The kind of a client | A presence without it |
 |---|---|---|
@@ -85,12 +103,7 @@ A kind that no version knows is refused by the validation.
 
 ## Migration
 
-An agent moves from its origin A to a destination B in four envelopes; the agent keeps its id. During the offer, the
-agent stays among the agents of A, in transit: it does not act, and what is sent to it waits in its mailbox. From the
-acceptance to the proof that B started it, A keeps it apart: it is neither counted, nor listed, nor found by name in
-A, and runs nowhere; a message that A receives for its id, from one of its agents or from another environment, waits in
-its mailbox. A broadcast or a send by name made meanwhile does not reach it in A: it reaches the agent in B once B
-started it.
+An agent moves from its origin A to a destination B in four envelopes, and keeps its id:
 
 | Step | Envelope | From, to | What it carries |
 |---|---|---|---|
@@ -99,41 +112,44 @@ started it.
 | 3 | `AGENT_COMMIT` | A to the EnvAgent of B | a control; sent again every second by default until the proof; since 1.4, the positions of A (below) |
 | 4 | `AGENT_COMMITTED` | B to the EnvIn of A | a control: B started the agent; to a repeated commit, B answers again without starting it twice |
 
-At the proof, A drops the agent it kept apart, locates it in B and sends B the messages that waited for it; it counts
-the migration completed. An offer of that agent is a proof too, from B or from any other environment: only an agent
-started in B could leave it. B answers a commit repeated after the end of the transfer as it answered the first one,
-for its hold plus its own migration timeout.
+**Where the agent is meanwhile**
 
-- **B releases the agent** when no commit arrives within its hold, when it stops and when it disconnects: it sends
-  `AGENT_REJECT` with a reason that starts with `released:`, and A gives the agent back its place among its agents, as
-  after a refusal, with every message that waited: those the offer carried first, then those received since. Its setup
-  does not run again.
-- **A gives up** when no proof nor release arrives within the hold B announced plus its own migration timeout (5 s by
-  default): it drops the agent, sends its waiting messages to B, and counts the migration unconfirmed (the agent runs
-  in B, or nowhere if B crashed, its messages lost with it). When A disconnects during that wait, it sends a last
-  commit, then does the same.
-- **A refusal, or no answer to the offer** within the migration timeout of A: A keeps the agent (on a timeout, it sends
-  `AGENT_ABORT`, and B drops what it prepared).
-- **A stop** settles the moves under way before `stop()` returns. As a destination, the environment reads what arrived,
-  starts the agents whose commit is there and releases the others; then, as an origin, it withdraws the offers not
-  answered yet (`AGENT_ABORT`, the agent stays) and waits for the proof or the release of each agent it keeps apart, up
-  to the deadline above, without a turn; an offer that comes meanwhile is refused. Each destination decides before it
-  waits, so environments that stop together never wait for each other. An environment that ends when empty
-  (`EnvironmentConfig::m_stop_if_empty`) waits the same for an agent it keeps apart: it ends at the proof, and runs on
-  if the agent comes back.
+| Until | The agent | What is sent to it |
+|---|---|---|
+| the acceptance | is among the agents of A, in transit: it does not act | waits in its box |
+| the proof | is kept apart in A: not counted, not listed, not found by name | by id, waits in its box; by name or to all, reaches it in B once started |
+| after | runs in B | goes to B; A sends there what waited |
+
+An offer of that agent, from B or from any other environment, is a proof too: only an agent started in B could leave it.
+
+**When something fails**
+
+| What happens | What A does | What B does |
+|---|---|---|
+| B refuses, or does not answer within the migration timeout of A (5 s by default) | keeps the agent; after a timeout, sends `AGENT_ABORT` | drops what it prepared |
+| no commit reaches B within its hold, or B stops or disconnects before | takes the agent back, with every message that waited, without a new setup | sends `AGENT_REJECT`, with a reason that starts with `released:` |
+| no proof nor release reaches A within the hold of B plus its own timeout | drops the agent, sends its messages to B, counts the move unconfirmed: the agent runs in B, or nowhere if B crashed | |
+| A disconnects during that wait | sends a last commit, then the same | |
+| a commit comes again after the end | | answers it again, for its hold plus its own timeout |
+
+**When an environment stops**, it settles its moves before `stop()` returns. First as a destination: it starts the agents whose
+commit is there, and releases the others. Then as an origin: it withdraws the offers not answered (`AGENT_ABORT`), and waits
+for the proof or the release of each agent kept apart. Each one decides before it waits, so two environments that stop together
+never wait for each other. One that ends when empty (`m_stop_if_empty`) waits the same way, and runs on if an agent comes back.
+
+### The order of the messages
 
 Messages keep their order within a flow only, a flow being one sender environment and one stream. A message that waited
 in A reaches B from A after the proof; one sent to B directly by a third environment that already knows the new place
 may arrive before it.
 
-A message of network scope (a broadcast, a send by name or by fragment to the whole space) reaches A and B on the
-stream to all of its sender, each copy on its own path. Since 1.4, the commit carries the positions of A (`delivered`):
-for each sender and epoch of a stream to all, A itself included, the last sequence A had delivered when the agent left
-its agents, at the acceptance. Once B started the agent, it does not give it a message of network scope at or before
-those positions: the agent had it in A already, in its mailbox if it came during the offer. B keeps the positions for
-its hold plus its migration timeout; a copy delayed beyond reaches the agent again. The agent sees each stream as its
-last host saw it: a message A had delivered before the agent arrived there, or while it travelled, does not reach it in
-B either.
+**A broadcast, or a send by name to the whole namespace, is not read twice.** It reaches A and B by two paths. The commit
+therefore carries the positions of A (`delivered`): for each sender and epoch of a stream to all, A included, the last
+sequence it had delivered at the acceptance. B gives the agent nothing at or before them. It keeps them for its hold plus its
+migration timeout: a copy later than that is read again. The agent sees each stream as its last host did: what A delivered
+before it arrived there does not reach it in B either.
+
+### What each version writes
 
 With a 1.2 peer, the exchange stays the one of 1.2: B announces a hold, and confirms, only to a 1.3 offer; A keeps the
 agent apart and waits for the proof only after an acceptance that announces a hold. In 1.2, A removes the agent at the
@@ -197,6 +213,10 @@ mode by default (`?mode=client` for a client), linked to `tcp/host:port` (7447 b
 separated by commas. A session that names peers waits for its first link, at most its connect timeout: a peer that
 nobody listens to is an error.
 
+- **Encrypted**, with `tls/host:port` in place of `tcp/host:port`, when the program has the certificate of the authority, its own and its
+  key. Both sides show theirs; the authority is checked, not the name. A program that has them never speaks in clear.
+- **Without an address to listen on**, a peer listens on this machine only when all it connects to is there, everywhere
+  otherwise.
 - **Keys**: the keys of the addresses above, as they are; an envelope is the payload of a `put` (congestion control
   block, priority data). A process hears only the other processes (allowed origin: remote).
 - **Subscriptions**: `cam/v1/<ns>/all/in` and `cam/v1/<ns>/env/*/presence`; and, for each of its members, its `in`
@@ -209,15 +229,18 @@ nobody listens to is an error.
 
 ## MQTT
 
-`mqtt://host:port/<namespace>` (1883 by default) and `mqtts://` with TLS (8883), MQTT 5
-(`transports/transport/mqtt/MqttTransport.cpp`). URL options: `user`, `password`, `ca` (the certificate of the
-authority, otherwise those of the system, the default ones of OpenSSL), `cert` and `key` (a client certificate,
-only with `ca`), `verify=0` (no check of the certificate of the broker). A broker that cuts the connection before its
-CONNACK, as on a refused certificate, fails the connection at once with the error of the library. Over TLS, the
-transport makes SIGPIPE ignored for the process when its action is still the default, a handler of the application
-stays: OpenSSL answers the closing alert of the broker on a socket that libmosquitto shut for writing after the
-DISCONNECT.
+`mqtt://host:port/<namespace>` (1883 by default), or `mqtts://` with TLS (8883), MQTT 5
+(`transports/transport/mqtt/MqttTransport.cpp`).
 
+| Option of the URL | What it gives |
+|---|---|
+| `user`, `password` | the account |
+| `ca` | the certificate of the authority that signed the broker; without it, those of the system |
+| `cert`, `key` | a certificate of the client, with `ca` only |
+| `verify=0` | no check of the broker: for a trial only |
+
+- **A broker that cuts before its CONNACK**, as on a refused certificate, fails the connection at once.
+- **Over TLS, SIGPIPE is ignored** for the whole process, unless the program has a handler of its own.
 - **Topics**: the keys of the addresses; QoS 1. The client id is `cam-<namespace>-<node>`.
 - **Subscriptions**, without the messages of the process itself (no local): `cam/v1/<ns>/all/in`,
   `cam/v1/<ns>/env/+/presence`, `cam/v1/<ns>/node/+/presence`; and, for each of its members, its own addresses.
@@ -231,14 +254,30 @@ DISCONNECT.
 
 ## A client
 
-A program that hosts no agent (`cam::Client` in C++, `cam` and the console in Rust) is a client: a member of the space,
-not an environment. It joins on the machine bus, Zenoh or MQTT alike, at the same addresses as an environment: a node id
-and an id (UUID version 4), its presence announced online with the kind client, then offline when it leaves. The
-presence of a C++ client lists its adapters, so that agents answer them; that of the Rust tools lists nothing. A client
-sends a request to an environment by id ([`ADMIN.md`](ADMIN.md)), or to an agent, with a reply id of its own as sender
-agent, and the answer comes back to its EnvIn address.
+A program without agents (`cam::Client` in C++, `cam` and the console in Rust). It joins as an environment does, at the same
+addresses, with a node id and an id (UUID version 4), and announces itself with the kind client.
 
-No list of environments shows a client, and nothing goes to it as to an environment: the C++ library ends at once, with
-UnknownDestination, a request of the administration channel or a migration aimed at a client, and a client counts as
-rejected, with no answer, what reaches it anyway (an offer of an agent, a request of the channel). A program written
-before 1.2 reads a client as an environment with no agent: a request it sends there waits until its timeout.
+| A client | |
+|---|---|
+| may | make the [requests](#requests) that an environment declared, and [administer](ADMIN.md) it as far as it allows |
+| may not | write to an agent, whatever way it names it: refused, and counted (`rejected`) |
+| may, as an exception | answer by id an agent that wrote to one of its adapters first |
+| is not | an environment: in no list, and an administration request or an agent sent to it is refused |
+
+A program older than 1.2 reads a client as an environment without agents.
+
+## Requests
+
+What an environment declared with `answer` or `answer_by`. A request is a `Message` to the EnvIn address of the environment:
+
+| Field | Value |
+|---|---|
+| `target_kind`, `target_id` | `Environment`, the id of the environment |
+| `target_name` | the name of the request; empty for the [administration](ADMIN.md) |
+| `sender_agent` | where to answer: an id of 15 characters at most, new for each request |
+| `content_encoding`, `content` | what it needs |
+| `first_only` | true for an order: no answer is sent, not even a refusal |
+
+The answer is a `Message` by id to `sender_agent`, at the EnvIn address of who asked. Its sender is `cam-environment`, whichever agent
+answered. A refusal has the `target_name` `cam-refused`, and says why in its content, such as `unknown destination` when nobody
+answers that request.

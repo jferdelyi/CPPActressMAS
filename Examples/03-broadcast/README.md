@@ -33,7 +33,7 @@ red-ben heard: bring the ball
 | `Agent::broadcast(text)` | `CPPActressMAS/Agent.h` | Sends to every agent of the environment but the sender |
 | `Agent::send_by_fragment_name(fragment, text, options)` | `CPPActressMAS/Agent.h` | Sends to the agents whose name holds the fragment; `m_to_all`: all of them, not only the first |
 | `cam::print(parts...)` | `CPPActressMAS/Print.h` | One line, whole, whatever the other threads print |
-| `Agent::default_action()` | `CPPActressMAS/Agent.h` | A turn without a message: the player stops there |
+| `Agent::default_action()` | `CPPActressMAS/Agent.h` | A turn that brought nothing: the player stops there |
 
 Its test, `examples.Broadcast.approval`, sorts the lines of its output and compares them with
 [`tests/examples/expected/Broadcast.txt`](../tests/examples/expected/Broadcast.txt).

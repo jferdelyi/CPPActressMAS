@@ -15,7 +15,7 @@
  * Seeing what the others show, without a message.
  *
  * @example 06-ask/main.cpp
- * The world outside asks an agent and waits for its reply.
+ * An environment answers the world outside, itself or through an agent.
  *
  * @example 07-save-restore/main.cpp
  * Saving the state of an agent and taking it back.
@@ -85,6 +85,9 @@
  *
  * @example 20-market/main.cpp
  * A value that every agent reads and changes in the same turn, and no change lost.
+ *
+ * @example 21-dispatch/main.cpp
+ * Orders in words, read by a courier, and a conversation id to tell which answer goes with which order.
  *
  * @example window/Window.hpp
  * What the examples with a window share: their colours, and the buttons that drive an environment.

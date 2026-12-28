@@ -70,6 +70,6 @@ To talk with a system in C# that runs already, join its server: [NETWORK.md](NET
 
 ## What is new
 
-`ask` and `after`, spaces, pause and step, a simulation in the background, REST and MQTT adapters, a console:
-[API.md](../API.md) starts with a table of what you may want to do. The examples of the C# are ported line by line in
+`ask` and `after`, spaces, pause and step, a simulation in the background, requests to the environment, REST and MQTT
+adapters, a console: [CONCEPTS.md](CONCEPTS.md) explains them one by one, with what you did in C#. The examples of the C# are ported line by line in
 [`Examples/tests/iso/ports/`](../Examples/tests/iso/README.md), and compared with the original.

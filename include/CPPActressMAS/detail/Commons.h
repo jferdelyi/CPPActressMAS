@@ -306,8 +306,8 @@ namespace cam::detail {
 		[[nodiscard]] const Now& now() const { return m_now; }
 
 		/**
-		 * Whether agents may stand on a grid: a turn then reads ahead what is around them.
-		 * @return True once there is a grid
+		 * Whether agents may stand in a space: a turn then reads ahead what is around them.
+		 * @return True once there is a space
 		 **/
 		[[nodiscard]] bool has_places() const { return m_has_places; }
 

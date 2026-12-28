@@ -41,9 +41,9 @@ namespace cam {
 	 * A program that talks to environments without hosting agents: a tool, a console, a gateway that only relays. It joins
 	 * a namespace when built and leaves it when destroyed; in between, it asks the environments, from any thread. It never
 	 * reaches an agent: an environment answers the requests it declared (Environment::answer), and nothing else.
-	 * A client is a member of the space, not an environment: it announces itself as a client, has no agent, no turn and
+	 * A client is a member of the namespace, not an environment: it announces itself as a client, has no agent, no turn and
 	 * no administration channel, and no list of environments shows it; its replies and its adapters are reached all the
-	 * same. Inside, its member of the space (detail/Member.h) and the thread that serves it. A program that hosts agents
+	 * same. Inside, its member of the namespace (detail/Member.h) and the thread that serves it. A program that hosts agents
 	 * keeps its environment and asks through it.
 	 **/
 	class Client final {
@@ -144,7 +144,7 @@ namespace cam {
 
 	private:
 		/**
-		 * What its member of the space asks of the client, relayed: no agent, no migration, no handler.
+		 * What its member of the namespace asks of the client, relayed: no agent, no migration, no handler.
 		 **/
 		class Host final : public MemberHost {
 		public:
@@ -255,12 +255,12 @@ namespace cam {
 		mutable std::shared_mutex m_guard;
 
 		/**
-		 * The relay its member of the space calls.
+		 * The relay its member of the namespace calls.
 		 **/
 		Host m_host;
 
 		/**
-		 * Its member of the space: its id, its endpoints, its requests, its adapters, its wait.
+		 * Its member of the namespace: its id, its endpoints, its requests, its adapters, its wait.
 		 **/
 		Member m_member;
 

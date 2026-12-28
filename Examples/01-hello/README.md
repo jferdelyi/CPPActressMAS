@@ -29,7 +29,7 @@ greeter: goodbye
 | `Environment::add<T>(...)` | `CPPActressMAS/Environment.h` | Creates the agent from the arguments of its constructor |
 | `Environment::start()` | `CPPActressMAS/Environment.h` | Runs the turns; returns when no agent is left |
 | `Agent::setup()` | `CPPActressMAS/Agent.h` | Called once, before the first turn of the agent |
-| `Agent::default_action()` | `CPPActressMAS/Agent.h` | Called at each turn in which no message came |
+| `Agent::default_action()` | `CPPActressMAS/Agent.h` | Called at a turn that brought nothing, here at each one |
 | `Agent::stop()` | `CPPActressMAS/Agent.h` | Removes the agent at the end of its turn |
 | `Agent::name()` | `CPPActressMAS/Agent.h` | The name given to `add` |
 

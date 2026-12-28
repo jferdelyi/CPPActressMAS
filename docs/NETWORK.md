@@ -49,7 +49,8 @@ l_environment.start();   // connects first; throws cam::TransportError when it c
 | `Mqtt`, `Mqtts` | an MQTT broker, without or with TLS | 1883, 8883 | `CAM_TRANSPORT_MQTT` |
 | `ActressMas` | an ActressMAS server | 5000 | `CAM_TRANSPORT_ACTRESSMAS` |
 
-Zenoh is the fastest. MQTT is the one that encrypts: [SECURITY.md](../SECURITY.md).
+Zenoh is the fastest. Both encrypt, with certificates: [CERTIFICATES.md](CERTIFICATES.md). **Without them, whoever finds the
+address reads and joins**: [SECURITY.md](../SECURITY.md).
 
 - `connect()` joins earlier, and gives a `Result` instead of throwing.
 - The programs of one machine still talk through local sockets, faster; the network serves the others.

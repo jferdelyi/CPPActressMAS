@@ -11,7 +11,7 @@ of its folder or this page says otherwise. The source files say so at their top 
 | [ordered-map](https://github.com/Tessil/ordered-map) | 1.2.0 | always | MIT |
 | [libmosquitto](https://github.com/eclipse-mosquitto/mosquitto) | 2.1.4 | `CAM_TRANSPORT_MQTT` | EPL-2.0 or EDL-1.0 (BSD-3-Clause) |
 | [cJSON](https://github.com/DaveGamble/cJSON) | 1.7.19 | `CAM_TRANSPORT_MQTT` | MIT |
-| OpenSSL | 3 or 4 | `CAM_TRANSPORT_MQTT` | Apache-2.0 |
+| OpenSSL | 3 or 4 | `CAM_TRANSPORT_MQTT`, `CAM_ADAPTER_REST_TLS` | Apache-2.0 |
 | [zenoh-c](https://github.com/eclipse-zenoh/zenoh-c), [zenoh-cpp](https://github.com/eclipse-zenoh/zenoh-cpp) | 1.7.1 exactly | `CAM_TRANSPORT_ZENOH` | EPL-2.0 or Apache-2.0 |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.71.0 | `CAM_ADAPTER_REST` | MIT |
 | [mimalloc](https://github.com/microsoft/mimalloc) | 3.7.2 | a program linked to `CPPActressMAS_mimalloc` (`CAM_MIMALLOC`) | MIT |
@@ -40,6 +40,9 @@ The exact versions are in [`tools/Cargo.lock`](../tools/Cargo.lock).
 | [zenoh](https://github.com/eclipse-zenoh/zenoh) | 1.7.1 | a namespace over Zenoh | EPL-2.0 or Apache-2.0 |
 | [rumqttc](https://github.com/bytebeamio/rumqtt) | 0.25.1 | a namespace over MQTT | Apache-2.0 |
 | [rustls](https://github.com/rustls/rustls) | 0.23.47 | TLS | Apache-2.0, ISC or MIT |
+
+With certificates, Zenoh brings its TLS link (`zenoh-link-tls`, EPL-2.0 or Apache-2.0) and the public authorities of
+`webpki-roots` 1.0.12 (CDLA-Permissive-2.0), which this project does not use.
 
 The windows also hold three fonts, in `tools/cam-console/assets/fonts/`: Inter 4.1 and JetBrains Mono 2.304 (SIL Open Font
 License 1.1), Lucide 1.74.0 (ISC). Dependencies of these crates: [`tools/README.md`](../tools/README.md#dependencies).

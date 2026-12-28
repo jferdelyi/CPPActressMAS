@@ -49,7 +49,7 @@ An environment is a name, an id or the start of an id; an agent, a name or an id
 | Option | What it does |
 |---|---|
 | `-n`, `--namespace <name>` | the namespace, `default` by default |
-| `--url <url>` | a system over a network, such as `zenoh://10.0.0.2:7447/site`; `CAM_URL` too |
+| `--url <url>` | a system over a network, such as `zenoh://10.0.0.2:7447/site`; `CAM_URL` too; [with certificates](../../docs/CERTIFICATES.md), end it with `?ca=ca.crt&cert=me.crt&key=me.key` |
 | `--json` | the raw answer, on one line |
 | `--timeout <ms>` | how long to wait, 2000 by default |
 | `--lang fr`, `--lang en` | the language, English by default |

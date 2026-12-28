@@ -10,6 +10,7 @@ The headers here are the target `CPPActressMAS::test_support`.
 | `Peer.hpp`, `PeerProcess.hpp` | a second process: its agents, and how to start and kill it |
 | `MemoryAdapter.hpp` | an adapter whose bus is the test itself |
 | `NetworkLike.hpp` | the loopback of the process, told as a network |
+| `ListeningRelay.hpp` | stands between two programs and keeps what passes |
 | `ActressMasRelay.hpp`, `actressmas_relay.cpp` | a server with the rules of the C# one, without .NET |
 | `tcp_probe.hpp`, `environment.hpp` | is a port open; environment variables |
 | `doctest_main.cpp` | the `main` of the doctest programs |
@@ -28,7 +29,8 @@ They check the repository, not the behaviour. Each is a script here, unless said
 | `structure.openssl` | an MQTT transport that does not build against each OpenSSL given |
 | `structure.release_flags` | a Release made for this machine only, unless asked |
 | `structure.mimalloc` | mimalloc in a build that did not ask for it, or accepted where it does not work |
-| `structure.docs` | a public function without a comment or a usage, a function or a setting missing from `API.md`; a warning of Doxygen |
+| `structure.docs` | a public function without a comment, a usage or a test, a function or a setting missing from `API.md`; a warning of Doxygen |
+| `structure.snippets` | a C++ example of a page that does not compile |
 | `structure.readme` | a broken link, a main folder without a README, a line too long, a test that does not exist |
 | `structure.text_files` | CRLF line endings, a file executable for no reason |
 | `structure.test_types` | a type of test that a script or a preset does not know |

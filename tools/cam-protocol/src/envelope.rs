@@ -99,7 +99,7 @@ wire_enum!(
 );
 
 wire_enum!(
-    /// What announces a presence (since 1.2): an environment, or a client, a member of the space that hosts no agent and
+    /// What announces a presence (since 1.2): an environment, or a client, a member of the namespace that hosts no agent and
     /// that the lists of environments leave out. A presence without a kind is that of an environment.
     PresenceKind { Environment = 0, Client = 1 }
 );
@@ -163,7 +163,7 @@ pub struct StreamPosition {
     pub sequence: u64,
 }
 
-/// The payload of a presence: a member of the space (an environment, or a client since 1.2) announces itself and its
+/// The payload of a presence: a member of the namespace (an environment, or a client since 1.2) announces itself and its
 /// agents.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Presence {

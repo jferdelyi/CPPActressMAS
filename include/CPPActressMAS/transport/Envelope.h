@@ -168,7 +168,7 @@ namespace cam::transport {
 	};
 
 	/**
-	 * Payload of a Presence: a member of the space (an environment or a client), or a node, announces itself, with the
+	 * Payload of a Presence: a member of the namespace (an environment or a client), or a node, announces itself, with the
 	 * agents and the adapters it can be reached at.
 	 **/
 	struct Presence {

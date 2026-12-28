@@ -52,7 +52,7 @@ namespace cam {
 	class Client;
 
 	/**
-	 * What only the host of a member of the space knows: its agents, its migrations, its hooks, and how its adapters
+	 * What only the host of a member of the namespace knows: its agents, its migrations, its hooks, and how its adapters
 	 * act. An environment is one, a client another.
 	 **/
 	class MemberHost {
@@ -147,7 +147,7 @@ namespace cam {
 	};
 
 	/**
-	 * A member of the space: it joins the namespace of its network through its endpoints (the loopback of the process
+	 * A member of the namespace: it joins the namespace of its network through its endpoints (the loopback of the process
 	 * beside a network), announces its presence, asks, and carries adapters. What only its host knows, it asks it through
 	 * MemberHost. Its host ends it in its own destructor (close_adapters(), cancel_asks(), disconnect()), while the hooks
 	 * still reach it.
@@ -426,7 +426,7 @@ namespace cam {
 
 	public:
 		/**
-		 * A member of the space, offline.
+		 * A member of the namespace, offline.
 		 * @param p_host Its host
 		 * @param p_guard The lock of the host that guards the endpoints
 		 * @param p_network Its network
@@ -468,7 +468,7 @@ namespace cam {
 		}
 
 		//###############################################################
-		//	Joining the space
+		//	Joining the namespace
 		//###############################################################
 
 		/**
@@ -644,7 +644,7 @@ namespace cam {
 		[[nodiscard]] bool knows_environment(const std::string& p_environment_id) const;
 
 		/**
-		 * True if that member of the space is a client known online: reached by its replies and its adapters only.
+		 * True if that member of the namespace is a client known online: reached by its replies and its adapters only.
 		 * @param p_member_id The member
 		 * @return True for a client
 		 **/

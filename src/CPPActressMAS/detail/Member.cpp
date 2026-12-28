@@ -118,7 +118,7 @@ cam::Member::Member(MemberHost& p_host, std::shared_mutex& p_guard, NetworkConfi
 }
 
 //###############################################################
-//	Joining the space
+//	Joining the namespace
 //###############################################################
 
 cam::Result<void> cam::Member::connect() {

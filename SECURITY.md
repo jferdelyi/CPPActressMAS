@@ -1,74 +1,79 @@
 # Security
 
-CPPActressMAS is made for **a machine and a network you trust**. It is under development: no version is supported yet,
-fixes go to `main`.
+**By default, nothing leaves your machine.** This page says what to do before you open more, then what protects what.
+CPPActressMAS is under development: no version is supported yet, fixes go to `main`.
 
 ## Report a vulnerability
 
 Use **Report a vulnerability** in the Security tab of the repository on GitHub. The report stays private. Please do not
 open a public issue for it.
 
-## Who is trusted
+## What to do
 
-| Where a request comes from | What it may do by default | Change it with |
+| You want | Do this |
+|---|---|
+| one program, or several on one machine | nothing |
+| several machines | **give each one a certificate**: [five minutes](docs/CERTIFICATES.md), then Zenoh or `Protocol::Mqtts` |
+| a REST adapter for other machines | `m_certificate_file` and `m_key_file` for HTTPS, then `m_token` or `m_client_ca_file` to know who asks |
+| an MQTT adapter | `m_tls = true`, with `m_ca_file` if your own authority signed the broker |
+| agents that arrive from elsewhere | register the types you expect, and no more: `register_agent_type<T>()` |
+| no tool at all | `EnvironmentConfig::m_admin = false` |
+
+Read passwords and tokens from a file or a variable of your system, never from the code. Put none in what an agent shows
+or saves: the administration channel reads both.
+
+## What each one may do
+
+| Who | By default | To change it |
 |---|---|---|
-| Your own user, on the same machine | everything: messages, administration, moves | `EnvironmentConfig::m_admin_rights.m_machine` |
-| Another user of the machine | nothing, but through a REST adapter without a token: any user may call 127.0.0.1 | `RestAdapterConfig::m_token` |
-| A web page open in a browser of the machine | nothing: a REST adapter answers 403 to the pages of other sites | `m_token`, or `m_allow_anonymous` |
-| Anyone who joins the namespace over the network | messages, agents that move in, reading the administration channel | `m_admin_rights.m_network`, `m_accepted_agent_types` |
-| An external bus, through an adapter | what its routes allow; the administration channel is read only | the role given to `Environment::attach()` |
+| your user, on this machine | everything | `m_admin_rights.m_machine` |
+| another user of this machine | nothing, but the REST adapter: any program may call 127.0.0.1 | `m_token` |
+| a web page open in your browser | nothing: the REST adapter refuses it (403) | `m_token` |
+| who joins the namespace over a network | the requests you declared, reading the administration channel | `m_admin_rights.m_network`, certificates |
+| a bus, through an adapter | the requests its routes name | its routes, and the role given to `attach()` |
 
-A namespace keeps systems apart. **It is not a password.**
+- **Nobody outside reaches an agent.** They make the requests the environment declared
+  ([06-ask](Examples/06-ask/README.md)); anything else is refused, and counted.
+- **No agent arrives from a network** until its type is registered.
+- **A namespace is not a password.** Without certificates, whoever finds the address joins, and may even pass for an
+  environment: agents of environments that are linked write to each other.
 
-## What is encrypted, and who is checked
+## What is encrypted
 
-| Path | Encrypted | Identity checked |
+| Path | Encrypted | Who is checked |
 |---|---|---|
-| Between the processes of a machine | no: local sockets | by the system: one user only |
-| MQTT transport | yes with `Protocol::Mqtts` | the broker, by its certificate; the client, by a password or a certificate |
-| Zenoh transport | **no** | **no** |
-| ActressMAS transport | **no** | **no** |
-| MQTT adapter | yes with `m_tls` | the broker, by its certificate; the client, by a password or a certificate |
-| REST adapter | **no**: HTTP only | the client, by a token (`m_token`) |
+| between the programs of a machine | no: local sockets | the system lets in one user only |
+| Zenoh | with the three certificate files | both sides, by the authority |
+| MQTT, transport and adapter | with `Protocol::Mqtts`, with `m_tls` | the broker by its certificate; you by a password or a certificate |
+| REST | with a certificate | who asks, by a token or a certificate |
+| ActressMAS in C# | never: its server cannot | nobody; it listens on its own machine only |
 
-## Safe settings
+- A missing or wrong certificate is an error. **Nothing falls back to a link in clear.**
+- A token sent over HTTP can be read on the way: beyond the machine, use HTTPS.
+- HTTPS was not tried under Windows, where it is off (`CAM_ADAPTER_REST_TLS`). A server in front, such as
+  [Caddy](https://caddyserver.com), brings it: it forwards to `127.0.0.1:8080`, and the token goes through.
+- Without an address to listen on, a Zenoh program whose meeting point is this machine is reached from this machine only.
 
-- **One machine**: the defaults are enough, no network opens.
-- **Several machines**: `Protocol::Mqtts`, with the certificate and the accounts of your broker. For Zenoh, use a private
-  network or a VPN.
-- **MQTT adapter**: `m_tls = true`, with `m_ca_file` when your own authority signed the broker. Without TLS, the password
-  crosses the network in clear.
-- **REST adapter**: give it a token, leave it on 127.0.0.1, and put a server in front that brings HTTPS (below). Without
-  a token, it refuses to listen beyond the machine, unless `m_allow_anonymous` says so.
-- **Agents that arrive**: list the types you accept in `EnvironmentConfig::m_accepted_agent_types`.
-- **Nothing to administrate**: `EnvironmentConfig::m_admin = false`.
+## Known vulnerabilities
 
-### HTTPS in front of a REST adapter
+Every Monday, and whenever a crate changes, the Rust tools are checked against the RustSec database. Any vulnerability
+fails the check but these six, that we follow by name:
 
-The adapter speaks HTTP: over a network, the token would be read on the way. A server on the same machine brings HTTPS
-and passes the requests on. With [Caddy](https://caddyserver.com), which also gets the certificate:
+| Where | How many | What it does here | Waiting for |
+|---|---|---|---|
+| `rustls-webpki` 0.102.8, brought by `rumqttc` 0.25.1 | 5 | nothing: `rumqttc` takes an error type from it; a corrected version checks the certificates | a `rumqttc` that leaves it |
+| `zbus` 5.19.0, brought by AccessKit, for the screen readers under Linux | 1 (RUSTSEC-2026-0724) | another program of your session may cut a window of the tools off from the screen readers | an AccessKit that takes the corrected one |
 
-```
-agents.example.org {
-	reverse_proxy 127.0.0.1:8080
-}
-```
+The C++ libraries have no such weekly check. Their versions are pinned in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-The adapter keeps `m_host = "127.0.0.1"` and asks for its `m_token`, which the server passes on as it came. Read the
-token from a file or a variable of your system, not from the code.
+**Why Zenoh stays at 1.7.1.** The versions from 1.9.0 to 1.10.2 bring `lz4_flex` 0.10.0, which has a vulnerability
+(RUSTSEC-2026-0041). The C library of 1.7.1 holds an affected version too, but only uses it to compress, which this
+project never turns on.
 
 ## Known limits
 
-- Two people of the same network cannot be told apart, and no log says who did what.
-- A member of a namespace may flood it: the boxes of the agents have no bound, as in ActressMAS.
-- `rustls-webpki` 0.102.8 comes with `rumqttc` 0.25.1, in the Rust tools. It has five advisories. `rumqttc` uses it for
-  an error type only; the certificates are checked by a corrected version. The weekly audit ignores these five
-  by name.
-- `zbus` 5.19.0 comes with AccessKit, which serves the screen readers, in the windows of the Rust tools under Linux. A
-  message from another program of the session can cut the window off from D-Bus (RUSTSEC-2026-0724). No version of
-  AccessKit takes the corrected `zbus` yet. The weekly audit ignores this advisory by name too, and fails on any other.
-- Zenoh stays at 1.7.1: the versions from 1.9.0 to 1.10.2 bring `lz4_flex` 0.10.0 (RUSTSEC-2026-0041). The C library of 1.7.1 holds an
-  affected version too. It is used when the compression of Zenoh is on, which this project never turns on.
+- **Two people with a certificate of the same authority cannot be told apart**, and no log says who did what.
+- **Who may join may flood**: the box of an agent has no bound, as in ActressMAS.
+- **An agent in C# that moves to a container in C++ is lost**: [what works with the C#](docs/NETWORK.md#with-a-system-in-c).
 
-More: the roles of the administration channel in [docs/ADMIN.md](docs/ADMIN.md), the adapters in
-[docs/ADAPTERS.md](docs/ADAPTERS.md).
+More: [the administration](docs/ADMIN.md), [the adapters](docs/ADAPTERS.md).

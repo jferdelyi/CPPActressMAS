@@ -18,7 +18,7 @@ objects by value.
 | `Walk.h`, `Window.h` | how a look goes through the boxes of a space, and those of a plane across its edges |
 | `KeptApart.h` | the mark of a function kept out of its callers |
 | `SharedValue.h` | a value that the agents share, and when a change of it is read |
-| `EnvironmentRelays.h` | the two relays through which its agents and its member of the space call an environment |
+| `EnvironmentRelays.h` | the two relays through which its agents and its member of the namespace call an environment |
 | `PresenceTable.h` | the last presence of each environment, for a transport whose agents come and go |
 | `EnvironmentRecords.h` | what an environment remembers of the moves in progress and of the administration requests |
 

@@ -125,7 +125,7 @@ message AgentControl {
   repeated StreamPosition delivered = 6;
 }
 
-// Payload of a PRESENCE: a member of the space, an environment or a client (or a node, whose environment_id is its
+// Payload of a PRESENCE: a member of the namespace, an environment or a client (or a node, whose environment_id is its
 // node_id), announces itself.
 message Presence {
   string node_id = 1;

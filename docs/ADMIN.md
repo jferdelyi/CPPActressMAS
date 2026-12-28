@@ -1,55 +1,24 @@
 # The administration channel (cam-admin, version 1)
 
-The administration channel lets a tool look at a running multi-agent system and drive it without writing code: the
-environments of a namespace, their agents, one agent with its observables and its saved state; and, for a client
-allowed to act, pause an environment, run it turn by turn, add, remove or move an agent, create an environment or stop
-one. It is part of the protocol of CPPActressMAS, so a client in any language (the `cam` command line and the console,
-in Rust) speaks it with nothing but envelopes and JSON values.
+Every environment answers a channel that says what it is doing, and lets who may act on it. Most people never write to it:
+[`cam` and the console](../tools/README.md) do. This page is for who writes a tool, in any language.
 
-## How a request travels
-
-A request is an ordinary message of the protocol, addressed to an environment instead of an agent:
-
-| Envelope field | Value |
+| You may | Operations |
 |---|---|
-| `kind` | `Message` |
-| `target_kind` | `Environment` |
-| `target_id` | the id of the environment asked |
-| `sender_agent` | a reply address of the client: an agent id (at most 15 characters) that no agent has, new for each request |
-| `sender_environment` | the id of the sender: an environment, or a client (a member of the space that hosts no agent) |
-| `content_encoding`, `content` | the request, a JSON value (see Encodings) |
+| read | [`environment`](#environment), [`agents`](#agents), [`agent`](#agent), [`types`](#types) |
+| act | [`pause`, `resume`, `step`](#pause-resume-step), [`add`](#add), [`remove`](#remove), [`move`](#move), [`send`](#send), [`create`](#create), [`stop`](#stop) |
 
-The environment answers at its next turn boundary, while none of its agents runs, so reading never disturbs the
-simulation and an action applies between two turns. The answer is a message by id from the agent id `cam-admin` to the reply address, sent back to the
-environment the request came from. A client knows an environment from its presence (the list of the environments of
-the namespace); a request to an unknown environment is not sent.
+By default, your user acts from this machine, and a network only reads: [who can read and act](#who-can-read-and-act).
 
-**Environments only.** A client ([`PROTOCOL.md`](PROTOCOL.md), A client) has no administration channel and is in no list
-of environments: a request aimed at one ends at once, `UnknownDestination` in C++ and `unknown environment` in the Rust
-tools, and a client that receives one anyway (a tool written before version 1.2 of the protocol) counts it as rejected,
-with no answer.
+## Ask it
 
-**From inside the environment, by its name.** The service also answers a message sent to its name, `cam-admin`, from its
-own environment: an adapter reaches it with a route to that name and the payload alone ([`ADAPTERS.md`](ADAPTERS.md)), so
-any bus (MQTT, HTTP) exposes it without code of its own. The request is the same JSON value (or a JSON text, answered
-with a text), answered at the next turn boundary to its sender. The name is reserved: no agent nor adapter takes it (an
-agent of that name is refused when added or when it arrives by migration). An adapter carried by a client has no such
-service to ask: its request by name ends in `UnknownDestination`. A fragment of the name, a broadcast, or the
-name in a message that comes through the transport (whatever environment it names as its origin) never reaches the
-service: from elsewhere, a request is addressed to the id of the environment, and has the role of the way it came
-(see Who can read and act).
+**From a terminal**: `cam env info site`, `cam agent list site`, `cam env pause site`.
 
-**From another program**, the environment is first open to it: `Protocol::Loopback` for those of this machine, a network
-for the others ([`NETWORK.md`](NETWORK.md)).
-
-From a terminal, `cam` does all of this (`cam env info site`, `cam agent info site sensor-1`, `cam env pause site`,
-`cam agent move site sensor-1 labo`:
-[`tools/cam`](../tools/cam/README.md)); the envelopes, the flows and the machine bus under a request are in
-[`PROTOCOL.md`](PROTOCOL.md). From C++, `Environment::ask_environment(id, request, timeout)` and
-`cam::Client::ask_environment` do all of this and give the answer as a `std::future`. A client that hosts no agent is a `cam::Client`:
+**From C++**, with a [client](CONCEPTS.md#clients), or from an environment with the same function. The other program is open
+to this machine or to a network first ([NETWORK.md](NETWORK.md)):
 
 ``` cpp
-const cam::Client l_client({.m_protocol = cam::Protocol::Zenoh, .m_namespace = "site-lyon"});
+const cam::Client l_client({.m_protocol = cam::Protocol::Loopback, .m_namespace = "site-lyon"});
 for (const auto& l_info: l_client.environments()) {
 	auto l_reply = l_client.ask_environment(l_info.m_id, cam::json{{"cam-admin", 1}, {"op", "agents"}}, std::chrono::seconds(2));
 	if (const auto l_result = l_reply.get(); l_result) {
@@ -58,12 +27,28 @@ for (const auto& l_info: l_client.environments()) {
 }
 ```
 
-## Encodings
+Over Zenoh or MQTT, call `cam::transports::enable_all()` first.
 
-The request is a JSON value; it travels in any content encoding of the protocol: `Json` (JSON text), `MessagePack`,
-`CBOR`, `BSON`, `UBJSON`, `BJData`, or `Text` holding a JSON text. **The answer takes the encoding of the request**: a
-client that sends text reads text, a client that sends MessagePack reads MessagePack. The envelope itself uses the codec
-of the namespace (`protobuf`, `compact` or `json`), as every message does.
+**From a bus**, REST or MQTT: a route of the adapter to the request `cam-admin` ([ADAPTERS.md](ADAPTERS.md#routes)).
+
+**From another language**: join the namespace as a client ([PROTOCOL.md](PROTOCOL.md#a-client)), then send a message:
+
+| Field of the envelope | Value |
+|---|---|
+| `kind`, `target_kind` | `Message`, `Environment` |
+| `target_id` | the id of the environment, read in its presence |
+| `target_name` | empty; a name would be [one of its own requests](PROTOCOL.md#requests) |
+| `sender_agent` | where to answer: an id of 15 characters at most, new for each request |
+| `sender_environment` | your id |
+| `content_encoding`, `content` | the request: a JSON value in any encoding of the protocol, or a text that holds it |
+
+The answer comes back from the agent id `cam-admin`, in the encoding of the request.
+
+**When it answers.** Between two turns, while no agent runs: reading disturbs nothing, an action applies at once. Paused, an
+environment still answers.
+
+- **A client has no channel**: a request to one fails at once.
+- **`cam-admin` is a reserved name**: no agent nor adapter takes it.
 
 ## Requests and answers
 
@@ -86,13 +71,16 @@ request failed; any other field of it may be missing then.
                 "migrations_failed": 0, "migrations_unconfirmed": 0}}
 ```
 
-`mode` is `parallel`, `sequential` or `sequential_random`; `boundaries` counts the turn boundaries seen so far;
-`paused` says whether the environment is paused (below), `role` what the client may do there (Who can read and act);
-`statistics` are those of its transport (empty on the loopback joined without configuration). Of the migrations:
-`migrations_completed` counts the agents that arrived and started, and those that left once their destination proved
-their start; `migrations_failed` the refused, timed out and released ones; `migrations_unconfirmed` the agents that left
-without that proof (they run in their destination, or nowhere if it crashed); `stale_control` the answers about a
-migration already over ([`PROTOCOL.md`](PROTOCOL.md), Migration).
+| Field | What it says |
+|---|---|
+| `mode` | `parallel`, `sequential` or `sequential_random` |
+| `boundaries` | how many times it passed from a turn to the next, those without an agent included |
+| `paused`, `role` | is it on hold; what you may do here |
+| `statistics` | its counters on the network; empty when it joined none |
+
+Of the moves, in `statistics`: `migrations_completed` counts the agents that left or came and started;
+`migrations_failed`, those that stayed; `migrations_unconfirmed`, those that left without a proof that they started;
+`stale_control`, the answers about a move already over ([PROTOCOL.md](PROTOCOL.md#migration)).
 
 ### `agents`
 
@@ -108,9 +96,8 @@ migration already over ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 
 `type` is the wire name of the agent type (`null` for a type without one); `state` is `alive`, `dead` or `transit`.
 
-With `"observables": true`, each agent also gives its `observables`, as `agent` does, so a tool that draws every agent
-(the window of the wanderers reads their positions several times a second) asks once per environment instead of once per
-agent:
+With `"observables": true`, each one also gives its `observables`, as `agent` does: one request for a tool that draws them
+all.
 
 ```json
 {"cam-admin": 1, "op": "agents", "observables": true}
@@ -120,8 +107,6 @@ agent:
 {"cam-admin": 1, "op": "agents", "agents": [
   {"id": "MmNKy9XnjAp6KcS", "name": "sensor-1", "type": "Sensor", "state": "alive", "observables": {"celsius": 20.5}}]}
 ```
-
-Without the field, or with `false`, the rows are those above.
 
 ### `agent`
 
@@ -134,10 +119,9 @@ Without the field, or with `false`, the rows are those above.
  "observables": {"celsius": 20.5}, "saved_state": {"celsius": 20.5}}
 ```
 
-`observables` are the fields of what the agent shows (`Agent::show`), for the types that have a `to_json()`: an empty
-object if there is none. A field that several types give is that of the type shown first. An agent that stands somewhere
-also gives its place: `x` and `y` in a grid or a plane. `saved_state` is what its `save_state()` returns (`null`, with
-an `"error"`, when it throws).
+- **`observables`**: what the agent shows (`Agent::show`), for the types that have a `to_json()`; its `x` and `y` too, on a
+  grid or a plane. A field that two types give is that of the first shown.
+- **`saved_state`**: what its `save_state()` returns; `null`, with an `"error"`, when it throws.
 
 ### `types`
 
@@ -149,9 +133,8 @@ an `"error"`, when it throws).
 {"cam-admin": 1, "op": "types", "types": ["Keeper", "Sensor"]}
 ```
 
-The wire names of the agent types this environment accepts (`add` builds them, a migration brings them), sorted: those
-of the catalogue of the process (`add<T>()`, `CAM_AGENT_TYPE(T)`, `Environment::register_agent_type`), within
-`EnvironmentConfig::m_accepted_agent_types` when the environment has that list.
+The types that `add` can build, sorted: those of the program, within `EnvironmentConfig::m_accepted_agent_types` when there
+is that list. What may arrive from a network is stricter ([CONCEPTS.md](CONCEPTS.md#agents-that-move)).
 
 ### `pause`, `resume`, `step`
 
@@ -167,11 +150,8 @@ of the catalogue of the process (`add<T>()`, `CAM_AGENT_TYPE(T)`, `Environment::
 {"cam-admin": 1, "op": "resume", "paused": false}
 ```
 
-They call `Environment::pause()`, `step(turns)` and `resume()`, which a C++ program may call itself, from any thread.
-Paused, the environment runs no turn: at its turn boundary it still answers the channel, takes the messages that come in
-and serves its adapters. `step` runs `turns` turns (1 when absent), then holds again; the turns of several `step` add up,
-and `resume` drops those not run yet. `stop()` ends a paused simulation, and an environment that stops once it has no
-agent still does (`EnvironmentConfig::m_stop_if_empty`). `environment` tells `"paused"`.
+As the functions of the same names of `Environment`. On hold, it still answers, and takes the messages that come in. The turns
+of several `step` add up; `resume` forgets those not played yet.
 
 ### `add`
 
@@ -183,10 +163,8 @@ agent still does (`EnvironmentConfig::m_stop_if_empty`). `environment` tells `"p
 {"cam-admin": 1, "op": "add", "id": "Qx3vKd8LmN2pRtY", "name": "sensor-4", "type": "Sensor", "state": "alive"}
 ```
 
-The agent is built from its type, as one that arrives by migration: the factory of the catalogue gives it its name only.
-When `saved_state` is given (what its `save_state()` would return, as in the answer to `agent`), it then goes to its
-`load_state()`, which sets what its constructor does not. The agent is added
-as `add()` adds it: its `setup()` runs at the next turn. The answer gives its id.
+The agent is built with its name alone, then `saved_state`, when given, goes to its `load_state()`. Its `setup()` runs at the
+next turn.
 
 ### `remove`
 
@@ -198,8 +176,7 @@ as `add()` adds it: its `setup()` runs at the next turn. The answer gives its id
 {"cam-admin": 1, "op": "remove", "id": "MmNKy9XnjAp6KcS"}
 ```
 
-As `Environment::remove(id)`, for a removal decided outside the agent: it stops at once and is destroyed at the turn
-boundary.
+It stops at once.
 
 ### `move`
 
@@ -211,11 +188,8 @@ boundary.
 {"cam-admin": 1, "op": "move", "id": "MmNKy9XnjAp6KcS", "to": "7d0c1d5e-3a7b-4a8e-9a43-2b1b8f6c7d10"}
 ```
 
-The migration of the agent to the environment `to` (an id), as if the agent called `move()` itself, started at once, even
-while the environment is paused. The answer says it started: the agent then shows `"transit"` here while the offer
-waits. Once the destination accepts it, it is listed nowhere until it starts there: it then shows in the `agents` of
-the destination, where its `setup()` runs again. If the destination refuses it, or releases it, it stays here, or comes
-back, and resumes ([`PROTOCOL.md`](PROTOCOL.md), Migration).
+As if the agent called `move()`, even on hold. The answer says that it started, not that it arrived: the agent shows
+`"transit"` here, then appears among the `agents` of `to`. Refused there, it stays.
 
 ### `send`
 
@@ -227,9 +201,8 @@ back, and resumes ([`PROTOCOL.md`](PROTOCOL.md), Migration).
 {"cam-admin": 1, "op": "send", "id": "MmNKy9XnjAp6KcS"}
 ```
 
-A message to an agent, that it reads at its next turn. A `content` that is a string is a text for the agent; any other
-value is JSON. The answer says that the agent has it, not what it does with it. No client writes to an agent without the
-channel: this message needs the role act, as every action.
+The agent reads it at its next turn. A string is a text for it, any other value is JSON. Without the channel, no client writes
+to an agent.
 
 ### `create`
 
@@ -241,10 +214,8 @@ channel: this message needs the role act, as every action.
 {"cam-admin": 1, "op": "create", "name": "zone-5"}
 ```
 
-An environment is created by its program, not by another environment: the environment asked passes the name to the
-factory its program gave it (`Environment::set_environment_factory`), at its turn boundary. The factory builds the
-environment, connects it and starts it as the program does for the others; the new one then shows in the presence of
-the namespace. A program that gives no factory creates no environment through the channel.
+The environment asked passes the name to the function its program gave to `Environment::set_environment_factory`, which builds
+the new one, connects it and starts it. Without that function, it is refused.
 
 ### `stop`
 
@@ -256,9 +227,7 @@ the namespace. A program that gives no factory creates no environment through th
 {"cam-admin": 1, "op": "stop"}
 ```
 
-As `Environment::stop()`: the answer leaves, then the simulation ends at the next turn boundary and `start()` returns in
-the program, which decides what comes next (a program may disconnect the environment, so that it leaves the presence).
-Its agents stop with it.
+The answer leaves, then `start()` returns in the program, which decides what comes next.
 
 ### Errors
 
@@ -292,33 +261,21 @@ read.
 
 ## Who can read and act
 
-A request has a role, given by the way it came; the role says what it may do:
+A request has the role of the way it came by:
 
-| Role | May |
-|---|---|
-| `read` | `environment`, `agents`, `agent`, `types` |
-| `act` | all the operations |
-| `none` | nothing: every request is refused |
-
-| A request that comes | Role by default | Set by |
+| It comes from | Role by default | Set by |
 |---|---|---|
-| from the program: an agent of the environment, or its code through the functions of the environment, by the name `cam-admin` | `act` | (always) |
-| from the machine: the same process or another process of the same user, through the loopback | `act` | `EnvironmentConfig::m_admin_rights.m_machine` |
-| from the network (Zenoh, MQTT) | `read` | `EnvironmentConfig::m_admin_rights.m_network` |
-| from an adapter, by the name `cam-admin` | `read` | the role given to `Environment::attach(adapter, role)` |
+| the program itself | `act` | (always) |
+| this machine, the same user | `act` | `EnvironmentConfig::m_admin_rights.m_machine` |
+| a network | `read` | `EnvironmentConfig::m_admin_rights.m_network` |
+| an adapter | `read` | the role given to `Environment::attach(adapter, role)` |
 
-The machine acts by default because only its user reaches it: the processes of the machine meet in a folder of the
-namespace, under `/tmp/cam-<uid>` on macOS and Linux, in the temporary folder of the user under Windows, or under
-`CAM_LOCAL_DIR`. On macOS and Linux, that folder is closed to the other users (mode 700) and its parent is one they
-cannot write in (`/tmp/cam-<uid>` is closed too; a parent given by `CAM_LOCAL_DIR` is checked, not changed): otherwise
-the machine bus does not open, and the environment stays on the loopback of its process; `cam` and the console, which
-have nothing else to join, say which folder is refused and why. Under Windows, the temporary folder of the user is closed
-to the other users by the system. The network reads by default because anyone who joins
-the namespace reaches it: acting from the network is opened on purpose, on a network where everyone who joins may act.
-An adapter brings what its bus lets in (an MQTT topic, an HTTP port), so it reads unless it is attached with the role
-`act`.
+`read` allows the four operations that read, `act` all of them, `none` nothing. The answer to `environment` gives yours, so that a
+tool shows what it may do before it asks. `EnvironmentConfig::m_admin = false` turns the channel off for everyone.
 
-`environment` tells the role of the client (`"role"`), so a tool shows what it may do before it asks. A role does not tell
-two people of the same network apart; that needs an identity the environment can check, not there yet.
-`EnvironmentConfig::m_admin = false` turns the channel off for an environment, whatever the role; its saved states and
-observables are then never shown.
+- **On a machine**, the programs meet in a folder closed to the other users: `/tmp/cam-<user id>` on macOS and Linux, the
+  temporary folder of the user under Windows, or the one that `CAM_LOCAL_DIR` names. If another user could write there, it is not
+  used: `cam doctor` says why.
+- **On a network**, whoever joins may read, saved states included. Open `act` only where you trust everyone who joins:
+  with [certificates](CERTIFICATES.md), they are those you signed.
+- **Two people of the same network** cannot be told apart.

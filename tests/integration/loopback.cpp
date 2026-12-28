@@ -252,7 +252,7 @@ namespace {
 		std::string m_label;
 	};
 
-	// Declares functions with the names of what the environment does for its member of the space: they are its own,
+	// Declares functions with the names of what the environment does for its member of the namespace: they are its own,
 	// and replace none of them.
 	struct HomonymEnvironment final : cam::Environment {
 		HomonymEnvironment() : Environment({.m_turns = 1, .m_mode = Mode::Sequential}) {}

@@ -51,7 +51,7 @@ namespace cam {
 	}
 
 	/**
-	 * Ask the processor to load what is around a place in a grid: its row, the one before and the one after. The first
+	 * Ask the processor to load what is around a place in a space: its row, the one before and the one after. The first
 	 * and the last rows have no neighbour there: an address outside is ignored by the processor.
 	 * @param p_place The place
 	 * @param p_row_bytes How many bytes from a row to the next one
@@ -59,7 +59,7 @@ namespace cam {
 	inline void read_ahead_around(const void* p_place, const std::size_t p_row_bytes) {
 		const auto l_place = reinterpret_cast<std::uintptr_t>(p_place);
 		for (const std::uintptr_t l_near: {l_place - p_row_bytes, l_place, l_place + p_row_bytes}) {
-			// NOLINTNEXTLINE(performance-no-int-to-ptr): an address that may be outside the grid, never read
+			// NOLINTNEXTLINE(performance-no-int-to-ptr): an address that may be outside the space, never read
 			read_ahead(reinterpret_cast<const void*>(l_near), 1);
 		}
 	}

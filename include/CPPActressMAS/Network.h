@@ -227,13 +227,13 @@ namespace cam {
 	};
 
 	/**
-	 * What a member of a space is: an environment, which hosts agents, or a client, which only asks them and carries
+	 * What a member of a namespace is: an environment, which hosts agents, or a client, which only asks them and carries
 	 * adapters (cam::Client). Values of the wire (envelope.proto).
 	 **/
 	enum class PresenceKind : std::uint8_t { Environment = 0, Client = 1 };
 
 	/**
-	 * What an environment knows about another member of its space (snapshot value, never a pointer).
+	 * What an environment knows about another member of its namespace (snapshot value, never a pointer).
 	 **/
 	struct EnvironmentInfo {
 		/**

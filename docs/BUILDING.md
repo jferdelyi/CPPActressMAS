@@ -42,6 +42,7 @@ are there. With them, unpack the archives yourself and name their folders, such 
 | `CAM_TRANSPORT_ZENOH` | OFF | the Zenoh transport |
 | `CAM_TRANSPORT_ACTRESSMAS` | OFF | the transport of the ActressMAS server |
 | `CAM_ADAPTER_REST` | OFF | the REST adapter |
+| `CAM_ADAPTER_REST_TLS` | ON, OFF under Windows | its HTTPS, when OpenSSL is found |
 | `CAM_ADAPTER_MQTT` | ON with the MQTT transport | the MQTT adapter |
 | `CAM_MIMALLOC` | OFF | [mimalloc](../allocator/README.md) for the programs that link it (macOS and Linux) |
 | `CAM_NATIVE_ARCH` | OFF | a Release for the building machine only (GCC and Clang) |
