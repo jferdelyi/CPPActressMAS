@@ -152,6 +152,17 @@ TEST_CASE("messages from outside the agents") {
 											  "pupil-bob: {\"by\":\"part of a name\"}", "pupil-bob: to all"});
 }
 
+TEST_CASE("an agent open to the outside, then closed again") {
+	cam::Environment l_environment(sequential(3));
+	//! [private]
+	const cam::AgentId l_ada = l_environment.add<Listener>("ada");
+	REQUIRE(l_environment.make_public(l_ada));  // the outside asks "ada", and writes to its id
+	l_environment.make_private(l_ada);   // refused again
+	//! [private]
+	auto l_reply = l_environment.ask("ada", "anyone?", std::chrono::seconds(1));
+	CHECK(l_reply.get().error().m_code == cam::ErrorCode::UnknownDestination);
+}
+
 TEST_CASE("bytes from outside the agents") {
 	g_notes.clear();
 	cam::Environment l_environment(sequential(3));

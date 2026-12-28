@@ -875,7 +875,8 @@ bool cam::Member::is_uninvited(const transport::Envelope& p_envelope) const {
 		return true;
 	}
 	const auto l_agent = AgentId::parse(p_envelope.m_target_id);
-	return !l_agent || !m_correspondents.wrote_to(*l_agent, p_envelope.m_sender_agent, p_envelope.m_sender_name);
+	return !l_agent || (!m_host.is_public(*l_agent) &&
+						!m_correspondents.wrote_to(*l_agent, p_envelope.m_sender_agent, p_envelope.m_sender_name));
 }
 
 std::pair<cam::AgentId, cam::FutureReply> cam::Member::open_ask(const std::chrono::milliseconds p_timeout) const {
@@ -894,7 +895,7 @@ std::pair<cam::AgentId, cam::FutureReply> cam::Member::open_ask(const std::chron
 bool cam::Member::is_hidden(const AgentId& p_sender_id) const {
 	static const AgentId s_environment(ENVIRONMENT_SENDER);
 	static const AgentId s_admin(Admin::NAME);
-	return p_sender_id != s_environment && p_sender_id != s_admin;
+	return p_sender_id != s_environment && p_sender_id != s_admin && !m_host.is_public(p_sender_id);
 }
 
 std::string cam::Member::environment_name(const std::string& p_environment_id) const {

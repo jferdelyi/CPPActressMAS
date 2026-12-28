@@ -15,9 +15,10 @@
  *                                                                        *
  **************************************************************************/
 
-// The world outside asks the system, never an agent: the environment says what it answers, and how. It gives the average
-// temperature of its rooms itself, and lets an agent, the valve, take its time to answer another request. Who asks knows
-// neither the rooms nor the valve. First the program that runs the agents asks, then a client, as another program would.
+// The world outside asks the system: the environment says what it answers, and how. It gives the average temperature of
+// its rooms itself, and lets an agent, the valve, take its time to answer another request, without showing it. Its agents
+// are private, but for the one it opens: the hall. First the program that runs the agents asks, then a client, as another
+// program would.
 
 #include <chrono>
 #include <iostream>
@@ -92,7 +93,7 @@ int main() {
 	cam::Environment l_building(
 		{.m_network = l_network, .m_endpoint = {.m_name = "building"}, .m_stop_if_empty = false});
 	l_building.add<Room>("boiler", 61.0);
-	l_building.add<Room>("hall", 19.0);
+	const cam::AgentId l_hall = l_building.add<Room>("hall", 19.0);
 	l_building.add<Room>("office", 22.0);
 	l_building.add<Valve>("valve");
 
@@ -109,6 +110,13 @@ int main() {
 	});
 	l_building.answer_by("valve order", "valve");  // the second by an agent, whose name stays here
 	//! [answer]
+	//! [public]
+	// Every agent is private: this one alone is opened, and the outside asks it by its name
+	if (!l_building.make_public(l_hall)) {
+		std::cout << "no hall" << std::endl;
+		return 1;
+	}
+	//! [public]
 
 	const cam::Run l_simulation = l_building.start_in_background();  // stopped and awaited at the end of main
 
@@ -128,8 +136,9 @@ int main() {
 	}
 	std::cout << "temperature: " << outcome(l_visitor.ask("building", "temperature", {}, 5s).get()) << std::endl;
 	//! [client]
-	// The valve is there, and nobody outside reaches it by its name
+	// The valve is there, and nobody outside reaches it by its name; the hall is public
 	std::cout << "valve: " << outcome(l_visitor.ask("building", "valve", "open", 5s).get()) << std::endl;
+	std::cout << "hall: " << outcome(l_visitor.ask("building", "hall", "how warm?", 5s).get()) << std::endl;
 
 	return 0;
 }

@@ -21,6 +21,7 @@
 #include <CPPActressMAS/Environment.h>
 
 #include <stdexcept>
+#include <unordered_set>
 
 #include <CPPActressMAS/detail/Admin.h>
 #include <CPPActressMAS/detail/Requests.h>
@@ -65,6 +66,32 @@ void cam::Environment::answer_by(const std::string& p_request, const std::string
 	m_requests->declare(p_request, {{}, p_agent_name});
 }
 
+cam::Result<void> cam::Environment::make_public(const AgentId& p_agent_id) {
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	const AgentPointer l_inserted = m_agent_collection.get(p_agent_id);
+	const AgentPointer l_agent = l_inserted ? l_inserted : m_agent_collection.get_pending(p_agent_id);
+	if (!l_agent || l_agent->is_dead()) {
+		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
+						  "no agent " + p_agent_id.str() + " here to open");
+	}
+	l_agent->m_state.fetch_or(Agent::PUBLIC);
+	return {};
+}
+
+void cam::Environment::make_private(const AgentId& p_agent_id) {
+	const std::shared_lock<std::shared_mutex> l_lock(m_agent_collection.m_agents_mutex);
+	const AgentPointer l_inserted = m_agent_collection.get(p_agent_id);
+	if (const AgentPointer l_agent = l_inserted ? l_inserted : m_agent_collection.get_pending(p_agent_id)) {
+		l_agent->m_state.fetch_and(static_cast<std::uint8_t>(~Agent::PUBLIC));
+	}
+}
+
+bool cam::Environment::is_public(const AgentId& p_id) const {
+	const AgentPointer l_pending = m_agent_collection.find(p_id) ? nullptr : m_agent_collection.get_pending(p_id);
+	const Agent* const l_agent = l_pending ? l_pending.get() : m_agent_collection.find(p_id);
+	return l_agent && !l_agent->is_dead() && (l_agent->m_state.load() & Agent::PUBLIC) != 0;
+}
+
 cam::FutureReply cam::Environment::ask(const std::string& p_request, Content p_content,
 									   const std::chrono::milliseconds p_timeout) const {
 	return adapter_ask(AdminRole::Act, p_request, std::move(p_content).take(), p_timeout);
@@ -102,6 +129,24 @@ cam::Result<void> cam::Environment::take_request(const AgentId& p_sender_id, con
 												 const bool p_is_answered, const Message::Origin p_origin) const {
 	const auto l_answerer = m_requests->find(p_request);
 	if (!l_answerer) {
+		// Not a request: the first agent of that name open to the outside, past the private ones that share it
+		std::unordered_set<AgentId> l_private;
+		const auto [l_first, l_last] = m_agent_collection.agents_by_name().equal_range(p_request);
+		for (auto l_it = l_first; l_it != l_last; ++l_it) {
+			if (!is_public(l_it->second)) {
+				l_private.insert(l_it->second);
+			}
+		}
+		for (const auto& l_agent: m_agent_collection.pending_named(p_request)) {
+			if (!is_public(l_agent->id())) {
+				l_private.insert(l_agent->id());
+			}
+		}
+		AgentPointer l_hold;
+		if (Agent* const l_agent = find_first_agent(p_request, false, l_hold, &l_private)) {
+			l_agent->receive(make_message(p_sender_id, p_sender_name, l_agent->id(), std::move(p_content), p_origin));
+			return {};
+		}
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
 						  "this environment does not answer the request " + p_request);
 	}

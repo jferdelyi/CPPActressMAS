@@ -17,7 +17,7 @@ build/core/Examples/Hello
 | [03-broadcast](03-broadcast/README.md) | `Broadcast` | a message to everyone, then to a group |
 | [04-objects](04-objects/README.md) | `Objects` | a type of your own in a message |
 | [05-observables](05-observables/README.md) | `Observables` | seeing the others without a message |
-| [06-ask](06-ask/README.md) | `Ask` | the outside asks the system, which answers itself or through an agent |
+| [06-ask](06-ask/README.md) | `Ask` | the outside asks the system, which answers itself, through an agent, or opens one |
 | [07-save-restore](07-save-restore/README.md) | `SaveRestore` | the state of an agent, saved and taken back |
 
 ## Link

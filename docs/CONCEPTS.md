@@ -10,7 +10,7 @@ What you know already is in [FROM_CSHARP.md](FROM_CSHARP.md). You need none of t
 | see and share | [Showing and looking](#showing-and-looking) · [Shared values](#shared-values) · [Spaces](#spaces) · [Order in parallel](#order-in-parallel) |
 | talk | [Asking an agent](#asking-an-agent) · [Later](#later) · [Conversations](#conversations) · [What was not delivered](#what-was-not-delivered) |
 | run | [In the background, on hold](#in-the-background-on-hold) · [A state kept](#a-state-kept) |
-| go outside | [Requests to the environment](#requests-to-the-environment) · [Environments that meet](#environments-that-meet) · [Agents that move](#agents-that-move) · [Clients](#clients) · [Adapters](#adapters) · [Administration](#administration) |
+| go outside | [Requests to the environment](#requests-to-the-environment) · [Public and private](#public-and-private) · [Environments that meet](#environments-that-meet) · [Agents that move](#agents-that-move) · [Clients](#clients) · [Adapters](#adapters) · [Administration](#administration) |
 
 ## Showing and looking
 
@@ -248,8 +248,8 @@ business: tomorrow there will be more of them, or others.
 
 **In C#**, nothing: another program joins with agents, and must know the names of yours.
 
-**Here, the outside never reaches an agent.** The environment declares what it answers, itself or through an agent that
-stays hidden:
+**Here, the outside asks the environment, not its agents.** The environment declares what it answers, itself or through an
+agent that stays hidden:
 
 ``` cpp
 l_environment.answer("temperature", [&](const cam::Message&) {  // between two turns, while no agent runs
@@ -266,8 +266,46 @@ const auto l_answer = l_operator.ask("building", "temperature", {}, std::chrono:
 **Not between agents**: they write to each other. **Never wait for the future inside an agent**: it holds the simulation.
 
 **Who may ask.** Everyone who joins the namespace, and every adapter with a route to it. What is not declared is refused,
-and so is a message sent straight to an agent. A request that acts on something deserves a check of its content; to let
-in only those you know, use [certificates](CERTIFICATES.md).
+and so is a message sent straight to a private agent. A request that acts on something deserves a check of its content; to
+let in only those you know, use [certificates](CERTIFICATES.md).
+
+Example: [06-ask](../Examples/06-ask/README.md).
+
+## Public and private
+
+**The problem.** Which agents may the outside see? An environment is like an object: its requests are its public functions,
+its agents are its private members.
+
+**In C#**, all are public: who connects reaches every agent it can name.
+
+**Here, an agent is private until its environment opens it**, one by one, never by itself:
+
+``` cpp
+struct Station : cam::Agent {
+	explicit Station(const std::string& name) : Agent(name) {}
+};
+const cam::AgentId l_station = l_environment.add<Station>("station 07");
+const bool l_open = static_cast<bool>(l_environment.make_public(l_station));  // this one alone; make_private() closes it
+```
+
+| The environment writes | The outside may | Who signs the answer |
+|---|---|---|
+| nothing | nothing: refused, and counted | nobody |
+| `answer`, `answer_by` | make that request | the environment: the agent stays hidden |
+| `make_public(id)` | ask this agent by its name, write to its id | the agent |
+
+**The outside** is a client with its adapters, a bus behind its routes, and whoever calls `ask`. **Inside**, `send` reaches
+any agent by its id: the program that holds the environment, an adapter you attach to it, the agents of linked
+environments.
+
+- A declared request comes before a public agent of the same name.
+- An agent that moves is private where it arrives: that environment decides.
+- An agent that writes to an adapter gives it its id, and may get an answer.
+- A public agent receives anything from anyone who joins: it checks what it reads.
+- Private is closed, not secret: [SECURITY.md](../SECURITY.md#known-limits) says what the network still shows.
+
+Prefer a request: you may change the agents behind it. Open an agent when the outside must tell it from the others, such
+as a station among a thousand.
 
 Example: [06-ask](../Examples/06-ask/README.md).
 

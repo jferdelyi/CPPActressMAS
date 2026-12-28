@@ -7,7 +7,7 @@ cam_add_doctest(loopback cam_loopback_tests loopback.cpp)
 # Three-step agent migration between environments connected through the loopback transport.
 cam_add_doctest(migration cam_migration_tests migration.cpp)
 
-# What the outside sees of an agent that moves: a request it answers.
+# What the outside sees of an agent that moves: a request it answers, an agent made public.
 cam_add_doctest(migration_requests cam_migration_requests_tests migration_requests.cpp)
 
 # The answers of one environment to each offer and each control of a migration, written by a bare endpoint.

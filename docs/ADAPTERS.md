@@ -9,14 +9,15 @@ An adapter joins an environment to a bus that knows nothing of agents: HTTP, MQT
 | the bus | gives an order | a station publishes its power |
 | an agent | writes to the adapter, which acts on the bus | the supervisor lowers the setpoint of a station |
 
-**The bus never reaches an agent.** It makes requests, by their names, and the environment answers those it declared:
+**The bus asks the environment.** It makes requests, by their names, and the environment answers those it declared:
 
 ``` cpp
 l_environment.answer("state", [&](const cam::Message&) { return l_environment.agents_count(); });  // answered here
 l_environment.answer_by("power", "supervisor");                                                    // or by an agent
 ```
 
-Any other request is refused ([06-ask](../Examples/06-ask/README.md)). The example
+A request may also name an agent the environment opened with `make_public`. Any other is refused
+([06-ask](../Examples/06-ask/README.md)). The example
 [11-adapter](../Examples/11-adapter/README.md) plays a site of charging stations, over HTTP and over MQTT.
 
 Between your own programs, you need no adapter: [link the environments](NETWORK.md).

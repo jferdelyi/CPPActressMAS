@@ -39,8 +39,9 @@ namespace cam {
 
 	/**
 	 * A program that talks to environments without hosting agents: a tool, a console, a gateway that only relays. It joins
-	 * a namespace when built and leaves it when destroyed; in between, it asks the environments, from any thread. It never
-	 * reaches an agent: an environment answers the requests it declared (Environment::answer), and nothing else.
+	 * a namespace when built and leaves it when destroyed; in between, it asks the environments, from any thread. It
+	 * reaches what an environment opened: the requests it declared (Environment::answer), its public agents
+	 * (Environment::make_public), and nothing else.
 	 * A client is a member of the namespace, not an environment: it announces itself as a client, has no agent, no turn and
 	 * no administration channel, and no list of environments shows it; its replies and its adapters are reached all the
 	 * same. Inside, its member of the namespace (detail/Member.h) and the thread that serves it. A program that hosts agents
@@ -98,7 +99,8 @@ namespace cam {
 																	  std::chrono::milliseconds p_timeout) const;
 
 		/**
-		 * Ask an environment one of the requests it answers (Environment::answer, Environment::answer_by).
+		 * Ask an environment one of the requests it answers (Environment::answer, Environment::answer_by), or one of its
+		 * public agents by its name (Environment::make_public).
 		 * @param p_environment The environment, by its name or its id
 		 * @param p_request The name of the request
 		 * @param p_content What comes with it: a text, a JSON value, bytes, a type of the program (Content)
@@ -194,6 +196,11 @@ namespace cam {
 			 * A client has no agent.
 			 **/
 			bool is_question(const AgentId&) const override { return false; }
+
+			/**
+			 * A client has no agent.
+			 **/
+			bool is_public(const AgentId&) const override { return false; }
 
 			/**
 			 * A client has no handler.

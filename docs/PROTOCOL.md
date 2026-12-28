@@ -259,8 +259,8 @@ addresses, with a node id and an id (UUID version 4), and announces itself with 
 
 | A client | |
 |---|---|
-| may | make the [requests](#requests) that an environment declared, and [administer](ADMIN.md) it as far as it allows |
-| may not | write to an agent, whatever way it names it: refused, and counted (`rejected`) |
+| may | make the [requests](#requests) that an environment declared, write by id to a public agent, and [administer](ADMIN.md) it as far as it allows |
+| may not | write to a private agent, nor to any by name, fragment or broadcast: refused, and counted (`rejected`) |
 | may, as an exception | answer by id an agent that wrote to one of its adapters first |
 | is not | an environment: in no list, and an administration request or an agent sent to it is refused |
 
@@ -268,16 +268,18 @@ A program older than 1.2 reads a client as an environment without agents.
 
 ## Requests
 
-What an environment declared with `answer` or `answer_by`. A request is a `Message` to the EnvIn address of the environment:
+What an environment declared with `answer` or `answer_by`, or an agent it opened with `make_public`. A request is a `Message` to the EnvIn address of the environment:
 
 | Field | Value |
 |---|---|
 | `target_kind`, `target_id` | `Environment`, the id of the environment |
-| `target_name` | the name of the request; empty for the [administration](ADMIN.md) |
+| `target_name` | the name of the request, else of a public agent; empty for the [administration](ADMIN.md) |
 | `sender_agent` | where to answer: an id of 15 characters at most, new for each request |
 | `content_encoding`, `content` | what it needs |
 | `first_only` | true for an order: no answer is sent, not even a refusal |
 
-The answer is a `Message` by id to `sender_agent`, at the EnvIn address of who asked. Its sender is `cam-environment`, whichever agent
-answered. A refusal has the `target_name` `cam-refused`, and says why in its content, such as `unknown destination` when nobody
+The answer is a `Message` by id to `sender_agent`, at the EnvIn address of who asked. Its sender is `cam-environment`, with
+the name of the environment, whichever private agent answered; a public agent signs its own.
+
+A refusal has the `target_name` `cam-refused`, and says why in its content, such as `unknown destination` when nobody
 answers that request.

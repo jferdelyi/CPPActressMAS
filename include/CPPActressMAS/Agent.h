@@ -124,7 +124,12 @@ namespace cam {
 		static constexpr std::uint8_t INSERTED = 2;
 
 		/**
-		 * DEAD and INSERTED, changed by one atomic operation each (any thread may stop the agent while the simulation
+		 * Bit of m_state: the environment opened the agent to the outside (Environment::make_public()).
+		 **/
+		static constexpr std::uint8_t PUBLIC = 4;
+
+		/**
+		 * DEAD, INSERTED and PUBLIC, changed by one atomic operation each (any thread may stop the agent while the simulation
 		 * thread inserts it): of a stop and an insertion that race, exactly one sees the other, so the collection counts a
 		 * stopped agent once, and only while it holds it.
 		 **/

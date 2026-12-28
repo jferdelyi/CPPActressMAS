@@ -15,8 +15,8 @@
  *                                                                        *
  **************************************************************************/
 
-// The door of an environment (Environment::answer, Environment::answer_by): the outside names a request, never an agent.
-// What is not declared is refused, and what a client sends straight to an agent is refused and counted.
+// The door of an environment (Environment::answer, answer_by, make_public): the outside names a request, or a public agent.
+// What is not declared is refused, and what a client sends straight to a private agent is refused and counted.
 
 #include <doctest/doctest.h>
 
@@ -214,6 +214,78 @@ TEST_CASE("what leaves for a client holds neither the id nor the name of the age
 	CHECK(l_text.find(l_house.m_hall.str()) == std::string::npos);
 }
 
+TEST_CASE(
+	"an agent made public is reached by its name and its id, signs its answers, and its neighbours stay private") {
+	for (const Mode l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
+		CAPTURE(static_cast<int>(l_mode));
+		House l_house("requests-public", l_mode);
+		cam::Client l_client(House::loopback("requests-public"));
+		const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
+		REQUIRE(l_client.attach(l_bus));
+		const cam::Run l_run = l_house.start_in_background();
+		REQUIRE(l_client.wait_for_environment("house", 10s));
+		CHECK(outcome(l_client.ask("house", "hall", "hi", 5s)) == "error:unknown destination");  // private at first
+		REQUIRE(l_house.make_public(l_house.m_hall));
+
+		// By its name, from this program and from another
+		const auto l_near = l_house.ask("hall", "near", 5s).get();
+		const auto l_far = l_client.ask("house", "hall", "far", 5s).get();
+		REQUIRE(l_near);
+		REQUIRE(l_far);
+		CHECK(l_near.value()->to_string() == "re:near");
+		CHECK(l_far.value()->to_string() == "re:far");
+		for (const auto& l_reply: {l_near.value(), l_far.value()}) {
+			CHECK(l_reply->sender() == l_house.m_hall);
+			CHECK(l_reply->sender_name() == "hall");
+		}
+		// By its id, from an adapter, which it answers
+		REQUIRE(l_bus->context()->send(l_house.m_hall, "by id"));
+		REQUIRE(cam::test::wait_until([&l_bus] { return l_bus->received().size() == 1; }, 5s));
+		CHECK(l_bus->received().front().m_text == "re:by id");
+
+		// Its neighbour is as private as before, by its name and by its id
+		const auto l_attic = l_house.agent_by_name("attic");
+		REQUIRE(l_attic);
+		CHECK(outcome(l_client.ask("house", "attic", "hi", 5s)) == "error:unknown destination");
+		std::uint64_t l_rejected = l_house.statistics().m_rejected;
+		REQUIRE(l_bus->context()->send(*l_attic, "hi"));
+		CHECK(cam::test::wait_until([&] { return l_house.statistics().m_rejected > l_rejected; }, 5s));
+
+		// Closed again
+		l_house.make_private(l_house.m_hall);
+		CHECK(outcome(l_client.ask("house", "hall", "closed", 5s)) == "error:unknown destination");
+		CHECK(outcome(l_house.ask("hall", "closed", 5s)) == "error:unknown destination");
+		CHECK(g_recorder.count_of("hall:closed") == 0);
+		CHECK(g_recorder.count_of("attic:hi") == 0);
+	}
+}
+
+TEST_CASE("a declared request comes before a public agent of its name, and a private one of that name is passed over") {
+	House l_house("requests-order");
+	const cam::AgentId l_second = l_house.add<Room>("hall", 21.0);
+	REQUIRE(l_house.make_public(l_second));  // added, not inserted yet
+	const cam::Run l_run = l_house.start_in_background();
+	const auto l_reply = l_house.ask("hall", "who?", 5s).get();
+	REQUIRE(l_reply);
+	CHECK(l_reply.value()->sender() == l_second);
+	l_house.answer("hall", [](const cam::Message&) { return cam::Content("the house"); });
+	CHECK(outcome(l_house.ask("hall", "who?", 5s)) == "the house");
+}
+
+TEST_CASE("an agent that is not here cannot be made public, and one removed is reached no more") {
+	House l_house("requests-gone");
+	const auto l_nobody = l_house.make_public(cam::AgentId::generate());
+	REQUIRE_FALSE(l_nobody);
+	CHECK(l_nobody.error().m_code == ErrorCode::UnknownDestination);
+	l_house.make_private(cam::AgentId::generate());  // private already
+	REQUIRE(l_house.make_public(l_house.m_hall));
+	const cam::Run l_run = l_house.start_in_background();
+	REQUIRE(outcome(l_house.ask("hall", "hi", 5s)) == "re:hi");
+	l_house.remove(l_house.m_hall);
+	CHECK(outcome(l_house.ask("hall", "hi", 1s)) == "error:unknown destination");
+	CHECK_FALSE(l_house.make_public(l_house.m_hall));
+}
+
 TEST_CASE("a request that nobody declared is refused at once, here and from a client, and counted") {
 	House l_house("requests-unknown");
 	l_house.answer_by("lost", "nobody");  // its agent is not there
@@ -350,6 +422,34 @@ TEST_CASE("what a client sends straight to an agent is refused and counted, what
 	}
 	std::this_thread::sleep_for(100ms);
 	CHECK(g_recorder.count() == 0);
+}
+
+TEST_CASE("a public agent is written to by its id alone: a broadcast, a name and a fragment stay refused") {
+	House l_house("requests-ways");
+	REQUIRE(l_house.make_public(l_house.m_hall));
+	const cam::Run l_run = l_house.start_in_background();
+	cam::test::Forger l_forger("requests-ways");
+	using cam::transport::TargetKind;
+	std::uint64_t l_rejected = l_house.statistics().m_rejected;
+	for (const TargetKind l_kind: {TargetKind::Name, TargetKind::Fragment, TargetKind::Broadcast, TargetKind::Id}) {
+		CAPTURE(static_cast<int>(l_kind));
+		const std::string l_text = "way " + std::to_string(static_cast<int>(l_kind));
+		cam::transport::Envelope l_envelope = l_forger.endpoint().make_envelope(cam::transport::EnvelopeKind::Message);
+		l_envelope.m_sender_agent = cam::AgentId::generate().str();
+		l_envelope.m_target_kind = l_kind;
+		l_envelope.m_target_id = l_kind == TargetKind::Id ? l_house.m_hall.str() : std::string();
+		l_envelope.m_target_name = l_kind == TargetKind::Id || l_kind == TargetKind::Broadcast ? "" : "hall";
+		l_envelope.m_content_encoding = cam::ContentEncoding::Text;
+		l_envelope.m_content.assign(l_text.begin(), l_text.end());
+		l_forger.send(l_house.id(), std::move(l_envelope));
+		if (l_kind == TargetKind::Id) {
+			CHECK(cam::test::wait_until([&] { return g_recorder.count_of("hall:" + l_text) == 1; }, 5s));
+		} else {
+			++l_rejected;
+			CHECK(cam::test::wait_until([&] { return l_house.statistics().m_rejected == l_rejected; }, 5s));
+		}
+	}
+	CHECK(g_recorder.count() == 1);  // the hall, by its id
 }
 
 TEST_CASE("an adapter of a client writes back to an agent that wrote to it, and to no other") {

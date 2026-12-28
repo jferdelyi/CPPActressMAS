@@ -172,13 +172,15 @@ moves: show it again in `load_state()` or `setup()`. With a `to_json()`, a view 
 |---|---|
 | `answer(request, function)` | declares a request the outside may make; the function answers it, between two turns ([06-ask](Examples/06-ask/README.md)) |
 | `answer_by(request, agent_name)` | the same, answered by an agent, in its own time; nobody outside sees which one |
-| `ask(request, content, timeout)` | makes a request; a `FutureReply`, the `std::future` of its answer |
+| `make_public(id)`, `make_private(id)` | opens an agent to the outside, by its name and its id; closes it again |
+| `ask(request, content, timeout)` | makes a request, or asks a public agent by its name; a `FutureReply`, the `std::future` of its answer |
 | `ask_environment(id, request, timeout)` | asks another environment what it is, or to act ([docs/ADMIN.md](docs/ADMIN.md)) |
 | `send(sender, id, content)`, `send_by_name(sender, name, content)`, `send_by_fragment_name(...)`, `broadcast(sender, content)` | send as an agent does, in the name of `sender`; for the program that holds the environment only |
 | `attach(adapter, role)`, `detach(name)` | joins an [adapter](#adapter), removes it |
 
-- **The outside never reaches an agent.** Another program, or a bus behind an adapter, makes the requests declared here and
-  nothing else: a message it sends straight to an agent is refused, and counted (`m_rejected`).
+- **An agent is private, unless its environment opens it.** Another program, or a bus behind an adapter, makes the requests
+  declared here and reaches the public agents. The rest is refused, and counted (`m_rejected`).
+  [Public and private](docs/CONCEPTS.md#public-and-private) says who sees what.
 - **An `ask` fails** with `UnknownDestination` (nobody answers that request), `Timeout`, or `Cancelled` (the environment
   ended first, or the function threw: only `on_delivery_failure` is told why). A reply that comes too late is dropped, and counted. Never wait for its future inside an agent: that holds the
   simulation.

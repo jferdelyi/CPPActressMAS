@@ -13,7 +13,8 @@ No version is released yet. This page says what the first one will hold.
 - In parallel, the agents follow the order of their addition, no longer the one of the C#, which .NET does not guarantee.
   All the agents of a parallel turn see the others as they were when it began.
 - A question asked from outside or by an agent, with its answers or its deadline.
-- The outside never reaches an agent: an environment declares the requests it answers, itself or through an agent.
+- An environment declares the requests it answers to the outside, itself or through an agent that stays hidden.
+- An agent is private; `make_public` opens one to the outside, by its name and its id.
 - A conversation id on every message, as in the C#.
 - A simulation in the background, one source of draws, and lines printed whole from any thread.
 - Spaces for the agents that stand somewhere: a grid, a plane, or one of yours, for which you write the geometry alone.

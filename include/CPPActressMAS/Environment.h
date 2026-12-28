@@ -396,11 +396,11 @@ namespace cam {
 		Result<void> broadcast(const AgentId& p_sender_id, Content p_content, const SendOptions& p_options = {}) const;
 
 		/**
-		 * Declares a request that this environment answers itself: the only way in for what is outside the agents (this
+		 * Declares a request that this environment answers itself: the way in for what is outside the agents (this
 		 * program, a cam::Client, an adapter). The function runs between two turns, in the thread of the simulation, while
 		 * no agent acts: it may read the agents and what they show, and must not wait. An exception it throws ends the
-		 * request with Cancelled and reaches on_delivery_failure(). A request never declared is refused. Callable from any
-		 * thread; declared again, a request changes who answers it.
+		 * request with Cancelled and reaches on_delivery_failure(). A request never declared is refused, unless it names a
+		 * public agent (make_public()). Callable from any thread; declared again, a request changes who answers it.
 		 * @param p_request The name of the request
 		 * @param p_handler What to answer: a text, a JSON value, bytes, a type of the program (Content). Its message holds
 		 * what came with the request
@@ -420,6 +420,22 @@ namespace cam {
 		 * @snippet 06-ask/main.cpp answer
 		 **/
 		void answer_by(const std::string& p_request, const std::string& p_agent_name);
+
+		/**
+		 * Opens an agent to the outside, which then writes to it by its id and asks it by its name, as a request; it
+		 * answers under its own name. Every agent is private until then, and again once it moves. Callable from any thread.
+		 * @param p_agent_id The agent, which must check what it receives
+		 * @return Success, or UnknownDestination when it is not here
+		 * @snippet 06-ask/main.cpp public
+		 **/
+		Result<void> make_public(const AgentId& p_agent_id);
+
+		/**
+		 * Closes an agent to the outside again. Callable from any thread.
+		 * @param p_agent_id The agent
+		 * @snippet usages/environment.cpp private
+		 **/
+		void make_private(const AgentId& p_agent_id);
 
 		/**
 		 * Asks this environment, from outside its agents, one of the requests it answers. For the outside only: an agent
@@ -1222,6 +1238,13 @@ namespace cam {
 		 * @return The name, or nothing
 		 **/
 		[[nodiscard]] std::optional<std::string> find_agent_name(const AgentId& p_id) const;
+
+		/**
+		 * True if an agent here, alive, is open to the outside; without the lock, as find_agent_name().
+		 * @param p_id The agent id
+		 * @return True if it is
+		 **/
+		[[nodiscard]] bool is_public(const AgentId& p_id) const;
 
 		/**
 		 * The number of agents, added and not inserted yet included; without the lock (an agent during a turn, or the

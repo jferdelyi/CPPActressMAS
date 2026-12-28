@@ -29,11 +29,12 @@ or saves: the administration channel reads both.
 | your user, on this machine | everything | `m_admin_rights.m_machine` |
 | another user of this machine | nothing, but the REST adapter: any program may call 127.0.0.1 | `m_token` |
 | a web page open in your browser | nothing: the REST adapter refuses it (403) | `m_token` |
-| who joins the namespace over a network | the requests you declared, reading the administration channel | `m_admin_rights.m_network`, certificates |
+| who joins the namespace over a network | the requests you declared, the agents you made public, reading the administration channel | `m_admin_rights.m_network`, certificates |
 | a bus, through an adapter | the requests its routes name | its routes, and the role given to `attach()` |
 
-- **Nobody outside reaches an agent.** They make the requests the environment declared
-  ([06-ask](Examples/06-ask/README.md)); anything else is refused, and counted.
+- **An agent is private, unless you open it** with `make_public` ([06-ask](Examples/06-ask/README.md)). The outside makes
+  the requests you declared; anything else is refused, and counted.
+- **A public agent receives anything from anyone who joins**: check what it reads, as with any input.
 - **No agent arrives from a network** until its type is registered.
 - **A namespace is not a password.** Without certificates, whoever finds the address joins, and may even pass for an
   environment: agents of environments that are linked write to each other.
@@ -72,6 +73,9 @@ project never turns on.
 
 ## Known limits
 
+- **A private agent is closed, not secret.** An environment announces the id and the name of its agents to the whole
+  namespace, for the linked environments to find them: a program that reads the network sees them. Put nothing
+  confidential in a name.
 - **Two people with a certificate of the same authority cannot be told apart**, and no log says who did what.
 - **Who may join may flood**: the box of an agent has no bound, as in ActressMAS.
 - **An agent in C# that moves to a container in C++ is lost**: [what works with the C#](docs/NETWORK.md#with-a-system-in-c).

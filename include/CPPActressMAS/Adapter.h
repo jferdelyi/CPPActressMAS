@@ -86,7 +86,7 @@ namespace cam {
 
 		/**
 		 * Write back to an agent that wrote to the adapter, by its id, here or in another environment. An environment
-		 * refuses what an adapter of a client sends to an agent that never wrote to it.
+		 * refuses what an adapter of a client sends to a private agent that never wrote to it.
 		 * @param p_receiver_id The receiver
 		 * @param p_content What to send: a text, a JSON value, bytes, a type of the program (Content)
 		 * @return Success, or UnknownDestination when no environment hosts the receiver

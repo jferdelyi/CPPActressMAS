@@ -55,6 +55,10 @@ bool cam::EnvironmentMemberRelay::is_question(const AgentId& p_address) const {
 	return m_environment.m_commons.is_question(p_address);
 }
 
+bool cam::EnvironmentMemberRelay::is_public(const AgentId& p_agent_id) const {
+	return m_environment.is_public(p_agent_id);
+}
+
 void cam::EnvironmentMemberRelay::on_transport_event(TransportEvent p_event) {
 	m_environment.on_transport_event(p_event);
 }

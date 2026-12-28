@@ -122,6 +122,13 @@ namespace cam {
 		[[nodiscard]] virtual bool is_question(const AgentId& p_address) const = 0;
 
 		/**
+		 * True if an agent of the host is open to the outside (Environment::make_public).
+		 * @param p_agent_id The agent
+		 * @return True if it is
+		 **/
+		[[nodiscard]] virtual bool is_public(const AgentId& p_agent_id) const = 0;
+
+		/**
 		 * Handler called when the connection of the transport changes (connected, lost, recovered).
 		 * @param p_event The event
 		 **/
@@ -843,7 +850,7 @@ namespace cam {
 
 		/**
 		 * True when what an agent answers leaves in the name of its environment, for the outside to learn neither its id
-		 * nor its name. The environment and its administration service sign their own answers.
+		 * nor its name. The environment, its administration service and an agent open to the outside sign their own.
 		 * @param p_sender_id Id of the sender
 		 * @return True if the environment signs in its place
 		 **/

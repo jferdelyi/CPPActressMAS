@@ -61,6 +61,7 @@ namespace cam {
 		FutureReply adapter_ask(AdminRole p_role, const std::string& p_request, MessageContent p_content,
 								std::chrono::milliseconds p_timeout) override;
 		bool is_question(const AgentId& p_address) const override;
+		bool is_public(const AgentId& p_agent_id) const override;
 		void on_transport_event(TransportEvent p_event) override;
 		void on_environment_joined(const EnvironmentInfo& p_environment) override;
 		void on_environment_left(const EnvironmentInfo& p_environment) override;

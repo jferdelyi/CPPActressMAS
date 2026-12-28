@@ -16,7 +16,7 @@
  **************************************************************************/
 
 // What the outside sees of an agent that moves between environments connected through the loopback: one that answers a
-// request stays hidden where it arrives. Each environment runs one turn per
+// request stays hidden where it arrives, and one made public is private there. Each environment runs one turn per
 // start(), so the turns interleave deterministically on one thread. Agents record and never assert.
 
 #include <doctest/doctest.h>
@@ -176,4 +176,34 @@ TEST_CASE("an agent that moved with the request of a client writes neither its i
 	CHECK(l_answer->m_sender_agent == "cam-environment");
 	CHECK(l_answer->m_sender_agent != l_clerk.str());
 	CHECK(l_answer->m_sender_name == "B");
+}
+
+TEST_CASE("a public agent that moves is private where it arrives, until that environment opens it") {
+	g_recorder.clear();
+	Site l_a("A");
+	Site l_b("B");
+	const cam::AgentId l_clerk = l_a.add<Clerk>("clerk", l_b.id());
+	REQUIRE(l_a.make_public(l_clerk));
+	l_b.start();
+	(void) cam::test::wait_until(
+		[&] {
+			l_a.start();
+			l_b.start();
+			return l_a.agents_count() == 0 && l_b.agents_count() == 1;
+		},
+		5s);
+	REQUIRE(l_b.agent_by_name("clerk") == l_clerk);
+	const auto l_code = [](cam::FutureReply p_reply) {
+		REQUIRE(p_reply.wait_for(0s) == std::future_status::ready);
+		const auto l_reply = p_reply.get();
+		return l_reply ? std::string("answered") : std::string(to_string(l_reply.error().m_code));
+	};
+	CHECK(l_code(l_a.ask("clerk", "hi", 5s)) == "unknown destination");
+	CHECK(l_code(l_b.ask("clerk", "hi", 5s)) == "unknown destination");
+	CHECK_FALSE(l_a.make_public(l_clerk));  // no longer its environment
+	REQUIRE(l_b.make_public(l_clerk));
+	auto l_open = l_b.ask("clerk", "hi", 5s);
+	l_b.start();
+	l_b.start();
+	CHECK(l_code(std::move(l_open)) == "answered");
 }
