@@ -410,7 +410,7 @@ TEST_SUITE("transparent_loopback") {
 		"a request from outside reaches the agent that answers it in an environment of the process, and its reply comes back") {
 		g_recorder.clear();
 		TestEnvironment l_b("B");
-		const cam::AgentId l_answerer = l_b.add<Answerer>("answerer");
+		l_b.add<Answerer>("answerer");
 		l_b.answer_by("repeat", "answerer");
 		l_b.start();
 		const cam::Client l_client;
@@ -428,7 +428,7 @@ TEST_SUITE("transparent_loopback") {
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
 		CHECK(l_result.value()->as_text() == "re:hello");
-		CHECK(l_result.value()->sender() == l_answerer);
+		CHECK(l_result.value()->sender().str() == "cam-environment");
 		CHECK(l_result.value()->sender_environment() == l_b.id());
 		CHECK(g_recorder.contains("answerer:answer:ok"));
 	}

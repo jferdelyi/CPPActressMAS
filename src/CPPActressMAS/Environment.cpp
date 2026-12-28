@@ -1125,7 +1125,7 @@ void cam::Environment::apply_message(transport::Envelope&& p_envelope, transport
 	if (l_sender && p_envelope.m_target_kind == TargetKind::Environment) {
 		// A request, whose target is the id of an environment, not of an agent: one that has a name is for the program,
 		// one without is for the administration channel, answered here at the turn boundary while no agent runs
-		m_member.learn_reply_route(*l_sender, l_origin);
+		m_member.learn_reply_route(*l_sender, l_origin, true);
 		if (p_envelope.m_target_id == m_member.m_id && !p_envelope.m_target_name.empty()) {
 			apply_request(*l_sender, p_envelope);
 		} else if (p_envelope.m_target_id == m_member.m_id) {

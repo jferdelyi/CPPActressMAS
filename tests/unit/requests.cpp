@@ -32,11 +32,9 @@
 #include <CPPActressMAS/Client.h>
 #include <CPPActressMAS/Environment.h>
 #include <CPPActressMAS/detail/Correspondents.h>
-#include <CPPActressMAS/transport/Endpoint.h>
-#include <CPPActressMAS/transport/Facade.h>
 #include <CPPActressMAS/transport/codec/ContentCodec.h>
-#include <CPPActressMAS/util/Identifier.h>
 
+#include "Forger.hpp"
 #include "MemoryAdapter.hpp"
 #include "Recorder.hpp"
 #include "wait_until.hpp"
@@ -149,6 +147,71 @@ TEST_CASE("the answer comes from the environment, and the function gets what cam
 		CHECK(l_reply->sender_name() == "house");
 	}
 	CHECK(l_outside.value()->sender_environment() == l_house.id());
+}
+
+TEST_CASE("an agent that answers a request stays hidden: the environment signs, wherever the request comes from") {
+	for (const Mode l_mode: {Mode::Sequential, Mode::SequentialRandom, Mode::Parallel}) {
+		CAPTURE(static_cast<int>(l_mode));
+		House l_house("requests-hidden", l_mode);
+		l_house.answer_by("welcome", "hall");
+		const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
+		REQUIRE(l_house.attach(l_bus));
+		cam::Client l_client(House::loopback("requests-hidden"));
+		const auto l_remote = std::make_shared<cam::test::MemoryAdapter>("remote");
+		REQUIRE(l_client.attach(l_remote));
+		const cam::Run l_run = l_house.start_in_background();
+		REQUIRE(l_client.wait_for_environment("house", 10s));
+		std::vector<cam::FutureReply> l_replies;
+		l_replies.push_back(l_house.ask("welcome", "hi", 5s));
+		l_replies.push_back(l_bus->context()->ask("welcome", "hi", 5s));
+		l_replies.push_back(l_client.ask("house", "welcome", "hi", 5s));
+		l_replies.push_back(l_remote->context()->ask("welcome", "hi", 5s, "house"));
+		for (auto& l_waiting: l_replies) {
+			REQUIRE(l_waiting.wait_for(10s) == std::future_status::ready);
+			const auto l_reply = l_waiting.get();
+			REQUIRE(l_reply);
+			CHECK(l_reply.value()->to_string() == "re:hi");
+			CHECK(l_reply.value()->sender().str() == "cam-environment");
+			CHECK(l_reply.value()->sender_name() == "house");
+		}
+	}
+}
+
+TEST_CASE("an agent stays hidden from an adapter of another environment, which reads who was asked") {
+	House l_house("requests-neighbour");
+	l_house.answer_by("welcome", "hall");
+	const cam::Run l_run = l_house.start_in_background();
+	cam::Environment l_office({.m_network = House::loopback("requests-neighbour"),
+							   .m_endpoint = {.m_name = "office"},
+							   .m_stop_if_empty = false});
+	const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
+	REQUIRE(l_office.attach(l_bus));
+	const cam::Run l_office_run = l_office.start_in_background();
+	REQUIRE(l_office.wait_for_environment("house", 10s));
+	const auto l_reply = l_bus->context()->ask("welcome", "hi", 5s, "house").get();
+	REQUIRE(l_reply);
+	CHECK(l_reply.value()->to_string() == "re:hi");
+	CHECK(l_reply.value()->sender().str() == "cam-environment");
+	CHECK(l_reply.value()->sender_name() == "house");
+}
+
+TEST_CASE("what leaves for a client holds neither the id nor the name of the agent that answers") {
+	House l_house("requests-wire");
+	l_house.answer_by("welcome", "hall");
+	const cam::Run l_run = l_house.start_in_background();
+	cam::test::Forger l_forger("requests-wire");
+	const auto l_answer = l_forger.ask(l_house.id(), "welcome", "hi", [] {});
+	REQUIRE(l_answer);
+	CHECK(l_answer->m_target_name.empty());  // an answer, not a refusal
+	CHECK(l_answer->m_sender_agent == "cam-environment");
+	CHECK(l_answer->m_sender_name == "house");
+	// The whole envelope, as a network carries it
+	const auto l_wire = l_forger.endpoint().transport()->codec()->encode(*l_answer);
+	REQUIRE(l_wire);
+	const std::string l_text(l_wire.value().begin(), l_wire.value().end());
+	CHECK(l_text.find("cam-environment") != std::string::npos);  // what is looked for would be seen
+	CHECK(l_text.find("hall") == std::string::npos);
+	CHECK(l_text.find(l_house.m_hall.str()) == std::string::npos);
 }
 
 TEST_CASE("a request that nobody declared is refused at once, here and from a client, and counted") {
@@ -265,49 +328,28 @@ TEST_CASE("a request to an environment that does not run waits for it, or ends a
 TEST_CASE("what a client sends straight to an agent is refused and counted, whatever way it names it") {
 	House l_house("requests-forged");
 	const cam::Run l_run = l_house.start_in_background();
-	const auto l_loopback = cam::transport::open("loopback://requests-forged");
-	REQUIRE(l_loopback);
-	// A program that writes its own envelopes, announced as a client
-	const std::string l_forger_id = cam::generate_uuid();
-	cam::transport::Endpoint l_forger(l_forger_id, cam::EndpointConfig{.m_name = "forger"});
-	REQUIRE(l_forger.attach(l_loopback.value()));
-	cam::transport::Presence l_presence;
-	l_presence.m_node_id = l_loopback.value()->node_id();
-	l_presence.m_environment_id = l_forger_id;
-	l_presence.m_environment_name = "forger";
-	l_presence.m_namespace = "requests-forged";
-	l_presence.m_online = true;
-	l_presence.m_kind = cam::PresenceKind::Client;
-	cam::transport::Envelope l_hello = l_forger.make_envelope(cam::transport::EnvelopeKind::Presence);
-	l_hello.m_payload = l_presence;
-	REQUIRE(
-		l_forger.enqueue(l_forger.address(cam::transport::AddressKind::EnvPresence, l_forger_id), std::move(l_hello)));
-	(void) l_forger.flush_outbox();
-	std::this_thread::sleep_for(200ms);
+	cam::test::Forger l_forger("requests-forged");
 
 	using cam::transport::TargetKind;
 	std::uint64_t l_rejected = l_house.statistics().m_rejected;
 	for (const TargetKind l_kind: {TargetKind::Id, TargetKind::Name, TargetKind::Fragment, TargetKind::Broadcast}) {
 		CAPTURE(static_cast<int>(l_kind));
 		auto l_bytes =
-			cam::transport::encode_content(cam::MessageContent(std::string("forged")), cam::ContentEncoding::Json);
+			cam::transport::encode_content(cam::MessageContent(std::string("forged")), cam::ContentEncoding::Text);
 		REQUIRE(l_bytes);
-		cam::transport::Envelope l_envelope = l_forger.make_envelope(cam::transport::EnvelopeKind::Message);
+		cam::transport::Envelope l_envelope = l_forger.endpoint().make_envelope(cam::transport::EnvelopeKind::Message);
 		l_envelope.m_sender_agent = cam::AgentId::generate().str();
 		l_envelope.m_target_kind = l_kind;
 		l_envelope.m_target_id = l_kind == TargetKind::Id ? l_house.m_hall.str() : std::string();
 		l_envelope.m_target_name = l_kind == TargetKind::Id || l_kind == TargetKind::Broadcast ? "" : "hall";
-		l_envelope.m_content_encoding = cam::ContentEncoding::Json;
+		l_envelope.m_content_encoding = cam::ContentEncoding::Text;
 		l_envelope.m_content = std::move(l_bytes.value());
-		REQUIRE(l_forger.enqueue(l_forger.address(cam::transport::AddressKind::EnvIn, l_house.id()),
-								 std::move(l_envelope)));
-		(void) l_forger.flush_outbox();
+		l_forger.send(l_house.id(), std::move(l_envelope));
 		++l_rejected;
 		CHECK(cam::test::wait_until([&] { return l_house.statistics().m_rejected == l_rejected; }, 5s));
 	}
 	std::this_thread::sleep_for(100ms);
 	CHECK(g_recorder.count() == 0);
-	(void) l_forger.detach();
 }
 
 TEST_CASE("an adapter of a client writes back to an agent that wrote to it, and to no other") {

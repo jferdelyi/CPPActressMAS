@@ -76,7 +76,9 @@ namespace {
 
 	// An environment that runs in its own thread until the test lets its agents leave
 	struct Running {
-		explicit Running(const Mode p_mode) : m_environment(cam::EnvironmentConfig{.m_turns = 0, .m_mode = p_mode}) {
+		explicit Running(const Mode p_mode) :
+				m_environment(
+					cam::EnvironmentConfig{.m_turns = 0, .m_mode = p_mode, .m_endpoint = {.m_name = "site"}}) {
 			g_stop = false;
 			g_recorder.clear();
 			m_answerer = m_environment.add<Answerer>("answerer");
@@ -112,8 +114,8 @@ TEST_CASE("an agent asked from outside answers its sender, and the reply resolve
 		const auto l_result = l_reply.get();
 		REQUIRE(l_result);
 		CHECK(l_result.value()->as_text() == "re:hello");
-		CHECK(l_result.value()->sender() == l_running.m_answerer);
-		CHECK(l_result.value()->sender_name() == "answerer");
+		CHECK(l_result.value()->sender().str() == "cam-environment");
+		CHECK(l_result.value()->sender_name() == "site");
 	}
 }
 

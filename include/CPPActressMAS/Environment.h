@@ -412,7 +412,8 @@ namespace cam {
 		/**
 		 * Declares a request that an agent answers, for an answer that takes several turns: the first agent of that name
 		 * receives what came with the request, and answers its sender as any other, by send(p_message->sender(), ...).
-		 * Who asks never learns which agent it is before its answer. Same rules as answer().
+		 * The answer leaves in the name of the environment: who asks never learns which agent it was. Same rules as
+		 * answer().
 		 * @param p_request The name of the request
 		 * @param p_agent_name The name of the agent (or of an adapter) of this environment
 		 * @throw std::invalid_argument for an empty name, or "cam-admin"

@@ -177,6 +177,26 @@ namespace cam {
 			 * When the request fails without a reply.
 			 **/
 			std::chrono::steady_clock::time_point m_deadline;
+
+			/**
+			 * The other environment asked, which signs its answers itself; empty for a request made here.
+			 **/
+			std::string m_environment;
+		};
+
+		/**
+		 * Where to reach a sender the directory does not know.
+		 **/
+		struct ReplyRoute {
+			/**
+			 * The environment its last message came from.
+			 **/
+			std::string m_environment;
+
+			/**
+			 * True when it made a request, whose answer the environment signs in the place of its agent.
+			 **/
+			bool m_is_request;
 		};
 
 		/**
@@ -342,10 +362,9 @@ namespace cam {
 		mutable std::mutex m_reply_routes_mutex;
 
 		/**
-		 * Where to reach a sender the directory does not know (the reply address of a request from outside the agents):
-		 * the environment its last message came from.
+		 * Where to reach a sender the directory does not know (the reply address of a request from outside the agents).
 		 **/
-		std::unordered_map<AgentId, std::string> m_reply_routes;
+		std::unordered_map<AgentId, ReplyRoute> m_reply_routes;
 
 		/**
 		 * The senders of m_reply_routes in the order they were learned: past REPLY_ROUTES, the oldest is forgotten.
@@ -823,7 +842,23 @@ namespace cam {
 		std::pair<AgentId, FutureReply> open_ask(std::chrono::milliseconds p_timeout) const;
 
 		/**
-		 * Give a reply to the request waiting at an address, if one waits there.
+		 * True when what an agent answers leaves in the name of its environment, for the outside to learn neither its id
+		 * nor its name. The environment and its administration service sign their own answers.
+		 * @param p_sender_id Id of the sender
+		 * @return True if the environment signs in its place
+		 **/
+		[[nodiscard]] bool is_hidden(const AgentId& p_sender_id) const;
+
+		/**
+		 * The name of an environment of the namespace, this one included; without m_guard, which the caller holds.
+		 * @param p_environment_id Its id; empty for this one
+		 * @return Its name; empty when unknown
+		 **/
+		[[nodiscard]] std::string environment_name(const std::string& p_environment_id) const;
+
+		/**
+		 * Give a reply to the request waiting at an address, if one waits there, signed by the environment of the agent
+		 * that replies.
 		 * @param p_sender_id Id of the agent that replies
 		 * @param p_sender_name Its name; empty when unknown
 		 * @param p_address The reply address
@@ -856,15 +891,16 @@ namespace cam {
 		 * (turn boundary).
 		 * @param p_sender The sender
 		 * @param p_environment_id Its environment
+		 * @param p_is_request True when it makes a request
 		 **/
-		void learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id);
+		void learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id, bool p_is_request = false);
 
 		/**
-		 * The environment learned for a receiver the directory does not know.
+		 * The route learned for a receiver the directory does not know.
 		 * @param p_receiver_id The receiver
-		 * @return Its environment, or nothing
+		 * @return Its route, or nothing
 		 **/
-		[[nodiscard]] std::optional<std::string> reply_route(const AgentId& p_receiver_id) const;
+		[[nodiscard]] std::optional<ReplyRoute> reply_route(const AgentId& p_receiver_id) const;
 
 		/**
 		 * Queue a message envelope carrying already encoded bytes.

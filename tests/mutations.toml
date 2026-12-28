@@ -1403,3 +1403,35 @@ file = "src/CPPActressMAS/transport/Endpoint.cpp"
 old = '''l_statistics.m_sent = m_counters.m_sent.load();'''
 new = '''l_statistics.m_sent = reinterpret_cast<const std::uint64_t&>(m_counters.m_sent);'''
 test = '''cmake --preset tsan -DBUILD_EXAMPLES=OFF && cmake --build --preset tsan --target cam_delivery_tests && ctest --preset tsan -R '^unit[.]delivery$' --timeout 200 --output-on-failure'''
+
+# An agent answers a request made here under its own id and name
+[[mutation]]
+id = "M175"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''const bool l_signed = (l_from.empty() || l_from != l_asked) && is_hidden(p_sender_id);'''
+new = '''const bool l_signed = !l_from.empty() && l_from != l_asked && is_hidden(p_sender_id);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# An agent answers a request of another member of the namespace under its own id and name
+[[mutation]]
+id = "M176"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''(l_route->m_is_request || is_client(l_route->m_environment)) && is_hidden(p_sender_id);'''
+new = '''is_client(l_route->m_environment) && is_hidden(p_sender_id);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_requests_tests && ctest --preset core -R '^unit[.]requests$' --timeout 120 --output-on-failure'''
+
+# An agent that moved with the request of a client answers it under its own id and name
+[[mutation]]
+id = "M177"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''(l_route->m_is_request || is_client(l_route->m_environment)) && is_hidden(p_sender_id);'''
+new = '''l_route->m_is_request && is_hidden(p_sender_id);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_requests_tests && ctest --preset core -R '^integration[.]migration_requests$' --timeout 200 --output-on-failure'''
+
+# An agent that moved with a request made here answers it under its own id and name
+[[mutation]]
+id = "M178"
+file = "src/CPPActressMAS/detail/Member.cpp"
+old = '''const bool l_signed = (l_from.empty() || l_from != l_asked) && is_hidden(p_sender_id);'''
+new = '''const bool l_signed = l_from.empty() && is_hidden(p_sender_id);'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_migration_requests_tests && ctest --preset core -R '^integration[.]migration_requests$' --timeout 200 --output-on-failure'''

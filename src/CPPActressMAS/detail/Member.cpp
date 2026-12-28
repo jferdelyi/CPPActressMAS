@@ -704,10 +704,16 @@ cam::Result<void> cam::Member::send(const AgentId& p_sender_id, const std::strin
 	if (!l_host) {
 		// Not an agent of the directory: the reply address of a request from outside, reached where it came from
 		if (const auto l_route = reply_route(p_receiver_id); l_route) {
-			transport::Endpoint& l_endpoint = endpoint_for(*l_route);
-			return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, *l_route),
-								   transport::TargetKind::Id, p_receiver_id.str(), {}, false, p_sender_id.str(),
-								   p_sender_name, p_content, p_options);
+			transport::Endpoint& l_endpoint = endpoint_for(l_route->m_environment);
+			// Who made a request learns nothing of the agent that answers, nor does a client whose request an agent that
+			// moved here brought with it; an agent of another environment that asked a question reads who answers it
+			const bool l_signed =
+				(l_route->m_is_request || is_client(l_route->m_environment)) && is_hidden(p_sender_id);
+			return enqueue_content(l_endpoint,
+								   l_endpoint.address(transport::AddressKind::EnvIn, l_route->m_environment),
+								   transport::TargetKind::Id, p_receiver_id.str(), {}, false,
+								   l_signed ? ENVIRONMENT_SENDER : p_sender_id.str(),
+								   l_signed ? environment_name({}) : p_sender_name, p_content, p_options);
 		}
 		m_endpoint->count_unknown_destination();
 		return make_error(ErrorCategory::Routing, ErrorCode::UnknownDestination,
@@ -812,6 +818,12 @@ cam::Result<void> cam::Member::send_request(const AgentId& p_sender_id, const st
 	if (!is_full_environment(l_target)) {
 		return only_messages();
 	}
+	if (p_is_answered) {
+		const std::lock_guard<std::mutex> l_asks_lock(m_asks_mutex);
+		if (const auto l_ask = m_asks.find(p_sender_id); l_ask != m_asks.end()) {
+			l_ask->second.m_environment = l_target;
+		}
+	}
 	transport::Endpoint& l_endpoint = endpoint_for(l_target);
 	return enqueue_content(l_endpoint, l_endpoint.address(transport::AddressKind::EnvIn, l_target),
 						   transport::TargetKind::Environment, l_target, p_request, !p_is_answered, p_sender_id.str(),
@@ -879,12 +891,31 @@ std::pair<cam::AgentId, cam::FutureReply> cam::Member::open_ask(const std::chron
 	return {l_address, std::move(l_reply)};
 }
 
+bool cam::Member::is_hidden(const AgentId& p_sender_id) const {
+	static const AgentId s_environment(ENVIRONMENT_SENDER);
+	static const AgentId s_admin(Admin::NAME);
+	return p_sender_id != s_environment && p_sender_id != s_admin;
+}
+
+std::string cam::Member::environment_name(const std::string& p_environment_id) const {
+	if (p_environment_id.empty() || p_environment_id == m_id) {
+		return m_endpoint ? m_endpoint->name() : m_endpoint_config.m_name;
+	}
+	for (auto& l_environment: endpoint_for(p_environment_id).environments()) {
+		if (l_environment.m_id == p_environment_id) {
+			return std::move(l_environment.m_name);
+		}
+	}
+	return {};
+}
+
 bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_sender_name, const AgentId& p_address,
 							   MessageContent& p_content, Message::Origin p_origin) const {
 	if (m_ask_count.load() == 0) {
 		return false;
 	}
 	std::promise<Result<MessagePointer>> l_promise;
+	std::string l_asked;
 	{
 		const std::lock_guard<std::mutex> l_lock(m_asks_mutex);
 		const auto l_it = m_asks.find(p_address);
@@ -892,11 +923,18 @@ bool cam::Member::reply_to_ask(const AgentId& p_sender_id, const std::string& p_
 			return false;
 		}
 		l_promise = std::move(l_it->second.m_promise);
+		l_asked = std::move(l_it->second.m_environment);
 		m_asks.erase(l_it);
 		m_ask_count.fetch_sub(1);
 	}
+	// Another environment signed its answer; an agent of this one, there still or moved away with the request, did not
+	static const AgentId s_environment(ENVIRONMENT_SENDER);
+	const std::string l_from = p_origin.m_environment ? *p_origin.m_environment : std::string();
+	const bool l_signed = (l_from.empty() || l_from != l_asked) && is_hidden(p_sender_id);
 	// Resolved outside the lock: the caller may wake up and ask again at once
-	l_promise.set_value(make_message(p_sender_id, p_sender_name, p_address, std::move(p_content), p_origin));
+	l_promise.set_value(make_message(l_signed ? s_environment : p_sender_id,
+									 l_signed ? environment_name(l_from) : p_sender_name, p_address,
+									 std::move(p_content), p_origin));
 	return true;
 }
 
@@ -951,7 +989,8 @@ void cam::Member::cancel_asks() const {
 	}
 }
 
-void cam::Member::learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id) {
+void cam::Member::learn_reply_route(const AgentId& p_sender, const std::string& p_environment_id,
+									const bool p_is_request) {
 	if (p_environment_id.empty() || p_environment_id == m_id) {
 		return;
 	}
@@ -962,18 +1001,18 @@ void cam::Member::learn_reply_route(const AgentId& p_sender, const std::string& 
 	}
 	const std::lock_guard<std::mutex> l_lock(m_reply_routes_mutex);
 	if (const auto l_known = m_reply_routes.find(p_sender); l_known != m_reply_routes.end()) {
-		l_known->second = p_environment_id;
+		l_known->second = {p_environment_id, p_is_request};
 		return;
 	}
 	if (m_reply_routes.size() >= REPLY_ROUTES) {
 		m_reply_routes.erase(m_reply_route_order.front());
 		m_reply_route_order.pop_front();
 	}
-	m_reply_routes.emplace(p_sender, p_environment_id);
+	m_reply_routes.emplace(p_sender, ReplyRoute{p_environment_id, p_is_request});
 	m_reply_route_order.push_back(p_sender);
 }
 
-std::optional<std::string> cam::Member::reply_route(const AgentId& p_receiver_id) const {
+std::optional<cam::Member::ReplyRoute> cam::Member::reply_route(const AgentId& p_receiver_id) const {
 	const std::lock_guard<std::mutex> l_lock(m_reply_routes_mutex);
 	if (const auto l_route = m_reply_routes.find(p_receiver_id); l_route != m_reply_routes.end()) {
 		return l_route->second;
