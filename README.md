@@ -127,7 +127,7 @@ tools/target/release/cam env list
 | [`include/`](include/CPPActressMAS/README.md), [`src/`](src/CPPActressMAS/README.md) | the core: its public headers, its sources |
 | [`transports/`](transports/README.md) | the network transports and the adapters, each a library of its own |
 | [`allocator/`](allocator/README.md) | a faster allocator, for the programs that want it |
-| [`Examples/`](Examples/README.md) | 20 examples, in the order they are read |
+| [`Examples/`](Examples/README.md) | 21 examples, in the order they are read |
 | [`tools/`](tools/README.md) | the command line, the console and the protocol, in Rust |
 | [`tests/`](tests/README.md) | the tests of the core, and how to run them all |
 | [`docs/`](docs/README.md) | the guides |

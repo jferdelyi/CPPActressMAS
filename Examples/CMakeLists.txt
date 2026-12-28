@@ -178,6 +178,11 @@ if (BUILD_EXAMPLES)
     add_executable(Market ${CMAKE_CURRENT_LIST_DIR}/20-market/main.cpp)
     target_link_libraries(Market CPPActressMAS::CPPActressMAS)
     apply_example_options(Market)
+
+    # Orders in words, and a simulation that goes on after its turns
+    add_executable(Dispatch ${CMAKE_CURRENT_LIST_DIR}/21-dispatch/main.cpp)
+    target_link_libraries(Dispatch CPPActressMAS::CPPActressMAS)
+    apply_example_options(Dispatch)
 endif()
 
 # The tests of the examples (tests/examples) and of the behaviour of the C# (tests/iso), with the harness of the C#

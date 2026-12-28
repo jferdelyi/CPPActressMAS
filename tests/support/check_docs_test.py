@@ -75,6 +75,27 @@ class Reference(unittest.TestCase):
         self.assertEqual(check_docs.compare_page('`send(id)`, `leave()`, `add<T>(name)`', functions, {'send', 'add'}),
                          ['FAIL API.md: no function leave in the reference'])
 
+    def test_a_function_that_no_test_calls_is_named(self):
+        functions = {'cam::Agent::send': ('Agent.h:7', True), 'cam::Look::end': ('Agent.h:9', True)}
+        for text in ('Agent a; a.send(1);', 'Agent a; a.send<int>(1);'):
+            self.assertEqual(check_docs.find_untested(functions, [text]), [])
+        wrong = ['FAIL Agent.h:7: cam::Agent::send is called by no test']
+        for text in ('Agent a; a.resend(1);', 'Client c; c.send(1);', 'Agent a; send;'):
+            self.assertEqual(check_docs.find_untested(functions, [text]), wrong)
+        self.assertEqual(check_docs.find_untested(functions, ['Client c; c.send(1);', 'Agent a;']), wrong)
+
+    def test_a_function_of_a_space_may_be_tested_on_a_grid(self):
+        functions = {'cam::Space::ground': ('Space.h:7', True)}
+        self.assertEqual(check_docs.find_untested(functions, ['Grid g; g.ground(1);']), [])
+        self.assertEqual(len(check_docs.find_untested(functions, ['Agent g; g.ground(1);'])), 1)
+
+    def test_a_comment_calls_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, 'tests'))
+            with open(os.path.join(folder, 'tests', 'a.cpp'), 'w', encoding='utf-8') as f:
+                f.write('Agent a; // a.send(1)\n')
+            self.assertEqual(check_docs.read_tests(folder), ['Agent a; \n'])
+
     def test_the_names_of_the_reference_leave_out_what_is_private(self):
         with tempfile.TemporaryDirectory() as folder:
             with open(os.path.join(folder, 'class.xml'), 'w', encoding='utf-8') as f:

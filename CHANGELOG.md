@@ -30,5 +30,5 @@ No version is released yet. This page says what the first one will hold.
 - In Rust: `cam`, a command line; `cam-console`, a window; `cam-wanderers`, the window of an example.
 
 **The examples**
-- 20 examples, from one agent to a flock in a window and a system drawn by another program.
+- 21 examples, from one agent to a flock in a window and a system drawn by another program.
 - The examples of ActressMAS that run agents, ported line by line and compared with the original.

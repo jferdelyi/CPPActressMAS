@@ -385,3 +385,16 @@ TEST_CASE("an agent asked to move to a client stays where it is") {
 	std::this_thread::sleep_for(500ms);
 	CHECK(l_observed.agents_count() == 1);
 }
+
+TEST_CASE("an adapter leaves its client: it is closed, and its name is free again") {
+	cam::Client l_client({.m_protocol = cam::Protocol::Loopback, .m_namespace = "client-detach"}, {.m_name = "desk"});
+	const auto l_bus = std::make_shared<cam::test::MemoryAdapter>("bus");
+	REQUIRE(l_client.attach(l_bus));
+	CHECK_FALSE(l_client.attach(std::make_shared<cam::test::MemoryAdapter>("bus")));
+	CHECK(l_client.detach("bus"));
+	CHECK_FALSE(l_bus->context());
+	const auto l_again = l_client.detach("bus");
+	REQUIRE_FALSE(l_again);
+	CHECK(l_again.error().m_code == cam::ErrorCode::NotAttached);
+	CHECK(l_client.attach(std::make_shared<cam::test::MemoryAdapter>("bus")));
+}

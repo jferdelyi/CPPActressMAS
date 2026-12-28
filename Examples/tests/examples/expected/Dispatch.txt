@@ -1,0 +1,10 @@
+[dispatcher -> ann]: carry parcel-7 harbour
+[dispatcher -> ben]: carry parcel-8 station
+[dispatcher -> ben]: fly
+ben does not know how to fly
+order 1: parcel-7 is at the harbour
+order 2: parcel-8 is at the station
+-- 3 agents, seed 3
+-- a note for ann
+[dispatcher -> ann]: note the bridge is closed
+ann notes: the bridge is closed

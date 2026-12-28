@@ -575,6 +575,24 @@ TEST_SUITE("unit") {
 		CHECK(g_recorder.entries() == std::vector<std::string>{"found:agent-2", "found:none"});
 	}
 
+	TEST_CASE("an agent looks for the others by a part of their name") {
+		struct Searcher final : cam::Agent {
+			using Agent::Agent;
+			void setup() override {
+				g_recorder.record("agents:" + std::to_string(agents_by_fragment("agent-").size()));
+				g_recorder.record("nobody:" + std::to_string(agents_by_fragment("zzz").size()));
+				g_recorder.record("first:" + agent_name(agents_by_fragment("t-1").at(0)).value_or("none"));
+			}
+		};
+		g_recorder.clear();
+		cam::Environment l_env({.m_turns = 1, .m_mode = Mode::Sequential});
+		l_env.add<Receiver>("agent-1");
+		l_env.add<Receiver>("agent-2");
+		l_env.add<Searcher>("searcher");
+		l_env.start();
+		CHECK(g_recorder.entries() == std::vector<std::string>{"agents:2", "nobody:0", "first:agent-1"});
+	}
+
 	TEST_CASE(
 		"the turn and its phases, a message posted to a queue and the description of a view stay inside the library") {
 		static_assert(Stops<cam::Agent>);  // the checks see a public member
@@ -584,6 +602,22 @@ TEST_SUITE("unit") {
 		static_assert(!Resets<cam::Agent>);
 		static_assert(CountsAgents<cam::Environment>);
 		static_assert(!DescribesView<cam::Agent>);
+	}
+
+	TEST_CASE("an agent is set up once its setup has run, not before") {
+		struct Witness final : cam::Agent {
+			using Agent::Agent;
+			void setup() override { g_recorder.record(is_setup() ? "setup:done" : "setup:running"); }
+			void default_action() override { g_recorder.record(is_setup() ? "turn:done" : "turn:running"); }
+		};
+		g_recorder.clear();
+		cam::Environment l_env({.m_turns = 2, .m_mode = Mode::Sequential});
+		const auto l_witness = std::make_shared<Witness>("witness");
+		l_env.add(l_witness);
+		CHECK_FALSE(l_witness->is_setup());
+		l_env.start();
+		CHECK(l_witness->is_setup());
+		CHECK(g_recorder.entries().back() == "turn:done");
 	}
 
 	TEST_CASE("a value is shared, changed and read by its type") {

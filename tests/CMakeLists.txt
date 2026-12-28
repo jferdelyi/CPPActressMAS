@@ -64,6 +64,20 @@ if (Python3_Interpreter_FOUND)
 	add_test(NAME structure.docs_check
 		COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_docs_test.py)
 	set_tests_properties(structure.docs_check PROPERTIES LABELS structure TIMEOUT 60)
+	# The blocks of C++ that the pages show (support/check_snippets.py) compile. Not under Windows: it reads the options
+	# and the errors of gcc and clang.
+	if (NOT MSVC)
+		add_test(NAME structure.snippets
+			COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_snippets.py ${CMAKE_CURRENT_LIST_DIR}/..
+				${CMAKE_CXX_COMPILER} ${CMAKE_CURRENT_LIST_DIR}/../include ${CMAKE_CURRENT_LIST_DIR}/../transports
+				${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/json/single_include
+				${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/ordered-map/include)
+		set_tests_properties(structure.snippets PROPERTIES LABELS structure TIMEOUT 120)
+		# The check itself, on small pages (support/check_snippets_test.py)
+		add_test(NAME structure.snippets_check
+			COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_LIST_DIR}/support/check_snippets_test.py)
+		set_tests_properties(structure.snippets_check PROPERTIES LABELS structure TIMEOUT 60)
+	endif ()
 	# The pages of the repository (support/check_readmes.py): no broken link, no name of a file or a test that does not
 	# exist, no line too long to be read, a README in each main folder
 	add_test(NAME structure.readme

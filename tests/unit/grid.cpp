@@ -469,6 +469,8 @@ TEST_CASE("a picture is the grid at the end of a turn, and nothing changes it") 
 	REQUIRE(l_before->m_agents.size() == 1);
 	CHECK(l_before->m_agents[0].m_place == cam::Cell{0, 0});
 	CHECK(l_before->m_agents[0].m_view.m_number == 1);
+	CHECK(l_field.count([](const Badge& p_badge) { return p_badge.m_number == 1; }) == 1);
+	CHECK(l_field.count([](const Badge& p_badge) { return p_badge.m_number == 2; }) == 0);
 	CHECK(l_before->ground({2, 0}) == 4);
 	CHECK_THROWS_AS((void) l_before->ground({3, 0}), std::out_of_range);
 	CHECK_THROWS_AS((void) l_before->ground({0, 1}), std::out_of_range);
@@ -495,4 +497,15 @@ TEST_CASE("a first picture asked of a simulation on hold comes without a turn") 
 	CHECK(cam::test::wait_until([&] { return l_field.picture()->m_agents.size() == 1; }, 20s));
 	CHECK(l_field.picture()->ground({2, 0}) == 4);
 	CHECK(l_turns == 1);
+}
+
+TEST_CASE("the cells beside a cell: none on a board of one cell") {
+	cam::Environment l_environment({.m_mode = Mode::Sequential});
+	const auto& l_alone = l_environment.create_space<cam::Grid<Badge, bool>>(1, 1);
+	CHECK(l_alone.free_beside({0, 0}).empty());
+	const Field& l_field = l_environment.create_space<Field>(3, 3);
+	const cam::Cells l_corner = l_field.beside({0, 0}, [](const cam::Cell p_cell) { return p_cell.m_x == 0; });
+	CHECK_FALSE(l_corner.empty());
+	CHECK(*l_corner.begin() == cam::Cell{0, 1});
+	CHECK(std::distance(l_corner.begin(), l_corner.end()) == static_cast<std::ptrdiff_t>(l_corner.size()));
 }

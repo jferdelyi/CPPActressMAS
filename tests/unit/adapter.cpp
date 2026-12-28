@@ -468,12 +468,16 @@ TEST_CASE("offline, an adapter is refused a request nobody answers, and reaches 
 	REQUIRE(l_environment.attach(l_bus));
 	REQUIRE(l_environment.attach(l_other));
 	l_environment.answer_by("keep", "other");
+	l_environment.answer_by("lose", "gone");  // neither an agent nor an adapter has that name
 	const Started l_started(l_environment);
 	cam::AdapterContext* const l_context = l_bus->context();
 	REQUIRE(l_context);
-	const auto l_unknown = l_context->tell("nobody", std::string("lost"));
-	REQUIRE_FALSE(l_unknown);
-	CHECK(l_unknown.error().m_code == cam::ErrorCode::UnknownDestination);
+	for (const std::string l_request: {"nobody", "lose"}) {
+		CAPTURE(l_request);
+		const auto l_unknown = l_context->tell(l_request, std::string("lost"));
+		REQUIRE_FALSE(l_unknown);
+		CHECK(l_unknown.error().m_code == cam::ErrorCode::UnknownDestination);
+	}
 	CHECK(l_context->tell("keep", std::string("kept")));
 	CHECK(cam::test::wait_until([&l_other] { return l_other->received().size() == 1; }, 5s));
 }

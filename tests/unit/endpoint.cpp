@@ -792,6 +792,76 @@ TEST_SUITE("endpoint") {
 		CHECK(l_kept->m_sequence == 3);
 	}
 
+	TEST_CASE("the presences kept are given to who joins, but its own, and a forgotten one is given no more") {
+		cam::transport::PresenceCache l_cache;
+		for (const std::string& l_id: {PEER, ME}) {
+			l_cache.remember({cam::transport::AddressKind::EnvPresence, "default", l_id}, presence(l_id, true, 1));
+		}
+		cam::transport::Endpoint l_me(ME, cam::EndpointConfig{});
+		l_cache.replay(l_me);
+		const auto l_given = l_me.drain();
+		REQUIRE(l_given.size() == 1);
+		CHECK(l_given[0].m_sender_environment == PEER);
+		l_cache.forget(PEER);
+		CHECK_FALSE(l_cache.find(PEER));
+		CHECK(l_cache.find(ME));
+		cam::transport::Endpoint l_late(ME, cam::EndpointConfig{});
+		l_cache.replay(l_late);
+		CHECK(l_late.drain().empty());
+	}
+
+	TEST_CASE("the environments of a transport: each one once, and what they need not send to the network") {
+		cam::transport::EndpointRegistry l_registry;
+		cam::transport::Endpoint l_me(ME, cam::EndpointConfig{});
+		cam::transport::Endpoint l_peer(PEER, cam::EndpointConfig{});
+		CHECK(l_registry.add(l_me));
+		CHECK_FALSE(l_registry.add(l_me));
+		CHECK(l_registry.add(l_peer));
+		CHECK(l_registry.is_local(ME));
+		CHECK_FALSE(l_registry.is_local(OTHER));
+		std::vector<std::string> l_others;
+		l_registry.for_each(&l_me, [&l_others](const cam::transport::Endpoint& p_endpoint) {
+			l_others.push_back(p_endpoint.environment_id());
+		});
+		CHECK(l_others == std::vector<std::string>{PEER});
+		std::string l_found;
+		CHECK(l_registry.with(
+			ME, [&l_found](const cam::transport::Endpoint& p_endpoint) { l_found = p_endpoint.environment_id(); }));
+		CHECK(l_found == ME);
+		CHECK_FALSE(l_registry.with(OTHER, [](const cam::transport::Endpoint&) {}));
+
+		const auto l_here =
+			l_registry.deliver_locally(&l_peer, {cam::transport::AddressKind::EnvIn, "default", ME}, message(1, 1));
+		CHECK(l_here.m_target_is_local);
+		CHECK_FALSE(l_here.m_needs_network);
+		const auto l_elsewhere =
+			l_registry.deliver_locally(&l_peer, {cam::transport::AddressKind::EnvIn, "default", OTHER}, message(1, 1));
+		CHECK_FALSE(l_elsewhere.m_delivered_locally);
+		CHECK(l_elsewhere.m_needs_network);
+		CHECK(l_registry.deliver_locally(&l_peer, {cam::transport::AddressKind::AllIn, "default", {}}, message(1, 1))
+				  .m_needs_network);
+		CHECK(l_registry.remove(l_peer));
+		CHECK_FALSE(l_registry.remove(l_peer));
+		CHECK_FALSE(l_registry.is_local(PEER));
+	}
+
+	TEST_CASE("the kind of an address and the kind of its stream name each other") {
+		using cam::transport::AddressKind;
+		using cam::transport::StreamKind;
+		for (const StreamKind l_kind:
+			 {StreamKind::In, StreamKind::Agent, StreamKind::Query, StreamKind::Presence, StreamKind::All}) {
+			CHECK(cam::transport::to_stream_kind(cam::transport::to_address_kind(l_kind)) == l_kind);
+		}
+		CHECK(cam::transport::to_stream_kind(AddressKind::NodePresence) == StreamKind::Presence);
+	}
+
+	TEST_CASE("a forwarded message comes from the environment of its first sender") {
+		auto l_envelope = message(1, 1);
+		CHECK(l_envelope.effective_sender_environment() == PEER);
+		l_envelope.m_origin_environment = OTHER;
+		CHECK(l_envelope.effective_sender_environment() == OTHER);
+	}
+
 	TEST_CASE("the presences kept follow the agents that come, leave, come back and move, in their order") {
 		cam::transport::PresenceTable l_table;
 		l_table.keep(PEER, presence(PEER, true, 1));

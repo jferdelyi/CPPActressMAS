@@ -351,3 +351,31 @@ TEST_CASE("a look in a plane reads each box once, and every box that it may touc
 	const cam::PlaneMap l_vast(1e9, 1e9, 1e-3, cam::Edges::Joined);  // no memory for boxes that small
 	CHECK(l_vast.boxes() < 10'000'000);
 }
+
+TEST_CASE("a plane tells its sides, and the shortest way between two points") {
+	cam::Environment l_environment;
+	const auto& l_plane = l_environment.create_space<cam::Plane<Badge>>(10.0, 4.0, 1.5, cam::Edges::Joined);
+	CHECK(l_plane.width() == 10.0);
+	CHECK(l_plane.height() == 4.0);
+	CHECK(l_plane.map().width() == 10.0);
+	CHECK(l_plane.map().height() == 4.0);
+	CHECK(l_plane.offset({1.0, 0.5}, {8.0, 0.5}) == cam::Point{-3.0, 0.0});  // across the edge
+	CHECK(l_plane.offset({1.0, 0.5}, {5.0, 3.5}) == cam::Point{4.0, -1.0});
+	CHECK(l_plane.distance({1.0, 0.5}, {8.0, 0.5}) == 3.0);
+	CHECK(l_plane.distance({0.0, 0.0}, {3.0, 0.0}) == 3.0);
+	struct Walled {
+		int m_number = 0;
+	};
+	const auto& l_walled = l_environment.create_space<cam::Plane<Walled>>(10.0, 8.0, 1.5);
+	CHECK(l_walled.offset({1.0, 0.5}, {8.0, 0.5}) == cam::Point{7.0, 0.0});
+	CHECK(l_walled.distance({1.0, 1.0}, {4.0, 5.0}) == 5.0);
+}
+
+TEST_CASE("a row of a map is what separates a box from the one below") {
+	const cam::PlaneMap l_plane(9.0, 6.0, 1.5, cam::Edges::Walls);
+	CHECK(l_plane.box({4.0, 5.0}) == l_plane.box({4.0, 3.5}) + l_plane.row());
+	const cam::GridMap l_grid(7, 3);
+	CHECK(l_grid.width() == 7);
+	CHECK(l_grid.height() == 3);
+	CHECK(l_grid.box({2, 2}) == l_grid.box({2, 1}) + l_grid.row());
+}

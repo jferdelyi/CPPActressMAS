@@ -208,9 +208,9 @@ needs no place: it sends, shows, looks and shares without one, and any agent may
 
 ``` cpp
 using Meadow = cam::Grid<View, Ground>;                       // what an agent shows; what a cell is made of, if anything
-class Sheep : public cam::Situated<Meadow> { /* ... */ };
+class Sheep : public cam::Situated<Meadow> { public: using Situated::Situated; /* ... */ };
 auto& meadow = environment.create_space<Meadow>(40, 30);
-meadow.add<Sheep>({2, 5});                                    // its id, or nothing if the cell is taken
+meadow.add<Sheep>({2, 5}, "dolly");                           // its id, or nothing if the cell is taken
 
 using Sky = cam::Plane<View>;                                 // 100 by 60, for birds that look 5 around them
 auto& sky = environment.create_space<Sky>(100.0, 60.0, 5.0, cam::Edges::Joined);

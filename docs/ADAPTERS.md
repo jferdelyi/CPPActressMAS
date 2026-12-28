@@ -80,8 +80,8 @@ administration service of the environment ([`ADMIN.md`](ADMIN.md)). It reads onl
 `Environment::attach(adapter, cam::AdminRole::Act)`: then let in only those who may act.
 
 ``` cpp
-.m_ask = {{"site/admin", "cam-admin", true}}      // MQTT: a tool publishes {"cam-admin": 1, "op": "agents"}
-.m_ask = {{"/v1/cam-admin", "cam-admin", true}}   // HTTP: curl -d '{"cam-admin":1,"op":"agents"}' .../v1/cam-admin
+cam::MqttAdapterConfig{.m_ask = {{"site/admin", "cam-admin", true}}};     // a tool publishes {"cam-admin": 1, "op": "agents"}
+cam::RestAdapterConfig{.m_ask = {{"/v1/cam-admin", "cam-admin", true}}};  // curl -d '{"cam-admin":1,"op":"agents"}' .../v1/cam-admin
 ```
 
 ## The MQTT adapter

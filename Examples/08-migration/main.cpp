@@ -57,7 +57,7 @@ namespace {
 				if (m_away) {
 					return;
 				}
-				if (const auto l_island = find_environment("island")) {
+				if (const auto l_island = find_environment("island"); l_island && can_move(*l_island)) {
 					cam::print(name(), ": leaving home");
 					m_away = move(*l_island).has_value();
 				}

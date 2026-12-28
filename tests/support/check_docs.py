@@ -8,6 +8,7 @@
 # whose name ends in Config, Options or Rights), and no function that the headers do not have.
 # No page may show the source folder, a path of the machine that made it. With a folder of pages, a reference that passes
 # is kept there, in HTML, to be published.
+# Each of these functions is also called by a test: in tests/ or transports/tests/, by a file that names its class.
 # Another version of Doxygen warns of other things: without this one, the check is skipped (exit code 77).
 # Usage: python3 -I check_docs.py <source folder> [doxygen] [folder of pages]
 import os, re, shutil, subprocess, sys, tempfile
@@ -17,6 +18,10 @@ VERSION = '1.18.0'
 SKIPPED = 77
 # The compounds that hold entries of the interface; the others are pages, folders and groups
 COMPOUNDS = ('class', 'struct', 'union', 'namespace', 'file', 'concept')
+# Called by the language, not by a name: a loop over a range, the hash of a key
+IMPLICIT = ('begin', 'end', 'hash')
+# The classes through which a test meets a class it does not name
+SEEN_AS = {'Space': ('Space', 'Grid', 'Plane'), 'Picture': ('picture',)}
 DESCRIPTIONS = ('briefdescription', 'detaileddescription', 'inbodydescription')
 
 def text(element):
@@ -105,6 +110,32 @@ def place(entry):
     location = entry.find('location')
     return f'{location.get("file")}:{location.get("line")}' if location is not None else '?'
 
+def read_tests(root):
+    """The text of the tests, without their comments."""
+    texts = []
+    for start in ('tests', os.path.join('transports', 'tests')):
+        for folder, _, files in os.walk(os.path.join(root, start)):
+            for file in files:
+                if file.endswith(('.cpp', '.hpp')):
+                    with open(os.path.join(folder, file), encoding='utf-8') as f:
+                        texts.append(re.sub(r'//.*', '', f.read()))
+    return texts
+
+def find_untested(functions, texts):
+    """The functions that no test calls. Two functions of the same name are told apart by their class, which the file
+    names too: Grid::free_beside is not tested by a file that knows no grid."""
+    lines = []
+    for name, (where, _) in sorted(functions.items()):
+        *owners, short = re.sub(r'<.*?>', '', name).replace(' ', '').split('::')
+        if short in IMPLICIT:
+            continue
+        owner = owners[-1] if owners and owners[-1][:1].isupper() else ''
+        call = re.compile(rf'\b{short}\s*(<[^;(){{}}]*>)?\s*\(')
+        known = re.compile('|'.join(rf'\b{o}' for o in SEEN_AS.get(owner, (owner,))))
+        if not any(call.search(t) and known.search(t) for t in texts):
+            lines.append(f'FAIL {where}: {name} is called by no test')
+    return lines
+
 def generate(root, doxygen, output):
     """The warnings of Doxygen, the folder of its XML and the one of its pages."""
     with open(os.path.join(root, 'docs', 'Doxyfile.in'), encoding='utf-8') as f:
@@ -165,12 +196,12 @@ def main(arguments):
             page = f.read()
         settings = read_settings(xml)
         lines = report(warnings, bare, functions) + find_folder(pages, root)
-        lines += compare_page(page, functions | settings, names)
+        lines += compare_page(page, functions | settings, names) + find_untested(functions, read_tests(root))
         if not settings:  # the witness, as for the functions
             lines.append('FAIL no setting read in the reference')
         if kept and not lines:
             shutil.copytree(pages, kept)
-    print('\n'.join(lines + [f'docs: {len(functions)} functions and {len(settings)} settings read, {"wrong" if lines else "all with a usage and on API.md"}']))
+    print('\n'.join(lines + [f'docs: {len(functions)} functions and {len(settings)} settings read, {"wrong" if lines else "all with a usage, a test and on API.md"}']))
     return 1 if lines else 0
 
 if __name__ == '__main__':

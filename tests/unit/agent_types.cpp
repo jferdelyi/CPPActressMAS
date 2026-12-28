@@ -21,6 +21,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <typeindex>
@@ -98,6 +99,18 @@ TEST_SUITE("agent_types") {
 		const auto l_factory = cam::AgentTypes::factory_of("CatalogueMacro");
 		REQUIRE(l_factory);
 		CHECK(l_factory("built")->name() == "built");
+	}
+
+	TEST_CASE("the catalogue lists each type that has a name, once, and none without") {
+		cam::AgentTypes::catalogue<CatalogueMacro>();  // again: nothing changes
+		const auto l_names = cam::AgentTypes::names();
+		CHECK(std::ranges::count(l_names, "CatalogueMacro") == 1);
+		CHECK(cam::AgentTypes::catalogue<CatalogueNamed>());
+		CHECK(cam::AgentTypes::name_of(std::type_index(typeid(CatalogueNamed))) == "CatalogueNamed");
+		cam::AgentTypes::add_automatic(typeid(Hidden), [](const std::string& p_name) -> cam::AgentPointer {
+			return std::make_shared<Hidden>(p_name);
+		});
+		CHECK_FALSE(cam::AgentTypes::name_of(std::type_index(typeid(Hidden))));
 	}
 
 	TEST_CASE("an explicit name replaces the automatic one; conflicting names are refused") {

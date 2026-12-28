@@ -18,13 +18,16 @@ An agent needs no space: it sends, shows, looks and shares without one. Any agen
 ``` cpp
 using Sky = cam::Plane<View>;                                  // what a bird shows
 class Bird : public cam::Situated<Sky> {
+public:
+	using Situated::Situated;                                  // built from its name
+
 	void default_action() override {
 		for (const auto& [point, view, id]: look(5.0)) { /* ... */ }
 		move_to({here().m_x + 0.3, here().m_y});
 	}
 };
 auto& sky = environment.create_space<Sky>(100.0, 60.0, 5.0, cam::Edges::Joined);  // 5: how far they usually look
-sky.add<Bird>({12.5, 40.0});
+sky.add<Bird>({12.5, 40.0}, "swift");
 ```
 
 The third number is the size of the boxes where the plane keeps its agents. Any `look` gives the right agents; that of
