@@ -112,14 +112,21 @@ TEST_CASE("an agent that moved with a request answers it unseen; an agent of ano
 	const cam::Client l_client({.m_protocol = cam::Protocol::Loopback, .m_namespace = "migration-clerk"});
 	const cam::AgentId l_clerk = l_a.add<Clerk>("clerk", l_b.id());
 	l_a.answer_by("desk", "clerk");
+	l_a.answer("after", [](const cam::Message&) { return "here"; });
 	l_b.start();
 	l_a.start();
 	l_a.start();  // the clerk asks to move: it takes with it what comes now
 	REQUIRE(g_recorder.contains("clerk:move:ok"));
 	REQUIRE(l_client.wait_for_environment("A", 5s));
-	const std::uint64_t l_received = l_a.statistics().m_received;
 	auto l_far = l_client.ask("A", "desk", "far", 5s);
-	REQUIRE(cam::test::wait_until([&] { return l_a.statistics().m_received > l_received; }, 5s));
+	// Asked after it by the same client: once A answers this one, it has the other. B does not run meanwhile
+	const auto l_after = l_client.ask("A", "after", "", 5s);
+	REQUIRE(cam::test::wait_until(
+		[&] {
+			l_a.start();
+			return l_after.wait_for(0s) == std::future_status::ready;
+		},
+		5s, 1ms));
 	auto l_near = l_a.ask("desk", "near", 5s);
 	l_a.start();  // both wait with the clerk, which B has not accepted yet
 	(void) cam::test::wait_until(
