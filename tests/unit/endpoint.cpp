@@ -188,6 +188,24 @@ TEST_SUITE("endpoint") {
 		REQUIRE(l_sender.detach());
 	}
 
+	TEST_CASE("sending: a content larger than an envelope is refused, and the next one takes its number") {
+		auto l_transport = open_loopback();
+		cam::transport::Endpoint l_sender(PEER, cam::EndpointConfig{.m_name = "peer"});
+		cam::transport::Endpoint l_receiver(ME, cam::EndpointConfig{.m_name = "me"});
+		REQUIRE(l_sender.attach(l_transport));
+		REQUIRE(l_receiver.attach(l_transport));
+		cam::transport::Envelope l_large = message(0, 0);
+		l_large.m_content.resize(l_transport->config().m_max_envelope_bytes);
+		const auto l_refused = l_sender.enqueue(in_address(), std::move(l_large));
+		REQUIRE_FALSE(l_refused);
+		CHECK(l_refused.error().m_code == cam::ErrorCode::TooLarge);
+		REQUIRE(l_sender.enqueue(in_address(), message(0, 0)));
+		CHECK(l_sender.flush_outbox().empty());
+		CHECK(sequences(l_receiver.drain()) == std::vector<std::uint64_t>{1});
+		REQUIRE(l_sender.detach());
+		REQUIRE(l_receiver.detach());
+	}
+
 	TEST_CASE("sending: what a bounded flush leaves goes with the next ones, and a later envelope too") {
 		auto l_transport = open_loopback();
 		cam::transport::Endpoint l_receiver(ME, cam::EndpointConfig{});

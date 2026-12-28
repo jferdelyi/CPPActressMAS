@@ -28,6 +28,9 @@ namespace cam::transport {
 		// A list of arrivals longer than that is not kept from one drain to the next
 		constexpr std::size_t READING_KEPT = 256;
 
+		// What an envelope adds to a content and its names, at most
+		constexpr std::size_t HEADER_BYTES = 512;
+
 		/**
 		 * Namespace of a detached endpoint (ns() returns a reference to it).
 		 **/
@@ -128,6 +131,14 @@ namespace cam::transport {
 		const std::lock_guard<std::mutex> l_lock(m_outbox_mutex);
 		if (!m_transport) {
 			return make_error(ErrorCategory::State, ErrorCode::NotAttached, "endpoint not attached");
+		}
+		// The receiver refuses it without a word: who sends learns it here, before it takes a number in its stream
+		if (p_envelope.m_content.size() + p_envelope.m_sender_name.size() + p_envelope.m_target_name.size() +
+				HEADER_BYTES >
+			m_transport->config().m_max_envelope_bytes) {
+			return make_error(ErrorCategory::Validation, ErrorCode::TooLarge,
+							  "a content of " + std::to_string(p_envelope.m_content.size()) +
+								  " bytes is too large for one message");
 		}
 		if (m_outbox.size() >= m_config.m_outbox_capacity) {
 			++m_outbox_overflow;

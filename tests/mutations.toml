@@ -1177,3 +1177,13 @@ file = "tests/tools/clang-tidy.sh"
 old = '''(--removed-arg=-Wshadow=local)'''
 new = '''(--quiet)'''
 test = '''python3 -I tests/tools/clang_tidy_test.py'''
+
+# A content too large for one message is lost without a word
+[[mutation]]
+id = "M162"
+file = "src/CPPActressMAS/transport/Endpoint.cpp"
+old = '''HEADER_BYTES >
+			m_transport->config().m_max_envelope_bytes) {'''
+new = '''HEADER_BYTES >
+			static_cast<std::size_t>(-1)) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_transport_tests && ctest --preset core -R '^unit[.]transport$' --timeout 120 --output-on-failure'''
