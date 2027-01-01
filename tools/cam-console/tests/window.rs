@@ -209,6 +209,27 @@ fn no_separator_stands_alone_at_the_end_of_a_line() {
 }
 
 #[test]
+fn the_smallest_window_shows_the_tiles_in_one_row_and_an_environment_under_them() {
+    let size = egui::vec2(960.0, 540.0);
+    for (lang, titles) in [(Lang::Fr, TILES), (Lang::En, ["Environments online", "Agents", "Messages received per second", "Messages lost (counted)"])] {
+        let all = elements(&harness(settings(lang, ThemeChoice::Light), size));
+        let tops: Vec<f32> = titles.iter().map(|title| label(&all, title).rect.min.y).collect();
+        assert!(tops.iter().all(|top| (top - tops[0]).abs() < 0.5), "{lang:?}: {tops:?}");
+        let name = label(&all, "bornes-recharge").rect;
+        // The page stops 24 points above the edge of the window, and fades just before
+        assert!(name.max.y <= size.y - 24.0 - 12.0, "{lang:?}: {name:?}");
+    }
+}
+
+#[test]
+fn the_figures_of_the_overview_are_said_by_the_tiles_alone() {
+    for (lang, subtitle) in [(Lang::Fr, "Espace site-lyon-nord"), (Lang::En, "Namespace site-lyon-nord")] {
+        let all = elements(&harness(settings(lang, ThemeChoice::Light), egui::vec2(1440.0, 900.0)));
+        let _ = label(&all, subtitle);
+    }
+}
+
+#[test]
 fn the_tiles_fill_their_rows() {
     // Four tiles: one row of four or two rows of two, never a tile alone on its row
     for size in [egui::vec2(1440.0, 900.0), egui::vec2(960.0, 540.0)] {
@@ -453,8 +474,8 @@ fn every_count_agrees_with_its_noun() {
         error: None,
     };
     for (lang, wanted, wrong) in [
-        (Lang::Fr, ["1 environnement ·", "1 agent ·", "1 processus", "1 vivant,", "1 perdu"], ["1 environnements", "1 agents", "1 vivants", "1 perdus"]),
-        (Lang::En, ["1 environment ·", "1 agent ·", "1 process", "1 alive,", "1 lost"], ["1 environments", "1 agents", "1 processes", "1 processus"]),
+        (Lang::Fr, ["1 agent", "1 processus", "1 vivant,", "1 perdu"], ["1 environnements", "1 agents", "1 vivants", "1 perdus"]),
+        (Lang::En, ["1 agent", "1 process", "1 alive,", "1 lost"], ["1 environments", "1 agents", "1 processes", "1 processus"]),
     ] {
         let settings = settings(lang, ThemeChoice::Light);
         let readings = vec![reading(0, 0), reading(1000, 1)];
@@ -482,7 +503,7 @@ fn the_header_names_the_network_read() {
     harness.run_steps(4);
     let texts: Vec<String> = elements(&harness).into_iter().map(|element| format!("{} {}", element.name, element.value)).collect();
     assert!(texts.iter().any(|text| text.contains("Zenoh · tcp/10.0.0.2:7447 · site-lyon-nord · 2 processus")), "{texts:?}");
-    assert!(texts.iter().any(|text| text.contains("Espace site-lyon-nord · 3 environnements")), "{texts:?}");
+    assert!(texts.iter().any(|text| text.contains("Espace site-lyon-nord")), "{texts:?}");
     // The field keeps the URL; no label says it
     let labels: Vec<String> = elements(&harness).into_iter().filter(|element| element.role == Role::Label).map(|element| format!("{}{}", element.name, element.value)).collect();
     assert!(!labels.iter().any(|text| text.contains("Boucle de la machine") || text.contains("zenoh://")), "{labels:?}");

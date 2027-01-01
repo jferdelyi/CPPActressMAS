@@ -503,17 +503,7 @@ impl ConsoleApp {
         let cards = self.dashboard.cards(lang);
         // No figure for a namespace that could not be read: the card of the environments says why
         if let Some(tiles) = self.dashboard.tiles() {
-            ui.label(
-                RichText::new(format!(
-                    "{} {} · {} · {} · {}",
-                    lang.pick("Espace", "Namespace"),
-                    self.place().0,
-                    counted(tiles.environments, lang, ("environnement", "environnements"), ("environment", "environments")),
-                    agents(tiles.agents, lang),
-                    processes(tiles.processes, lang)
-                ))
-                .color(colors.text_muted),
-            );
+            ui.label(RichText::new(format!("{} {}", lang.pick("Espace", "Namespace"), self.place().0)).color(colors.text_muted));
             ui.add_space(12.0);
             let alive: usize = cards.iter().filter_map(|card| card.states).map(|(alive, _, _)| alive).sum();
             let rate = tiles.messages_per_second.map_or_else(|| "·".to_string(), |rate| number(rate, 0, lang));
@@ -534,7 +524,8 @@ impl ConsoleApp {
                 (lang.pick("Messages perdus (comptés)", "Messages lost (counted)").into(), number(tiles.lost as f64, 0, lang), lost_where, None),
             ];
             let titles: Vec<String> = tile_list.iter().map(|(label, ..)| label.clone()).collect();
-            grid(ui, "tiles", &tile_list, 170.0, |ui, (label, value, below, history)| {
+            // Narrow enough for one row of four in the smallest window: the environments show under them
+            grid(ui, "tiles", &tile_list, 155.0, |ui, (label, value, below, history)| {
                 card_frame(ui, colors, false, "", |ui| {
                     // Each title takes the height of the tallest one: a title on two lines does not push its figure down
                     let tallest = tallest_text(ui, &titles);
@@ -549,7 +540,6 @@ impl ConsoleApp {
                 });
                 None::<()>
             });
-            ui.add_space(20.0);
         }
         self.environment_cards(ui, colors, &cards, true);
         self.environment_bar(ui, colors);

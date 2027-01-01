@@ -1660,3 +1660,11 @@ new = '''            if let Some(line) = lines.last_mut() {
             }
             lines.push(added(None));'''
 test = '''cd tools && cargo test --locked --offline -p cam-console --test window no_separator'''
+
+# The tiles of the overview take two rows in the smallest window
+[[mutation]]
+id = "M205"
+file = "tools/cam-console/src/app.rs"
+old = '''grid(ui, "tiles", &tile_list, 155.0,'''
+new = '''grid(ui, "tiles", &tile_list, 170.0,'''
+test = '''cd tools && cargo test --locked --offline -p cam-console --test window the_smallest_window'''

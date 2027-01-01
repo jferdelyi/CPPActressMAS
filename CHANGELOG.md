@@ -36,6 +36,7 @@ No version is released yet. This page says what the first one will hold.
 - An administration channel: read a system, pause it, add, move and remove agents, write to one.
 - Adapters for REST, with a token or certificates, and MQTT, over TLS.
 - In Rust: `cam`, a command line; `cam-console`, a window; `cam-wanderers`, the window of an example.
+- The console shows its figures and its first environment together in the smallest window, 960 by 540.
 
 **The examples**
 - 21 examples, from one agent to a flock in a window and a system drawn by another program.
