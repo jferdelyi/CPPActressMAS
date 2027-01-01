@@ -192,6 +192,23 @@ fn the_figures_of_a_row_of_tiles_share_their_line() {
 }
 
 #[test]
+fn no_separator_stands_alone_at_the_end_of_a_line() {
+    // A separator stands between two facts of the same line: neither first nor last on it
+    for size in [egui::vec2(1440.0, 900.0), egui::vec2(960.0, 540.0)] {
+        for (lang, page) in [(Lang::Fr, "Environnements"), (Lang::En, "Environments")] {
+            let mut harness = harness(settings(lang, ThemeChoice::Light), size);
+            harness.get_by_role_and_label(Role::Button, page).click();
+            harness.run_steps(4);
+            let texts = texts(&harness);
+            assert!(texts.iter().any(|text| text.contains(" · ")), "{size:?}, {lang:?}: {texts:?}");
+            for text in texts.iter().map(|text| text.trim()).filter(|text| *text != "·") {
+                assert!(!text.starts_with('·') && !text.ends_with('·'), "{size:?}, {lang:?}: « {text} »");
+            }
+        }
+    }
+}
+
+#[test]
 fn the_tiles_fill_their_rows() {
     // Four tiles: one row of four or two rows of two, never a tile alone on its row
     for size in [egui::vec2(1440.0, 900.0), egui::vec2(960.0, 540.0)] {

@@ -217,7 +217,7 @@ fn the_window_pauses_a_cpp_host_plays_its_turns_moves_removes_and_adds_an_agent(
     click(&mut harness, "display-1");
     assert!(draw_until(&mut harness, |texts| beside(texts, "Environnement").as_deref() == Some("site") && says(texts, "En marche")), "{:?}", texts(&harness));
     click(&mut harness, "Pause");
-    assert!(draw_until(&mut harness, |texts| says(texts, "En pause : site.") && shows(texts, "Reprendre") && says(texts, "en pause ·")), "{:?}", texts(&harness));
+    assert!(draw_until(&mut harness, |texts| says(texts, "En pause : site.") && shows(texts, "Reprendre") && says(texts, "· en pause")), "{:?}", texts(&harness));
     type_in(&mut harness, Role::TextInput, "Message", "bonjour");
     click(&mut harness, "Envoyer");
     assert!(draw_until(&mut harness, |texts| says(texts, "Envoyé à display-1 dans « site ».")), "{:?}", texts(&harness));

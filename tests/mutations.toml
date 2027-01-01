@@ -1649,3 +1649,14 @@ old = '''			abandon();
 			throw;'''
 new = '''			throw;'''
 test = '''cmake --preset debug > /dev/null && cmake --build --preset debug --target cam_zenoh_open_tests && ctest --preset debug -R '^network[.]zenoh_open$' --timeout 120 --output-on-failure'''
+
+# A separator of the console goes back to the end of its line
+[[mutation]]
+id = "M204"
+file = "tools/cam-console/src/app.rs"
+old = '''            lines.push(added(None));'''
+new = '''            if let Some(line) = lines.last_mut() {
+                line.append(SEPARATOR, 0.0, TextFormat::simple(font.clone(), colors.text_muted));
+            }
+            lines.push(added(None));'''
+test = '''cd tools && cargo test --locked --offline -p cam-console --test window no_separator'''

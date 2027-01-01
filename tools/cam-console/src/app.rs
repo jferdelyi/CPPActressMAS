@@ -28,6 +28,7 @@ use crate::style::{self, Colors, measures};
 use cam_protocol::doctor::{self, Findings, Status, examine};
 use cam_protocol::network::Network;
 use eframe::egui::accesskit::Live;
+use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, StrokeKind, ThemePreference, Ui, WidgetInfo, WidgetType};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -642,7 +643,7 @@ impl ConsoleApp {
                 if let Some(states) = card.states {
                     state_bar(ui, colors, states, lang);
                 }
-                // The facts of the environment, each one whole: a fact goes to the next line rather than being cut
+                // The facts of the environment
                 let mut facts: Vec<(String, Color32)> = vec![(agents(card.agents, lang), colors.text_muted)];
                 if card.silent {
                     facts.push((lang.pick("sans réponse", "no answer").into(), colors.critical));
@@ -661,15 +662,7 @@ impl ConsoleApp {
                     facts.push((counted(usize::try_from(card.lost).unwrap_or(usize::MAX), lang, ("perdu", "perdus"), ("lost", "lost")), if card.lost > 0 { colors.warning } else { colors.text_muted }));
                 }
                 facts.push((format!("{} {}", lang.pick("processus", "process"), card.node), colors.text_muted));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().interact_size.y = 0.0;
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 2.0);
-                    let last = facts.len() - 1;
-                    for (index, (fact, color)) in facts.iter().enumerate() {
-                        let text = if index < last { format!("{fact} ·") } else { fact.clone() };
-                        ui.add(egui::Label::new(RichText::new(text).color(*color)).extend());
-                    }
-                });
+                fact_lines(ui, colors, &facts);
             })
             .then(|| card.id.clone())
         });
@@ -1410,6 +1403,36 @@ fn tallest_text(ui: &Ui, texts: &[String]) -> f32 {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let width = ui.available_width();
     ui.ctx().fonts_mut(|fonts| texts.iter().map(|text| fonts.layout(text.clone(), font.clone(), Color32::PLACEHOLDER, width).size().y).fold(0.0, f32::max))
+}
+
+/// Facts side by side, each one whole and in its colour: one that does not fit goes to the next line rather than being
+/// cut. A separator stands between two facts of the same line only.
+fn fact_lines(ui: &mut Ui, colors: &Colors, facts: &[(String, Color32)]) {
+    const SEPARATOR: &str = " · ";
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let width = ui.available_width();
+    let mut lines: Vec<LayoutJob> = Vec::new();
+    for (fact, color) in facts {
+        let added = |line: Option<&LayoutJob>| {
+            let mut job = line.cloned().unwrap_or_default();
+            job.wrap.max_width = f32::INFINITY;
+            if line.is_some() {
+                job.append(SEPARATOR, 0.0, TextFormat::simple(font.clone(), colors.text_muted));
+            }
+            job.append(fact, 0.0, TextFormat::simple(font.clone(), *color));
+            job
+        };
+        let longer = added(lines.last());
+        if !lines.is_empty() && ui.ctx().fonts_mut(|fonts| fonts.layout_job(longer.clone()).size().x) <= width {
+            lines.pop();
+            lines.push(longer);
+        } else {
+            lines.push(added(None));
+        }
+    }
+    for line in lines {
+        ui.add(egui::Label::new(line).extend());
+    }
 }
 
 /// Items in rows of cards as wide as the page allows, at least `min_width` each; the cards of a row take the height of
