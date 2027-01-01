@@ -3,6 +3,11 @@ div.contents h1, div.contents h2, div.contents h3 {
 	line-height: 1.25;
 }
 
+/* A line of text holds about 80 characters, however wide the window; the tables and the code take their width. */
+div.contents p, div.contents li:not(:has(div.fragment, table)), div.contents dd:not(:has(div.fragment, table)) {
+	max-width: 62ch;
+}
+
 /* The reference on a narrow screen (docs/Doxyfile.in): the menu leads everywhere, so the tree on the left and the
    outline on the right leave their room to the text; a long name goes to the next line, and a type above its function. */
 @media (max-width: 767px) {
