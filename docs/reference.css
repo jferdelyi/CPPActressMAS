@@ -1,3 +1,8 @@
+/* The lines of a long title do not touch: Doxygen gives its titles the line height of the text. */
+div.contents h1, div.contents h2, div.contents h3 {
+	line-height: 1.25;
+}
+
 /* The reference on a narrow screen (docs/Doxyfile.in): the menu leads everywhere, so the tree on the left and the
    outline on the right leave their room to the text; a long name goes to the next line, and a type above its function. */
 @media (max-width: 767px) {
