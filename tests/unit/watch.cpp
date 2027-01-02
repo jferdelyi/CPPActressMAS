@@ -237,6 +237,26 @@ TEST_CASE("an agent that stops, or that the program removes, is told gone once, 
 	}
 }
 
+TEST_CASE("of an agent that stops, then shows for the first time in the same turn, nothing is heard") {
+	for (const Mode l_mode: s_modes) {
+		CAPTURE(static_cast<int>(l_mode));
+		cam::Environment l_environment(turns(4, l_mode));
+		const auto l_before = listener("before");
+		const auto l_after = listener("after");
+		l_environment.add(l_before);
+		l_environment.add(actor("quitter", {}, [](Actor& p_actor) {
+			if (p_actor.turn() == 1) {
+				p_actor.stop();
+				p_actor.show(Card{1});
+			}
+		}));
+		l_environment.add(l_after);
+		l_environment.start();
+		CHECK(l_before->m_heard == Heard{});
+		CHECK(l_after->m_heard == Heard{});
+	}
+}
+
 TEST_CASE("one agent is watched by its id, before it comes and until it leaves; the others are not heard") {
 	for (const Mode l_mode: s_modes) {
 		CAPTURE(static_cast<int>(l_mode));

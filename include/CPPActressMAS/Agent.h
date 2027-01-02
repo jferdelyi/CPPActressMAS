@@ -475,8 +475,8 @@ namespace cam {
 			if ((m_state.load() & DEAD) != 0) {
 				l_shown->set_stopped(true);  // stopped before the view was there to be told (mark_dead)
 			}
-			if (m_is_enrolled) {
-				l_shown->enrol(*m_commons);
+			if (m_is_enrolled && !l_shown->is_stopped()) {
+				l_shown->enrol(*m_commons);  // else nobody is to hear of it, nor that it left
 			}
 		}
 

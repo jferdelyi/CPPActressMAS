@@ -1668,3 +1668,11 @@ file = "tools/cam-console/src/app.rs"
 old = '''grid(ui, "tiles", &tile_list, 155.0,'''
 new = '''grid(ui, "tiles", &tile_list, 170.0,'''
 test = '''cd tools && cargo test --locked --offline -p cam-console --test window the_smallest_window'''
+
+# An agent that stops, then shows for the first time, is told gone to those that never heard of it
+[[mutation]]
+id = "M212"
+file = "include/CPPActressMAS/Agent.h"
+old = '''if (m_is_enrolled && !l_shown->is_stopped()) {'''
+new = '''if (m_is_enrolled) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_watch_tests && ctest --preset core -R '^unit[.]watch$' --timeout 120 --output-on-failure'''
