@@ -1669,6 +1669,54 @@ old = '''grid(ui, "tiles", &tile_list, 155.0,'''
 new = '''grid(ui, "tiles", &tile_list, 170.0,'''
 test = '''cd tools && cargo test --locked --offline -p cam-console --test window the_smallest_window'''
 
+# An agent that stops, then shows for the first time, is still seen
+[[mutation]]
+id = "M206"
+file = "include/CPPActressMAS/Agent.h"
+old = '''l_shown->set_stopped(true);  // stopped before'''
+new = '''// stopped before'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 120 --output-on-failure'''
+
+# What an agent shows for the first time once in its environment is seen by nobody
+[[mutation]]
+id = "M207"
+file = "include/CPPActressMAS/Agent.h"
+old = '''l_shown->enrol(*m_commons);'''
+new = ''''''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 120 --output-on-failure'''
+
+# An agent that stopped is still found by its id
+[[mutation]]
+id = "M208"
+file = "include/CPPActressMAS/Agent.h"
+old = '''l_shown && l_shown->is_visible(l_commons) ?'''
+new = '''l_shown ?'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 120 --output-on-failure'''
+
+# A first view is found by the id of its agent in the Parallel turn that shows it
+[[mutation]]
+id = "M209"
+file = "include/CPPActressMAS/Agent.h"
+old = '''l_shown && l_shown->is_visible(l_commons) ?'''
+new = '''l_shown && (l_commons.is_parallel_turn() || l_shown->is_visible(l_commons)) ?'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_look_tests && ctest --preset core -R '^unit[.]look$' --timeout 120 --output-on-failure'''
+
+# A value shared twice is no longer refused
+[[mutation]]
+id = "M210"
+file = "include/CPPActressMAS/Environment.h"
+old = '''(std::move(p_value)).second) {'''
+new = '''(std::move(p_value)).second && false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_tests && ctest --preset core -R '^unit[.]smoke$' --timeout 120 --output-on-failure'''
+
+# A space made twice is no longer refused
+[[mutation]]
+id = "M211"
+file = "include/CPPActressMAS/Environment.h"
+old = '''if (!l_is_new) {'''
+new = '''if (!l_is_new && false) {'''
+test = '''cmake --preset core -DBUILD_EXAMPLES=OFF && cmake --build --preset core --target cam_grid_tests && ctest --preset core -R '^unit[.]grid$' --timeout 120 --output-on-failure'''
+
 # An agent that stops, then shows for the first time, is told gone to those that never heard of it
 [[mutation]]
 id = "M212"

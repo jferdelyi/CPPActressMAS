@@ -237,6 +237,52 @@ TEST_CASE("an agent that stops is seen until the end of a Parallel turn, no more
 	}
 }
 
+TEST_CASE("an agent that stops, then shows for the first time in the same turn, is seen by nobody") {
+	for (const Mode l_mode: s_modes) {
+		CAPTURE(static_cast<int>(l_mode));
+		cam::Environment l_environment(turns(3, l_mode));
+		const auto l_quitter = std::make_shared<Actor>("quitter", [](Actor& p_actor) {
+			if (p_actor.turn() == 1) {
+				p_actor.stop();
+				p_actor.show(Card{1});
+			}
+		});
+		const auto l_viewer = std::make_shared<Actor>("viewer", [&](Actor& p_actor) {
+			p_actor.m_seen.push_back(p_actor.numbers());
+			p_actor.m_found.push_back(p_actor.number_of(l_quitter->id()));
+		});
+		l_environment.add(l_quitter);
+		l_environment.add(l_viewer);
+		l_environment.start();
+		CHECK(l_viewer->m_seen == std::vector<std::vector<int>>(3));
+		CHECK(l_viewer->m_found == std::vector<int>{-1, -1, -1});
+		CHECK(l_environment.look<Card>().empty());
+	}
+}
+
+TEST_CASE("Parallel: an agent that shows for the first time is found by its id in the next turn only") {
+	cam::Environment l_environment(turns(3, Mode::Parallel));
+	std::atomic<bool> l_shown{false};
+	const auto l_shower = std::make_shared<Actor>("shower", [&](Actor& p_actor) {
+		if (p_actor.turn() == 1) {
+			p_actor.show(Card{1});
+			l_shown = true;
+		}
+	});
+	const auto l_viewer = std::make_shared<Actor>("viewer", [&](Actor& p_actor) {
+		if (p_actor.turn() == 1) {
+			(void) cam::test::wait_until([&] { return l_shown.load(); }, 2s, 0ms);
+		}
+		p_actor.m_seen.push_back(p_actor.numbers());
+		p_actor.m_found.push_back(p_actor.number_of(l_shower->id()));
+	});
+	l_environment.add(l_shower);
+	l_environment.add(l_viewer);
+	l_environment.start();
+	CHECK(l_viewer->m_seen == std::vector<std::vector<int>>{{}, {}, {1}});
+	CHECK(l_viewer->m_found == std::vector<int>{-1, -1, 1});
+}
+
 TEST_CASE("an agent removed before its insertion, while another looks at it, lives until the end of the turn") {
 	Actor::s_destroyed = 0;
 	Hooked l_environment(turns(2, Mode::Sequential));
